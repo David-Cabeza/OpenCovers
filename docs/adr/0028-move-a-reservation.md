@@ -1,12 +1,12 @@
 # ADR-0028: Move a reservation to another date or time
 
-- Status: Accepted (phase 1 built for C83 to C90, apart from the match with the explanation in C84; C91 and C92 not built)
+- Status: Accepted (phase 1 built for C83 to C90 and C92; C91 not built)
 - Date: 2026-11-27
 - Deciders: David Cabeza (owner)
 
 The owner approved its decisions on 2026-11-26. This record covers phase 1: staff and integrators move a booking through the API. The contract (`docs/contract`) and the conformance cases C83 to C92 were written first, as GAP.
 
-Sections 2 to 8 are built, with section 1 for create and modify. Not built: `changed` and the placement history of section 9, and `reservationId` on the availability reads of section 10. A client must not rely on those until `conformance-status.md` marks C91 and C92 as passing.
+Sections 1 to 8 and 10 are built. Not built: `changed` and the placement history of section 9. A client must not rely on those until `conformance-status.md` marks C91 as passing.
 
 Two points the code settles. The overbooking ceiling of section 4 takes only a party within the zone's or the venue's capacity, as for a create (C24), also when the body says `tables: []`. The new expiry of section 7 applies to the link that is not revoked.
 
@@ -147,7 +147,11 @@ With email on and a contact, a staff modify sends one `confirmation` for the new
 
 ### 10. Checking a move before sending it
 
-`GET /availability` and `GET /availability/explain` take an optional `reservationId`. With it they leave that reservation out, use its zone unless explain names one, and apply the daily cap for a date other than the booking's. The explanation's `available` is true exactly when a move with the same date, time, party size and zone, without `tables`, would succeed. A reservation that is not `booked` answers `409 invalid_transition`, and an unknown id or one of another venue answers `reservation_not_found`. A read is a snapshot and not a hold (C3). `dryRun` on the write is rejected: a screen needs the list of times, and a write that does not write complicates idempotency.
+`GET /availability` and `GET /availability/explain` take an optional `reservationId`. With it they leave that reservation out, use its zone unless explain names one, and apply the daily cap for a date other than the booking's. The explanation's `available` is true exactly when a move with the same date, time, party size and zone, without `tables`, would succeed. A reservation that is not `booked` answers `409 invalid_transition`, and an unknown id or one of another venue answers `reservation_not_found`. A read is a snapshot and not a hold (C3).
+
+Two points the code of the reads settles, with C92. At the booking's own date and time they run the time and service rules, which section 1 does not run on a modify that keeps them, so `available` matches the modify for every other date and time; the tables there are checked as that modify checks them, held tables outside the zone included. And an empty `zone` on the explanation means no zone, as `zone: ""` does on a modify.
+
+`dryRun` on the write is rejected: a screen needs the list of times, and a write that does not write complicates idempotency.
 
 ### 11. Errors
 

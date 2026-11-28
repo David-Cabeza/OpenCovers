@@ -31,7 +31,7 @@ Where each rule applies:
 - A walk-in bypasses all three, as it bypasses lead time.
 - Modify does not run any of them, because it cannot change the date. A future change that lets a booking move must call the same reason functions, and the cap check, for the new date.
 
-  Note 2026-11-27, planned and not built: [ADR-0028](0028-move-a-reservation.md) lets a modify move a `booked` reservation. A move runs the horizon and the blocked dates for the new date, and the cap only when the date changes, leaving the moved booking out of the count (C84). With `reservationId`, availability and the explanation apply the cap for that reservation's guest (C92). A change of party size, tables or zone alone still runs none of the three, so the last paragraph of this decision still holds for it.
+  Note 2026-11-27, built since: [ADR-0028](0028-move-a-reservation.md) lets a modify move a `booked` reservation. A move runs the horizon and the blocked dates for the new date, and the cap only when the date changes, leaving the moved booking out of the count (C84). With `reservationId`, availability and the explanation apply the cap for that reservation's guest (C92). A change of party size, tables or zone alone still runs none of the three, so the last paragraph of this decision still holds for it.
 
 The cap counts rows of `reservations` by `(venue_id, guest_id, date)` with status `booked` or `seated`, using `idx_reservations_venue_guest`. It uses the guest record, so no new personal data is stored. A booking with no usable contact has no guest record and is not counted. Cancelled, attended and no-show bookings do not count. A booking that was cancelled frees its place.
 

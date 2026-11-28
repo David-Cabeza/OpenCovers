@@ -48,12 +48,12 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 - `lead_time_violation`: the booking is too close to the requested time. On the public channel it also covers a start earlier than now, whatever the lead time, so a past date or an earlier time today fails with it (C62). Staff create is unaffected, and a walk-in is never held to it. Not retryable.
 - `beyond_booking_horizon`: the date is further ahead than the venue's `maxAdvanceDays`. Not retryable.
 - `date_blocked`: the venue takes no bookings on that date. Not retryable.
-- `guest_booking_limit`: the guest already holds the venue's `maxActivePerGuestPerDay` active bookings on that date. A create and a move to another date (C84) get it. Availability does not know the guest and never applies it. Planned and not built (C92): the two availability reads apply it when they name a `reservationId`. Not retryable.
+- `guest_booking_limit`: the guest already holds the venue's `maxActivePerGuestPerDay` active bookings on that date. A create and a move to another date (C84) get it. Availability does not know the guest, so it applies it only when it names a `reservationId`, for a date other than that reservation's own (C92). Not retryable.
 - `booking_declined`: the venue does not accept bookings for this contact. Show the guest a neutral message and send them to the venue directly. `409`. The body has no details: no reason, no date, no actor, and nothing about other entries. Create and the public waitlist join only (C72), because availability does not know the guest. A walk-in, a staff waitlist add and a seat from the waitlist are never declined. Not retryable.
 
 `GET /availability/explain` returns `outside_hours`, `lead_time_violation`, `beyond_booking_horizon`, `date_blocked`, `party_size_too_small`, `party_size_too_large`, and `no_suitable_table` as reason codes in a `200` answer, with the same meaning.
 
-A modify that moves a booking answers the codes of a staff create for the new slot, in the create's order, and adds no new code ([ADR-0028](../adr/0028-move-a-reservation.md), C84). Named tables outside the booking's zone answer `invalid_request` on a change of date, time or zone, and on a change of party size for tables the booking does not hold yet; a change of tables alone takes any table of the venue (C85). Planned and not built (C92): with `reservationId`, the explanation can also return `guest_booking_limit` as a reason.
+A modify that moves a booking answers the codes of a staff create for the new slot, in the create's order, and adds no new code ([ADR-0028](../adr/0028-move-a-reservation.md), C84). Named tables outside the booking's zone answer `invalid_request` on a change of date, time or zone, and on a change of party size for tables the booking does not hold yet; a change of tables alone takes any table of the venue (C85). With `reservationId` (C92), the explanation can also return `guest_booking_limit` as a reason, and both availability reads answer `reservation_not_found` for a reservation the venue does not hold.
 
 ## Guest
 
@@ -64,7 +64,7 @@ A modify that moves a booking answers the codes of a staff create for the new sl
 ## State
 
 - `already_cancelled`: the reservation is already cancelled. Not retryable.
-- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). Planned and not built (C92): an availability read whose `reservationId` names one gets it. Not retryable.
+- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
 - `guest_merged`: a guest in a merge or unmerge is already merged into another guest. Not retryable.
 - `guest_not_merged`: the guest to unmerge is not merged. Not retryable.
 - `unmerge_unavailable`: the merge cannot be undone because its audit entry is missing or was cleared by erasure or retention. Not retryable.
