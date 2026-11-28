@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Added
 
+- `GET /v1/venues/{venueId}/availability` and `/availability/explain` take an optional `reservationId` and answer for moving that booking: it no longer counts against itself, its zone applies, and another date is held to the guest's daily cap, with the new reason `guest_booking_limit`. A booking that is not `booked` answers `409 invalid_transition`. The public routes ignore the parameter, and the staff app and the MCP tools do not send it yet (C92).
 - Staff and integrators can move a `booked` reservation to another date, time or zone with `POST /v1/venues/{venueId}/reservations/{id}/modify` ([ADR-0028](docs/adr/0028-move-a-reservation.md)). A move runs the rules of a staff create for the new slot, keeps the id, the guest and the self-service link, and a refusal changes nothing. A change of date or time needs the `version` last read. `notifyGuest: false` sends no email. The staff app and the MCP tools offer no move yet (C83 to C90).
 - A staff modify takes an optional `version`. If the booking is no longer at that version it answers `409 reservation_changed` and writes nothing, so a client that sends it cannot overwrite a change it has not read. The staff app sends it (below). The MCP tools do not send it yet (C87).
 

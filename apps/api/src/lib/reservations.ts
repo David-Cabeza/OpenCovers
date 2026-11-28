@@ -246,6 +246,11 @@ export type Reason =
       details: { rule: "service_limit"; service: string; partySize: number; maxPartySize: number };
     }
   | {
+      code: "guest_booking_limit";
+      message: string;
+      details: { maxActivePerGuestPerDay: number };
+    }
+  | {
       code: "party_size_too_large";
       message: string;
       details: { partySize: number; largestParty: number; zone?: string };
@@ -454,10 +459,12 @@ interface SlotRequest {
    */
   outOfZone?: "held" | "any";
   /**
-   * The booking keeps its date and time, so no time or service rule runs (ADR-0028, section 1). Its start stands,
-   * and its end too unless left out, in which case the turn time of the party sets it.
+   * The booking keeps its date and time: its start stands, and its end too unless left out, in which case the turn
+   * time of the party sets it. No time or service rule runs (ADR-0028, section 1) unless `ruled` is set.
    */
   keeps?: { startsAt: Date; endsAt?: Date };
+  /** Runs the time and service rules also on a slot the booking keeps, as a read of it does (C92). */
+  ruled?: boolean;
 }
 
 function bookingWindow(venue: VenueRow, request: SlotRequest) {
@@ -723,15 +730,15 @@ type OverbookRoom = (startsAt: Date, endsAt: Date, covers: number, exceptId?: st
  * Places a reservation: its service, window and tables (ADR-0028, section 1). Create, a modify of a `booked`
  * reservation and the availability reads all place through here. It reads and never writes. `venue` and `serviceRows` are the channel's view (`applyChannel`).
  *
- * `reasons` are the time and service rules the slot breaks, in order. A request that `keeps` its slot has none, and
- * no `service` either: the booking keeps the one it has. `refusal` is the first code that refuses it
- * before any table is searched: those rules, then the named tables. The search is `findTables`, apart, so that a write
+ * `reasons` are the time and service rules the slot breaks, in order. A request that `keeps` its slot and is not
+ * `ruled` has none, and no `service` either: the booking keeps the one it has. `refusal` is the first code that
+ * refuses it before any table is searched: those rules, then the named tables. The search is `findTables`, apart, so that a write
  * can check its guest caps and take the planner lock first. It answers no tables when the ceiling takes the party.
  */
 async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: ServiceRow[], request: SlotRequest) {
   const { partySize, zone, tableIds, exceptId } = request;
   const { startsAt, endsAt } = bookingWindow(venue, request);
-  const { service, reasons } = request.keeps
+  const { service, reasons } = request.keeps && !request.ruled
     ? { service: null, reasons: [] }
     : timeReasons(venue, serviceRows, request, startsAt, Date.now());
   reasons.push(...serviceReasons(service, request));
@@ -771,13 +778,32 @@ async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: Servic
   return { service, startsAt, endsAt, reasons, refusal, findTables };
 }
 
+/** What the availability reads ask about. */
+type SlotQuery = Pick<SlotRequest, "date" | "time" | "partySize" | "zone">;
+
+/**
+ * Why the slot cannot be booked, in order. With `moving`, why that reservation cannot take it: it is placed as the
+ * modify places it, and every date and time, its own included, runs the time and service rules (C92).
+ */
 async function evaluateSlot(
   db: Db,
   venue: ChannelVenue,
   serviceRows: ServiceRow[],
-  request: SlotRequest,
+  query: SlotQuery,
+  moving?: Moving,
 ): Promise<Reason[]> {
+  const request: SlotRequest = moving
+    ? { ...moveRequest(moving.current, moving.time, query, moving.tableIds), ruled: true }
+    : { ...query, walkIn: false };
   const { reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
+  const cap = moving && moveCap(venue, moving.current, query.date);
+  if (cap && (await guestDayCount(db, venue.id, cap.guestId, query.date, moving.current.id)) >= cap.max) {
+    reasons.push({
+      code: "guest_booking_limit",
+      message: "The guest already holds the most bookings the venue allows on that date.",
+      details: { maxActivePerGuestPerDay: cap.max },
+    });
+  }
   const found = await findTables(db, (...slot) => hasOverbookRoom(db, venue.id, venue.overbookingCeiling, ...slot));
   return found.ok ? reasons : [...reasons, found.reason];
 }
@@ -964,7 +990,7 @@ async function lockGuestDay(tx: DbTx, venueId: string, contact: ContactKey, date
 }
 
 /** The guest's active bookings on a date, `exceptId` left out. */
-async function guestDayCount(tx: DbTx, venueId: string, guestId: string, date: string, exceptId?: string) {
+async function guestDayCount(tx: Db | DbTx, venueId: string, guestId: string, date: string, exceptId?: string) {
   const [{ held }] = await tx
     .select({ held: count() })
     .from(reservations)
@@ -1224,6 +1250,39 @@ async function guestTables(tx: DbTx, venueId: string, current: ReservationRow, p
 }
 
 /**
+ * What a staff modify of a `booked` reservation to `next`, without `tables`, asks of `placeSlot`, and what one with
+ * them starts from (ADR-0028, sections 3 and 4). The modify and the availability reads both build it here.
+ */
+function moveRequest(
+  current: ReservationRow,
+  storedTime: string,
+  next: SlotQuery,
+  heldTableIds: string[],
+  namedTableIds?: string[],
+): SlotRequest {
+  const slotChanged = next.date !== current.date || next.time !== storedTime;
+  const resized = next.partySize !== current.partySize;
+  return {
+    date: next.date,
+    time: next.time,
+    partySize: next.partySize,
+    zone: next.zone,
+    walkIn: false,
+    tableIds: namedTableIds,
+    exceptId: current.id,
+    heldTableIds,
+    outOfZone: slotChanged || next.zone !== current.zone ? undefined : resized ? "held" : "any",
+    keeps: slotChanged ? undefined : { startsAt: current.startsAt, endsAt: resized ? undefined : current.endsAt },
+  };
+}
+
+/** The daily cap a move to `date` is held to, or null when none applies: only another date counts (C84). */
+function moveCap(venue: VenueRow, current: ReservationRow, date: string) {
+  const max = venue.maxActivePerGuestPerDay;
+  return date !== current.date && max !== null && current.guestId ? { max, guestId: current.guestId } : null;
+}
+
+/**
  * Where a staff modify puts a `booked` reservation (ADR-0028, sections 3 and 4): the first refusal, thrown, or its
  * service, window and tables. The time rules, the service limits and the daily cap run only when the date or the time
  * changes. It takes the guest-day lock, the planner lock and, for a booking left without tables, the overbooking lock,
@@ -1234,33 +1293,22 @@ async function placeAgain(
   tx: DbTx,
   venue: VenueRow,
   current: ReservationRow,
-  next: { date: string; time: string; zone: string; partySize: number; slotChanged: boolean },
+  storedTime: string,
+  next: SlotQuery,
   namedTableIds: string[] | undefined,
   heldTableIds: string[],
 ) {
-  const { date, time, zone, partySize, slotChanged } = next;
+  const { date, partySize, zone } = next;
   const serviceRows = await tx.select().from(services).where(eq(services.venueId, venue.id));
-  const resized = partySize !== current.partySize;
-  const outOfZone = slotChanged || zone !== current.zone ? undefined : resized ? "held" : "any";
-  const request: SlotRequest = {
-    date,
-    time,
-    partySize,
-    zone,
-    walkIn: false,
-    tableIds: namedTableIds,
-    exceptId: current.id,
-    heldTableIds,
-    outOfZone,
-    keeps: slotChanged ? undefined : { startsAt: current.startsAt, endsAt: resized ? undefined : current.endsAt },
-  };
+  const request = moveRequest(current, storedTime, next, heldTableIds, namedTableIds);
+  const { outOfZone } = request;
   const { service, startsAt, endsAt, reasons, refusal, findTables } = await placeSlot(tx, venue, serviceRows, request);
-  if (reasons.length > 0 || (slotChanged && !service)) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
-  const cap = venue.maxActivePerGuestPerDay;
-  if (date !== current.date && cap !== null && current.guestId) {
+  if (reasons.length > 0 || (!request.keeps && !service)) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
+  const cap = moveCap(venue, current, date);
+  if (cap) {
     const contact = normalizeContact(current.guestContact, venueCountry(venue));
     if (contact) await lockGuestDay(tx, venue.id, contact, date);
-    if ((await guestDayCount(tx, venue.id, current.guestId, date, current.id)) >= cap) {
+    if ((await guestDayCount(tx, venue.id, cap.guestId, date, current.id)) >= cap.max) {
       throw new ReservationError("guest_booking_limit");
     }
   }
@@ -1423,7 +1471,8 @@ export async function modifyReservation(
             tx,
             venue,
             current,
-            { date, time, zone, partySize: input.partySize ?? current.partySize, slotChanged },
+            storedTime,
+            { date, time, zone, partySize: input.partySize ?? current.partySize },
             input.tableIds,
             currentIds,
           )
@@ -1824,6 +1873,7 @@ async function gridAvailability(
   date: string,
   partySize: number,
   zone: string,
+  moving?: Moving,
 ): Promise<Record<string, GridSlot[]>> {
   const result: Record<string, GridSlot[]> = {};
   for (const service of serviceRows) {
@@ -1831,18 +1881,17 @@ async function gridAvailability(
     const { start, end } = serviceWindow(service.openStart, service.openEnd);
     const slots: GridSlot[] = [];
     for (let m = start; m < end; m += venue.slotIntervalMinutes) {
-      const request: SlotRequest = {
+      const query: SlotQuery = {
         date: addDays(date, Math.floor(m / (24 * 60))),
         time: toTime(m % (24 * 60)),
         partySize,
         zone,
-        walkIn: false,
       };
-      const reasons = await evaluateSlot(db, venue, serviceRows, request);
+      const reasons = await evaluateSlot(db, venue, serviceRows, query, moving);
       if (reasons.some((r) => r.code === "outside_hours")) continue;
       slots.push({
-        date: request.date,
-        time: request.time,
+        date: query.date,
+        time: query.time,
         available: reasons.length === 0,
         codes: reasons.map((r) => r.code),
       });
@@ -1852,11 +1901,46 @@ async function gridAvailability(
   return result;
 }
 
-export async function getAvailability(db: Db, venueId: string, date: string, partySize: number): Promise<Record<string, AvailabilitySlot[]>> {
+/** The reservation an availability read leaves out, as it is stored (C92). */
+interface Moving {
+  current: ReservationRow;
+  time: string;
+  tableIds: string[];
+}
+
+export type MovingError = "reservation_not_found" | "invalid_transition";
+
+/** Only a `booked` reservation of this venue can be asked about, as only one can move (C86). */
+async function movingReservation(db: Db, venue: VenueRow, id: string): Promise<Moving | MovingError> {
+  // PostgreSQL takes no NUL in text, so no stored id holds one.
+  if (id.includes("\0")) return "reservation_not_found";
+  const [current] = await db
+    .select()
+    .from(reservations)
+    .where(and(eq(reservations.id, id), eq(reservations.venueId, venue.id)))
+    .limit(1);
+  if (!current) return "reservation_not_found";
+  if (current.status !== "booked") return "invalid_transition";
+  const held = await db
+    .select({ tableId: tableAllocations.tableId })
+    .from(tableAllocations)
+    .where(eq(tableAllocations.reservationId, id));
+  return { current, time: formatTime(current.startsAt, venue.timezone), tableIds: held.map((t) => t.tableId) };
+}
+
+export async function getAvailability(
+  db: Db,
+  venueId: string,
+  date: string,
+  partySize: number,
+  reservationId?: string,
+): Promise<Record<string, AvailabilitySlot[]> | MovingError> {
   const venue = await venueOf(db, venueId);
   if (!venue) return {};
+  const moving = reservationId === undefined ? undefined : await movingReservation(db, venue, reservationId);
+  if (typeof moving === "string") return moving;
   const serviceRows = await db.select().from(services).where(eq(services.venueId, venueId));
-  const grid = await gridAvailability(db, venue, serviceRows, date, partySize, "");
+  const grid = await gridAvailability(db, venue, serviceRows, date, partySize, moving?.current.zone ?? "", moving);
   const result: Record<string, AvailabilitySlot[]> = {};
   for (const [name, slots] of Object.entries(grid)) {
     result[name] = slots.map((s) => ({ time: s.time, available: s.available, type: "free" }));
@@ -1957,7 +2041,6 @@ async function publicSlots(
           time,
           partySize,
           zone: z,
-          walkIn: false,
         });
         if (reasons.length === 0) free.add(time);
       }
@@ -2012,22 +2095,26 @@ export async function publicDays(
 export async function explainSlot(
   db: Db,
   venueId: string,
-  query: { date: string; time: string; partySize: number; zone?: string },
-): Promise<Explanation | null> {
+  query: { date: string; time: string; partySize: number; zone?: string; reservationId?: string },
+): Promise<Explanation | MovingError | null> {
   const venue = await venueOf(db, venueId);
   if (!venue) return null;
+  const { reservationId } = query;
+  const moving = reservationId === undefined ? undefined : await movingReservation(db, venue, reservationId);
+  if (typeof moving === "string") return moving;
   const serviceRows = await db.select().from(services).where(eq(services.venueId, venueId));
-  const zone = query.zone ?? "";
-  const reasons = await evaluateSlot(db, venue, serviceRows, {
-    date: query.date,
-    time: query.time,
-    partySize: query.partySize,
-    zone,
-    walkIn: false,
-  });
+  // A zone left out is the reservation's own, and an empty one is no zone, as on a modify.
+  const zone = query.zone ?? moving?.current.zone ?? "";
+  const reasons = await evaluateSlot(
+    db,
+    venue,
+    serviceRows,
+    { date: query.date, time: query.time, partySize: query.partySize, zone },
+    moving,
+  );
   const nearest: string[] = [];
   if (reasons.length > 0) {
-    const grid = await gridAvailability(db, venue, serviceRows, query.date, query.partySize, zone);
+    const grid = await gridAvailability(db, venue, serviceRows, query.date, query.partySize, zone, moving);
     const asked = toMinutes(query.time);
     const times = new Set(
       Object.values(grid)
@@ -2044,7 +2131,7 @@ export async function explainSlot(
     date: query.date,
     time: query.time,
     partySize: query.partySize,
-    ...(zone ? { zone } : {}),
+    ...(query.zone ? { zone: query.zone } : {}),
     available: reasons.length === 0,
     reasons,
     nearest,
