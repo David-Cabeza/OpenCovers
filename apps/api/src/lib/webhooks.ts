@@ -262,6 +262,7 @@ async function deliverEvent(
     version: event.version,
     occurredAt: event.occurredAt,
     tombstoneHash: event.tombstoneHash,
+    changed: event.changed,
   });
   const timestamp = Math.floor(deps.now().getTime() / 1000);
   try {

@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "../db/schema";
 import { events, idempotencyKeys, reservations, user, venueMemberships } from "../db/schema";
+import { changedFields, type PlacementChange } from "./events";
 import type { EventChannel } from "./origin";
 
 type Db = NodePgDatabase<typeof schema>;
@@ -21,6 +22,8 @@ export interface TraceEntry {
   actor: string | null;
   /** False when the event has no stored origin; `channel` is then derived from `bookedVia` (created) or null. */
   recorded: boolean;
+  /** Only on a `modified` entry that changed the date, time, service, party size, zone or tables (C91). */
+  placement?: PlacementChange;
 }
 
 export interface ReservationTrace {
@@ -118,6 +121,7 @@ export async function getReservationTrace(
       channel: (e.channel as EventChannel | null) ?? (e.type === "created" ? source : null),
       actor: actorLabel(e.channel as EventChannel | null, e.actor, names),
       recorded: e.channel !== null,
+      ...(e.placement && changedFields(e.placement).length > 0 ? { placement: e.placement } : {}),
     })),
   };
 }
