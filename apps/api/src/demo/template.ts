@@ -6,7 +6,7 @@
 // written down. `planReservations` derives them from the day of provisioning. Every guest is invented and uses an
 // example.com address.
 
-import { addDays, localDateTime } from "../lib/time";
+import { addDays, localDateTime, nightOf } from "../lib/time";
 
 export interface ServiceTemplate {
   name: string;
@@ -67,6 +67,11 @@ export interface DemoTemplate {
    * left out of the plan.
    */
   fullService: { day: number; time: string; guestName: string; commentary: string; clearMinutes: number };
+  /**
+   * Bookings of the night before the one running that nobody closed, so the agenda shows its notice. Each stays
+   * `booked`, or `seated` when `seated` is true.
+   */
+  unclosed: { name: string; local: string; time: string; partySize: number; seated: boolean }[];
   pendingInvitation: { role: "read"; email: string };
 }
 
@@ -155,6 +160,11 @@ export const DEMO_TEMPLATE: DemoTemplate = {
   walkIn: { name: "Mesa de barra", partySize: 2 },
   // Tomorrow at 21:00 (the tour names it). `clearMinutes` is wider than the longest turn time, so nothing else holds a table.
   fullService: { day: 1, time: "21:00", guestName: "Cena de empresa", commentary: "Ejemplo de servicio completo", clearMinutes: 150 },
+  unclosed: [
+    { name: "Manuel Rivas", local: "manuel.rivas", time: "20:30", partySize: 2, seated: false },
+    { name: "Beatriz Soto", local: "beatriz.soto", time: "21:00", partySize: 4, seated: true },
+    { name: "Gonzalo Marín", local: "gonzalo.marin", time: "21:30", partySize: 3, seated: false },
+  ],
   pendingInvitation: { role: "read", email: "sala@example.com" },
 };
 
@@ -173,7 +183,7 @@ export function timeInTz(timeZone: string, now: Date = new Date()): string {
 }
 
 export interface PlannedReservation {
-  /** 0 is today. */
+  /** 0 is today, negative is before it. */
   day: number;
   date: string;
   time: string;
@@ -181,6 +191,8 @@ export interface PlannedReservation {
   guestName: string;
   contact: string;
   commentary: string;
+  /** For a past booking: it is seated and left that way. */
+  seated?: boolean;
 }
 
 /** The bookings that fill the agenda, relative to `now`. Deterministic: the same day gives the same plan. */
@@ -223,6 +235,22 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
         commentary: full.commentary,
       });
     });
+  // Counted from the night running, not from today: until the day change, yesterday's date is still tonight.
+  const today = dateInTz(template.venue.timezone, 0, now);
+  const lastNightIsYesterday = nightOf(now, template.config.dayChangeTime, template.venue.timezone) === today;
+  const day = lastNightIsYesterday ? -1 : -2;
+  for (const u of template.unclosed) {
+    plan.push({
+      day,
+      date: addDays(today, day),
+      time: u.time,
+      partySize: u.partySize,
+      guestName: u.name,
+      contact: `${u.local}@example.com`,
+      commentary: "",
+      seated: u.seated,
+    });
+  }
   return plan;
 }
 
@@ -231,13 +259,18 @@ export type Settlement =
   | { index: number; action: "modify"; partySize: number };
 
 /**
- * What happened to the bookings already past today (`created` are the ones that exist, in plan order), plus one
- * change to a booking tomorrow, so the trace of a booking shows more than its creation.
+ * What happened to the bookings already past today (`created` are the ones that exist, in plan order), the seating
+ * of the earlier ones marked `seated`, and one change to a booking tomorrow, so the trace of a booking shows more
+ * than its creation.
  */
-export function settle(created: readonly { day: number; time: string; partySize: number }[], nowHHMM: string): Settlement[] {
+export function settle(
+  created: readonly { day: number; time: string; partySize: number; seated?: boolean }[],
+  nowHHMM: string,
+): Settlement[] {
   const out: Settlement[] = [];
   let n = 0;
   created.forEach((res, index) => {
+    if (res.day < 0 && res.seated) out.push({ index, action: "seated" });
     if (res.day !== 0 || res.time >= nowHHMM) return;
     if (n % 5 === 4) out.push({ index, action: "no_show" });
     else if (n % 5 === 3) out.push({ index, action: "cancel" });

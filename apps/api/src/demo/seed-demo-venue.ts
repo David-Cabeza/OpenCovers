@@ -152,7 +152,7 @@ const onlineBooking = soft(
   "online booking",
 );
 
-const created: { id: string; time: string; partySize: number; day: number }[] = [];
+const created: { id: string; time: string; partySize: number; day: number; seated?: boolean }[] = [];
 for (const p of planReservations(DEMO_TEMPLATE)) {
   const out = soft(
     await api("POST", `${V}/reservations`, {
@@ -167,7 +167,7 @@ for (const p of planReservations(DEMO_TEMPLATE)) {
     }),
     `reservation ${p.date} ${p.time}`,
   );
-  if (out) created.push({ id: out.id, time: out.time, partySize: out.partySize, day: p.day });
+  if (out) created.push({ id: out.id, time: out.time, partySize: out.partySize, day: p.day, seated: p.seated });
 }
 
 for (const s of settle(created, nowHHMM())) {
