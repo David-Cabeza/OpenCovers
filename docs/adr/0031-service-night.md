@@ -1,14 +1,14 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105, GAP. Phases 2 to 7 not built.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
-The owner agreed on 2026-11-30 that this is designed before it is built. This record is design only. Nothing in it is built.
+The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). No code of phases 2 to 7 is built.
 
 ## What changes for the restaurant
 
-Today a table booked for 00:30 on Friday night is filed under Saturday. The host working Friday night does not see it on Friday's agenda, pre-shift sheet or pacing. At midnight the staff app's "today" jumps to Saturday, so the tables seated at 23:30 vanish from the agenda while the guests are still eating. Online guests are about to be offered times after midnight by #505, which files them the same way.
+Today a table booked for 00:30 on Friday night is filed under Saturday. The host working Friday night does not see it on Friday's agenda, pre-shift sheet or pacing. At midnight the staff app's "today" jumps to Saturday, so the tables seated at 23:30 vanish from the agenda while the guests are still eating. Since #505, merged on 2026-11-30, online guests are offered times after midnight (C98), and those bookings are filed the same way.
 
 After this change:
 
@@ -19,14 +19,16 @@ After this change:
 - Blocked dates, the booking horizon and the one-booking-per-guest-per-day limit count nights, not calendar days.
 - Guests see and receive the real clock time. A 00:30 booking still reads "Saturday 26 December, 00:30" in the email and the calendar file.
 
-## Decisions the owner takes
+## Decisions
 
-| # | Decision | Recommendation |
+The owner approved D1, D2, D3, D5, D6 and D7 on 2026-11-30, as written below. D4 was decided before, with #505.
+
+| # | Question | Decision |
 | --- | --- | --- |
 | D1 | Which rule puts a booking on a night? | A fixed day-change time per venue, default 05:00. Not the booking's service (see Options). It decides which night a booking is listed and counted on. It never changes what a client books. |
 | D2 | Can a venue change the day-change time? | Yes, from 00:00 to 08:00, in Setup. 00:00 gives back today's calendar days. The answer warns when a service crosses the new time. |
 | D3 | Do blocked dates, the horizon and the per-guest daily cap count nights? | Yes, all three. Blocking 24 December closes the whole night of the 24th, its 00:30 included, and leaves the 00:30 after the 23rd open. This reverses one line of [ADR-0013](0013-booking-policy.md), which #505 follows for online bookings (see "What the day-change time changes in #505"). Lead time stays on the clock. |
-| D4 | Do online guests get times after midnight? | Already decided: the owner approved #505 on 2026-11-30. It adds an optional `afterMidnight` object to public availability and `/days`, and leaves `times`, `slots`, `status` and `firstTime` as they are. This record builds on that shape and does not put those times anywhere else. |
+| D4 | Do online guests get times after midnight? | Already decided: the owner approved #505 on 2026-11-30, and it is merged (C98). It adds an optional `afterMidnight` object to public availability and `/days`, and leaves `times`, `slots`, `status` and `firstTime` as they are. This record builds on that shape and does not put those times anywhere else. |
 | D5 | What do guest emails, the guest page and the calendar file say for 00:30? | The real calendar date and time, unchanged ("Saturday 26 December, 00:30"). No "Friday night" wording for now. |
 | D6 | What does `date` mean for integrators? | Unchanged everywhere, on writes and on reads. Every reservation gains `serviceDate` (its night). The agenda, search and floor gain an optional `night` parameter, which the staff app and MCP use. No existing parameter changes meaning, because a client that reads a Friday-night list as calendar Friday would act on the wrong day without any error. |
 | D7 | What happens to bookings already stored? | Nothing is rewritten. The night is computed from each booking's start, so old bookings move to their night on the day the change ships. |
@@ -51,7 +53,7 @@ A reservation stores `date` (the calendar date the client sent), `startsAt` and 
 | Pacing across a clock change | Slots after midnight are the night's date plus 24 hours. On the October change a 03:30 slot is read at 02:30, in March at 04:30. | `slotTimestamp` | Verified (pure function) |
 | Search (`GET /reservations/search`), demo bar | Calendar date range. `[D, D+1)` returns the 00:30 of night D-1 and misses the 00:30 of night D. | `searchReservations` | Verified |
 | Staff availability | Lists 00:00 to 00:45 under D with `date` D+1. A service that opens at 00:00 is listed under D+1. | `gridAvailability` | Verified (first part), #498 (second) |
-| Public availability and day strip | On `main`, times after midnight are dropped (`s.date === date`), so guests are never offered them. #505 (open, approved) adds them in a separate `afterMidnight` object and keeps the calendar rules. | `publicDayGrid`, `publicDays` | Verified on `main` |
+| Public availability and day strip | At `54e3b09`, before #505, times after midnight are dropped (`s.date === date`), so guests are never offered them. #505, merged since, adds them in a separate `afterMidnight` object (C98) and keeps the calendar rules. | `publicDayGrid`, `publicDays` | Verified at `54e3b09` |
 | Per-guest daily cap | Counts calendar dates. With a cap of 1, a guest holding 00:30 of night D could also book 20:00 of night D, and was refused 21:00 of night D+1. The guest-day lock is keyed by calendar date. | `guestDayCount`, `lockGuestDay` | Verified |
 | Blocked dates | Blocking D refused 21:00 of night D and accepted 00:15 of night D. Blocking D+1 refused 00:45 of night D. ADR-0013 chose this. | `blockedRange` in `timeReasons` | Verified |
 | Booking horizon | With D the last bookable date, 21:30 of night D passed and 00:00 of night D failed with `beyond_booking_horizon`. Availability shows those times as taken. | `timeReasons` | Verified |
@@ -102,7 +104,7 @@ The engine already knows the day the service opened (`serviceAt`), and a reserva
 - Every write path must set it: create, walk-in, waitlist seat, move, the demo seeding. A backfill must fill old rows from their stored service, with a fallback for services that no longer exist.
 - Inherits A's midnight-service flaw and has the same gap for "now".
 
-### C. One day-change time per venue, night derived from the start (recommended)
+### C. One day-change time per venue, night derived from the start (chosen)
 
 A booking's night is the local date of its start, minus one day when the local time is before the day-change time. A night N spans `[N at the day-change time, N+1 at the day-change time)` in the venue's time zone.
 

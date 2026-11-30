@@ -55,6 +55,8 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 
 A modify that moves a booking answers the codes of a staff create for the new slot, in the create's order, and adds no new code ([ADR-0028](../adr/0028-move-a-reservation.md), C84). Named tables outside the booking's zone answer `invalid_request` on a change of date, time or zone, and on a change of party size for tables the booking does not hold yet; a change of tables alone takes any table of the venue (C85). With `reservationId` (C92), the explanation can also return `guest_booking_limit` as a reason, and both availability reads answer `reservation_not_found` for a reservation the venue does not hold.
 
+Planned in [ADR-0031](../adr/0031-service-night.md) and not built (C103): `beyond_booking_horizon`, `date_blocked` and `guest_booking_limit` will compare the night of a booking's start (C100), not its calendar date, and a move will meet the cap when its night changes. No code is added. The agenda and the floor will answer `invalid_request` for `night` sent with `date`, and search for `nightStart` or `nightEnd` sent with `dateStart` or `dateEnd` (C101).
+
 ## Guest
 
 - `email_required`: the operation needs a guest contact and none was given. Not retryable.
