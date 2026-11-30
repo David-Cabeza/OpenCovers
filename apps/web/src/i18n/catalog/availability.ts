@@ -16,8 +16,11 @@ export default defineMessages({
     "availability.empty.action": "Add services",
     "availability.freeOf": "{free} of {total} free",
     "availability.why": "Why {time} is not available",
+    "availability.whyNextDay": "Why {time} the next day is not available",
     "availability.explainFailed": "Could not load the explanation.",
     "availability.nearest": "Nearest free times",
+    "availability.nextDayTime": "{time}, next day",
+    "availability.nextDayNote": "+1: after midnight, on {date}",
   },
   es: {
     "availability.title": "Disponibilidad",
@@ -34,7 +37,10 @@ export default defineMessages({
     "availability.empty.action": "Añadir servicios",
     "availability.freeOf": "{free} de {total} libres",
     "availability.why": "Por qué {time} no está disponible",
+    "availability.whyNextDay": "Por qué las {time} del día siguiente no están disponibles",
     "availability.explainFailed": "No se pudo cargar la explicación.",
     "availability.nearest": "Horas libres más cercanas",
+    "availability.nextDayTime": "{time}, día siguiente",
+    "availability.nextDayNote": "+1: pasada la medianoche, el {date}",
   },
 });

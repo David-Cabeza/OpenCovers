@@ -74,7 +74,7 @@ describe("AvailabilityView with a service that crosses midnight", () => {
   it("explains a time after midnight on its own date and offers the free times of the same night", async () => {
     const s = setup();
     await s.user.click(await screen.findByRole("button", { name: "00:00, next day" }));
-    const why = await screen.findByRole("dialog", { name: "Why 00:00, next day is not available" });
+    const why = await screen.findByRole("dialog", { name: "Why 00:00 the next day is not available" });
     await within(why).findByText("No table fits 2 guests.");
     expect(s.api.requests.find((r) => r.path.includes("/explain"))?.path).toContain(`date=${NEXT}&time=00:00`);
     expect(within(why).queryByRole("button", { name: "19:00" })).not.toBeInTheDocument();
