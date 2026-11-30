@@ -67,7 +67,7 @@ A reservation stores `date` (the calendar date the client sent), `startsAt` and 
 | Emails | Day from the stored calendar date, time from `startsAt`: "Saturday 26, 00:30". The resend email reads the same. | `notifications.ts`, `link-resend.ts` | Code |
 | Calendar file (ICS) | UTC instants from `startsAt` and `endsAt`. Right as is. | `ics.ts` | Code |
 | Self-service page | Shows the calendar date and time. The change cutoff uses the instant. | `public-booking.ts`, `Manage.tsx` | Code |
-| MCP | `reservation.list` is the calendar agenda. `reservation.search` is the calendar range. The availability tools tell agents to send the slot's date. | `apps/mcp/src/index.ts` | Code |
+| MCP | `reservation.agenda` is the calendar agenda and requires `date`. `reservation.search` is the calendar range and requires `dateStart` and `dateEnd`. `reservation.list` is the authenticated guest's own list and takes no date. The availability tools tell agents to send the slot's date. | `apps/mcp/src/index.ts` | Code |
 | Dietary warning | Counts bookings dated yesterday or later, which already covers a night's tail. | `dietaryValuesHidden` | Code |
 | Staff app night helpers | The move dialog, the availability view and the agenda's first free time work out the night from service hours. | `lib/service-night.ts` (#498) | Code |
 | New-reservation table chips | Read one calendar day's agenda, so a table busy from 23:30 shows free at 00:30 (the API still refuses it). | `new-reservation-dialog.tsx` | #498 |
@@ -133,7 +133,7 @@ The same hazard applies to reads. A client that is correct today pairs the `date
 | Floor `date` becomes the night | Sends `date: Saturday, time: 00:45`, correct today, and gets Sunday 00:45. | Rejected. Add `night` instead. |
 | A service that opens at 00:00 moves to the staff grid of the night before | A client from before #502 that ignores the slot `date` books Friday 00:30 instead of Saturday 00:30. | Rejected. The grid stays by opening day (ADR-0015). |
 | Public times after midnight go into `times` or `slots` with a per-slot `date` | An older widget or a third party pairs them with the date it asked and books the night before. | Rejected. #505's separate `afterMidnight` object carries them. |
-| Pacing counts by night | Its slots already run to the end of the night under the date asked. Only the counts change, and they become right. | Kept. A fix, not a change of meaning. |
+| Pacing counts the night's slots | Its slots already run to the end of the night under the date asked. Only the counts change, and they become right. Amended in section 4: a slot counts every booking that overlaps it, with no night filter. | Kept. A fix, not a change of meaning. |
 | Rules by night (D3) | Changes which times are accepted, never the day of a time a client sends. A refusal is an explicit error. | Kept. Listed under Breaking in the CHANGELOG. |
 
 ## Decision
@@ -144,6 +144,8 @@ We adopt option C with W1.
 2. **The night of an instant.** `nightOf(instant)` is the local date of the instant, minus one day when the local time is before `dayChangeTime`. `nightRange(N)` is `[toTimestamp(N, t), toTimestamp(N+1, t))`. Both live in `lib/time.ts`. Both use wall-clock times, so a night is 23 or 25 hours on a clock-change night and no slot drifts.
 3. **Reads.** Every reservation in every answer gains `serviceDate`, its night. `date` and `time` keep their meaning. No existing query parameter changes meaning.
 4. **Filters.** The agenda and the floor take an optional `night`, and search takes `nightStart` and `nightEnd`, each exclusive of `date` or `dateStart`/`dateEnd` (both sent is `invalid_request`). They filter by `nightRange` on `starts_at`. With `night`, the floor reads a `time` before `dayChangeTime` on the next calendar day. Pacing keeps `date`, which already names a night in its answer, and now counts by `nightRange`, walking each slot as a wall-clock time on its own calendar day. The dietary warning filters by `nightRange` too.
+
+   Amendment 2026-11-30, phase 1: pacing reads no night filter. A service that opens at 00:00 is listed under the day it opens (section 5), while its bookings have the night before as `serviceDate`, so counting by `nightRange` would show 0 covers in its slots. Pacing is meant to count every guest in the room (Consequences). So each slot, walked as a wall-clock instant on its own calendar day, counts every `booked` or `seated` booking whose held interval contains that instant, whatever its night or calendar date. Pacing keeps `date`, its answer shape and its slots. C102 states it. The instant of a wall-clock time comes from the same conversion a create uses, so a slot and a booking made from it agree. That conversion (`toTimestamp`) is off by an hour around a clock change today, which is a separate bug: see the conformance status note on C102.
 5. **Availability.** The staff grid stays by opening day (ADR-0015), with a `date` per slot (#502). A service that opens at 00:00 stays in the grid of the day it opens, while its bookings get the night before as `serviceDate`. The staff app fetches both grids when it shows a night. The public side is #505's: after-midnight times only in `afterMidnight`, with its own `date`. This record adds nothing to the public shape.
 6. **Rules.** Blocked dates, the horizon and the per-guest cap compare `nightOf(start)`. The guest-day lock is keyed by night. "Today" for the horizon and for `past_date` is `nightOf(now)`. Lead time stays on instants. Service weekdays stay as ADR-0015 says.
 7. **Writes.** `date` on create, walk-in and modify stays the calendar date of `time`. A move's cap runs when the night changes, not the calendar date.
@@ -173,7 +175,7 @@ Each phase is one pull request to `main` with its own tests. Estimates are worki
 | --- | --- | --- |
 | 1 | `docs(contract)`: `dayChangeTime`, `serviceDate`, the new `night` parameters, pacing by night, the rules by night, the waitlist, as new GAP cases. This ADR moves to Accepted. | 0.5 |
 | 2 | `feat(api)`: `dayChangeTime` config with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index, `serviceDate` on every reservation answer. Additive only. Demo template sets the field. | 1 |
-| 3 | `feat(api)`: `night` on agenda and floor, `nightStart`/`nightEnd` on search, pacing counts by night on wall-clock slots. Additive. MCP `reservation.list` and `reservation.search` gain the optional parameters. | 1 |
+| 3 | `feat(api)`: `night` on agenda and floor, `nightStart`/`nightEnd` on search, pacing walks wall-clock slots and counts every booking that overlaps each one (amendment to section 4). Additive. MCP `reservation.agenda` gains an optional `night` and `reservation.search` optional `nightStart` and `nightEnd`, and their `date`, `dateStart` and `dateEnd` become optional, since both tools require them today. | 1 |
 | 4 | `feat(api)`: blocked dates, horizon, per-guest cap and the move cap by night. | 1 |
 | 5 | `feat(api)`: waitlist today, seat, link expiry and retention by night. | 0.5 |
 | 6 | `feat(api)`: the public `afterMidnight` of #505 follows the rules by night (section 6) and "today" by `nightOf(now)`. No change of shape. | 0.5 |
@@ -187,7 +189,7 @@ About 6 days in all, after #505. The widget work this record first planned (onli
 
 **Harder.** Every date filter becomes a time range, so a reader who writes `eq(reservations.date, …)` for a new feature gets the old bug back. Phase 2 adds `nightRange` as the one way to filter, and phase 3 leaves no `reservations.date` filter in the code. A service that crosses the day-change time is split. The agenda, search and floor carry two parameters, `date` and `night`, for as long as old clients exist.
 
-**Accepted.** `date` on a reservation stays the calendar date. Clients that want the night read `serviceDate` or ask with `night`. Changing the day-change time re-files the bookings between the two times. A midnight-start service sits in one staff grid and its bookings on the night before. The clock-change bug in pacing is fixed in phase 3 as part of walking slots on wall-clock time.
+**Accepted.** `date` on a reservation stays the calendar date. Clients that want the night read `serviceDate` or ask with `night`. Changing the day-change time re-files the bookings between the two times. A midnight-start service sits in one staff grid and its bookings on the night before. The clock-change drift in pacing, slots after midnight read as the date plus 24 hours, is fixed in phase 3 as part of walking slots on wall-clock time. The hour `toTimestamp` gets wrong around a clock change is a separate bug (amendment to section 4).
 
 ## Alternatives considered
 

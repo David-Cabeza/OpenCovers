@@ -410,9 +410,10 @@ paths:
           is read as `date` plus 24 hours, an hour off when the clock changes
           that night. Once built, `date` names a night (C100) and the answer
           keeps its shape. Each slot is a wall-clock time on its own calendar
-          date, the next one for a time before the service's opening, and
-          `covers` counts the `booked` and `seated` reservations whose
-          `serviceDate` is `date` and whose held interval contains the slot.
+          date, the next one for a time before the service's opening, converted
+          to an instant as a create converts that date and time. `covers` counts
+          every `booked` and `seated` reservation whose held interval contains
+          the slot, with no filter by night or date (C102).
       responses:
         "200":
           description: The slots of each service
