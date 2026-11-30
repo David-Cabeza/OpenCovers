@@ -5,19 +5,19 @@ import type { PublicSlot } from "./api";
 /** Whether the config offers a zone choice: two or more public zones. */
 export const hasZoneChoice = (zones: string[] | undefined): zones is string[] => (zones?.length ?? 0) >= 2;
 
-export interface SlotGroup {
+export interface SlotGroup<S extends PublicSlot = PublicSlot> {
   /** The service heading as the API gave it, or null for the flat list. */
   service: string | null;
-  slots: PublicSlot[];
+  slots: S[];
 }
 
 /**
  * The times as groups. Slots with a `service` form one group per service, in the order the services first
  * appear. With no `service` on any slot there is one group with a null heading: the flat list.
  */
-export function groupSlots(slots: PublicSlot[]): SlotGroup[] {
+export function groupSlots<S extends PublicSlot>(slots: S[]): SlotGroup<S>[] {
   if (!slots.some((slot) => slot.service)) return [{ service: null, slots }];
-  const groups: SlotGroup[] = [];
+  const groups: SlotGroup<S>[] = [];
   for (const slot of slots) {
     const service = slot.service ?? "";
     let group = groups.find((g) => g.service === service);

@@ -428,7 +428,7 @@ app.get("/v1/public/:bookingKey/availability", async (c) => {
   const zone = c.req.query("zone");
   if (zone !== undefined && !zones.includes(zone)) return error(c, "invalid_request");
   const extras = zones.length > 0 || showServiceNames ? { zones, zone, showServiceNames } : undefined;
-  const { times, reason, slots } = await publicTimes(
+  const { times, reason, slots, afterMidnight } = await publicTimes(
     db,
     target.venue.id,
     date,
@@ -436,7 +436,7 @@ app.get("/v1/public/:bookingKey/availability", async (c) => {
     rulesOf(target.settings),
     extras,
   );
-  return c.json({ date, partySize, times, reason, ...(slots ? { slots } : {}) });
+  return c.json({ date, partySize, times, reason, ...(slots ? { slots } : {}), ...(afterMidnight ? { afterMidnight } : {}) });
 });
 
 // The status of each date for a party (ADR-0021, C63). It takes no `zone` (C66): a stray `zone` query is ignored,

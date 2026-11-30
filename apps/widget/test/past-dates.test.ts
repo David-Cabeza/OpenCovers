@@ -9,21 +9,21 @@ const t = translator("en");
 
 function list(times: Parameters<typeof TimeList>[0]["times"]) {
   return renderToStaticMarkup(
-    createElement(TimeList, { times, t, party: 2, name: "t", value: "", onChange: () => {}, explain: () => "" }),
+    createElement(TimeList, { times, t, locale: "en", party: 2, name: "t", value: "", onChange: () => {}, explain: () => "" }),
   );
 }
 
 describe("the time list when a date has no times", () => {
   it("says to choose a date from today for a past date", () => {
-    expect(list({ kind: "loaded", times: [], reason: "past_date" })).toContain("Choose a date from today");
+    expect(list({ kind: "loaded", slots: [], reason: "past_date" })).toContain("Choose a date from today");
   });
 
   it("says it is too far ahead past the horizon", () => {
-    expect(list({ kind: "loaded", times: [], reason: "beyond_horizon" })).toContain("too far ahead");
+    expect(list({ kind: "loaded", slots: [], reason: "beyond_horizon" })).toContain("too far ahead");
   });
 
   it("keeps the no-free-times message for any other empty answer", () => {
-    expect(list({ kind: "loaded", times: [], reason: null })).toContain("No free times left");
+    expect(list({ kind: "loaded", slots: [], reason: null })).toContain("No free times left");
   });
 });
 

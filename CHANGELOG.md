@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Added
 
+- A guest booking online can take the times after midnight of a service that opens on the chosen day. The widget lists them marked **+1**, writes their date below, and books them on that date. `GET /v1/public/{bookingKey}/availability` and `/days` carry them in a new optional `afterMidnight` object with its own `date`; `times`, `slots`, `status` and `firstTime` are unchanged, so an older widget or client books as before (C98). A blocked date, the booking horizon and the per-day cap apply to the calendar date of the time, as for staff.
 - Each slot of `GET /v1/venues/{venueId}/availability` carries `date`, the date to send with its `time` to create or modify a reservation. For a service that runs past midnight, the times after midnight carry the next day, so a client that sends it no longer books them on the previous night (C36). The MCP server passes it through, and the new tool descriptions that say to send it reach users with the next package release.
 - The guided tour of the hosted demo has a fifth step, third in order: move your booking to another time with **Move reservation**. The visitor ticks it, and a sandbox that had finished the four earlier steps now shows 4 of 5.
 - The agenda of the staff app moves a `booked` reservation. **Move reservation** in its row menu picks another date, a zone and a time among those free for both, and can skip the email to the guest. A refused move says why and writes nothing.
