@@ -31,22 +31,14 @@ export function bookingNight(booking: { date: string; time: string; service: str
 }
 
 /**
- * The grid of a date holds the services that open that date, and answers times only. A service that crosses
- * midnight runs into the next date, while every write takes the calendar date: a time earlier than the
- * service's opening is on the next day.
+ * The grid of a night holds the services that open on it. One that crosses midnight runs into the next date, and
+ * each slot's `date` says which of the two its time is on.
  */
-export function nightSlots(night: string, availability: Availability, services: Service[]): [string, NightSlot[]][] {
-  return Object.entries(availability).map(([name, slots]) => {
-    // The grid and the services are two reads: a service gone from the second is taken to open at its first time.
-    const opens = minutesOf(services.find((s) => s.name === name)?.openStart ?? slots[0]?.time ?? "00:00");
-    return [
-      name,
-      slots.map(({ time, available }) => {
-        const nextDay = minutesOf(time) < opens;
-        return { time, available, nextDay, date: calendarDate(night, nextDay) };
-      }),
-    ];
-  });
+export function nightSlots(night: string, availability: Availability): [string, NightSlot[]][] {
+  return Object.entries(availability).map(([name, slots]) => [
+    name,
+    slots.map(({ time, date, available }) => ({ time, date, available, nextDay: date !== night })),
+  ]);
 }
 
 /** Up to `count` free times of the night, nearest to `slot` first. */
