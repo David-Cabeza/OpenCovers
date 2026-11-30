@@ -105,7 +105,7 @@ export function SlotExplanation({
 }
 
 /** A time of the grid, marked when it is after midnight. The button around it says "next day" aloud. */
-export function SlotTime({ slot }: { slot: NightSlot }) {
+export function SlotTime({ slot }: { slot: Pick<NightSlot, "time" | "nextDay"> }) {
   return (
     <>
       {slot.time}

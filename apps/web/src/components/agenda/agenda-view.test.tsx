@@ -551,6 +551,14 @@ describe("moving a booking from the agenda", () => {
       [AGENDA]: (req) => ({
         body: { reservations: req.path.includes(state.current.date) ? [state.current] : [] },
       }),
+      "GET /v1/venues/v1/services": {
+        body: {
+          services: [
+            { name: "lunch", openStart: "13:00", openEnd: "16:00", days: [1, 2, 3, 4, 5, 6, 7] },
+            { name: "dinner", openStart: "20:00", openEnd: "23:00", days: [1, 2, 3, 4, 5, 6, 7] },
+          ],
+        },
+      },
       "GET /v1/venues/v1/availability": {
         body: { availability: { lunch: [{ time: "13:00", available: true, type: "free" }], dinner: [{ time: "20:30", available: true, type: "free" }] } },
       },
