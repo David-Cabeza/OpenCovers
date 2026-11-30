@@ -54,7 +54,7 @@ Each slot of `reservation.availability` carries `date`, the date to send with it
 
 Every reservation the tools return carries `serviceDate`, its night, passed through from the HTTP API ([ADR-0031](../adr/0031-service-night.md), C100). `venue.getConfig` returns `dayChangeTime`, and `venue.setConfig` returns the API's `warnings` (C99); it does not take `dayChangeTime`, as ADR-0031 plans no change to it.
 
-Planned and not built (C101): `reservation.agenda` will take an optional `night` and `reservation.search` optional `nightStart` and `nightEnd`, in a later package release. Until then they take `date`, `dateStart` and `dateEnd`, which are calendar dates and keep that meaning.
+`reservation.agenda` takes `date` or `night`, and `reservation.search` takes `dateStart` and `dateEnd` or `nightStart` and `nightEnd`, sent as those query parameters (C101). `date`, `dateStart` and `dateEnd` are calendar dates, and `night`, `nightStart` and `nightEnd` are service nights, the `serviceDate` of the reservations. All of them are optional in the tool schemas, and the HTTP API refuses a call that sends neither one or both with `invalid_request`. The night arguments are in the source and reach users with the next package release: version 0.3.0 requires `date`, `dateStart` and `dateEnd`.
 
 A tool error reads `API error <status>: <code>` followed by ` (retryable)` or ` (not retryable)`, taken from the `retryable` field of the HTTP error. See [errors.md](errors.md).
 

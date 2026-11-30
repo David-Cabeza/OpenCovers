@@ -30,6 +30,7 @@ import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from
 import {
   addDays,
   nightOf,
+  nightsBounds,
   formatTime,
   isCalendarDate,
   isoWeekday,
@@ -1732,6 +1733,29 @@ export async function searchReservations(
   return withTables(db, rows, venue);
 }
 
+/** The reservations whose `serviceDate` is from `nightStart`, included, to `nightEnd`, excluded (C101). */
+export async function listByNights(
+  db: Db,
+  venueId: string,
+  nightStart: string,
+  nightEnd: string,
+  statuses?: string[],
+): Promise<Reservation[]> {
+  const venue = await venueOf(db, venueId);
+  if (!venue) return [];
+  const { from, to } = nightsBounds(nightStart, nightEnd, venue.dayChangeTime, venue.timezone);
+  const conditions = [eq(reservations.venueId, venueId), gte(reservations.startsAt, from), lt(reservations.startsAt, to)];
+  if (statuses && statuses.length > 0) {
+    conditions.push(inArray(reservations.status, statuses));
+  }
+  const rows = await db.select().from(reservations).where(and(...conditions)).orderBy(reservations.startsAt);
+  const inRange = rows.filter((row) => {
+    const night = nightOf(row.startsAt, venue.dayChangeTime, venue.timezone);
+    return night >= nightStart && night < nightEnd;
+  });
+  return withTables(db, inRange, venue);
+}
+
 export async function getEvents(db: Db, venueId: string, afterId: number, limit: number) {
   const rows = await db
     .select()
@@ -1791,10 +1815,16 @@ export async function getFloorPlan(
   venueId: string,
   date?: string,
   time?: string,
+  night?: string,
 ): Promise<FloorTable[]> {
   const venue = await venueOf(db, venueId);
   if (!venue) return [];
-  const { at: point } = instantOrNow(date, time, venue.timezone);
+  const now = new Date();
+  // With `night`, a time before the day change is on the next calendar date, the current time of day included (C101).
+  const on = night
+    ? addDays(night, (time ?? localDateTime(now, venue.timezone).time) < venue.dayChangeTime ? 1 : 0)
+    : date;
+  const { at: point } = instantOrNow(on, time, venue.timezone, now);
   const allTables = await db
     .select()
     .from(tables)
@@ -1867,31 +1897,40 @@ export async function getPacing(
     .from(tables)
     .where(eq(tables.venueId, venueId));
   const capacity = tablesRows.reduce((sum, t) => sum + t.seats, 0);
-  const activeReservations = await db
-    .select()
+  const grids = servicesRows
+    .filter((service) => servesDate(service, date))
+    .map((service) => {
+      const { start, end } = serviceWindow(service.openStart, service.openEnd);
+      const slots: { time: string; at: Date }[] = [];
+      for (let m = start; m < end; m += venue.slotIntervalMinutes) {
+        slots.push({ time: toTime(m % (24 * 60)), at: slotTimestamp(date, m, venue.timezone) });
+      }
+      return { service: service.name, slots };
+    });
+  const instants = grids.flatMap((grid) => grid.slots.map((slot) => slot.at.getTime()));
+  if (instants.length === 0) return [];
+  // No filter by date or night: a slot counts whoever holds a booking at that instant (C102). The lower bound on the
+  // start only keeps the index range short: a turn time is 8 hours at most, so nothing a day older still holds.
+  const held = await db
+    .select({ partySize: reservations.partySize, startsAt: reservations.startsAt, endsAt: reservations.endsAt })
     .from(reservations)
     .where(
       and(
         eq(reservations.venueId, venueId),
-        eq(reservations.date, date),
         inArray(reservations.status, ACTIVE_STATUSES),
+        gt(reservations.startsAt, new Date(Math.min(...instants) - 24 * 60 * 60_000)),
+        lte(reservations.startsAt, new Date(Math.max(...instants))),
+        gt(reservations.endsAt, new Date(Math.min(...instants))),
       ),
     );
-  const result: PacingService[] = [];
-  for (const service of servicesRows) {
-    if (!servesDate(service, date)) continue;
-    const { start, end } = serviceWindow(service.openStart, service.openEnd);
-    const slots: PacingSlot[] = [];
-    for (let m = start; m < end; m += venue.slotIntervalMinutes) {
-      const point = slotTimestamp(date, m, venue.timezone);
-      const covers = activeReservations
-        .filter((r) => r.startsAt <= point && r.endsAt > point)
-        .reduce((sum, r) => sum + r.partySize, 0);
-      slots.push({ time: toTime(m % (24 * 60)), capacity, covers });
-    }
-    result.push({ service: service.name, slots });
-  }
-  return result;
+  return grids.map((grid) => ({
+    service: grid.service,
+    slots: grid.slots.map(({ time, at }) => ({
+      time,
+      capacity,
+      covers: held.filter((r) => r.startsAt <= at && r.endsAt > at).reduce((sum, r) => sum + r.partySize, 0),
+    })),
+  }));
 }
 
 interface GridSlot {
