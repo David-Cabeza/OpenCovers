@@ -172,6 +172,10 @@ paths:
         - name: date
           in: query
           required: true
+          description: |
+            The day the services listed open on, in the venue time zone. A service that runs past midnight is
+            listed whole under its opening day, so its times after midnight fall on the next calendar date,
+            which each slot's `date` gives (C36).
           schema: { type: string, format: date }
         - name: partySize
           in: query
@@ -3930,8 +3934,16 @@ components:
 
     AvailabilitySlot:
       type: object
-      required: [time, available, type]
+      required: [date, time, available, type]
       properties:
+        date:
+          type: string
+          format: date
+          description: |
+            The calendar date of `time` in the venue time zone, and the date to send with `time` to create or
+            modify a reservation, or to explain the slot. It is the query's `date`, or the day after it for a
+            time after midnight (C36).
+          example: "2026-11-14"
         time:
           type: string
           example: "21:30"

@@ -67,7 +67,8 @@ async function cancel(venue: string, id: string | undefined) {
 async function availability(venue: string, date: string) {
   const res = await call(venue, `/availability?date=${date}&partySize=2`);
   expect(res.status).toBe(200);
-  return ((await res.json()) as { availability: Record<string, { time: string; available: boolean }[]> }).availability;
+  return ((await res.json()) as { availability: Record<string, { date: string; time: string; available: boolean }[]> })
+    .availability;
 }
 
 async function explain(venue: string, date: string, time: string) {
@@ -213,6 +214,48 @@ describe("service weekdays", () => {
     expect(byOpen["13:00"].dayOfWeek).toEqual([`${s}Saturday`, `${s}Sunday`]);
     expect(byOpen["20:00"].dayOfWeek).toHaveLength(7);
     expect(byOpen["22:00"]).toMatchObject({ dayOfWeek: [`${s}Friday`], closes: "02:00" });
+  });
+
+  it("lists each slot with the date that books it, past midnight too", async () => {
+    setClock();
+    // Friday only: sent with the Friday's date, 00:30 would be Thursday night's, which is not served.
+    await seedVenue(
+      "wd-slotdate",
+      "Europe/Madrid",
+      [{ name: "late", openStart: "23:00", openEnd: "01:00", days: [5] }],
+      [2],
+    );
+    const slots = (await availability("wd-slotdate", FRI)).late;
+    expect(slots.map((s) => [s.time, s.date])).toEqual([
+      ["23:00", FRI],
+      ["23:15", FRI],
+      ["23:30", FRI],
+      ["23:45", FRI],
+      ["00:00", SAT],
+      ["00:15", SAT],
+      ["00:30", SAT],
+      ["00:45", SAT],
+    ]);
+    const listed = async (time: string) =>
+      (await availability("wd-slotdate", FRI)).late.find((s) => s.time === time)!;
+
+    for (const { date, time } of slots) {
+      const created = await book("wd-slotdate", date, time);
+      expect(created.status, `create ${date} ${time}`).toBe(200);
+      expect(await listed(time), `listed ${time}`).toMatchObject({ date, available: false });
+      await cancel("wd-slotdate", created.body.id);
+    }
+
+    const early = await listed("23:00");
+    const late = await listed("00:30");
+    const created = await book("wd-slotdate", early.date, early.time);
+    const moved = await call("wd-slotdate", `/reservations/${created.body.id}/modify`, {
+      key: "write-wd-slotdate",
+      method: "POST",
+      body: { date: late.date, time: late.time, version: 1 },
+    });
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({ date: SAT, time: "00:30" });
   });
 
   it("rejects an invalid days list and changes nothing", async () => {

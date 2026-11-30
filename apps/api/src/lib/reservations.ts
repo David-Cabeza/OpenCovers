@@ -176,6 +176,8 @@ export interface Event {
 }
 
 export interface AvailabilitySlot {
+  /** The date a create or modify takes with `time`: for a time after midnight, the day after the date asked. */
+  date: string;
   time: string;
   available: boolean;
   type: string;
@@ -1964,7 +1966,7 @@ export async function getAvailability(
   const grid = await gridAvailability(db, venue, serviceRows, date, partySize, zone, moving);
   const result: Record<string, AvailabilitySlot[]> = {};
   for (const [name, slots] of Object.entries(grid)) {
-    result[name] = slots.map((s) => ({ time: s.time, available: s.available, type: "free" }));
+    result[name] = slots.map((s) => ({ date: s.date, time: s.time, available: s.available, type: "free" }));
   }
   return result;
 }

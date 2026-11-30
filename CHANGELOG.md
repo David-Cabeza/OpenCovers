@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Added
 
+- Each slot of `GET /v1/venues/{venueId}/availability` carries `date`, the date to send with its `time` to create or modify a reservation. For a service that runs past midnight, the times after midnight carry the next day, so a client that sends it no longer books them on the previous night (C36). The MCP server passes it through, and the new tool descriptions that say to send it reach users with the next package release.
 - The guided tour of the hosted demo has a fifth step, third in order: move your booking to another time with **Move reservation**. The visitor ticks it, and a sandbox that had finished the four earlier steps now shows 4 of 5.
 - The agenda of the staff app moves a `booked` reservation. **Move reservation** in its row menu picks another date, a zone and a time among those free for both, and can skip the email to the guest. A refused move says why and writes nothing.
 - With `reservationId`, `GET /v1/venues/{venueId}/availability` takes an optional `zone`, as the explanation does: left out it is the booking's zone, empty is no zone. The list of free times then answers for a move to that zone. Without `reservationId` it is ignored (C92).

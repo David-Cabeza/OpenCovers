@@ -80,6 +80,9 @@ const GUEST_NOTE = " Guest fields are guestName, guestContact and consent, or th
 const RETRY =
   " Pass the same idempotencyKey when you retry after a timeout or an error. Without it a retry is a new write and may create a duplicate.";
 
+const SLOT_DATE =
+  " For a time taken from reservation.availability, send that slot's date with it, which for a time after midnight is the next day.";
+
 const idempotencyKey = (key?: string) => key ?? crypto.randomUUID();
 
 export function createServer(): McpServer {
@@ -90,7 +93,7 @@ export function createServer(): McpServer {
     {
       title: "Availability",
       description:
-        "List available time slots for a venue on a date for a party size, grouped by service (meal period).",
+        "List available time slots for a venue on a date for a party size, grouped by service (meal period). A service that runs past midnight is listed under the day it opens, so to book a slot send the slot's date with its time, not the date you asked about.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string().describe("The venue id."),
@@ -198,7 +201,7 @@ export function createServer(): McpServer {
     {
       title: "Create reservation",
       description:
-        "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + GUEST_NOTE + RETRY,
+        "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + SLOT_DATE + GUEST_NOTE + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -254,7 +257,7 @@ export function createServer(): McpServer {
     {
       title: "Walk-in",
       description:
-        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + GUEST_NOTE + RETRY,
+        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + SLOT_DATE + GUEST_NOTE + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
