@@ -45,8 +45,7 @@ info:
     GAP, or PARTIAL when a first step is built, in
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
-    says, so a client must not send it. The history of a move
-    (docs/adr/0028-move-a-reservation.md, C91) is planned this way.
+    says, so a client must not send it.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
     and `/r`, which are served at the root of the widget origin.
@@ -581,7 +580,9 @@ paths:
         booking's `bookedVia`, which is a staff email for a session). Each entry has the
         `Idempotency-Key` of the write that produced it, or null when the
         write carried none (erasure). For a public booking it is the key the
-        client sent. It holds no guest
+        client sent. The entry of a
+        `modified` event that changed the date, time, service, party size,
+        zone or tables carries `placement` (C91). The trace holds no guest
         data. Events pruned by retention are absent. A reservation of another
         venue fails with `reservation_not_found`.
       parameters:
@@ -4737,23 +4738,18 @@ components:
         occurredAt:
           type: string
           format: date-time
-      x-planned:
-        cases: [C91]
-        adr: docs/adr/0028-move-a-reservation.md
-        description: Not built. Today no event carries `changed`.
-        properties:
-          changed:
-            type: array
-            items:
-              type: string
-              enum: [date, time, service, partySize, zone, tables]
-            description: |
-              On every `modified` event, and only there: the names of the
-              fields whose read value the write changed, in the order of the
-              enum, never their values. Empty when only other fields
-              changed, so it never names consent, rating, the note,
-              reconfirmation or `dietary`. An event written before the field
-              has none, which means unknown: read the reservation.
+        changed:
+          type: array
+          items:
+            type: string
+            enum: [date, time, service, partySize, zone, tables]
+          description: |
+            On `modified` events, and only there (C91): the names of the
+            fields whose read value the write changed, in the order of the
+            enum, never their values. Empty when only other fields changed, so
+            it never names consent, rating, the note, reconfirmation or
+            `dietary`. An event written before the field has none, which means
+            unknown: read the reservation.
 
     ReservationTrace:
       type: object
@@ -4800,26 +4796,21 @@ components:
           description: >
             False when the event was stored without an origin. Then `actor` is null and `channel` is derived
             from the booking's creator for a `created` entry, or null.
-      x-planned:
-        cases: [C91]
-        adr: docs/adr/0028-move-a-reservation.md
-        description: Not built. Today no entry carries `placement`.
-        properties:
-          placement:
-            type: object
-            description: |
-              On the entry of a `modified` event that changed the date, time,
-              service, party size, zone or tables: the values before and
-              after that write. Absent on other entries and on events written
-              before the field. No guest data. Retention deletes it with its
-              event, and erasure leaves it. Not in the feed or a webhook.
-            required: [from, to]
-            properties:
-              from: { $ref: "#/components/schemas/TracePlacement" }
-              to: { $ref: "#/components/schemas/TracePlacement" }
+        placement:
+          type: object
+          description: |
+            On the entry of a `modified` event that changed the date, time,
+            service, party size, zone or tables (C91): the values before and
+            after that write. Absent on other entries and on events written
+            before the field. No guest data. Retention deletes it with its
+            event, and erasure leaves it. Not in the feed or a webhook.
+          required: [from, to]
+          properties:
+            from: { $ref: "#/components/schemas/TracePlacement" }
+            to: { $ref: "#/components/schemas/TracePlacement" }
 
     TracePlacement:
-      description: Planned with C91, not built. One placement of a reservation in its trace.
+      description: One placement of a reservation in its trace, as a read showed it.
       type: object
       required: [date, time, service, partySize, zone, tables]
       properties:
