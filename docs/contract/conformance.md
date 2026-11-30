@@ -514,7 +514,7 @@ Planned in ADR-0031 and not built: C104 holds these times to the rules of their 
 
 ## C99. Day-change time
 
-Specified in [ADR-0031](../adr/0031-service-night.md), decisions D1 and D2. C99 to C105 describe its phases 2 to 6 and are not built.
+Specified in [ADR-0031](../adr/0031-service-night.md), decisions D1 and D2. C99 to C105 describe its phases 2 to 6. C99 and C100 are phase 2, built. C101 to C105 are not built.
 
 `GET /v1/venues/{venueId}/config` reads `dayChangeTime`, `HH:MM` on the 24-hour clock, `05:00` for a venue that never set it. A `PUT` with a value from `00:00` to `08:00`, both included, stores it, and the next read returns it. A `PUT` without the field keeps it. A value after `08:00`, a value not in `HH:MM` (`5:00`, `05:00:00`, `24:00`), `null` and a non-string fail with `invalid_request` and change nothing. Only an `admin` key or role sets it: a `read` or `write` one fails with `forbidden` and the value reads back unchanged. A value in one venue does not touch another. With `00:00` every night is its calendar date, so the rules of C100 to C105 read as calendar dates do.
 

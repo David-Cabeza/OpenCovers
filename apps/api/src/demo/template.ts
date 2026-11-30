@@ -48,7 +48,7 @@ export interface DemoTemplate {
   allDayService: ServiceTemplate;
   tables: TableTemplate[];
   floorItems: FloorItemTemplate[];
-  config: { maxAdvanceDays: number; maxActivePerGuestPerDay: number; overbookingCeiling: number };
+  config: { maxAdvanceDays: number; maxActivePerGuestPerDay: number; overbookingCeiling: number; dayChangeTime: string };
   publicProfile: Record<string, unknown>;
   onlineBooking: Record<string, unknown>;
   guests: GuestTemplate[];
@@ -97,7 +97,7 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { type: "entrance", label: "Entrada", posX: 20, posY: 440, width: 100, height: 24 },
     { type: "plant", label: "", posX: 540, posY: 200, width: 40, height: 40 },
   ],
-  config: { maxAdvanceDays: 90, maxActivePerGuestPerDay: 3, overbookingCeiling: 0 },
+  config: { maxAdvanceDays: 90, maxActivePerGuestPerDay: 3, overbookingCeiling: 0, dayChangeTime: "05:00" },
   publicProfile: {
     publicProfileEnabled: true,
     street: "Calle del Faro 7",

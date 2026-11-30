@@ -29,6 +29,7 @@ import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
 import {
   addDays,
+  nightOf,
   formatTime,
   isCalendarDate,
   isoWeekday,
@@ -143,6 +144,8 @@ export interface Reservation {
   id: string;
   date: string;
   time: string;
+  /** The night of the start (C100). Worked out on every read, never stored. */
+  serviceDate: string;
   service: string;
   zone: string;
   partySize: number;
@@ -939,13 +942,14 @@ function pickCombination(
 
 function toReservation(
   row: typeof reservations.$inferSelect,
-  timezone: string,
+  venue: Pick<VenueRow, "timezone" | "dayChangeTime">,
   tableIds: string[],
 ): Reservation {
   return {
     id: row.id,
     date: row.date,
-    time: formatTime(row.startsAt, timezone),
+    time: formatTime(row.startsAt, venue.timezone),
+    serviceDate: nightOf(row.startsAt, venue.dayChangeTime, venue.timezone),
     service: row.service,
     zone: row.zone,
     partySize: row.partySize,
@@ -973,7 +977,7 @@ function toReservation(
 async function withTables(
   db: Db,
   rows: (typeof reservations.$inferSelect)[],
-  timezone: string,
+  venue: VenueRow,
 ): Promise<Reservation[]> {
   if (rows.length === 0) return [];
   const allocations = await db
@@ -986,7 +990,7 @@ async function withTables(
     held.push(a.tableId);
     byReservation.set(a.reservationId, held);
   }
-  return rows.map((r) => toReservation(r, timezone, (byReservation.get(r.id) ?? []).sort()));
+  return rows.map((r) => toReservation(r, venue, (byReservation.get(r.id) ?? []).sort()));
 }
 
 // An erased booking answers a public replay like a malformed body: nothing of it comes back (C53).
@@ -1224,8 +1228,8 @@ export async function walkIn(
 
 type ReservationRow = typeof reservations.$inferSelect;
 
-function placementOf(row: ReservationRow, timezone: string, tableIds: string[]): Placement {
-  const { date, time, service, partySize, zone, tableIds: tables } = toReservation(row, timezone, [...tableIds].sort());
+function placementOf(row: ReservationRow, venue: VenueRow, tableIds: string[]): Placement {
+  const { date, time, service, partySize, zone, tableIds: tables } = toReservation(row, venue, [...tableIds].sort());
   return { date, time, service, partySize, zone, tables };
 }
 
@@ -1541,8 +1545,8 @@ export async function modifyReservation(
       if (endMoved) await moveLinkExpiry(tx, venueId, id, window.endsAt);
       await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "modify", version: nextVersion });
       const placement = {
-        from: placementOf(current, venue.timezone, currentIds),
-        to: placementOf(updated, venue.timezone, nextTableIds ?? currentIds),
+        from: placementOf(current, venue, currentIds),
+        to: placementOf(updated, venue, nextTableIds ?? currentIds),
       };
       await appendEvents(tx, venueId, [
         { type: "modified", reservationId: id, version: nextVersion, placement, origin: input.origin },
@@ -1676,7 +1680,7 @@ export async function getReservation(db: Db, venueId: string, id: string): Promi
     await db.select().from(reservations).where(and(eq(reservations.id, id), eq(reservations.venueId, venueId))).limit(1)
   )[0];
   if (!row) return null;
-  return (await withTables(db, [row], venue.timezone))[0];
+  return (await withTables(db, [row], venue))[0];
 }
 
 export async function listByDate(db: Db, venueId: string, date: string): Promise<Reservation[]> {
@@ -1687,7 +1691,7 @@ export async function listByDate(db: Db, venueId: string, date: string): Promise
     .from(reservations)
     .where(and(eq(reservations.venueId, venueId), eq(reservations.date, date)))
     .orderBy(reservations.startsAt);
-  return withTables(db, rows, venue.timezone);
+  return withTables(db, rows, venue);
 }
 
 export async function listByPrincipal(
@@ -1704,7 +1708,7 @@ export async function listByPrincipal(
       and(eq(reservations.venueId, venueId), eq(reservations.ownerPrincipal, principal)),
     )
     .orderBy(reservations.startsAt);
-  return withTables(db, rows, venue.timezone);
+  return withTables(db, rows, venue);
 }
 
 export async function searchReservations(
@@ -1725,7 +1729,7 @@ export async function searchReservations(
     conditions.push(inArray(reservations.status, statuses));
   }
   const rows = await db.select().from(reservations).where(and(...conditions)).orderBy(reservations.startsAt);
-  return withTables(db, rows, venue.timezone);
+  return withTables(db, rows, venue);
 }
 
 export async function getEvents(db: Db, venueId: string, afterId: number, limit: number) {

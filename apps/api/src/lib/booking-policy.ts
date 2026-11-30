@@ -9,6 +9,11 @@ export const MAX_ADVANCE_DAYS_MAX = 1000;
 export const MAX_ACTIVE_PER_GUEST_MAX = 100;
 export const BLOCKED_DATES_MAX = 366;
 
+/** `HH:MM` from `00:00` to `08:00`, both included (C99). */
+export function isDayChangeTime(value: unknown): value is string {
+  return typeof value === "string" && /^(0[0-7]:[0-5]\d|08:00)$/.test(value);
+}
+
 export function isMaxAdvanceDays(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_ADVANCE_DAYS_MAX;
 }
