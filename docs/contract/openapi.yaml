@@ -189,11 +189,21 @@ paths:
             Asks about moving this reservation (C92). The grid answers as if
             it did not exist: its tables are free and its covers do not count
             toward the overbooking ceiling. Tables come from the reservation's
-            zone, and for a date other than its own a time is unavailable when
+            zone unless `zone` is given, and for a date other than its own a time is unavailable when
             the guest already holds `maxActivePerGuestPerDay` active bookings
             that date. Each time is evaluated as
             `/venues/{venueId}/availability/explain` evaluates it with the
-            same `reservationId`.
+            same `reservationId` and `zone`.
+          schema: { type: string }
+        - name: zone
+          in: query
+          required: false
+          description: |
+            Read only with `reservationId`, and ignored without it. It means
+            what it means on `/venues/{venueId}/availability/explain`: leaving
+            it out means the reservation's zone, an empty value means no zone,
+            as `zone: ""` does on a modify, and a name means only tables in
+            that zone count (C92).
           schema: { type: string }
       responses:
         "200":

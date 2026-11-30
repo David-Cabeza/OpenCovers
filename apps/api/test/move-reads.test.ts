@@ -104,10 +104,11 @@ async function explain(id: string, asked: Asked = {}) {
   return res.body;
 }
 
-async function grid(date: string, partySize: number, reservationId?: string) {
-  const res = await get(
-    `/availability?date=${date}&partySize=${partySize}${reservationId ? `&reservationId=${reservationId}` : ""}`,
-  );
+async function grid(date: string, partySize: number, reservationId?: string, zone?: string) {
+  const query = new URLSearchParams({ date, partySize: String(partySize) });
+  if (reservationId !== undefined) query.set("reservationId", reservationId);
+  if (zone !== undefined) query.set("zone", zone);
+  const res = await get(`/availability?${query}`);
   expect(res.status).toBe(200);
   const slots = Object.values(res.body.availability).flat() as { time: string; available: boolean }[];
   return new Map(slots.map((s) => [s.time, s.available]));
@@ -247,6 +248,16 @@ describe("C84 and C92 the explanation names the code the move fails with", () =>
   });
 });
 
+// ADR-0028, amendment of 2026-11-28: staff may keep a booking on tables outside its zone.
+async function indoorsFromTerrace() {
+  const r = await booked({ zone: "terrace" });
+  expect((await post(`/reservations/${r.id}/modify`, { tables: ["c"] })).body).toMatchObject({
+    zone: "terrace",
+    tables: ["c"],
+  });
+  return r;
+}
+
 describe("C92 the zone", () => {
   it("is the reservation's own unless the explanation names one, and \"\" names none", async () => {
     await booked({ date: SUN, tables: ["t"] });
@@ -259,16 +270,6 @@ describe("C92 the zone", () => {
     await agrees(r.id, { date: SUN }, "no_suitable_table");
     await agrees(r.id, { date: SUN, zone: "" }, null);
   });
-
-  // ADR-0028, amendment of 2026-11-28: staff may keep a booking on tables outside its zone.
-  async function indoorsFromTerrace() {
-    const r = await booked({ zone: "terrace" });
-    expect((await post(`/reservations/${r.id}/modify`, { tables: ["c"] })).body).toMatchObject({
-      zone: "terrace",
-      tables: ["c"],
-    });
-    return r;
-  }
 
   it("keeps the tables held outside it for a party change at the booking's own time", async () => {
     const r = await indoorsFromTerrace();
@@ -295,6 +296,63 @@ describe("C92 the zone", () => {
     await db.execute(sql`update tables set zone = '' where id = 't'`);
     expect((await grid(SAT, 1, r.id)).get("20:00")).toBe(true);
     await agrees(r.id, { partySize: 1 }, null);
+  });
+});
+
+describe("C92 the grid takes the zone of the move", () => {
+  it("is the reservation's own when left out, and \"\" names none", async () => {
+    await booked({ date: SUN, tables: ["t"] });
+    const r = await booked({ zone: "terrace" });
+    expect((await grid(SUN, 2, r.id)).get("20:00")).toBe(false);
+    expect((await grid(SUN, 2, r.id, "terrace")).get("20:00")).toBe(false);
+    expect((await grid(SUN, 2, r.id, "")).get("20:00")).toBe(true);
+    expect([...(await grid(SUN, 2, r.id, "roof")).values()]).not.toContain(true);
+  });
+
+  it("changes nothing without a reservationId", async () => {
+    await booked({ tables: ["t"] });
+    const plain = await grid(SAT, 2);
+    expect(plain.get("20:00")).toBe(true);
+    for (const zone of ["", "terrace", "roof"]) expect(await grid(SAT, 2, undefined, zone)).toEqual(plain);
+  });
+
+  // The terrace's one table is taken at 13:00 and 20:00, and indoors all is taken at 13:00: each zone refuses its own times.
+  async function split(own: string, date: string) {
+    await reset();
+    await booked({ date, tables: ["t"] });
+    await booked({ date, time: "13:00", tables: ["t"] });
+    await booked({ date, time: "13:00", tables: ["a", "b", "c"], partySize: 8 });
+    return booked({ zone: own, time: own === "terrace" ? "15:00" : "20:00" });
+  }
+
+  it.each([
+    ["into a zone", "", "terrace", SUN],
+    ["out of a zone", "terrace", "", SUN],
+    ["into a zone at the booking's own date", "", "terrace", SAT],
+  ])("lists what the modify does, %s", async (_name, own, zone, date) => {
+    let r = await split(own, date);
+    const times = [...(await grid(date, 2, r.id, zone)).keys()];
+    expect(times.length).toBeGreaterThan(10);
+    const seen = new Set<boolean>();
+    for (const time of times) {
+      r = await split(own, date);
+      const available = (await grid(date, 2, r.id, zone)).get(time)!;
+      const said = await explain(r.id, { date, time, zone });
+      const res = await move(r.id, { date, time, zone });
+      expect(res.status === 200, `modify at ${time}: ${res.body.code}`).toBe(available);
+      expect(said.available, `explain at ${time}`).toBe(available);
+      if (res.status === 200) expect(res.body.zone).toBe(zone);
+      seen.add(available);
+    }
+    expect(seen).toEqual(new Set([true, false]));
+  }, 120_000);
+
+  it("stops exempting the tables held outside the booking's zone", async () => {
+    const r = await indoorsFromTerrace();
+    await db.execute(sql`update tables set zone = 'roof' where id = 'a'`);
+    expect((await grid(SAT, 4, r.id)).get("20:00")).toBe(true);
+    expect((await grid(SAT, 4, r.id, "roof")).get("20:00")).toBe(false);
+    await agrees(r.id, { partySize: 4, zone: "roof" }, "party_size_too_large");
   });
 });
 
