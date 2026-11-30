@@ -599,9 +599,11 @@ function timeReasons(
       },
     });
   }
+  // The horizon and the blocked dates judge the night of the start, not its calendar date (C103).
+  const night = nightOf(startsAt, venue.dayChangeTime, venue.timezone);
   if (!request.walkIn && venue.maxAdvanceDays !== null) {
-    const latest = addDays(localDateTime(new Date(now), venue.timezone).date, venue.maxAdvanceDays);
-    if (request.date > latest) {
+    const latest = addDays(nightOf(new Date(now), venue.dayChangeTime, venue.timezone), venue.maxAdvanceDays);
+    if (night > latest) {
       reasons.push({
         code: "beyond_booking_horizon",
         message: "The date is further ahead than the venue takes bookings.",
@@ -609,7 +611,7 @@ function timeReasons(
       });
     }
   }
-  const blocked = request.walkIn ? undefined : blockedRange(venue.blockedDates, request.date);
+  const blocked = request.walkIn ? undefined : blockedRange(venue.blockedDates, night);
   if (blocked) {
     reasons.push({
       code: "date_blocked",
@@ -817,9 +819,9 @@ async function evaluateSlot(
   const request: SlotRequest = moving
     ? moveRequest(moving.current, moving.time, query, moving.tableIds)
     : { ...query, walkIn: false };
-  const { reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
-  const cap = moving && moveCap(venue, moving.current, query.date);
-  if (cap && (await guestDayCount(db, venue.id, cap.guestId, query.date, moving.current.id)) >= cap.max) {
+  const { startsAt, reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
+  const cap = moving && moveCap(venue, moving.current, startsAt);
+  if (cap && (await guestNightCount(db, venue, cap.guestId, cap.night, moving.current.id)) >= cap.max) {
     reasons.push({
       code: "guest_booking_limit",
       message: "The guest already holds the most bookings the venue allows on that date.",
@@ -1005,28 +1007,30 @@ async function isErased(tx: DbTx, venueId: string, id: string): Promise<boolean>
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Serializes count-then-write of one contact's bookings on one date, until the transaction ends. */
-async function lockGuestDay(tx: DbTx, venueId: string, contact: ContactKey, date: string) {
+/** Serializes count-then-write of one contact's bookings on one night, until the transaction ends. */
+async function lockGuestNight(tx: DbTx, venueId: string, contact: ContactKey, night: string) {
   await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`guest-day:${venueId}:${contact.kind}:${contact.value}:${date}`}, 0))`,
+    sql`select pg_advisory_xact_lock(hashtextextended(${`guest-night:${venueId}:${contact.kind}:${contact.value}:${night}`}, 0))`,
   );
 }
 
-/** The guest's active bookings on a date, `exceptId` left out. */
-async function guestDayCount(tx: Db | DbTx, venueId: string, guestId: string, date: string, exceptId?: string) {
-  const [{ held }] = await tx
-    .select({ held: count() })
+/** The guest's active bookings on a night, `exceptId` left out. */
+async function guestNightCount(tx: Db | DbTx, venue: VenueRow, guestId: string, night: string, exceptId?: string) {
+  const { from, to } = nightsBounds(night, addDays(night, 1), venue.dayChangeTime, venue.timezone);
+  const rows = await tx
+    .select({ startsAt: reservations.startsAt })
     .from(reservations)
     .where(
       and(
-        eq(reservations.venueId, venueId),
+        eq(reservations.venueId, venue.id),
         eq(reservations.guestId, guestId),
-        eq(reservations.date, date),
+        gte(reservations.startsAt, from),
+        lt(reservations.startsAt, to),
         inArray(reservations.status, ACTIVE_STATUSES),
         exceptId ? ne(reservations.id, exceptId) : undefined,
       ),
     );
-  return held;
+  return rows.filter((r) => nightOf(r.startsAt, venue.dayChangeTime, venue.timezone) === night).length;
 }
 
 export async function createReservation(
@@ -1084,8 +1088,9 @@ export async function createReservation(
         throw new ReservationError("guest_booking_limit");
       }
       const cap = request.walkIn ? null : venue.maxActivePerGuestPerDay;
+      const night = nightOf(startsAt, venue.dayChangeTime, venue.timezone);
       // linkGuest also row-locks the guest, but only as a side effect. This lock keeps count-then-insert serial on its own.
-      if (cap !== null && contactKey) await lockGuestDay(tx, venueId, contactKey, input.date);
+      if (cap !== null && contactKey) await lockGuestNight(tx, venueId, contactKey, night);
       if (openCap !== null && contactKey) {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${`online-open:${venueId}:${contactKey.kind}:${contactKey.value}`}, 0))`,
@@ -1097,7 +1102,7 @@ export async function createReservation(
       if (sandbox && guest && (await sandboxGuestsFull(tx as unknown as Db, venueId))) {
         throw new ReservationError("guest_booking_limit");
       }
-      if (cap !== null && guest && (await guestDayCount(tx, venueId, guest.id, input.date)) >= cap) {
+      if (cap !== null && guest && (await guestNightCount(tx, venue, guest.id, night)) >= cap) {
         throw new ReservationError("guest_booking_limit");
       }
       if (openCap !== null && guest) {
@@ -1306,17 +1311,19 @@ function moveRequest(
   };
 }
 
-/** The daily cap a move to `date` is held to, or null when none applies: only another date counts (C84). */
-function moveCap(venue: VenueRow, current: ReservationRow, date: string) {
+/** The cap a move to `startsAt` is held to, or null when none applies: only another night counts (C103). */
+function moveCap(venue: VenueRow, current: ReservationRow, startsAt: Date) {
   const max = venue.maxActivePerGuestPerDay;
-  return date !== current.date && max !== null && current.guestId ? { max, guestId: current.guestId } : null;
+  const night = nightOf(startsAt, venue.dayChangeTime, venue.timezone);
+  const moved = night !== nightOf(current.startsAt, venue.dayChangeTime, venue.timezone);
+  return moved && max !== null && current.guestId ? { max, guestId: current.guestId, night } : null;
 }
 
 /**
  * Where a staff modify puts a `booked` reservation (ADR-0028, sections 3 and 4): the first refusal, thrown, or its
- * service, window and tables. The time rules, the service limits and the daily cap run only when the date or the time
- * changes. It takes the guest-day lock, the planner lock and, for a booking left without tables, the overbooking lock,
- * in that order. The caller holds the reservation's row lock and writes the result. A create takes the guest-day lock
+ * service, window and tables. The time rules and the service limits run only when the date or the time
+ * changes, and the daily cap only when the night does. It takes the guest-night lock, the planner lock and, for a booking
+ * left without tables, the overbooking lock, in that order. The caller holds the reservation's row lock and writes the result. A create takes the guest-night lock
  * while it holds no existing reservation's row, so taking it after the row closes no cycle.
  */
 async function placeAgain(
@@ -1328,17 +1335,17 @@ async function placeAgain(
   namedTableIds: string[] | undefined,
   heldTableIds: string[],
 ) {
-  const { date, partySize, zone } = next;
+  const { partySize, zone } = next;
   const serviceRows = await tx.select().from(services).where(eq(services.venueId, venue.id));
   const request = moveRequest(current, storedTime, next, heldTableIds, namedTableIds);
   const { outOfZone } = request;
   const { service, startsAt, endsAt, reasons, refusal, findTables } = await placeSlot(tx, venue, serviceRows, request);
   if (reasons.length > 0 || (!request.keeps && !service)) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
-  const cap = moveCap(venue, current, date);
+  const cap = moveCap(venue, current, startsAt);
   if (cap) {
     const contact = normalizeContact(current.guestContact, venueCountry(venue));
-    if (contact) await lockGuestDay(tx, venue.id, contact, date);
-    if ((await guestDayCount(tx, venue.id, cap.guestId, date, current.id)) >= cap.max) {
+    if (contact) await lockGuestNight(tx, venue.id, contact, cap.night);
+    if ((await guestNightCount(tx, venue, cap.guestId, cap.night, current.id)) >= cap.max) {
       throw new ReservationError("guest_booking_limit");
     }
   }
@@ -2038,7 +2045,7 @@ const freeTimes = (slots: GridSlot[]) => [...new Set(slots.filter((s) => s.avail
 
 // The one availability computation of the public channel, shared by `publicTimes` and `publicDays`. `slots` start on
 // `date`. `late` are the starts after midnight of the services that open on it, which are dated the next day (C98).
-// A date before today has none: its night is not offered.
+// A date before the calendar today has none: its night is not offered.
 async function publicDayGrid(
   db: Db,
   view: PublicChannelView,
@@ -2049,11 +2056,13 @@ async function publicDayGrid(
   const grid = Object.values(await gridAvailability(db, venue, serviceRows, date, partySize, "")).flat();
   const slots = grid.filter((s) => s.date === date);
   const times = freeTimes(slots);
-  const today = localDateTime(new Date(), venue.timezone).date;
-  const late = date < today ? [] : grid.filter((s) => s.date !== date);
+  const now = new Date();
+  // `late` still goes by the calendar date. The reasons go by the current night, as the horizon of a create does.
+  const late = date < localDateTime(now, venue.timezone).date ? [] : grid.filter((s) => s.date !== date);
+  const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
   let reason: PublicEmptyReason | null = null;
-  if (times.length === 0 && date < today) reason = "past_date";
-  else if (times.length === 0 && venue.maxAdvanceDays !== null && date > addDays(today, venue.maxAdvanceDays)) {
+  if (times.length === 0 && date < tonight) reason = "past_date";
+  else if (times.length === 0 && venue.maxAdvanceDays !== null && date > addDays(tonight, venue.maxAdvanceDays)) {
     reason = "beyond_horizon";
   }
   return { times, reason, slots, late };
