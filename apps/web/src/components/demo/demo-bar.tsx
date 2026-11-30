@@ -67,10 +67,10 @@ function ViewSwitch({ bookingKey, widgetOrigin }: { bookingKey: string | null; w
   );
 }
 
-type StepId = "book" | "agenda" | "cancel" | "rule";
+type StepId = "book" | "agenda" | "move" | "cancel" | "rule";
 
 /** Steps the app cannot read from anywhere, so the visitor ticks them. */
-const MANUAL: StepId[] = ["agenda", "rule"];
+const MANUAL: StepId[] = ["agenda", "move", "rule"];
 
 const STORAGE_PREFIX = "oc-demo-checklist:";
 
@@ -113,8 +113,8 @@ function writeTicked(venueId: string, ticked: StepId[]) {
 }
 
 /**
- * Booking and cancelling are read from the bookings the guest widget made. "Find it in the agenda and open its trace"
- * and "try the double booking" cannot be read from anywhere, so the visitor ticks them. The seed marks tomorrow at
+ * Booking and cancelling are read from the bookings the guest widget made. "Find it in the agenda and open its trace",
+ * "move it" and "try the double booking" cannot be read from those bookings, so the visitor ticks them. The seed marks tomorrow at
  * 21:00 as full (`fullService` in the demo template), and the last step names that time.
  */
 function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.ReactNode; switcher: React.ReactNode }) {
@@ -168,6 +168,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   const done: Record<StepId, boolean> = {
     book: booked,
     agenda: ticked.includes("agenda"),
+    move: ticked.includes("move"),
     cancel: cancelled,
     rule: ticked.includes("rule"),
   };
@@ -205,6 +206,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   const steps: { id: StepId; text: string; action?: React.ReactNode }[] = [
     { id: "book", text: t("demo.tour.book") },
     { id: "agenda", text: t("demo.tour.agenda"), action: manual("agenda", openButton(t("demo.tour.openAgenda"), mineDay)) },
+    { id: "move", text: t("demo.tour.move"), action: manual("move", openButton(t("demo.tour.openAgenda"), mineDay)) },
     { id: "cancel", text: t("demo.tour.cancel") },
     { id: "rule", text: t("demo.tour.rule"), action: manual("rule", openButton(t("demo.tour.openTomorrow"), shiftIso(todayIso(), 1))) },
   ];

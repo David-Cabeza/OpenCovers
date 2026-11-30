@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Added
 
+- The guided tour of the hosted demo has a fifth step, third in order: move your booking to another time with **Move reservation**. The visitor ticks it, and a sandbox that had finished the four earlier steps now shows 4 of 5.
 - The agenda of the staff app moves a `booked` reservation. **Move reservation** in its row menu picks another date, a zone and a time among those free for both, and can skip the email to the guest. A refused move says why and writes nothing.
 - With `reservationId`, `GET /v1/venues/{venueId}/availability` takes an optional `zone`, as the explanation does: left out it is the booking's zone, empty is no zone. The list of free times then answers for a move to that zone. Without `reservationId` it is ignored (C92).
 - Every `modified` event, in the feed and in webhooks, carries `changed`: the names of the placement fields the write changed (`date`, `time`, `service`, `partySize`, `zone`, `tables`), never their values, and an empty list when none did. The reservation's trace shows `placement`, the values before and after, on the entries that changed one. Events written before this have neither. Retention deletes the history with its event, and erasure leaves it, because it holds no guest data (C91). Upgrading runs a migration that adds one nullable column to `events`. The staff app shows no history of a move yet.
