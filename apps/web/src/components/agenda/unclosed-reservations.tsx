@@ -120,6 +120,11 @@ export function UnclosedReservations({
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
+          // Not on a button: the Enter that opened the dialog, pressed again, would close the first reservation for good.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            list.current?.querySelector<HTMLElement>("[data-unclosed]")?.focus();
+          }}
           onCloseAutoFocus={(event) => {
             // The notice is gone with the last open reservation, and "go to that day" leaves it behind.
             if (!viewingDay.current && reservations.length > 0) return;
