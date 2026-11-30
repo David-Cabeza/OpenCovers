@@ -20,7 +20,8 @@ type Phase =
   | { kind: "unavailable" }
   | { kind: "load-failed" }
   | { kind: "booking"; config: PublicConfig }
-  | { kind: "done"; config: PublicConfig; created: Created }
+  // `night` is the chosen day when the booked time is after its midnight, so on the next date.
+  | { kind: "done"; config: PublicConfig; created: Created; night: string | null }
   | { kind: "waitlisted"; joined: Joined };
 
 type Times =
@@ -94,13 +95,13 @@ export function App({ api, t, locale }: { api: PublicApi; t: Translate; locale: 
           t={t}
           locale={locale}
           config={phase.config}
-          onDone={(created) => setPhase({ kind: "done", config: phase.config, created })}
+          onDone={(created, night) => setPhase({ kind: "done", config: phase.config, created, night })}
           onWaitlisted={(joined) => setPhase({ kind: "waitlisted", joined })}
         />
       )}
       {phase.kind === "booking" && phase.config.linkResend && <LostLink api={api} t={t} />}
       {phase.kind === "waitlisted" && <WaitlistJoined t={t} locale={locale} joined={phase.joined} />}
-      {phase.kind === "done" && <Confirmation t={t} locale={locale} created={phase.created} />}
+      {phase.kind === "done" && <Confirmation t={t} locale={locale} created={phase.created} night={phase.night} />}
     </main>
   );
 }
@@ -110,7 +111,7 @@ function BookingForm(props: {
   t: Translate;
   locale: string;
   config: PublicConfig;
-  onDone(created: Created): void;
+  onDone(created: Created, night: string | null): void;
   onWaitlisted(joined: Joined): void;
 }) {
   const { api, t, locale, config, onDone, onWaitlisted } = props;
@@ -274,7 +275,7 @@ function BookingForm(props: {
     setSending({ kind: "checking" });
     const result = await submit({ date: slot.date, time: slot.time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
     setSending(null);
-    if (result.ok) return onDone(result.value);
+    if (result.ok) return onDone(result.value, slot.nextDay ? date : null);
     const explanation = explain(result.failure);
     setNotice(explanation);
     if (explanation.back === "time") {
@@ -456,8 +457,8 @@ function BookingForm(props: {
       </button>
     );
     const rows = [
-      { label: t("field.date"), value: formatDate(when.date, locale) },
-      { label: t("field.time"), value: when.time, hint: nightOf },
+      { label: t("field.date"), value: formatDate(when.date, locale), hint: nightOf },
+      { label: t("field.time"), value: when.time },
       { label: t("field.party"), value: partyLabel(partySize) },
       ...(zone ? [{ label: t("zone.label"), value: zone }] : []),
     ];
@@ -697,7 +698,8 @@ export function TimeList(props: {
   );
 }
 
-function Confirmation({ t, locale, created }: { t: Translate; locale: string; created: Created }) {
+function Confirmation(props: { t: Translate; locale: string; created: Created; night: string | null }) {
+  const { t, locale, created, night } = props;
   const { reservation, selfServiceToken } = created;
   const [copied, setCopied] = useState(false);
   const ids = useId();
@@ -712,6 +714,7 @@ function Confirmation({ t, locale, created }: { t: Translate; locale: string; cr
           party,
           name: reservation.guest.name,
         })}
+        {night && <span className="block text-sm text-muted">{t("summary.nightOf", { date: formatDate(night, locale) })}</span>}
       </p>
       <p className="text-muted">{t("done.contact", { contact: reservation.guest.contact })}</p>
       {link ? (

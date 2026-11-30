@@ -30,7 +30,7 @@ const config: PublicConfig = {
 type Answer = Omit<PublicAvailability, "reason">;
 
 /** `today` answers as given, with the matching `/days` entry. */
-function setup(answer: Answer, first: Partial<PublicDay> = {}) {
+function setup(answer: Answer, first: Partial<PublicDay> = {}, { books = false } = {}) {
   const created: BookingFields[] = [];
   const api = {
     config: async () => ({ ok: true as const, value: config }),
@@ -52,6 +52,10 @@ function setup(answer: Answer, first: Partial<PublicDay> = {}) {
     }),
     create: async (_key: string, fields: BookingFields) => {
       created.push(fields);
+      if (books) {
+        const reservation = { date: fields.date, time: fields.time, partySize: fields.partySize, guest: { name: "Ana", contact: "a***@example.com" } };
+        return { ok: true as const, value: { reservation, selfServiceToken: null } };
+      }
       return { ok: false as const, failure: { kind: "error" as const, code: "invalid_request", retryable: false } };
     },
   } as unknown as PublicApi;
@@ -92,12 +96,27 @@ describe("times after midnight in the widget", () => {
     await user.click(await radio(nextDay("00:00")));
     await user.click(screen.getByRole("button", { name: t("action.continue") }));
     await screen.findByRole("heading", { name: t("step.summary") });
-    expect(screen.getByText(formatDate(tomorrow, "en"))).toBeTruthy();
-    expect(screen.getByText(t("summary.nightOf", { date: formatDate(today, "en") }))).toBeTruthy();
+    // Under the date, which is the line that surprises: not the day the guest chose.
+    const dateRow = screen.getByText(formatDate(tomorrow, "en")).closest("li")!;
+    expect(within(dateRow).getByText(t("summary.nightOf", { date: formatDate(today, "en") }))).toBeTruthy();
     await fillAndBook(user);
     await waitFor(() => expect(created).toHaveLength(1), { timeout: 8000 });
     expect(created[0]).toMatchObject({ date: tomorrow, time: "00:00" });
   }, 20000);
+
+  it("says on the confirmation which night it is, and only for a time after midnight", async () => {
+    const user = userEvent.setup();
+    const nightOf = t("summary.nightOf", { date: formatDate(today, "en") });
+    for (const [name, after] of [[nextDay("00:00"), true], ["23:30", false]] as const) {
+      setup(night, {}, { books: true });
+      await user.click(await radio(name));
+      await user.click(screen.getByRole("button", { name: t("action.continue") }));
+      await fillAndBook(user);
+      await screen.findByRole("heading", { name: t("done.title") }, { timeout: 8000 });
+      expect(screen.queryByText(nightOf) !== null).toBe(after);
+      cleanup();
+    }
+  }, 30000);
 
   it("keeps the same clock time of the chosen day apart from the next day's", async () => {
     const user = userEvent.setup();

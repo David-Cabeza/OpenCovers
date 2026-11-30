@@ -1172,7 +1172,7 @@ const pt: Record<MessageId, string> = {
   "zone.any": "Qualquer zona",
   "times.withZones": "{time}, zonas com mesa: {zones}",
   "times.nextDay": "{time}, dia seguinte",
-  "times.nextDayNote": "+1: depois da meia-noite, no dia {date}",
+  "times.nextDayNote": "+1: depois da meia-noite, {date}",
   "party.large": "Para grupos de mais de {n} pessoas, ligue para o restaurante.",
   "party.largePhone": "Para grupos de mais de {n} pessoas, ligue para o {phone}.",
   "action.continue": "Continuar",
