@@ -265,6 +265,32 @@ describe("AgendaView actions", () => {
     expect(await screen.findByText("Pat")).toBeInTheDocument();
   });
 
+  // The grid of a night ends after midnight, and the dialog books on the agenda's calendar day: such a time as the
+  // default would book the night before.
+  it("does not start a new reservation on a time after midnight", async () => {
+    window.history.replaceState(null, "", "/?date=2030-01-01");
+    const slot = (time: string, available: boolean) => ({ time, available, type: "free" });
+    const { user } = setup(reservation(), {
+      "GET /v1/venues/v1/availability": {
+        body: { availability: { dinner: [slot("23:30", false), slot("00:30", true)], late: [slot("21:00", true)] } },
+      },
+      "GET /v1/venues/v1/services": {
+        body: {
+          services: [
+            { name: "dinner", openStart: "19:00", openEnd: "01:00", days: [2] },
+            { name: "late", openStart: "21:00", openEnd: "23:00", days: [2] },
+          ],
+        },
+      },
+      [TABLES_ROUTE]: { body: { tables: TABLES } },
+    });
+    await screen.findByText("Jane Doe");
+    await user.click(screen.getByRole("button", { name: "New reservation" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText("Time")).toHaveValue("21:00"));
+  });
+
   it("does not offer a new reservation on a past day", async () => {
     window.history.replaceState(null, "", "/?date=2020-01-01");
     setup(reservation());

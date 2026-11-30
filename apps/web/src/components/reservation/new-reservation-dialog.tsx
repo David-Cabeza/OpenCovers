@@ -43,6 +43,8 @@ interface NewReservationDialogProps {
   date: string;
   time: string;
   partySize: number;
+  /** Set when the time is after midnight: the date of the service, the day before `date`. */
+  nightOf?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Show a time field, for callers that open the dialog without a chosen slot. */
@@ -54,6 +56,7 @@ export function NewReservationDialog({
   date,
   time: initialTime,
   partySize,
+  nightOf,
   open,
   onOpenChange,
   timeEditable = false,
@@ -191,7 +194,9 @@ export function NewReservationDialog({
         <DialogHeader>
           <DialogTitle>{t("reservation.new.title")}</DialogTitle>
           <DialogDescription>
-            {t("reservation.new.description", { date: longDate(date), time })}
+            {nightOf
+              ? t("reservation.new.descriptionNextDay", { date: longDate(date), time, night: longDate(nightOf) })
+              : t("reservation.new.description", { date: longDate(date), time })}
           </DialogDescription>
         </DialogHeader>
 

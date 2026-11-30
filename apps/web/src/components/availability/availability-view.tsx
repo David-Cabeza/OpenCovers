@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useAvailability } from "@/hooks/use-availability";
+import { useServices } from "@/hooks/use-services";
 import { useT } from "@/i18n";
-import { longDate } from "@/lib/date";
+import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
-import type { AvailabilitySlot } from "@/lib/api";
-import { SlotExplanation } from "@/components/availability/slot-explanation";
+import { nightSlots, type NightSlot } from "@/lib/service-night";
+import { SlotExplanation, SlotTime } from "@/components/availability/slot-explanation";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 
 export function AvailabilityView({ venueId }: { venueId: string }) {
@@ -21,11 +22,15 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
   const nav = useNavigation();
   const [date, setDate] = useDayParam();
   const [partySize, setPartySize] = useState(2);
-  const [slot, setSlot] = useState<{ time: string } | null>(null);
-  const { data, isPending, isError, error, isRefetching, refetch } = useAvailability(venueId, date, partySize);
+  const [slot, setSlot] = useState<NightSlot | null>(null);
+  const grid = useAvailability(venueId, date, partySize);
+  // The grid answers times only: each service's opening says which of them are after midnight.
+  const opening = useServices(venueId);
+  const isPending = grid.isPending || opening.isPending;
+  const failed = [grid, opening].find((q) => q.isError && !q.data);
 
-  const availability = data?.availability ?? {};
-  const services = Object.entries(availability);
+  const services = nightSlots(date, grid.data?.availability ?? {}, opening.data?.services ?? []);
+  const night = services.flatMap(([, slots]) => slots);
 
   return (
     <div className="space-y-6">
@@ -72,8 +77,13 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
 
       {isPending ? (
         <Loading><Skeleton className="h-64 w-full" /></Loading>
-      ) : isError && !data ? (
-        <LoadError what={t("availability.loadWhat")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
+      ) : failed ? (
+        <LoadError
+          what={t("availability.loadWhat")}
+          error={failed.error}
+          retrying={failed.isRefetching}
+          onRetry={() => void failed.refetch()}
+        />
       ) : services.length === 0 ? (
         <EmptyState
           icon={CalendarXIcon}
@@ -97,7 +107,8 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
               date={date}
               partySize={partySize}
               slots={slots}
-              onSelect={(time) => setSlot({ time })}
+              night={night}
+              onSelect={setSlot}
             />
           ))}
         </div>
@@ -105,7 +116,8 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
 
       <NewReservationDialog
         venueId={venueId}
-        date={date}
+        date={slot?.date ?? date}
+        nightOf={slot?.nextDay ? date : undefined}
         time={slot?.time ?? ""}
         partySize={partySize}
         open={Boolean(slot)}
@@ -121,14 +133,18 @@ function ServiceSlots({
   date,
   partySize,
   slots,
+  night,
   onSelect,
 }: {
   service: string;
   venueId: string;
+  /** The date of the grid: the night these slots belong to. */
   date: string;
   partySize: number;
-  slots: AvailabilitySlot[];
-  onSelect: (time: string) => void;
+  slots: NightSlot[];
+  /** Every slot of the date, whatever its service. */
+  night: NightSlot[];
+  onSelect: (slot: NightSlot) => void;
 }) {
   const t = useT();
   const free = slots.filter((s) => s.available).length;
@@ -147,23 +163,29 @@ function ServiceSlots({
               key={slot.time}
               type="button"
               variant="outline"
-              onClick={() => onSelect(slot.time)}
-              className="h-10 coarse:h-11 border-primary/30 tabular-nums text-primary hover:border-primary hover:bg-accent"
+              aria-label={slot.nextDay ? t("availability.nextDayTime", { time: slot.time }) : undefined}
+              onClick={() => onSelect(slot)}
+              className="h-10 coarse:h-11 gap-0.5 px-1 border-primary/30 tabular-nums text-primary hover:border-primary hover:bg-accent"
             >
-              {slot.time}
+              <SlotTime slot={slot} />
             </Button>
           ) : (
             <SlotExplanation
               key={slot.time}
               venueId={venueId}
-              date={date}
-              time={slot.time}
+              slot={slot}
+              night={night}
               partySize={partySize}
               onPickNearest={onSelect}
             />
           ),
         )}
       </div>
+      {slots.some((s) => s.nextDay) && (
+        <p className="px-1 text-sm text-muted-foreground">
+          {t("availability.nextDayNote", { date: longDate(shiftIso(date, 1)) })}
+        </p>
+      )}
     </section>
   );
 }

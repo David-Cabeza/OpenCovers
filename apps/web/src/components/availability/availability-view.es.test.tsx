@@ -22,6 +22,7 @@ describe("AvailabilityView in Spanish", () => {
         },
       },
       "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      "GET /v1/venues/v1/services": { body: { services: [{ name: "dinner", openStart: "20:00", openEnd: "23:00", days: [1] }] } },
     });
     renderWithApp(<AvailabilityView venueId="v1" />);
 

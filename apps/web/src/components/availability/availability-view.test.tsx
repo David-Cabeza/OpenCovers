@@ -16,8 +16,13 @@ const AVAILABILITY = {
   ],
 };
 
+const SERVICES = {
+  "GET /v1/venues/v1/services": { body: { services: [{ name: "dinner", openStart: "20:00", openEnd: "23:00", days: [1] }] } },
+};
+
 function setup() {
   const api = mockApi({
+    ...SERVICES,
     [ROUTE]: { body: { availability: AVAILABILITY } },
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
   });
@@ -33,6 +38,7 @@ function setup2(explain: { status?: number; body?: unknown } = {
   },
 }) {
   const api = mockApi({
+    ...SERVICES,
     [ROUTE]: { body: { availability: AVAILABILITY } },
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
     [EXPLAIN]: explain,
@@ -112,7 +118,7 @@ describe("AvailabilityView", () => {
   });
 
   it("points the host to Settings when no service is configured", async () => {
-    mockApi({ [ROUTE]: { body: { availability: {} } } });
+    mockApi({ ...SERVICES, [ROUTE]: { body: { availability: {} } } });
     renderWithApp(<AvailabilityView venueId="v1" />);
     expect(await screen.findByText("No services configured")).toBeInTheDocument();
   });

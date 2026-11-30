@@ -36,6 +36,7 @@ import { LoadError } from "@/components/load-error";
 import { StaleNotice } from "@/components/stale-notice";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useAvailability } from "@/hooks/use-availability";
+import { useServices } from "@/hooks/use-services";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
 import { useT, type MessageKey } from "@/i18n";
@@ -44,6 +45,7 @@ import { longDate, nowTime, todayIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { rememberReservation } from "@/lib/reservation-cache";
+import { nightSlots } from "@/lib/service-night";
 import { guestInitials } from "@/lib/format";
 
 type RowAction =
@@ -111,11 +113,13 @@ export function AgendaView({ venueId }: { venueId: string }) {
 
   // Only asked for while the dialog is open: the first free time of the day is its default.
   const { data: availability } = useAvailability(newOpen ? venueId : null, date, 2);
+  const { data: opening } = useServices(newOpen ? venueId : null);
   const isToday = date === todayIso();
   const isPast = date < todayIso();
-  const firstFree = Object.values(availability?.availability ?? {})
-    .flat()
-    .find((slot) => slot.available)?.time;
+  // The dialog books on `date`, so a time of the grid that is after midnight is no default for it.
+  const firstFree = nightSlots(date, availability?.availability ?? {}, opening?.services ?? [])
+    .flatMap(([, slots]) => slots)
+    .find((slot) => slot.available && !slot.nextDay)?.time;
   const newTime = isToday ? openedAt : (firstFree ?? "20:00");
 
   const invalidate = () => {
