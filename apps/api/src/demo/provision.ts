@@ -173,7 +173,7 @@ async function build(
   const online = must(await setOnlineBooking(db, venueId, booking), "online booking");
 
   const plan = planReservations(template, now);
-  const created: { id: string; day: number; time: string; partySize: number }[] = [];
+  const created: { id: string; day: number; time: string; partySize: number; seated?: boolean }[] = [];
   for (const [n, p] of plan.entries()) {
     const result: WriteResult = await createReservation(
       db,
@@ -193,7 +193,7 @@ async function build(
       `demo-${venueId}-create-${n}`,
     );
     // A slot the engine refuses (a service is not open at that time of day) is skipped, as the HTTP seed does.
-    if (result.ok) created.push({ id: result.id, day: p.day, time: p.time, partySize: p.partySize });
+    if (result.ok) created.push({ id: result.id, day: p.day, time: p.time, partySize: p.partySize, seated: p.seated });
   }
 
   for (const [n, s] of settle(created, timeInTz(tz, now)).entries()) {

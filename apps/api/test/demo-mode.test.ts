@@ -17,6 +17,7 @@ import {
   demoSandboxes,
   guests,
   reservations,
+  sentEmails,
   services,
   tables,
   user,
@@ -51,6 +52,7 @@ import {
 } from "../src/lib/public-challenge";
 import { createRateLimiter, DEFAULT_RULES, rateLimitConfigFromEnv, rulesFor } from "../src/lib/rate-limit";
 import { createReservation } from "../src/lib/reservations";
+import { addDays, nightOf, toTimestamp } from "../src/lib/time";
 import { setConfig } from "../src/lib/venue";
 
 const DEMO_ENV = { DEMO_MODE: "1" };
@@ -251,6 +253,38 @@ describe("sandbox provisioning", () => {
     const detail = await app.request(`/v1/venues/${venueId}/reservations/${booked!.id}`, json(cookie));
     expect(((await detail.json()) as { bookedVia: string }).bookedVia).toBe("widget");
   });
+
+  // The agenda's notice searches the nights before the one running, so after midnight "yesterday" is still tonight.
+  it.each(["00:30", "04:59", "05:00", "12:00", "23:30"])(
+    "leaves a booked and a seated booking on an earlier night when built at %s",
+    async (clock) => {
+      const { timezone } = DEMO_TEMPLATE.venue;
+      const { account, cookie } = await signInWithMagicLink(freshEmail());
+      await purgeVenue(db, (await sandboxOf(account.email))!.venueId);
+      const now = toTimestamp(dateInTz(timezone, 0), clock, timezone);
+      sent.length = 0;
+      const mailed = vi.fn(async () => new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", mailed);
+
+      const { venueId } = await provisionSandbox(db, account.id, { now });
+
+      const night = nightOf(now, DEMO_TEMPLATE.config.dayChangeTime, timezone);
+      const res = await app.request(
+        `/v1/venues/${venueId}/reservations/search?nightStart=${addDays(night, -30)}&nightEnd=${night}&status=booked&status=seated`,
+        json(cookie),
+      );
+      expect(res.status).toBe(200);
+      const open = ((await res.json()) as { reservations: { status: string; serviceDate: string; tables: string[] }[] })
+        .reservations;
+      expect(open.map((r) => r.status).sort()).toEqual(["booked", "booked", "seated"]);
+      expect(open.every((r) => r.serviceDate === addDays(night, -1))).toBe(true);
+      expect(open.find((r) => r.status === "seated")!.tables.length).toBeGreaterThan(0);
+
+      expect(mailed).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
+      expect(await db.select().from(sentEmails)).toEqual([]);
+    },
+  );
 
   it("is a no-op the second time: one sandbox per account", async () => {
     const email = freshEmail();

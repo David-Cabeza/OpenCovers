@@ -22,6 +22,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Changed
 
+- A new sandbox of the hosted demo, and `pnpm demo:seed`, hold three invented bookings of the night before the current one that nobody closed: two `booked` and one `seated`. Sandboxes that already exist do not change.
 - `dietaryValuesHidden` of the venue config counts the reservations of the night before the current night or later, in place of those dated yesterday or later (C82, C101).
 - On a `booked` reservation, a change of party size now checks its tables and recomputes its end from the turn times. It keeps the tables it holds while they fit, otherwise takes free ones, and can now fail with `no_suitable_table` or `party_size_too_large`. Named tables must seat the party, also on a change of tables alone. Staff can still put a booking on tables outside its zone, and a later party change keeps them while they seat it. Releasing the tables (`tables: []`) is refused when the party is larger than the zone or the venue seats, whatever the overbooking ceiling. `seated` reservations and a guest's own party change are as before.
 - A modify that changes the date or time of a booking used to fail with `invalid_request` and the problem `unchangeable`. Another spelling of the current value, such as `21:00:00`, now fails with the problem `invalid`.
