@@ -481,6 +481,7 @@ function bookingWindow(venue: VenueRow, request: SlotRequest) {
 // The service that covers a local date and time. A service belongs to the weekday it
 // opens on, so the part of an overnight service after midnight counts against the
 // previous date's weekday. `ignoreDays` finds a service by time alone.
+// Services may overlap. The first that covers the time wins: earliest opening, then name. Rows arrive unordered.
 function serviceAt(
   serviceRows: ServiceRow[],
   date: string,
@@ -488,7 +489,10 @@ function serviceAt(
   ignoreDays = false,
 ): ServiceRow | null {
   const minute = toMinutes(time);
-  for (const service of serviceRows) {
+  const ordered = [...serviceRows].sort(
+    (a, b) => a.openStart.localeCompare(b.openStart) || a.name.localeCompare(b.name),
+  );
+  for (const service of ordered) {
     const { start, end } = serviceWindow(service.openStart, service.openEnd);
     const m = normalizeMinute(minute, start);
     if (m < start || m >= end) continue;

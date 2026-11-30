@@ -50,7 +50,8 @@ info:
     GAP, or PARTIAL when a first step is built, in
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
-    says, so a client must not send it.
+    says, so a client must not send it. The service night of
+    docs/adr/0031-service-night.md (C99 to C105) is planned this way.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
     and `/r`, which are served at the root of the widget origin.
@@ -339,6 +340,23 @@ paths:
           in: query
           required: false
           schema: { type: string }
+      x-planned:
+        cases: [C100, C101]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the engine ignores `night` and fails with
+          `invalid_request` when `date` is missing, so do not send it yet. Once
+          built, `night` takes the place of `date` and the answer lists the
+          reservations whose `serviceDate` is that night (C101). With a
+          `dayChangeTime` of `05:00`, `night=2026-12-25` lists 23:30 on the 25th
+          and 00:30 on the 26th. `date` keeps its meaning, a calendar date.
+          `night` with `date`, and neither of them, fail with `invalid_request`.
+        parameters:
+          - name: night
+            in: query
+            required: false
+            description: A night, `YYYY-MM-DD` (C100). Not with `date`.
+            schema: { type: string, format: date }
       responses:
         "200":
           description: The day's reservations
@@ -388,6 +406,19 @@ paths:
             `9998-12-31`. Any other value, and a missing one, fails with
             `invalid_request`.
           schema: { type: string, format: date }
+      x-planned:
+        cases: [C102]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today `covers` counts the reservations stored on `date`, so
+          a booking after midnight counts in no pacing, and a slot after midnight
+          is read as `date` plus 24 hours, an hour off when the clock changes
+          that night. Once built, `date` names a night (C100) and the answer
+          keeps its shape. Each slot is a wall-clock time on its own calendar
+          date, the next one for a time before the service's opening, converted
+          to an instant as a create converts that date and time. `covers` counts
+          every `booked` and `seated` reservation whose held interval contains
+          the slot, with no filter by night or date (C102).
       responses:
         "200":
           description: The slots of each service
@@ -560,6 +591,29 @@ paths:
           schema:
             type: array
             items: { $ref: "#/components/schemas/ReservationStatus" }
+      x-planned:
+        cases: [C100, C101]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the engine ignores `nightStart` and `nightEnd` and
+          fails with `invalid_request` without `dateStart` and `dateEnd`, so do
+          not send them yet. Once built, they take the place of `dateStart` and
+          `dateEnd` and the answer lists the reservations whose `serviceDate` is
+          from `nightStart`, included, to `nightEnd`, excluded, as `dateEnd` is
+          excluded today. `dateStart` and `dateEnd` keep their meaning, calendar
+          dates. Mixing the two pairs, sending one bound of a pair alone, or
+          sending neither pair fails with `invalid_request`.
+        parameters:
+          - name: nightStart
+            in: query
+            required: false
+            description: The first night, included (C100). Needs `nightEnd`. Not with `dateStart` or `dateEnd`.
+            schema: { type: string, format: date }
+          - name: nightEnd
+            in: query
+            required: false
+            description: The night after the last one, excluded. Needs `nightStart`.
+            schema: { type: string, format: date }
       responses:
         "200":
           description: Matching reservations
@@ -774,6 +828,15 @@ paths:
           required: false
           description: A local date, `YYYY-MM-DD`. Without it, today and the entries with no date.
           schema: { type: string, format: date }
+      x-planned:
+        cases: [C105]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today is the calendar date in the venue's time zone. Once
+          built, a dated entry's `date` names a night (C100) and today is the
+          current night, so after midnight and before the venue's
+          `dayChangeTime` the list without `date` still holds the entries of the
+          night that is running.
       responses:
         "200":
           description: The waiting entries
@@ -846,6 +909,14 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/NoFields" }
+      x-planned:
+        cases: [C105]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today an entry must be dated null or today's calendar date.
+          Once built, it must be dated null or the current night (C100), so an
+          entry for Friday seats at 00:30 on Saturday before the venue's
+          `dayChangeTime`, as a walk-in stored with Saturday's date.
       responses:
         "200":
           description: The new reservation
@@ -934,6 +1005,18 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/VenueConfig" }
+      x-planned:
+        cases: [C99]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the engine ignores `dayChangeTime` and the answer has
+          no `warnings`. Once built, the answer is the configuration plus
+          `warnings`, a list of `ConfigWarning`, empty when there is none. It
+          holds `day_change_inside_service` when `dayChangeTime` falls inside a
+          service's window, and `nights_moved` when the save changes
+          `dayChangeTime` and moves upcoming `booked` or `seated` reservations to
+          another night. A warning never stops the save, and the save rewrites
+          no reservation.
       responses:
         "200":
           description: The updated venue configuration
@@ -1324,6 +1407,22 @@ paths:
           in: query
           required: false
           schema: { type: string, pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", example: "21:30" }
+      x-planned:
+        cases: [C101]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the engine ignores `night`, so do not send it yet.
+          Once built, `night` takes the place of `date`: a `time` at or after
+          the venue's `dayChangeTime` is read on the date `night`, and a `time`
+          before it on the next calendar date, so `night=2026-12-25&time=00:45`
+          reads 00:45 on the 26th. A `time` left out is the current time of day,
+          read the same way. `night` with `date` fails with `invalid_request`.
+        parameters:
+          - name: night
+            in: query
+            required: false
+            description: A night, `YYYY-MM-DD` (C100). Not with `date`.
+            schema: { type: string, format: date }
       responses:
         "200":
           description: The tables and their occupancy
@@ -2966,6 +3065,17 @@ paths:
             `invalid_request`. Narrows `times` and `slots` to the times with
             a free table in that zone (C66).
           schema: { type: string }
+      x-planned:
+        cases: [C104]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the times after midnight follow the calendar rules of
+          C98, and today is the calendar date in the venue's time zone. Once
+          built, a start after midnight before the venue's `dayChangeTime`
+          belongs to the night of date D and is held to its blocked dates,
+          horizon and per-guest cap (C103), and today is the current night
+          (C100), so `past_date` and the default `from` follow it. The shape of
+          the answer, `afterMidnight` included, does not change.
       responses:
         "200":
           description: The bookable times
@@ -3063,6 +3173,17 @@ paths:
           in: query
           required: true
           schema: { type: integer, minimum: 1 }
+      x-planned:
+        cases: [C104]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the times after midnight follow the calendar rules of
+          C98, and today is the calendar date in the venue's time zone. Once
+          built, a start after midnight before the venue's `dayChangeTime`
+          belongs to the night of date D and is held to its blocked dates,
+          horizon and per-guest cap (C103), and today is the current night
+          (C100), so `past_date` and the default `from` follow it. The shape of
+          the answer, `afterMidnight` included, does not change.
       responses:
         "200":
           description: The status of each date
@@ -4571,6 +4692,21 @@ components:
         updatedAt:
           type: string
           format: date-time
+      x-planned:
+        cases: [C100]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today no reservation carries `serviceDate`.
+        properties:
+          serviceDate:
+            type: string
+            format: date
+            readOnly: true
+            description: |
+              The night of the reservation's start (C100): the local date
+              of the start, minus one day when its local time is before
+              the venue's `dayChangeTime`. `date` stays the calendar date
+              of the start. No write takes it.
 
     ReservationCreate:
       type: object
@@ -5009,6 +5145,14 @@ components:
             `staff` for an entry added with `waitlist.add` (and every entry
             made before this field), `widget` for one from
             `public.joinWaitlist`.
+      x-planned:
+        cases: [C105]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today a dated entry's `date` is a calendar date and today
+          is the calendar date. Once built, the `date` of a public entry names a
+          night (C100), and the staff list, the seat, the leave link's expiry,
+          retention and the caps of C71 read today as the current night.
 
     WaitlistEntries:
       type: object
@@ -5279,6 +5423,58 @@ components:
               to: { type: string, format: date }
           example:
             - { from: "2026-12-24", to: "2026-12-26" }
+      x-planned:
+        cases: [C99, C103]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today a `PUT` ignores `dayChangeTime`, a read does not
+          return it, and `maxAdvanceDays`, `blockedDates` and
+          `maxActivePerGuestPerDay` count calendar dates. Once built, those three
+          count nights (C100, C103): the night of a booking's start, not its
+          calendar date, and the horizon from the current night. Lead time still
+          compares instants.
+        properties:
+          dayChangeTime:
+            type: string
+            pattern: "^(0[0-7]:[0-5][0-9]|08:00)$"
+            default: "05:00"
+            example: "05:00"
+            description: |
+              When the venue's day changes, `HH:MM` from `00:00` to
+              `08:00` in its time zone. A night runs from this time to
+              the same time the next day, and every reservation belongs
+              to the night of its start (C100). `00:00` makes every night
+              its calendar date. Admin only. Another value, `null`
+              included, fails with `invalid_request` (C99).
+
+    ConfigWarning:
+      type: object
+      description: One piece of advice in the answer of `PUT /venues/{venueId}/config`. It never stops the save.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [day_change_inside_service, nights_moved]
+          description: |
+            `day_change_inside_service`: `dayChangeTime` falls after a
+            service's opening and before its close, so its bookings split
+            across two nights. `nights_moved`: the save changed
+            `dayChangeTime` and moved upcoming reservations to another
+            night.
+        message: { type: string }
+        services:
+          type: array
+          items: { type: string }
+          description: With `day_change_inside_service`, every service whose window holds the time.
+        count:
+          type: integer
+          minimum: 1
+          description: With `nights_moved`, the `booked` and `seated` reservations starting at or after now whose night changed.
+      x-planned:
+        cases: [C99]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. No answer carries a warning today.
 
     ServiceDays:
       type: array
@@ -6505,6 +6701,13 @@ components:
           type: string
           format: date-time
           description: The end of the entry's date in the venue's time zone. From then on the link fails with `self_service_link_invalid`.
+      x-planned:
+        cases: [C105]
+        adr: docs/adr/0031-service-night.md
+        description: |
+          Not built. Today the link expires at the local midnight that ends
+          `date`. Once built, it expires at the end of the entry's night, at the
+          venue's `dayChangeTime` on the next calendar date.
 
     PublicWaitlistJoined:
       type: object

@@ -60,6 +60,9 @@ What becomes harder, and what we accept:
 - Availability can show a time as free to a guest who is already at the cap, and the create then fails with `guest_booking_limit`. The explanation cannot say otherwise without knowing the guest.
 - A policy change can leave bookings that now break the rule. Nothing flags them.
 - The date is the booking's local calendar date as sent. A service that crosses midnight is judged by the date of the slot, so a 00:30 slot after a Friday dinner service counts as Saturday for the horizon, the blocked dates and the cap.
+
+  Note 2026-11-30, not built: [ADR-0031](0031-service-night.md), accepted, reverses this line. The three rules will count the night of the start, so that 00:30 slot will count as Friday (C103).
+
 - `blocked_dates` is rewritten whole on each change, and old ranges stay until someone clears them. The cap of 366 entries bounds it.
 - `GET /config` always returns the three fields, with `null` and `[]` when off. A client that compared the whole config object must allow them.
 - The staff app has no screen for the policy in this change. An admin sets it through the API or the MCP.

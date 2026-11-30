@@ -322,4 +322,18 @@ describe("service weekdays", () => {
     }
     expect(checked).toBe(dates.length * times.length);
   });
+
+  // Stored later-opening first, and its name sorts first, so neither the row order nor the key order
+  // gives the right answer by chance.
+  it("gives a time two services cover to the one that opens first, then by name", async () => {
+    await seedVenue("wd-overlap", "Europe/Madrid", [
+      { name: "a-late", openStart: "21:00", openEnd: "23:30" },
+      { name: "z-dinner", openStart: "20:00", openEnd: "23:00" },
+      { name: "m-lunch-b", openStart: "13:00", openEnd: "16:00" },
+      { name: "b-lunch-a", openStart: "13:00", openEnd: "16:00" },
+    ]);
+    const serviceOf = async (time: string) => ((await book("wd-overlap", SAT, time)).body as { service: string }).service;
+    expect(await serviceOf("21:30")).toBe("z-dinner");
+    expect(await serviceOf("13:30")).toBe("b-lunch-a");
+  });
 });
