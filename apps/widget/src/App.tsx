@@ -1,12 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { selfServiceUrl, type Created, type Joined, type Failure, type PublicApi, type PublicConfig, type PublicDay, type PublicSlot } from "./api";
+import { selfServiceUrl, type Created, type Joined, type Failure, type PublicApi, type PublicConfig, type PublicDay } from "./api";
 import { DayStrip } from "./DayStrip";
 import { addDays, formatDate, isoWeekday, todayLocal } from "./dates";
 import { explain, type Explanation } from "./errors";
 import { LostLink } from "./LostLink";
 import type { Translate } from "./messages";
 import { solveInBackground } from "./pow";
-import { dateAfterPartyChange, nextFreeDay, pageBounds, startFor, STRIP_DAYS, visibleDays } from "./strip";
+import { bookableSlots, slotKey, type BookableSlot } from "./slots";
+import { dateAfterPartyChange, nextFreeDay, pageBounds, shownDay, startFor, STRIP_DAYS, visibleDays } from "./strip";
 import { createSubmitter, createTicketSource } from "./submit";
 import { noticeHref, watchTheme } from "./theme";
 import { Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
@@ -26,7 +27,7 @@ type Times =
   | { kind: "pick-date" }
   | { kind: "closed" }
   | { kind: "loading" }
-  | { kind: "loaded"; times: string[]; slots: PublicSlot[] | null; reason: "past_date" | "beyond_horizon" | null }
+  | { kind: "loaded"; slots: BookableSlot[]; reason: "past_date" | "beyond_horizon" | null }
   | { kind: "failed"; failure: Failure };
 
 // `hidden`: the days route failed or is limited, so the form works from the date field alone.
@@ -125,7 +126,8 @@ function BookingForm(props: {
   };
   const [date, setDate] = useState("");
   const [party, setParty] = useState<number | "more">(Math.min(Math.max(2, config.minPartySize), config.maxPartySize));
-  const [time, setTime] = useState("");
+  // The chosen start. Its date is the next one for a time after midnight, so it is not always `date`.
+  const [slot, setSlot] = useState<BookableSlot | null>(null);
   // The chosen public zone; "" is any zone and sends nothing.
   const [zone, setZone] = useState("");
   const zones = hasZoneChoice(config.zones) ? config.zones : [];
@@ -196,7 +198,7 @@ function BookingForm(props: {
         setStarting(false);
         return;
       }
-      const days = result.value.days;
+      const days = result.value.days.map(shownDay);
       setStrip({ kind: "ready", days });
       setDate((current) => {
         if (!current) return days.find((day) => day.status === "available")?.date ?? today;
@@ -222,10 +224,10 @@ function BookingForm(props: {
     void api.availability(date, party, zone || undefined).then((result) => {
       if (!live) return;
       if (result.ok) {
-        const listed = result.value.times;
-        setTimes({ kind: "loaded", times: listed, slots: result.value.slots ?? null, reason: result.value.reason ?? null });
+        const listed = bookableSlots(date, result.value);
+        setTimes({ kind: "loaded", slots: listed, reason: result.value.reason ?? null });
         // A chosen time that this answer no longer lists (another zone) is cleared.
-        setTime((current) => (current && !listed.includes(current) ? "" : current));
+        setSlot((current) => (current && listed.find((s) => slotKey(s) === slotKey(current))) || null);
       } else setTimes({ kind: "failed", failure: result.failure });
     });
     return () => {
@@ -235,7 +237,7 @@ function BookingForm(props: {
 
   const stripDays = strip.kind === "ready" ? strip.days : [];
   const noFreeDay =
-    party !== "more" && (times.kind === "closed" || (times.kind === "loaded" && times.times.length === 0 && !times.reason));
+    party !== "more" && (times.kind === "closed" || (times.kind === "loaded" && times.slots.length === 0 && !times.reason));
   // The waitlist is offered only on a day the strip reports `full` for this party (ADR-0021 section 5).
   const selectedDay = stripDays.find((day) => day.date === date);
   const offerWaitlist = config.waitlistEnabled === true && party !== "more" && selectedDay?.status === "full";
@@ -243,7 +245,7 @@ function BookingForm(props: {
   const bounds = pageBounds({ from: stripFrom, today, last: maxDate });
   const pick = (day: string) => {
     setDate(day);
-    setTime("");
+    setSlot(null);
   };
 
   const partyLabel = (n: number) => (n === 1 ? t("field.partyOptionOne") : t("field.partyOption", { n }));
@@ -253,7 +255,7 @@ function BookingForm(props: {
   function choose(event: FormEvent) {
     event.preventDefault();
     setNotice(null);
-    if (!time || times.kind !== "loaded" || !times.times.includes(time)) {
+    if (!slot || times.kind !== "loaded" || !times.slots.some((s) => slotKey(s) === slotKey(slot))) {
       setErrors({ time: "validate.time" });
       return;
     }
@@ -263,20 +265,20 @@ function BookingForm(props: {
 
   async function book(event: FormEvent) {
     event.preventDefault();
-    if (sending || party === "more") return;
+    if (sending || party === "more" || !slot) return;
     const found = checkDetails(name, contact);
     setErrors(found);
     if (found.name) return nameRef.current?.focus();
     if (found.contact) return contactRef.current?.focus();
     setNotice(null);
     setSending({ kind: "checking" });
-    const result = await submit({ date, time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
+    const result = await submit({ date: slot.date, time: slot.time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
     setSending(null);
     if (result.ok) return onDone(result.value);
     const explanation = explain(result.failure);
     setNotice(explanation);
     if (explanation.back === "time") {
-      setTime("");
+      setSlot(null);
       setStep("choose");
       setReload((n) => n + 1);
     }
@@ -324,7 +326,7 @@ function BookingForm(props: {
                 value={String(party)}
                 onChange={(e) => {
                   setParty(e.target.value === "more" ? "more" : Number(e.target.value));
-                  setTime("");
+                  setSlot(null);
                 }}
                 className={inputClass}
               >
@@ -386,10 +388,11 @@ function BookingForm(props: {
                 t={t}
                 party={party}
                 name={`${ids}-time`}
-                value={time}
+                value={slot ? slotKey(slot) : ""}
                 zone={zone}
-                onChange={(value) => {
-                  setTime(value);
+                locale={locale}
+                onChange={(picked) => {
+                  setSlot(picked);
                   setErrors({});
                 }}
                 explain={(failure) => noticeText(explain(failure))}
@@ -438,6 +441,9 @@ function BookingForm(props: {
       />
     );
   }
+  // The summary and the details are reached only with a chosen time. Its date is the one the guest is booking.
+  const when = slot ?? { date, time: "", nextDay: false };
+  const nightOf = when.nextDay ? t("summary.nightOf", { date: formatDate(date, locale) }) : null;
   if (step === "summary") {
     const edit = (field: string) => (
       <button
@@ -450,8 +456,8 @@ function BookingForm(props: {
       </button>
     );
     const rows = [
-      { label: t("field.date"), value: formatDate(date, locale) },
-      { label: t("field.time"), value: time },
+      { label: t("field.date"), value: formatDate(when.date, locale) },
+      { label: t("field.time"), value: when.time, hint: nightOf },
       { label: t("field.party"), value: partyLabel(partySize) },
       ...(zone ? [{ label: t("zone.label"), value: zone }] : []),
     ];
@@ -463,6 +469,7 @@ function BookingForm(props: {
               <p className="min-w-0">
                 <span className="block text-sm text-muted">{row.label}</span>
                 <span className="block font-medium [overflow-wrap:anywhere]">{row.value}</span>
+                {"hint" in row && row.hint && <span className="block text-sm text-muted">{row.hint}</span>}
               </p>
               {edit(row.label)}
             </li>
@@ -491,7 +498,8 @@ function BookingForm(props: {
   return (
     <Section title={t("step.details")} focus>
       <p className="rounded-oc bg-surface p-3">
-        {t("summary", { date: formatDate(date, locale), time, party: partyLabel(partySize) })}
+        {t("summary", { date: formatDate(when.date, locale), time: when.time, party: partyLabel(partySize) })}
+        {nightOf && <span className="block text-sm text-muted">{nightOf}</span>}
       </p>
       {alert}
       <form className="space-y-4" onSubmit={book} noValidate aria-busy={sending !== null}>
@@ -603,9 +611,11 @@ export function TimeList(props: {
   t: Translate;
   party: number;
   name: string;
+  /** The `slotKey` of the chosen time. */
   value: string;
   zone?: string;
-  onChange(value: string): void;
+  locale: string;
+  onChange(slot: BookableSlot): void;
   explain(failure: Failure): string;
   onRetry?(): void;
 }) {
@@ -626,31 +636,42 @@ export function TimeList(props: {
       </div>
     );
   }
-  if (times.times.length === 0) {
+  if (times.slots.length === 0) {
     if (times.reason === "past_date") return <p role="status">{t("times.pastDate")}</p>;
     if (times.reason === "beyond_horizon") return <p role="status">{t("times.tooFar")}</p>;
     return <p role="status">{t("times.none", { n: props.party })}</p>;
   }
-  const slots: PublicSlot[] = times.slots ?? times.times.map((time) => ({ time }));
+  const slots = times.slots;
   const groups = groupSlots(slots);
-  const chips = (list: PublicSlot[]) => (
+  const late = slots.find((slot) => slot.nextDay);
+  const chips = (list: BookableSlot[]) => (
     <div className="flex flex-wrap gap-2">
       {list.map((slot) => {
         const shown = zonesToShow(slot, chosenZone);
         const zoneText = shown.join(", ");
+        const spoken = slot.nextDay ? t("times.nextDay", { time: slot.time }) : slot.time;
         return (
-          <label key={slot.time} className="group relative">
+          <label key={slotKey(slot)} className="group relative">
             <input
               type="radio"
               name={props.name}
-              value={slot.time}
-              checked={props.value === slot.time}
-              onChange={() => props.onChange(slot.time)}
-              aria-label={zoneText ? t("times.withZones", { time: slot.time, zones: zoneText }) : undefined}
+              value={slotKey(slot)}
+              checked={props.value === slotKey(slot)}
+              onChange={() => props.onChange(slot)}
+              aria-label={
+                zoneText ? t("times.withZones", { time: spoken, zones: zoneText }) : slot.nextDay ? spoken : undefined
+              }
               className="peer absolute inset-0 opacity-0"
             />
             <span className={chipClass}>
-              <span>{slot.time}</span>
+              <span>
+                {slot.time}
+                {slot.nextDay && (
+                  <sup aria-hidden="true" className="text-[0.65rem]">
+                    +1
+                  </sup>
+                )}
+              </span>
               {zoneText && <span className="text-xs text-muted group-has-[:checked]:text-on-primary">{zoneText}</span>}
             </span>
           </label>
@@ -658,15 +679,20 @@ export function TimeList(props: {
       })}
     </div>
   );
-  if (groups.length === 1 && groups[0].service === null) return chips(slots);
+  const grouped = !(groups.length === 1 && groups[0].service === null);
   return (
     <div className="space-y-3">
-      {groups.map((group, index) => (
-        <div key={`${index}-${group.service}`} role="group" aria-label={group.service || undefined} className="space-y-1">
-          {group.service && <p className="text-sm font-medium text-muted [overflow-wrap:anywhere]">{group.service}</p>}
-          {chips(group.slots)}
-        </div>
-      ))}
+      {grouped ? (
+        groups.map((group, index) => (
+          <div key={`${index}-${group.service}`} role="group" aria-label={group.service || undefined} className="space-y-1">
+            {group.service && <p className="text-sm font-medium text-muted [overflow-wrap:anywhere]">{group.service}</p>}
+            {chips(group.slots)}
+          </div>
+        ))
+      ) : (
+        chips(slots)
+      )}
+      {late && <p className="text-sm text-muted">{t("times.nextDayNote", { date: formatDate(late.date, props.locale) })}</p>}
     </div>
   );
 }

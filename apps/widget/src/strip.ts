@@ -8,6 +8,12 @@ import { addDays } from "./dates";
 export const STRIP_DAYS = 12;
 
 /**
+ * A day with a time after midnight can be booked whatever its status says, since the status counts only the
+ * date's own times (C98). The widget reads every `/days` entry through this.
+ */
+export const shownDay = (day: PublicDay): PublicDay => (day.afterMidnight ? { ...day, status: "available" } : day);
+
+/**
  * The days the strip draws. `outside_window` is not drawn: such a date is before today or past the booking
  * horizon, so a chip for it would only be a dead end. At the horizon the last page is simply shorter.
  */

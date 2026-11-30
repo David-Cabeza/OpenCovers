@@ -48,6 +48,8 @@ export interface PublicAvailability {
   /** Present with two or more public zones or service names; its times are exactly `times`. */
   slots?: PublicSlot[];
   reason?: "past_date" | "beyond_horizon" | null;
+  /** The times after midnight of the asked date's services, on their own date (C98). Absent from an older API. */
+  afterMidnight?: { date: string; times: string[]; slots?: PublicSlot[] };
 }
 
 /** The status of one date of the days route (C63). `selected` is a widget state, not an API status. */
@@ -57,6 +59,8 @@ export interface PublicDay {
   date: string;
   status: DayStatus;
   firstTime: string | null;
+  /** The first time after midnight, on the next date (C98). `status` and `firstTime` do not count it. */
+  afterMidnight?: { date: string; firstTime: string };
 }
 
 export interface PublicDays {
