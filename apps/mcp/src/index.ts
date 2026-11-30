@@ -503,7 +503,7 @@ export function createServer(): McpServer {
           .max(1000)
           .nullable()
           .optional()
-          .describe("Refuse bookings more than this many days ahead, counted from today in the venue time zone. Null turns it off."),
+          .describe("Refuse bookings more than this many nights ahead, counted from the current night in the venue time zone. A time before the venue's day-change time belongs to the night before. Null turns it off."),
         maxActivePerGuestPerDay: z
           .number()
           .int()
@@ -511,7 +511,7 @@ export function createServer(): McpServer {
           .max(100)
           .nullable()
           .optional()
-          .describe("The most active bookings one guest, identified by contact, may hold on one date. Null turns it off."),
+          .describe("The most active bookings one guest, identified by contact, may hold on one night. A time before the venue's day-change time belongs to the night before. Null turns it off."),
         blockedDates: z
           .array(
             z.union([
@@ -521,7 +521,7 @@ export function createServer(): McpServer {
           )
           .max(366)
           .optional()
-          .describe("Dates (YYYY-MM-DD) or { from, to } ranges, inclusive, in the venue time zone, on which no bookings are taken. Replaces the list. An empty list clears it."),
+          .describe("Dates (YYYY-MM-DD) or { from, to } ranges, inclusive, of nights in the venue time zone on which no bookings are taken. A night runs past midnight until the venue's day-change time. Replaces the list. An empty list clears it."),
       }),
     },
     async ({ venueId, enabled, noticeAddress, notificationsEnabled, resendApiKey, fromEmail, slotIntervalMinutes, leadTimeMinutes, lastSeatingOffsetMinutes, phoneCountry, overbookingCeiling, maxAdvanceDays, maxActivePerGuestPerDay, blockedDates }) => {

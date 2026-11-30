@@ -1,10 +1,10 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 and 3 built (C99 to C102 pass). Phases 4 to 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 4 built (C99 to C103 pass, C104 in part). Phases 5 to 7 not built.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
-The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. No code of phases 4 to 7 is built.
+The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. Phase 4 builds the rules by night (C103). No code of phases 5 to 7 is built.
 
 ## What changes for the restaurant
 
@@ -170,6 +170,8 @@ We adopt option C with W1.
 | After midnight, now is Saturday 00:30 | Friday is past, so the rest of Friday's night is not offered. | Friday is still "today" until 05:00, so its remaining after-midnight times are offered under Friday, past lead time. The widget's own strip must agree on "today". |
 | Service ends after the day-change time | Not a case. | A time after 05:00 listed in Friday's `afterMidnight` has Saturday as `serviceDate`. The settings warning covers it. |
 | `afterMidnight.date`, weekdays, lead time | Calendar date, opening day, clock. | Unchanged. |
+
+Note 2026-11-30, phase 4: the public reads and the create share one rule path, so the first three rows and the rules of row five are built with phase 4. A read that kept calendar rules would have offered times the create refuses. `past_date` and `beyond_horizon` count from the current night too (section 6). Left for phase 6: row four, and the default `from` of `/days`. Until then, between 00:00 and the day-change time, the current night's remaining times are not listed online, though a create takes them.
 
 ### Plan
 

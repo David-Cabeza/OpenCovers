@@ -23,14 +23,13 @@ import { addKey } from "../src/lib/api-keys";
 import { formatEmailDay } from "../src/lib/email-messages";
 import { icsInstant } from "../src/lib/ics";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
-import { addDays, isoWeekday, localDateTime, toTimestamp } from "../src/lib/time";
+import { addDays, isoWeekday, nightOf, toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
 
 const ZONE = "Europe/Madrid";
 const SATURDAY = saturdayAhead();
 const SUNDAY = addDays(SATURDAY, 1);
 const FRIDAY = addDays(SATURDAY, -1);
-const today = () => localDateTime(new Date(), ZONE).date;
 const LATE = ["00:00", "00:30"];
 const EVENING = ["22:00", "22:30", "23:00", "23:30"];
 
@@ -217,7 +216,7 @@ describe("public availability after midnight (C98)", () => {
   });
 });
 
-describe("the date rules apply to the calendar date of the time, as on a create (C98)", () => {
+describe("the date rules apply to the night of the time, as on a create (C98, C103)", () => {
   async function offersWhatItCreates(v: Venue, opening: string, offered: boolean, code?: string) {
     const answer = await availability(v, opening);
     expect(answer.afterMidnight?.times).toEqual(offered ? LATE : undefined);
@@ -228,31 +227,32 @@ describe("the date rules apply to the calendar date of the time, as on a create 
     return answer;
   }
 
-  it("a blocked next date takes them away", async () => {
+  it("a blocked next date leaves them", async () => {
     const v = await makeVenue({ venue: { blockedDates: [{ from: SUNDAY, to: SUNDAY }] } });
-    const answer = await offersWhatItCreates(v, SATURDAY, false, "date_blocked");
+    const answer = await offersWhatItCreates(v, SATURDAY, true);
     expect(answer.times).toEqual(EVENING);
   });
 
-  it("a blocked opening date does not", async () => {
+  it("a blocked opening date takes them away", async () => {
     const v = await makeVenue({ venue: { blockedDates: [{ from: SATURDAY, to: SATURDAY }] } });
     expect(await day(v, SATURDAY)).toMatchObject({ status: "closed", firstTime: null });
-    const answer = await offersWhatItCreates(v, SATURDAY, true);
+    const answer = await offersWhatItCreates(v, SATURDAY, false, "date_blocked");
     expect(answer.times).toEqual([]);
   });
 
-  it("the last date of the horizon has none", async () => {
+  it("the last night of the horizon keeps them", async () => {
     const v = await makeVenue({ settings: { maxAdvanceDays: 10 } });
-    await offersWhatItCreates(v, addDays(today(), 10), false, "beyond_booking_horizon");
-    await offersWhatItCreates(v, addDays(today(), 9), true);
+    const tonight = nightOf(new Date(), "05:00", ZONE);
+    await offersWhatItCreates(v, addDays(tonight, 11), false, "beyond_booking_horizon");
+    await offersWhatItCreates(v, addDays(tonight, 10), true);
   });
 
-  it("the guest's daily cap counts on the calendar date", async () => {
+  it("the guest's daily cap counts on the night", async () => {
     const v = await makeVenue({ venue: { maxActivePerGuestPerDay: 1 } });
     const contact = "cap@example.com";
     expect((await book(v, SUNDAY, "00:30", contact)).status).toBe(200);
-    expect((await book(v, SUNDAY, "22:00", contact)).body).toMatchObject({ code: "guest_booking_limit" });
-    expect((await book(v, SATURDAY, "22:00", contact)).status).toBe(200);
+    expect((await book(v, SATURDAY, "22:00", contact)).body).toMatchObject({ code: "guest_booking_limit" });
+    expect((await book(v, SUNDAY, "22:00", contact)).status).toBe(200);
   });
 
   it("late in the evening today reads `closed` and still offers the night", async () => {
@@ -266,11 +266,15 @@ describe("the date rules apply to the calendar date of the time, as on a create 
     });
   });
 
-  it("offers none for a date before today", async () => {
+  // Phase 6 (C104) offers the rest of the current night's times here.
+  it("offers none for a date before the calendar today, the current night included", async () => {
     clockAt(SATURDAY, "00:10");
     const v = await makeVenue();
-    expect(await availability(v, FRIDAY)).toEqual({ date: FRIDAY, partySize: 2, times: [], reason: "past_date" });
-    expect(await day(v, FRIDAY)).toEqual({ date: FRIDAY, status: "outside_window", firstTime: null });
+    expect(await availability(v, FRIDAY)).toEqual({ date: FRIDAY, partySize: 2, times: [], reason: null });
+    expect(await day(v, FRIDAY)).toEqual({ date: FRIDAY, status: "closed", firstTime: null });
+    const thursday = addDays(FRIDAY, -1);
+    expect(await availability(v, thursday)).toEqual({ date: thursday, partySize: 2, times: [], reason: "past_date" });
+    expect(await day(v, thursday)).toEqual({ date: thursday, status: "outside_window", firstTime: null });
   });
 });
 

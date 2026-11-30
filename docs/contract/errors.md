@@ -46,16 +46,14 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 - `table_required`: the reservation holds no table, so it cannot be seated. Staff assign a table with a modify first. A modify that would leave a seated reservation without tables fails with it too. Not retryable.
 - `outside_hours`: the time is outside the venue's hours or on a weekday the service does not open, off the slot grid, or after the last seating. Not retryable.
 - `lead_time_violation`: the booking is too close to the requested time. On the public channel it also covers a start earlier than now, whatever the lead time, so a past date or an earlier time today fails with it (C62). Staff create is unaffected, and a walk-in is never held to it. Not retryable.
-- `beyond_booking_horizon`: the date is further ahead than the venue's `maxAdvanceDays`. Not retryable.
-- `date_blocked`: the venue takes no bookings on that date. Not retryable.
-- `guest_booking_limit`: the guest already holds the venue's `maxActivePerGuestPerDay` active bookings on that date. A create and a move to another date (C84) get it. Availability does not know the guest, so it applies it only when it names a `reservationId`, for a date other than that reservation's own (C92). Not retryable.
+- `beyond_booking_horizon`: the night of the start (C100, C103) is further ahead of the current night than the venue's `maxAdvanceDays`. Not retryable.
+- `date_blocked`: the venue takes no bookings on the night of the start (C103). Not retryable.
+- `guest_booking_limit`: the guest already holds the venue's `maxActivePerGuestPerDay` active bookings on that night (C103). A create and a move to another night (C84) get it. Availability does not know the guest, so it applies it only when it names a `reservationId`, for a night other than that reservation's own (C92). Not retryable.
 - `booking_declined`: the venue does not accept bookings for this contact. Show the guest a neutral message and send them to the venue directly. `409`. The body has no details: no reason, no date, no actor, and nothing about other entries. Create and the public waitlist join only (C72), because availability does not know the guest. A walk-in, a staff waitlist add and a seat from the waitlist are never declined. Not retryable.
 
 `GET /availability/explain` returns `outside_hours`, `lead_time_violation`, `beyond_booking_horizon`, `date_blocked`, `party_size_too_small`, `party_size_too_large`, and `no_suitable_table` as reason codes in a `200` answer, with the same meaning.
 
 A modify that moves a booking answers the codes of a staff create for the new slot, in the create's order, and adds no new code ([ADR-0028](../adr/0028-move-a-reservation.md), C84). Named tables outside the booking's zone answer `invalid_request` on a change of date, time or zone, and on a change of party size for tables the booking does not hold yet; a change of tables alone takes any table of the venue (C85). With `reservationId` (C92), the explanation can also return `guest_booking_limit` as a reason, and both availability reads answer `reservation_not_found` for a reservation the venue does not hold.
-
-Planned in [ADR-0031](../adr/0031-service-night.md) and not built (C103): `beyond_booking_horizon`, `date_blocked` and `guest_booking_limit` will compare the night of a booking's start (C100), not its calendar date, and a move will meet the cap when its night changes. No code is added.
 
 The agenda and the floor answer `invalid_request` for `night` sent with `date`, and search for `nightStart` or `nightEnd` sent with `dateStart` or `dateEnd` (C101).
 

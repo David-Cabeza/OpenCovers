@@ -330,7 +330,7 @@ describe("a move to a date and a create on it for one contact, with a cap of 1",
 });
 
 describe("a move held up by another write", () => {
-  it.each(["planner", "guest-day", "row"])("gives up with venue_busy on the %s lock and keeps no key", async (lock) => {
+  it.each(["planner", "guest-night", "row"])("gives up with venue_busy on the %s lock and keeps no key", async (lock) => {
     const venueId = await seedVenue({ maxActivePerGuestPerDay: 1 });
     const id = await book(venueId, { tableIds: ["1"], guestContact: CONTACT });
     const before = await state(venueId);
@@ -342,7 +342,7 @@ describe("a move held up by another write", () => {
       await client.query("begin");
       if (lock === "row") await client.query("select 1 from reservations where id = $1 for update", [id]);
       else {
-        const name = lock === "planner" ? `planner:${venueId}` : `guest-day:${venueId}:email:${CONTACT}:${NEXT_DAY}`;
+        const name = lock === "planner" ? `planner:${venueId}` : `guest-night:${venueId}:email:${CONTACT}:${NEXT_DAY}`;
         await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [name]);
       }
       expect(await send()).toMatchObject({ ok: false, code: "venue_busy" });

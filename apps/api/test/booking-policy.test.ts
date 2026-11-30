@@ -249,16 +249,16 @@ describe("the booking horizon", () => {
     await expectRefused(await book(venueId, "2026-11-11"), 400, "beyond_booking_horizon");
   });
 
-  it("counts days from today in the venue time zone, not in UTC", async () => {
+  it("counts nights from the current night in the venue time zone, not in UTC", async () => {
     const venueId = await seedVenue({ maxAdvanceDays: 1 });
-    // 23:30 UTC on the 10th is 00:30 on the 11th in Madrid.
-    setClock(new Date("2026-11-10T23:30:00Z"));
+    // 04:30 UTC on the 11th is 05:30 in Madrid, past the day change there and not yet in UTC.
+    setClock(new Date("2026-11-11T04:30:00Z"));
     expect((await book(venueId, "2026-11-12")).status).toBe(200);
     await expectRefused(await book(venueId, "2026-11-13"), 400, "beyond_booking_horizon");
     const reason = (await explain(venueId, "2026-11-13", "21:00")).reasons[0];
     expect(reason).toMatchObject({ code: "beyond_booking_horizon", details: { maxAdvanceDays: 1, latest: "2026-11-12" } });
-    // One hour earlier it is still the 10th in Madrid, so the 12th is a day too far.
-    setClock(new Date("2026-11-10T22:30:00Z"));
+    // One hour earlier it is 04:30 in Madrid, still the night of the 10th, so the 12th is a night too far.
+    setClock(new Date("2026-11-11T03:30:00Z"));
     expect((await book(venueId, "2026-11-11")).status).toBe(200);
     await expectRefused(await book(venueId, "2026-11-12"), 400, "beyond_booking_horizon");
   });
