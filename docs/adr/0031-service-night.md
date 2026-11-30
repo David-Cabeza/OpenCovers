@@ -112,7 +112,7 @@ A booking's night is the local date of its start, minus one day when the local t
 - No backfill. Old bookings fall into their night as soon as the code reads them that way.
 - Queries become a range on `starts_at`, which needs a new index `(venue_id, starts_at)`. That is a schema-only migration.
 - Changing the day-change time moves the bookings between the old and the new time to the other night. The settings answer reports how many upcoming bookings that moves.
-- A service that crosses the day-change time (a club open until 06:00 with the default 05:00) splits across two nights. The settings and services answers warn, and the owner moves the time.
+- A service that crosses the day-change time (a club open until 06:00 with the default 05:00) splits across two nights. The config save answers with a warning, and the owner moves the time. Saving a service does not warn (owner, 2026-11-30).
 
 ### What a client's `date` means on writes
 

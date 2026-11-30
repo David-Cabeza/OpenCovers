@@ -1,6 +1,6 @@
 # ADR-0032: Times on a clock-change day
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-11-30)
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
