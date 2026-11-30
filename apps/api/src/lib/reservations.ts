@@ -1975,26 +1975,29 @@ export type PublicEmptyReason = "past_date" | "beyond_horizon";
 
 type PublicChannelView = { venue: ChannelVenue; serviceRows: ServiceRow[] };
 
-// The one availability computation of the public channel, shared by `publicTimes` and `publicDays`.
+const freeTimes = (slots: GridSlot[]) => [...new Set(slots.filter((s) => s.available).map((s) => s.time))].sort();
+
+// The one availability computation of the public channel, shared by `publicTimes` and `publicDays`. `slots` start on
+// `date`. `late` are the starts after midnight of the services that open on it, which are dated the next day (C98).
+// A date before today has none: its night is not offered.
 async function publicDayGrid(
   db: Db,
   view: PublicChannelView,
   date: string,
   partySize: number,
-): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots: GridSlot[] }> {
+): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots: GridSlot[]; late: GridSlot[] }> {
   const { venue, serviceRows } = view;
-  const grid = await gridAvailability(db, venue, serviceRows, date, partySize, "");
-  const slots = Object.values(grid)
-    .flat()
-    .filter((s) => s.date === date);
-  const sorted = [...new Set(slots.filter((s) => s.available).map((s) => s.time))].sort();
-  if (sorted.length > 0) return { times: sorted, reason: null, slots };
+  const grid = Object.values(await gridAvailability(db, venue, serviceRows, date, partySize, "")).flat();
+  const slots = grid.filter((s) => s.date === date);
+  const times = freeTimes(slots);
   const today = localDateTime(new Date(), venue.timezone).date;
-  if (date < today) return { times: sorted, reason: "past_date", slots };
-  if (venue.maxAdvanceDays !== null && date > addDays(today, venue.maxAdvanceDays)) {
-    return { times: sorted, reason: "beyond_horizon", slots };
+  const late = date < today ? [] : grid.filter((s) => s.date !== date);
+  let reason: PublicEmptyReason | null = null;
+  if (times.length === 0 && date < today) reason = "past_date";
+  else if (times.length === 0 && venue.maxAdvanceDays !== null && date > addDays(today, venue.maxAdvanceDays)) {
+    reason = "beyond_horizon";
   }
-  return { times: sorted, reason: null, slots };
+  return { times, reason, slots, late };
 }
 
 async function publicView(db: Db, venueId: string, rules: OnlineRules): Promise<PublicChannelView | null> {
@@ -2017,13 +2020,25 @@ export async function publicTimes(
   partySize: number,
   rules: OnlineRules,
   extras?: PublicSlotOptions,
-): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots?: PublicSlot[] }> {
+): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots?: PublicSlot[]; afterMidnight?: PublicAfterMidnight }> {
   const view = await publicView(db, venueId, rules);
   if (!view) return { times: [], reason: null, ...(extras ? { slots: [] } : {}) };
-  const { times, reason, slots } = await publicDayGrid(db, view, date, partySize);
-  if (!extras) return { times, reason };
-  const detailed = await publicSlots(db, view, date, partySize, slots, extras);
-  return { times: detailed.map((s) => s.time), reason, slots: detailed };
+  const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize);
+  const listed = async (on: string, grid: GridSlot[]): Promise<{ times: string[]; slots?: PublicSlot[] }> => {
+    if (!extras) return { times: freeTimes(grid) };
+    const detailed = await publicSlots(db, view, on, partySize, grid, extras);
+    return { times: detailed.map((s) => s.time), slots: detailed };
+  };
+  const next = addDays(date, 1);
+  const [own, after] = await Promise.all([extras ? listed(date, slots) : { times }, listed(next, late)]);
+  return { ...own, reason, ...(after.times.length > 0 ? { afterMidnight: { date: next, ...after } } : {}) };
+}
+
+export interface PublicAfterMidnight {
+  /** The calendar date of `times`, the one a create sends with them. */
+  date: string;
+  times: string[];
+  slots?: PublicSlot[];
 }
 
 export interface PublicSlotOptions {
@@ -2053,7 +2068,7 @@ async function publicSlots(
   grid: GridSlot[],
   { zones, zone, showServiceNames }: PublicSlotOptions,
 ): Promise<PublicSlot[]> {
-  const times = [...new Set(grid.filter((s) => s.available).map((s) => s.time))].sort();
+  const times = freeTimes(grid);
   const freeIn = new Map<string, Set<string>>();
   await Promise.all(
     zones.map(async (z) => {
@@ -2083,6 +2098,14 @@ async function publicSlots(
 
 export type PublicDayStatus = "available" | "full" | "closed" | "outside_window";
 
+export interface PublicDay {
+  date: string;
+  status: PublicDayStatus;
+  firstTime: string | null;
+  /** The first start after midnight of this date's services, on the next date. It never changes `status` (C98). */
+  afterMidnight?: { date: string; firstTime: string };
+}
+
 // A start that no table decides: the date is blocked, or the start is past or inside the lead time.
 const DATE_OR_CLOCK_CODES = new Set(["date_blocked", "lead_time_violation"]);
 
@@ -2098,19 +2121,21 @@ export async function publicDays(
   dates: string[],
   partySize: number,
   rules: OnlineRules,
-): Promise<{ date: string; status: PublicDayStatus; firstTime: string | null }[]> {
+): Promise<PublicDay[]> {
   const view = await publicView(db, venueId, rules);
   // The dates are independent reads, so they run together: a strip is one round of grids, not twelve in a row.
   return Promise.all(
-    dates.map(async (date): Promise<{ date: string; status: PublicDayStatus; firstTime: string | null }> => {
+    dates.map(async (date): Promise<PublicDay> => {
       if (!view) return { date, status: "closed", firstTime: null };
-      const { times, reason, slots } = await publicDayGrid(db, view, date, partySize);
-      if (times.length > 0) return { date, status: "available", firstTime: times[0]! };
-      if (reason !== null) return { date, status: "outside_window", firstTime: null };
+      const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize);
+      const lateFirst = freeTimes(late)[0];
+      const after = lateFirst ? { afterMidnight: { date: addDays(date, 1), firstTime: lateFirst } } : {};
+      if (times.length > 0) return { date, status: "available", firstTime: times[0]!, ...after };
+      if (reason !== null) return { date, status: "outside_window", firstTime: null, ...after };
       if (slots.every((s) => s.codes.some((code) => DATE_OR_CLOCK_CODES.has(code)))) {
-        return { date, status: "closed", firstTime: null };
+        return { date, status: "closed", firstTime: null, ...after };
       }
-      return { date, status: "full", firstTime: null };
+      return { date, status: "full", firstTime: null, ...after };
     }),
   );
 }

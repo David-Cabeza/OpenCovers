@@ -279,3 +279,20 @@ Facts only. The status stays Proposed until the owner accepts the record.
 - **Q1 (range of `/days`) and Q11 (legal review) remain open.**
 - **Stage 12 shipped** (`WaitlistJoin.tsx`, `WaitlistPage.tsx`, the date, window and source on the staff waitlist).
 - **The public waitlist is off by default** (`waitlistEnabled: false`). A venue turns it on in Setup. The consent label and the join email text stay provisional until Q11.
+
+## Amendment 2026-11-30: starts after midnight
+
+The owner approved online booking of the starts after midnight on 2026-11-30. The status above does not change. C98 specifies it.
+
+**Problem.** Public availability and `/days` kept only starts dated the queried day. A service that opens that evening and runs past midnight never offered its later times, and a day with nothing else free read `full`.
+
+**Decision.** Add an optional `afterMidnight` object to both answers, carrying its own date. `times`, `slots`, `status` and `firstTime` keep their meaning. The create is unchanged: it already takes the calendar date of the start.
+
+**Rejected.**
+
+- Appending the times to `times`. A cached widget or a third party pairs them with the queried date and books the night before.
+- A `date` on each entry of `slots`, as the staff list has. A client that does not read it makes the same mistake, and `slots` is absent for most venues.
+- Reporting `available` with a null `firstTime` for a day free only after midnight. Existing clients would open a day that lists no time.
+
+**Rules.** The lead time applies to the instant. The horizon, `blockedDates` and the per-day cap apply to the calendar date of the start, and the weekdays to the opening day, as the staff availability and create do today. Two results of this may surprise a venue and are left for the owner: blocking D does not close the starts after midnight of D's service, while blocking D+1 does; and the last day of the booking horizon offers none. A guest asking after midnight is not offered the rest of the night that opened yesterday.
+
