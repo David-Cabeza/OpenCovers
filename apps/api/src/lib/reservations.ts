@@ -1942,19 +1942,26 @@ async function movingReservation(db: Db, venue: VenueRow, id: string): Promise<M
   return { current, time: formatTime(current.startsAt, venue.timezone), tableIds: held.map((t) => t.tableId) };
 }
 
+/** The zone a read asks about: left out it is the reservation's own, and an empty one is none, as on a modify. */
+function moveZone(moving: Moving, requested: string | undefined): string {
+  return requested ?? moving.current.zone;
+}
+
 export async function getAvailability(
   db: Db,
   venueId: string,
   date: string,
   partySize: number,
   reservationId?: string,
+  requestedZone?: string,
 ): Promise<Record<string, AvailabilitySlot[]> | MovingError> {
   const venue = await venueOf(db, venueId);
   if (!venue) return {};
   const moving = reservationId === undefined ? undefined : await movingReservation(db, venue, reservationId);
   if (typeof moving === "string") return moving;
   const serviceRows = await db.select().from(services).where(eq(services.venueId, venueId));
-  const grid = await gridAvailability(db, venue, serviceRows, date, partySize, moving?.current.zone ?? "", moving);
+  const zone = moving ? moveZone(moving, requestedZone) : "";
+  const grid = await gridAvailability(db, venue, serviceRows, date, partySize, zone, moving);
   const result: Record<string, AvailabilitySlot[]> = {};
   for (const [name, slots] of Object.entries(grid)) {
     result[name] = slots.map((s) => ({ time: s.time, available: s.available, type: "free" }));
@@ -2117,8 +2124,7 @@ export async function explainSlot(
   const moving = reservationId === undefined ? undefined : await movingReservation(db, venue, reservationId);
   if (typeof moving === "string") return moving;
   const serviceRows = await db.select().from(services).where(eq(services.venueId, venueId));
-  // A zone left out is the reservation's own, and an empty one is no zone, as on a modify.
-  const zone = query.zone ?? moving?.current.zone ?? "";
+  const zone = moving ? moveZone(moving, query.zone) : (query.zone ?? "");
   const reasons = await evaluateSlot(
     db,
     venue,

@@ -1170,7 +1170,14 @@ app.get("/v1/venues/:venueId/availability", async (c) => {
   if (!date || !isDate(date) || !partySizeRaw) return error(c, "invalid_request");
   const partySize = parseInt(partySizeRaw, 10);
   if (Number.isNaN(partySize)) return error(c, "invalid_request");
-  const availability = await getAvailability(db, venueId, date, partySize, c.req.query("reservationId"));
+  const availability = await getAvailability(
+    db,
+    venueId,
+    date,
+    partySize,
+    c.req.query("reservationId"),
+    c.req.query("zone"),
+  );
   if (typeof availability === "string") return error(c, availability);
   return c.json({ availability });
 });
