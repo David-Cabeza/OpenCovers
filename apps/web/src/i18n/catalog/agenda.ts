@@ -49,7 +49,7 @@ export default defineMessages({
     "agenda.unclosed.changed": "This reservation changed in the meantime. Check its status and try again.",
     "agenda.unclosed.alreadyChanged": "That reservation had already changed. It is now: {status}.",
     "agenda.unclosed.gone": "That reservation no longer exists.",
-    "agenda.unclosed.needsTable": "This reservation has no table. Assign one from its day, then mark it as attended.",
+    "agenda.unclosed.needsTable": "This reservation has no table. Assign one from its day, then come back here and press Attended.",
     "agenda.unclosed.viewDay": "Go to that day",
   },
   es: {
@@ -100,7 +100,7 @@ export default defineMessages({
     "agenda.unclosed.changed": "Esta reserva ha cambiado mientras tanto. Revisa su estado y vuelve a intentarlo.",
     "agenda.unclosed.alreadyChanged": "Esa reserva ya había cambiado. Ahora está: {status}.",
     "agenda.unclosed.gone": "Esa reserva ya no existe.",
-    "agenda.unclosed.needsTable": "Esta reserva no tiene mesa. Asígnasela desde su día y después márcala como atendida.",
+    "agenda.unclosed.needsTable": "Esta reserva no tiene mesa. Asígnasela desde su día, vuelve aquí y pulsa «Asistió».",
     "agenda.unclosed.viewDay": "Ir a ese día",
   },
 });
