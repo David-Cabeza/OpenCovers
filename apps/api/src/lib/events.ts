@@ -6,11 +6,38 @@ import { originColumns, type Origin } from "./origin";
 type Db = NodePgDatabase<typeof schema>;
 type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+/** The fields of `changed`, in the order an event lists them (C91). */
+const PLACEMENT_FIELDS = ["date", "time", "service", "partySize", "zone", "tables"] as const;
+
+/** Where a booking was, as a read showed it. Never a guest value: an erasure leaves the history in place. */
+export interface Placement {
+  date: string;
+  time: string;
+  service: string;
+  partySize: number;
+  zone: string;
+  tables: string[];
+}
+
+/**
+ * The placement before and after a `modified` write, stored on its event also when they are equal, so that "nothing
+ * moved" and an event from before this history (null) read differently.
+ */
+export interface PlacementChange {
+  from: Placement;
+  to: Placement;
+}
+
+export function changedFields({ from, to }: PlacementChange) {
+  return PLACEMENT_FIELDS.filter((field) => JSON.stringify(from[field]) !== JSON.stringify(to[field]));
+}
+
 export interface NewEvent {
   type: string;
   reservationId: string;
   version: number;
   tombstoneHash?: string;
+  placement?: PlacementChange;
   origin?: Origin | null;
 }
 
@@ -36,12 +63,14 @@ export async function appendEvents(tx: DbTx, venueId: string, rows: NewEvent[]):
       reservation_id: r.reservationId,
       version: r.version,
       tombstone_hash: r.tombstoneHash ?? null,
+      placement: r.placement ?? null,
       ...originColumns(r.origin),
     })),
   );
   await tx.execute(sql`
-    insert into events (venue_id, type, reservation_id, version, tombstone_hash, channel, actor)
-    select ${venueId}, e->>'type', e->>'reservation_id', (e->>'version')::int, e->>'tombstone_hash', e->>'channel', e->>'actor'
+    insert into events (venue_id, type, reservation_id, version, tombstone_hash, placement, channel, actor)
+    select ${venueId}, e->>'type', e->>'reservation_id', (e->>'version')::int, e->>'tombstone_hash',
+      nullif(e->'placement', 'null'::jsonb), e->>'channel', e->>'actor'
     from jsonb_array_elements(${payload}::jsonb) with ordinality as rows(e, n)
     order by n`);
 }

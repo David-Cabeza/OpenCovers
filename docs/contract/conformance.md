@@ -390,7 +390,7 @@ With `DIETARY` unset or `off`, `dietaryEnabled` reads `false`, a create, walk-in
 
 ## C83. Move a booking
 
-Specified in [ADR-0028](../adr/0028-move-a-reservation.md). C83 to C92 describe phase 1, a move by staff and integrators. C91 is not built.
+Specified in [ADR-0028](../adr/0028-move-a-reservation.md). C83 to C92 describe phase 1, a move by staff and integrators.
 
 A modify of a `booked` reservation whose `date` or `time` differs from what a read returns, sent with the `version` a read returned, moves it. `date` is `YYYY-MM-DD` and `time` is `HH:MM` on the 24-hour clock, as on a create, and another format fails with `invalid_request` and the problem `invalid`. A body with only one of them keeps the other. The answer is `200` with the reservation as it now reads: the new `date` and `time`, the `service` that covers the new time, its `zone`, `partySize` and `tables`, a version one greater, and `reconfirmation` `none` with `reconfirmationRecordedAt` null, unless the same body sets `reconfirmation`. The id, the guest, the attribution, consent, rating, note, `dietary` and `guestLocale` stay as they were. The write emits one `modified` event and no `cancelled` or `created`. The booking holds its tables from the new start for the turn time of its resulting party (C21). The window it left is free, so a create for the old date, time and table succeeds. A body that also changes `partySize`, `tables`, consent, rating, the note, `reconfirmation` or `dietary` applies all of it in the same write, with one new version and one event, or applies nothing.
 
@@ -456,7 +456,7 @@ With email on and a guest contact, a staff modify that changes the date, the tim
 
 ## C91. What changed: the event and the trace
 
-Specified in ADR-0028, not built. Today a `modified` event carries no `changed`, and a trace entry carries no `placement`.
+Specified in ADR-0028.
 
 Every `modified` event, in the feed and in the webhook payload, carries `changed`: the names of the fields whose read value the write changed, from `date`, `time`, `service`, `partySize`, `zone` and `tables`, in that order. It carries names and never values. It is an empty list when only other fields changed, so it never names consent, rating, the note, reconfirmation or `dietary`. Other event types carry no `changed`. An event written before the field has none, and a consumer reads that as unknown and reads the reservation. A move emits one `modified` event, never a `cancelled` and a `created`. No new event type exists.
 

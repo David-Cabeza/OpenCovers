@@ -106,7 +106,7 @@ Acceptance: conformance case C58.
 
 ### REQ-B9 Move a booking
 
-Built in the HTTP API ([ADR-0028](adr/0028-move-a-reservation.md)), apart from the history. Staff and integrators with `write` or `admin` move a `booked` reservation to another date, time or zone with a modify that carries the version they read. The move keeps the reservation id, guest, history and self-service link. It runs the rules of a staff create for the new slot and never counts the booking against itself, and a refusal changes nothing. Consumers see one `modified` event that names the changed fields, and the trace keeps the placement before and after. Availability and the explanation can leave one reservation out, so a client checks a move before sending it. Naming the changed fields and the history are not built (C91). A guest still cancels and books again.
+Built in the HTTP API ([ADR-0028](adr/0028-move-a-reservation.md)). Staff and integrators with `write` or `admin` move a `booked` reservation to another date, time or zone with a modify that carries the version they read. The move keeps the reservation id, guest, history and self-service link. It runs the rules of a staff create for the new slot and never counts the booking against itself, and a refusal changes nothing. Consumers see one `modified` event that names the changed fields, and the trace keeps the placement before and after. Availability and the explanation can leave one reservation out, so a client checks a move before sending it. A guest still cancels and books again.
 
 Acceptance: conformance cases C83 to C92.
 

@@ -21,7 +21,7 @@ import { normalizeContact, venueCountry, type ContactKey } from "./contact";
 import { linkGuest } from "./guests";
 import { sandboxGuestsFull, sandboxReservationsFull } from "../demo/limits";
 import { demoMode } from "../demo/settings";
-import { appendEvents } from "./events";
+import { appendEvents, changedFields, type Placement } from "./events";
 import { claimKey } from "./idempotency";
 import type { Origin } from "./origin";
 import { ratingColumns, type Rating } from "./rating";
@@ -171,6 +171,7 @@ export interface Event {
   reservationId: string;
   version: number;
   tombstoneHash?: string;
+  changed?: string[];
   occurredAt: string;
 }
 
@@ -1204,6 +1205,11 @@ export async function walkIn(
 
 type ReservationRow = typeof reservations.$inferSelect;
 
+function placementOf(row: ReservationRow, timezone: string, tableIds: string[]): Placement {
+  const { date, time, service, partySize, zone, tableIds: tables } = toReservation(row, timezone, [...tableIds].sort());
+  return { date, time, service, partySize, zone, tables };
+}
+
 /** The key of a modify that carried `dietary` and changed nothing. The trace reads keys by kind and never this one. */
 const UNCHANGED_MODIFY = "modify_unchanged";
 
@@ -1486,7 +1492,7 @@ export async function modifyReservation(
       if (tablesChanged && nextTableIds!.length > 0) await lockPlanner(tx, venueId);
 
       const nextVersion = current.version + 1;
-      await tx
+      const [updated] = await tx
         .update(reservations)
         .set({
           version: nextVersion,
@@ -1502,7 +1508,8 @@ export async function modifyReservation(
           ...(slotChanged && input.reconfirmation === undefined ? reconfirmationColumns("none") : {}),
           ...(reconfirmationChanged ? reconfirmationColumns(input.reconfirmation!) : {}),
         })
-        .where(eq(reservations.id, id));
+        .where(eq(reservations.id, id))
+        .returning();
       if (tablesChanged || startMoved || endMoved) {
         await tx.delete(tableAllocations).where(eq(tableAllocations.reservationId, id));
         for (const tableId of nextTableIds ?? currentIds) {
@@ -1514,7 +1521,13 @@ export async function modifyReservation(
       }
       if (endMoved) await moveLinkExpiry(tx, venueId, id, window.endsAt);
       await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "modify", version: nextVersion });
-      await appendEvents(tx, venueId, [{ type: "modified", reservationId: id, version: nextVersion, origin: input.origin }]);
+      const placement = {
+        from: placementOf(current, venue.timezone, currentIds),
+        to: placementOf(updated, venue.timezone, nextTableIds ?? currentIds),
+      };
+      await appendEvents(tx, venueId, [
+        { type: "modified", reservationId: id, version: nextVersion, placement, origin: input.origin },
+      ]);
       slotOrPartyChanged = slotChanged || partyChanged;
       return nextVersion;
     });
@@ -1709,6 +1722,7 @@ export async function getEvents(db: Db, venueId: string, afterId: number, limit:
     reservationId: r.reservationId,
     version: r.version,
     tombstoneHash: r.tombstoneHash ?? undefined,
+    changed: r.placement ? changedFields(r.placement) : undefined,
     occurredAt: r.occurredAt.toISOString(),
   }));
 }

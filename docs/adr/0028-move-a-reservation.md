@@ -1,14 +1,14 @@
 # ADR-0028: Move a reservation to another date or time
 
-- Status: Accepted (phase 1 built for C83 to C90 and C92; C91 not built)
+- Status: Accepted (phase 1 built, C83 to C92; the later phases of section 12 not built)
 - Date: 2026-11-27
 - Deciders: David Cabeza (owner)
 
 The owner approved its decisions on 2026-11-26. This record covers phase 1: staff and integrators move a booking through the API. The contract (`docs/contract`) and the conformance cases C83 to C92 were written first, as GAP.
 
-Sections 1 to 8 and 10 are built. Not built: `changed` and the placement history of section 9. A client must not rely on those until `conformance-status.md` marks C91 as passing.
+Sections 1 to 10 are built. The later phases of section 12 are not.
 
-Two points the code settles. The overbooking ceiling of section 4 takes only a party within the zone's or the venue's capacity, as for a create (C24), also when the body says `tables: []`. The new expiry of section 7 applies to the link that is not revoked.
+Points the code settles. The `events.placement` column of section 9 holds the placement before and after every `modified` write, also when the two are equal. `changed` is read from it, so an empty list (nothing moved) and an event from before the column (unknown) stay apart, and the trace shows `placement` only when the two differ. The overbooking ceiling of section 4 takes only a party within the zone's or the venue's capacity, as for a create (C24), also when the body says `tables: []`. The new expiry of section 7 applies to the link that is not revoked.
 
 ## Context
 

@@ -6,6 +6,7 @@ import type { ContactKey } from "../lib/contact";
 import type { Rating } from "../lib/rating";
 import type { Reconfirmation } from "../lib/reconfirmation";
 import type { DateRange } from "../lib/booking-policy";
+import type { PlacementChange } from "../lib/events";
 import type { TurnTime } from "../lib/turn-times";
 import {
   bigint,
@@ -264,6 +265,8 @@ export const events = pgTable(
     reservationId: text("reservation_id").notNull(),
     version: integer("version").notNull(),
     tombstoneHash: text("tombstone_hash"),
+    // Where the booking was before and after a `modified` write (C91). Null on other types and on older rows.
+    placement: jsonb("placement").$type<PlacementChange>(),
     // Who made the change (lib/origin.ts). Null on rows written before ADR-0023 and on system sweeps: unknown.
     channel: text("channel"),
     actor: text("actor"),
