@@ -16,6 +16,11 @@ info:
     send it again with the same `Idempotency-Key` (C1). A config save that
     changes `overbookingCeiling` can answer it too (C24).
 
+    A `date` and a `time` name a wall-clock time in the venue's time zone.
+    On a day the clock changes, a time it skips moves forward by the length
+    of the gap, and a time that happens twice is the first of the two: the
+    "compatible" rule of Temporal and RFC 5545 (C8, ADR-0032).
+
     Some calls are rate limited per client address. A refused call returns
     429 with the code `rate_limited` and a `Retry-After` header. The limited
     calls are the sign-in and sign-up routes under /api/auth, invitation

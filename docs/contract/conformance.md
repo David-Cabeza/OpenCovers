@@ -44,6 +44,8 @@ A party above the venue maximum fails with `party_size_too_large`. A party that 
 
 A time outside the hours, off the slot grid, or after the last seating fails with `outside_hours`. A time within the lead time fails with `lead_time_violation`.
 
+A `date` and a `time` name a wall-clock time in the venue's time zone, and a time that exists once is stored as exactly that time. On a day the clock changes, a time it skips moves forward by the length of the gap, and a time that happens twice is the first of the two: the "compatible" rule of Temporal and RFC 5545 ([ADR-0032](../adr/0032-clock-change-times.md)). In Europe/Madrid, `02:30` on 2027-03-28 is stored as, and reads back as, `03:30`, and `02:30` on 2027-10-31 is the 02:30 before the clock goes back. The hours, the slot grid and the last seating are checked on the `time` sent, and the lead time on the stored instant. A walk-in without a `time`, and a floor plan without one, use the present instant, in the second pass of a repeated hour too. Each pacing slot is read by the same rule, a slot after midnight on the next calendar date.
+
 ## C9. Status transitions
 
 `reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call.

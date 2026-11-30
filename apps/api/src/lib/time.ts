@@ -20,6 +20,8 @@ export function normalizeTimeZone(timezone: string): string {
 export const FIRST_DATE = "1900-01-01";
 export const LAST_DATE = "9998-12-31";
 
+const DAY_MS = 86_400_000;
+
 /** A real `YYYY-MM-DD` calendar date from `FIRST_DATE` to `LAST_DATE`. */
 export function isCalendarDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -28,12 +30,31 @@ export function isCalendarDate(value: unknown): value is string {
   return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(value);
 }
 
+// The instant of a calendar date and a wall-clock time in a zone. A time the clock skips moves forward by the length of
+// the gap, and a time that happens twice is its first instant: the "compatible" rule of Temporal and RFC 5545 (C8).
 export function toTimestamp(date: string, time: string, timezone = "UTC"): Date {
   const tz = normalizeTimeZone(timezone);
   const asUTC = Date.parse(`${date}T${time}:00Z`);
   if (tz === "UTC") return new Date(asUTC);
-  const offsetMinutes = getOffsetMinutes(asUTC, tz);
-  return new Date(asUTC - offsetMinutes * 60000);
+  // The offsets a day before and a day after differ when the clock changes around this time.
+  const before = getOffsetMs(asUTC - DAY_MS, tz);
+  const after = getOffsetMs(asUTC + DAY_MS, tz);
+  const readings = [before, after].map((offset) => asUTC - offset).filter((at) => at + getOffsetMs(at, tz) === asUTC);
+  return new Date(readings.length > 0 ? Math.min(...readings) : asUTC - before);
+}
+
+/**
+ * The date and time asked for, with now in the zone for either one left out, and the instant they name. Now keeps its
+ * own instant, to the minute: in a repeated hour its date and time read back as the first of the two.
+ */
+export function instantOrNow(date: string | undefined, time: string | undefined, timezone = "UTC", now = new Date()) {
+  const local = localDateTime(now, timezone);
+  const on = date ?? local.date;
+  const at =
+    time === undefined && on === local.date
+      ? new Date(Math.floor(now.getTime() / 60000) * 60000)
+      : toTimestamp(on, time ?? local.time, timezone);
+  return { date: on, time: time ?? local.time, at };
 }
 
 export function toMinutes(time: string): number {
@@ -76,10 +97,6 @@ export function normalizeMinute(minute: number, start: number): number {
   return m;
 }
 
-export function nowInTimezone(timezone = "UTC"): { date: string; time: string } {
-  return localDateTime(new Date(), timezone);
-}
-
 export function localDateTime(instant: Date, timezone = "UTC"): { date: string; time: string } {
   const tz = normalizeTimeZone(timezone);
   const date = new Intl.DateTimeFormat("en-CA", {
@@ -92,7 +109,7 @@ export function localDateTime(instant: Date, timezone = "UTC"): { date: string; 
 }
 
 export function addDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
 // ISO weekday (1 Monday to 7 Sunday) of a calendar date. The date is already the
@@ -115,7 +132,8 @@ export function generateSlots(
   return slots;
 }
 
-function getOffsetMinutes(instantMs: number, timezone: string): number {
+// How far the zone's wall clock is ahead of UTC at an instant on a whole second.
+function getOffsetMs(instantMs: number, timezone: string): number {
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
     year: "numeric",
@@ -138,5 +156,5 @@ function getOffsetMinutes(instantMs: number, timezone: string): number {
     Number(values.minute),
     Number(values.second),
   );
-  return Math.round((wallClockUTC - instantMs) / 60000);
+  return wallClockUTC - instantMs;
 }

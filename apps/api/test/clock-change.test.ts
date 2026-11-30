@@ -96,7 +96,10 @@ beforeAll(async () => {
     name: "Casa Reloj",
     timezone: ZONE,
     slotIntervalMinutes: 30,
-    turnTimes: [{ maxPartySize: 20, minutes: 60 }],
+    turnTimes: [
+      { maxPartySize: 2, minutes: 60 },
+      { maxPartySize: 20, minutes: 300 },
+    ],
   });
   await db.insert(services).values({ venueId: VENUE, name: "night", openStart: "20:00", openEnd: "05:00" });
   await db.insert(tables).values(["a", "b", "c", "d"].map((id) => ({ id, venueId: VENUE, name: id, seats: 2 })));
@@ -136,11 +139,12 @@ describe("bookings on a clock-change night (C8)", () => {
     expect(await startsAt(created.id)).toBe(instant);
   });
 
-  it("counts the slots after midnight at their own wall-clock time", async () => {
-    await call("/reservations", { date: "2026-10-25", time: "03:30", partySize: 2 });
+  // Five hours from 23:00 on 24 October 2026 end at 03:00, the clock having gone back once.
+  it("reads the pacing slots after midnight at their own wall-clock time", async () => {
+    await call("/reservations", { date: "2026-10-24", time: "23:00", partySize: 4 });
     const { pacing } = await call("/pacing?date=2026-10-24");
     const covers = Object.fromEntries(pacing[0].slots.map((s: any) => [s.time, s.covers]));
-    expect([covers["03:00"], covers["03:30"], covers["04:00"], covers["04:30"]]).toEqual([0, 2, 2, 0]);
+    expect([covers["02:30"], covers["03:00"], covers["03:30"]]).toEqual([4, 0, 0]);
   });
 
   // 01:30Z on 31 October 2027 is the second 02:30 in Madrid. Its date and time read back as the first one, an hour ago.

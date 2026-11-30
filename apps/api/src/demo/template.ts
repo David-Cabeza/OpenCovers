@@ -6,6 +6,8 @@
 // written down. `planReservations` derives them from the day of provisioning. Every guest is invented and uses an
 // example.com address.
 
+import { addDays, localDateTime } from "../lib/time";
+
 export interface ServiceTemplate {
   name: string;
   openStart: string;
@@ -162,9 +164,7 @@ export function templateServices(template: DemoTemplate, allDay: boolean): Servi
 
 /** The calendar date `offsetDays` from `now` in `timeZone`, as YYYY-MM-DD. */
 export function dateInTz(timeZone: string, offsetDays: number, now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    new Date(now.getTime() + offsetDays * 864e5),
-  );
+  return addDays(localDateTime(now, timeZone).date, offsetDays);
 }
 
 /** The wall-clock time in `timeZone`, as HH:MM. */
