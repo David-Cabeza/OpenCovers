@@ -21,6 +21,19 @@ export function isoDateIn(timeZone: string, at: Date = new Date()): string {
   }
 }
 
+/** The service night running in an IANA time zone: before `dayChangeTime` it is still the night before (C100). */
+export function nightIn(timeZone: string, dayChangeTime: string, at: Date = new Date()): string {
+  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+  let clock: string;
+  try {
+    clock = new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).format(at);
+  } catch {
+    clock = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(at);
+  }
+  const date = isoDateIn(timeZone, at);
+  return clock < dayChangeTime ? shiftIso(date, -1) : date;
+}
+
 export function nowTime(): string {
   const now = new Date();
   const h = String(now.getHours()).padStart(2, "0");
