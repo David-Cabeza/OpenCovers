@@ -411,12 +411,11 @@ paths:
         adr: docs/adr/0031-service-night.md
         description: |
           Not built. Today `covers` counts the reservations stored on `date`, so
-          a booking after midnight counts in no pacing, and a slot after midnight
-          is read as `date` plus 24 hours, an hour off when the clock changes
-          that night. Once built, `date` names a night (C100) and the answer
-          keeps its shape. Each slot is a wall-clock time on its own calendar
-          date, the next one for a time before the service's opening, converted
-          to an instant as a create converts that date and time. `covers` counts
+          a booking after midnight counts in no pacing. Each slot is already a
+          wall-clock time on its own calendar date, the next one for a time
+          before the service's opening, converted to an instant as a create
+          converts that date and time (C8). Once built, `date` names a night
+          (C100) and the answer keeps its shape. `covers` counts
           every `booked` and `seated` reservation whose held interval contains
           the slot, with no filter by night or date (C102).
       responses:
