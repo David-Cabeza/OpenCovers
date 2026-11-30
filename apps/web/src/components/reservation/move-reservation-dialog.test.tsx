@@ -214,6 +214,29 @@ describe("the booking's own time in another zone", () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it("which the grid does not list, is asked about again after a refused save", async () => {
+    let filled = false;
+    const { setZone, time, save } = dialog({
+      booking: OFF_GRID,
+      routes: {
+        [`GET ${EXPLAIN}`]: () => ({ body: { available: !filled, reasons: [], nearest: [] } }),
+        [`POST ${MODIFY}`]: () => {
+          filled = true;
+          return { status: 409, body: { code: "no_suitable_table" } };
+        },
+      },
+    });
+    await time("17:15");
+    await setZone("Terraza");
+    await time("17:15");
+
+    await save();
+
+    expect(await screen.findByText("17:15 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await time("17:15")).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+  });
+
   it("which the grid does not list, is not offered while explain could not be read", async () => {
     let fail = true;
     const { user, time } = dialog({
@@ -616,7 +639,7 @@ describe("the zone field", () => {
 
 describe("a service whose name has spaces", () => {
   it("still names its group of times", async () => {
-    const { time } = dialog({ grid: (date) => ({ "all day long": slots(date, ["20:00"]).dinner }) });
+    const { time } = dialog({ grid: (date) => ({ "all day long": slots(date, ["20:00", "20:30"]).dinner }) });
     await time("20:00");
 
     expect(screen.getByRole("group", { name: /^all day long ?2 of 4 free$/ })).toBeInTheDocument();

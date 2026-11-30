@@ -81,11 +81,7 @@ interface TimeOption extends Slot {
   current: boolean;
 }
 
-/**
- * The times to offer. `own` is the booking's time when the night asked about is its own, else null. That time is
- * always offered, whatever the grid says: keeping it is no change of time, and the grid does not list it when no
- * service offers it any more.
- */
+/** The grid's times. `own` is the booking's time when the night asked about is its own, else null. */
 function timeOptions(grid: [string, NightSlot[]][], own: Slot | null) {
   const isOwn = (s: Slot) => own !== null && slotKey(s) === slotKey(own);
   const services = grid
@@ -95,15 +91,17 @@ function timeOptions(grid: [string, NightSlot[]][], own: Slot | null) {
       options: slots.map((s): TimeOption => ({
         time: s.time,
         nextDay: s.nextDay,
-        free: s.available || isOwn(s),
+        free: s.available,
         current: isOwn(s),
       })),
     }));
   const all = services.flatMap((s) => s.options);
-  // The hours changed since it was booked, so no service offers it any more.
-  const orphan: TimeOption | null = own !== null && !all.some(isOwn) ? { ...own, free: true, current: true } : null;
-  const free = new Set([...all, ...(orphan ? [orphan] : [])].filter((o) => o.free).map(slotKey));
-  return { services, orphan, free };
+  return {
+    services,
+    /** The booking's own time when no service offers it any more, so the grid says nothing of it. */
+    unlisted: own !== null && !all.some(isOwn) ? own : null,
+    free: new Set(all.filter((o) => o.free).map(slotKey)),
+  };
 }
 
 /** The refusals after which the times on screen are read again. */
@@ -187,11 +185,35 @@ export function MoveReservationDialog({
   const zoneAsked = draft.zone !== storedZone ? draft.zone : undefined;
   const move = { reservationId: stored?.id ?? "", zone: zoneAsked };
   const times = useAvailability(asking ? venueId : null, night, stored?.partySize ?? 0, move);
-  const loading = (reservation !== null && hours.isPending) || (asking && times.isFetching);
-  const options =
+  const listed =
     asking && times.data && !times.isFetching && !times.isError
       ? timeOptions(nightSlots(night, times.data.availability), onOwnNight ? own : null)
       : null;
+  const unlisted = listed?.unlisted ?? null;
+
+  // Why a night has no free time, and what the grid does not say of a time it leaves out (C92).
+  const askedDate = night === "" ? "" : calendarDate(night, own?.nextDay ?? false);
+  const explain = useQuery({
+    // Asked again each time the grid is read again, so the two never speak of different moments.
+    queryKey: ["availability-explain", venueId, askedDate, stored?.time, stored?.partySize, stored?.id, zoneAsked, times.dataUpdatedAt],
+    queryFn: () => api.explainAvailability(venueId, askedDate, stored!.time, stored!.partySize, move),
+    enabled: listed !== null && (unlisted !== null || listed.free.size === 0),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const orphan: TimeOption | null =
+    unlisted && explain.data && !explain.isFetching && !explain.isError
+      ? { ...unlisted, free: explain.data.available, current: true }
+      : null;
+  const options =
+    listed && (!unlisted || orphan)
+      ? { services: listed.services, orphan, free: orphan?.free ? new Set([...listed.free, slotKey(orphan)]) : listed.free }
+      : null;
+  // With a time left out, the times are not shown until `explain` has answered for it.
+  const loading =
+    (reservation !== null && hours.isPending) || (asking && times.isFetching) || (unlisted !== null && explain.isFetching);
+  const readFailed = (asking && times.isError) || (unlisted !== null && explain.isError);
   const unoffered = options && slot && !options.free.has(slotKey(slot)) ? slot.time : null;
   useEffect(() => {
     if (unoffered === null) return;
@@ -200,15 +222,6 @@ export function MoveReservationDialog({
   }, [unoffered]);
 
   const noneFree = options !== null && options.free.size === 0;
-  const askedDate = night === "" ? "" : calendarDate(night, own?.nextDay ?? false);
-  const why = useQuery({
-    queryKey: ["availability-explain", venueId, askedDate, stored?.time, stored?.partySize, stored?.id, zoneAsked],
-    queryFn: () => api.explainAvailability(venueId, askedDate, stored!.time, stored!.partySize, move),
-    enabled: noneFree,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-  });
 
   const tables = useTables(reservation ? venueId : null).data?.tables ?? [];
   const zones = [...new Set([...tables.map((table) => table.zone), storedZone].filter(Boolean))];
@@ -235,7 +248,7 @@ export function MoveReservationDialog({
   }
 
   // The read of the times refused the booking itself: it is no longer `booked`, or no longer there.
-  const readError = times.error ?? why.error;
+  const readError = times.error ?? explain.error;
   const lost = asking && (isApiError(readError, "invalid_transition") || isApiError(readError, "reservation_not_found"));
   useEffect(() => {
     if (!lost || !stored || askedAgain.current) return;
@@ -338,12 +351,10 @@ export function MoveReservationDialog({
       else if (why === null) toast.error(errorMessage(err, t("reservation.move.failed")));
       else {
         setRefusal(why);
-        // A change of zone alone says nothing against the time, which stays as it was.
+        // A change of zone alone is about the zone: the time stays chosen unless the times read again say otherwise.
         if (tooSmall || (zoneAlone && refused(SLOT_TAKEN))) zoneField.current?.focus();
-        else {
-          if (refused(SLOT_TAKEN)) setDraft((d) => ({ ...d, slot: null }));
-          void times.refetch();
-        }
+        else if (refused(SLOT_TAKEN)) setDraft((d) => ({ ...d, slot: null }));
+        void times.refetch();
       }
     } finally {
       if (shown.current === reservation) setSaving(false);
@@ -355,7 +366,7 @@ export function MoveReservationDialog({
     .filter((s) => slot && s.options.some((o) => slotKey(o) === slotKey(slot)))
     .map((s) => s.name);
   const checkedIn = listedIn?.find((name) => name === slot?.service) ?? listedIn?.[0];
-  const firstReason = why.data?.reasons[0];
+  const firstReason = explain.data?.reasons[0];
   const group = `${id}-time`;
   const timeOption = ({ time, nextDay, free, current }: TimeOption, service?: string) => {
     const key = slotKey({ time, nextDay });
@@ -450,7 +461,7 @@ export function MoveReservationDialog({
               <Loading>
                 <Skeleton className="h-24 w-full" />
               </Loading>
-            ) : (hours.isError && !ready) || (asking && times.isError && (!lost || conflict?.kind === "unread")) ? (
+            ) : (hours.isError && !ready) || (readFailed && (!lost || conflict?.kind === "unread")) ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm text-destructive">{t("reservation.move.loadFailed")}</p>
                 <Button type="button" variant="outline" size="sm" onClick={() => void (ready ? times.refetch() : hours.refetch())}>
