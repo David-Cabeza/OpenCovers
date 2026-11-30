@@ -238,7 +238,7 @@ describe("AgendaView actions", () => {
     window.history.replaceState(null, "", "/?date=2030-01-01");
     const created: Reservation[] = [];
     const { api, user } = setup(reservation(), {
-      "GET /v1/venues/v1/availability": { body: { availability: { dinner: [{ time: "20:00", available: true, type: "slot" }] } } },
+      "GET /v1/venues/v1/availability": { body: { availability: { dinner: [{ date: "2030-01-01", time: "20:00", available: true, type: "slot" }] } } },
       [TABLES_ROUTE]: { body: { tables: TABLES } },
       "POST /v1/venues/v1/reservations": () => {
         const r = reservation({ id: "r3", time: "20:00", guest: { name: "Pat", consent: "unknown" } });
@@ -268,20 +268,12 @@ describe("AgendaView actions", () => {
 
   // The grid of a night ends after midnight, and the dialog books on the agenda's calendar day: such a time as the
   // default would book the night before.
-  it("does not start a new reservation on a time after midnight", async () => {
+  it("does not start a new reservation on a time of the next day", async () => {
     window.history.replaceState(null, "", "/?date=2030-01-01");
-    const slot = (time: string, available: boolean) => ({ time, available, type: "free" });
+    const slot = (date: string, time: string) => ({ date, time, available: true, type: "free" });
     const { user } = setup(reservation(), {
       "GET /v1/venues/v1/availability": {
-        body: { availability: { dinner: [slot("23:30", false), slot("00:30", true)], late: [slot("21:00", true)] } },
-      },
-      "GET /v1/venues/v1/services": {
-        body: {
-          services: [
-            { name: "dinner", openStart: "19:00", openEnd: "01:00", days: [2] },
-            { name: "late", openStart: "21:00", openEnd: "23:00", days: [2] },
-          ],
-        },
+        body: { availability: { dinner: [slot("2030-01-02", "00:30")], late: [slot("2030-01-01", "21:00")] } },
       },
       [TABLES_ROUTE]: { body: { tables: TABLES } },
     });
@@ -559,8 +551,10 @@ describe("moving a booking from the agenda", () => {
           ],
         },
       },
-      "GET /v1/venues/v1/availability": {
-        body: { availability: { lunch: [{ time: "13:00", available: true, type: "free" }], dinner: [{ time: "20:30", available: true, type: "free" }] } },
+      "GET /v1/venues/v1/availability": (req) => {
+        const date = new URLSearchParams(req.path.split("?")[1]).get("date")!;
+        const free = (time: string) => [{ date, time, available: true, type: "free" }];
+        return { body: { availability: { lunch: free("13:00"), dinner: free("20:30") } } };
       },
       [MODIFY]: () => {
         state.current = { ...state.current, version: 2, ...moved };

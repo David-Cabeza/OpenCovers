@@ -200,6 +200,8 @@ export interface Reservation {
 }
 
 export interface AvailabilitySlot {
+  /** The date to send with `time`: for a time after midnight, the day after the date asked about. */
+  date: string;
   time: string;
   available: boolean;
   type: string;
