@@ -239,6 +239,20 @@ export interface CreateReservationBody {
   dietary?: DietaryInput;
 }
 
+/** Asks an availability read for moving a booking: it stops counting against itself (C92). */
+export interface MoveRead {
+  reservationId: string;
+  /** Left out, the booking's own zone. Empty, no zone. */
+  zone?: string;
+}
+
+function moveQuery(move?: MoveRead): string {
+  if (!move) return "";
+  const query = new URLSearchParams({ reservationId: move.reservationId });
+  if (move.zone !== undefined) query.set("zone", move.zone);
+  return `&${query}`;
+}
+
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -517,14 +531,14 @@ export const api = {
   reservationTrace: (venueId: string, id: string) =>
     request<ReservationTraceDto>(`/v1/venues/${venueId}/reservations/${id}/trace`),
 
-  availability: (venueId: string, date: string, partySize: number) =>
+  availability: (venueId: string, date: string, partySize: number, move?: MoveRead) =>
     request<{ availability: Availability }>(
-      `/v1/venues/${venueId}/availability?date=${date}&partySize=${partySize}`,
+      `/v1/venues/${venueId}/availability?date=${date}&partySize=${partySize}${moveQuery(move)}`,
     ),
 
-  explainAvailability: (venueId: string, date: string, time: string, partySize: number) =>
+  explainAvailability: (venueId: string, date: string, time: string, partySize: number, move?: MoveRead) =>
     request<ExplainResponse>(
-      `/v1/venues/${venueId}/availability/explain?date=${date}&time=${time}&partySize=${partySize}`,
+      `/v1/venues/${venueId}/availability/explain?date=${date}&time=${time}&partySize=${partySize}${moveQuery(move)}`,
     ),
 
   createReservation: (venueId: string, body: CreateReservationBody) =>
@@ -540,6 +554,12 @@ export const api = {
     body: {
       /** The version the caller read. Another stored version answers `reservation_changed` and writes nothing. */
       version?: number;
+      /** A change of `date`, `time` or `zone` moves a `booked` reservation. `date` and `time` need `version`. */
+      date?: string;
+      time?: string;
+      zone?: string;
+      /** `false` sends the guest no email about this change. */
+      notifyGuest?: boolean;
       partySize?: number;
       tables?: string[];
       guest?: { consent?: Consent };
