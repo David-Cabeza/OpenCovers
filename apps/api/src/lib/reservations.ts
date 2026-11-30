@@ -2023,14 +2023,15 @@ export async function publicTimes(
 ): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots?: PublicSlot[]; afterMidnight?: PublicAfterMidnight }> {
   const view = await publicView(db, venueId, rules);
   if (!view) return { times: [], reason: null, ...(extras ? { slots: [] } : {}) };
-  const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize);
+  const { reason, slots, late } = await publicDayGrid(db, view, date, partySize);
   const listed = async (on: string, grid: GridSlot[]): Promise<{ times: string[]; slots?: PublicSlot[] }> => {
     if (!extras) return { times: freeTimes(grid) };
     const detailed = await publicSlots(db, view, on, partySize, grid, extras);
     return { times: detailed.map((s) => s.time), slots: detailed };
   };
+  const own = await listed(date, slots);
   const next = addDays(date, 1);
-  const [own, after] = await Promise.all([extras ? listed(date, slots) : { times }, listed(next, late)]);
+  const after = await listed(next, late);
   return { ...own, reason, ...(after.times.length > 0 ? { afterMidnight: { date: next, ...after } } : {}) };
 }
 
