@@ -2,7 +2,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mail = vi.hoisted(() => {
   process.env.PUBLIC_CHALLENGE_SECRET = "test-secret-for-the-dietary-public-routes";
@@ -718,6 +718,7 @@ describe("the instance switch", () => {
 
 describe("the hidden values flag of the venue config", () => {
   const flag = async (v: Awaited<ReturnType<typeof makeVenue>>) => (await v.read("/config")).dietaryValuesHidden;
+  afterEach(() => vi.useRealTimers());
 
   it("is true only with the switch off and a value on this venue, and says nothing else about it", async () => {
     const v = await makeVenue();
@@ -768,15 +769,26 @@ describe("the hidden values flag of the venue config", () => {
     }
   });
 
-  // The two zones are 26 hours apart, so at any hour one of them is on another date than UTC.
-  it.each(["Pacific/Kiritimati", "Etc/GMT+12"])("counts from yesterday in the venue's time zone, %s", async (timezone) => {
+  // C101: the flag looks at the night before the current one and later. At 02:00 on 10 January the current night is
+  // the 9th, so night 8 counts, which starts at 05:00 on the 8th. The instants are written with each zone's offset.
+  it.each([
+    ["Pacific/Kiritimati", "+14:00"],
+    ["Etc/GMT+12", "-12:00"],
+  ])("counts from the night before the current night in the venue's time zone, %s", async (timezone, offset) => {
     const v = await makeVenue({ timezone });
     const held = await v.create({ dietary: VALUE });
     process.env.DIETARY = "off";
-    const today = localDateTime(new Date(), timezone).date;
-    for (const [daysBack, hidden] of [[2, false], [1, true], [0, true]] as const) {
-      await db.update(reservations).set({ date: addDays(today, -daysBack) }).where(eq(reservations.id, held.id));
-      expect(await flag(v)).toBe(hidden);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`2027-01-10T02:00:00${offset}`));
+    for (const [local, hidden] of [
+      ["2027-01-08T04:59", false],
+      ["2027-01-08T05:00", true],
+      ["2027-01-10T00:30", true],
+      ["2027-02-01T21:00", true],
+    ] as const) {
+      const startsAt = new Date(`${local}:00${offset}`);
+      await db.update(reservations).set({ startsAt }).where(eq(reservations.id, held.id));
+      expect(await flag(v), local).toBe(hidden);
     }
   });
 });

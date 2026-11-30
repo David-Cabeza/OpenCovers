@@ -126,6 +126,18 @@ export function nightRange(night: string, dayChangeTime: string, timezone = "UTC
   };
 }
 
+/**
+ * Bounds for a `starts_at` query on the nights from `first`, included, to `end`, excluded. Every instant whose
+ * `nightOf` is one of them lies inside, with a day to spare on each side, so filter the rows with `nightOf`: when the
+ * clock skips or repeats the day-change time, `nightRange` and `nightOf` differ by up to the length of the change.
+ */
+export function nightsBounds(first: string, end: string, dayChangeTime: string, timezone = "UTC") {
+  return {
+    from: new Date(nightRange(first, dayChangeTime, timezone).start.getTime() - DAY_MS),
+    to: new Date(nightRange(end, dayChangeTime, timezone).start.getTime() + DAY_MS),
+  };
+}
+
 // ISO weekday (1 Monday to 7 Sunday) of a calendar date. The date is already the
 // venue's local date, so no time zone is involved.
 export function isoWeekday(date: string): number {

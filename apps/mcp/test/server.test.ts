@@ -358,4 +358,32 @@ describe("tool error text", () => {
     await expect(request("/x")).rejects.toMatchObject({ code: "slot_taken", retryable: undefined });
     vi.unstubAllGlobals();
   });
+
+  // C101: the night parameters travel as query parameters, and the date ones are no longer required.
+  it.each([
+    ["reservation.agenda", { night: "2026-12-25" }, "/v1/venues/v/agenda?night=2026-12-25"],
+    ["reservation.agenda", { date: "2026-12-25" }, "/v1/venues/v/agenda?date=2026-12-25"],
+    [
+      "reservation.search",
+      { nightStart: "2026-12-25", nightEnd: "2026-12-26", status: ["booked"] },
+      "/v1/venues/v/reservations/search?nightStart=2026-12-25&nightEnd=2026-12-26&status=booked",
+    ],
+    [
+      "reservation.search",
+      { dateStart: "2026-12-25", dateEnd: "2026-12-26" },
+      "/v1/venues/v/reservations/search?dateStart=2026-12-25&dateEnd=2026-12-26",
+    ],
+  ])("sends %s %o as the query", async (name, args, path) => {
+    sent.length = 0;
+    const result = await client.callTool({ name, arguments: { venueId: "v", ...args } });
+    expect(result.isError).toBeFalsy();
+    expect(sent.map((s) => s.path)).toEqual([path]);
+  });
+
+  it("requires only the venue on the two reads that take a date or a night", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["reservation.agenda", "reservation.search"]) {
+      expect(tools.find((t) => t.name === name)?.inputSchema.required, name).toEqual(["venueId"]);
+    }
+  });
 });

@@ -118,16 +118,18 @@ export function createServer(): McpServer {
     "reservation.agenda",
     {
       title: "Agenda",
-      description: "List reservations for a venue on a specific date.",
+      description:
+        "List the reservations of one day. Send date for a calendar date, or night for a service night: a booking after midnight belongs to the night before. Send one of the two.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        date: z.string().describe("Date as YYYY-MM-DD."),
+        date: z.string().optional().describe("Calendar date as YYYY-MM-DD. Not with night."),
+        night: z.string().optional().describe("Service night as YYYY-MM-DD, the serviceDate of the reservations. Not with date."),
       }),
     },
-    async ({ venueId, date }) => {
+    async ({ venueId, date, night }) => {
       try {
-        return ok(await request(`/v1/venues/${venueId}/agenda`, { query: { date } }));
+        return ok(await request(`/v1/venues/${venueId}/agenda`, { query: { date, night } }));
       } catch (err) {
         return fail(err);
       }
@@ -155,22 +157,25 @@ export function createServer(): McpServer {
     "reservation.search",
     {
       title: "Search reservations",
-      description: "Search reservations for a venue within a date range, optionally filtered by status.",
+      description:
+        "Search reservations for a venue within a range of days, optionally filtered by status. Send dateStart and dateEnd for calendar dates, or nightStart and nightEnd for service nights: one pair.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        dateStart: z.string().describe("Inclusive start date as YYYY-MM-DD."),
-        dateEnd: z.string().describe("Exclusive end date as YYYY-MM-DD."),
+        dateStart: z.string().optional().describe("Inclusive start date as YYYY-MM-DD. With dateEnd."),
+        dateEnd: z.string().optional().describe("Exclusive end date as YYYY-MM-DD. With dateStart."),
+        nightStart: z.string().optional().describe("Inclusive first night as YYYY-MM-DD. With nightEnd."),
+        nightEnd: z.string().optional().describe("Exclusive end night as YYYY-MM-DD. With nightStart."),
         status: z
           .array(z.enum(["booked", "seated", "attended", "no_show", "cancelled"]))
           .optional(),
       }),
     },
-    async ({ venueId, dateStart, dateEnd, status }) => {
+    async ({ venueId, dateStart, dateEnd, nightStart, nightEnd, status }) => {
       try {
         return ok(
           await request(`/v1/venues/${venueId}/reservations/search`, {
-            query: { dateStart, dateEnd, status },
+            query: { dateStart, dateEnd, nightStart, nightEnd, status },
           }),
         );
       } catch (err) {

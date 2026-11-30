@@ -1,10 +1,10 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phase 2 built (C99 and C100 pass). Phases 3 to 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 and 3 built (C99 to C102 pass). Phases 4 to 7 not built.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
-The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. No code of phases 3 to 7 is built.
+The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. No code of phases 4 to 7 is built.
 
 ## What changes for the restaurant
 
@@ -146,6 +146,8 @@ We adopt option C with W1.
 4. **Filters.** The agenda and the floor take an optional `night`, and search takes `nightStart` and `nightEnd`, each exclusive of `date` or `dateStart`/`dateEnd` (both sent is `invalid_request`). They filter by `nightRange` on `starts_at`. With `night`, the floor reads a `time` before `dayChangeTime` on the next calendar day. Pacing keeps `date`, which already names a night in its answer, and now counts by `nightRange`, walking each slot as a wall-clock time on its own calendar day. The dietary warning filters by `nightRange` too.
 
    Amendment 2026-11-30, phase 1: pacing reads no night filter. A service that opens at 00:00 is listed under the day it opens (section 5), while its bookings have the night before as `serviceDate`, so counting by `nightRange` would show 0 covers in its slots. Pacing is meant to count every guest in the room (Consequences). So each slot, walked as a wall-clock instant on its own calendar day, counts every `booked` or `seated` booking whose held interval contains that instant, whatever its night or calendar date. Pacing keeps `date`, its answer shape and its slots. C102 states it. The instant of a wall-clock time comes from the same conversion a create uses, so a slot and a booking made from it agree. That conversion (`toTimestamp`) is off by an hour around a clock change today, which is a separate bug: see the conformance status note on C102.
+
+   Note 2026-11-30, phase 3: the night reads do not filter by `nightRange` alone. When the clock skips or repeats `dayChangeTime` itself, `nightRange` and `nightOf` differ by up to the length of the change, and an agenda read would leave out a booking whose `serviceDate` is the night asked. So the query takes `nightRange` with a day to spare on each side and keeps the rows by `nightOf`. The dates that stay on `reservations.date` are the calendar reads of the agenda and search, which keep their meaning, and the per-guest cap until phase 4.
 
    Note 2026-11-30: `toTimestamp` is fixed and pacing already reads each slot as a wall-clock time on its own calendar date, ahead of phase 3 ([ADR-0032](0032-clock-change-times.md), C8). Counting by held interval is still phase 3.
 5. **Availability.** The staff grid stays by opening day (ADR-0015), with a `date` per slot (#502). A service that opens at 00:00 stays in the grid of the day it opens, while its bookings get the night before as `serviceDate`. The staff app fetches both grids when it shows a night. The public side is #505's: after-midnight times only in `afterMidnight`, with its own `date`. This record adds nothing to the public shape.

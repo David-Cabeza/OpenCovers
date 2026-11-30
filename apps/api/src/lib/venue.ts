@@ -113,7 +113,7 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     blockedDates: venue.blockedDates,
     dayChangeTime: venue.dayChangeTime,
     dietaryEnabled: dietaryEnabled(),
-    dietaryValuesHidden: await dietaryValuesHidden(db, venueId, venue.timezone),
+    dietaryValuesHidden: await dietaryValuesHidden(db, venueId, venue),
   };
 }
 
@@ -225,7 +225,7 @@ export async function setConfig(
         blockedDates,
         dayChangeTime,
         dietaryEnabled: dietaryEnabled(),
-        dietaryValuesHidden: await dietaryValuesHidden(tx, venueId, venue.timezone),
+        dietaryValuesHidden: await dietaryValuesHidden(tx, venueId, { timezone: venue.timezone, dayChangeTime }),
       },
     };
   });

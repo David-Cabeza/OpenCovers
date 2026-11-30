@@ -136,6 +136,7 @@ import {
   getPacing,
   getReservation,
   listByDate,
+  listByNights,
   listByPrincipal,
   modifyReservation,
   type Reservation,
@@ -1099,15 +1100,18 @@ app.get("/v1/venues/:venueId/reservations/search", async (c) => {
   const venueId = c.req.param("venueId");
   const dateStart = c.req.query("dateStart");
   const dateEnd = c.req.query("dateEnd");
-  if (!dateStart || !dateEnd) return error(c, "invalid_request");
+  const nightStart = c.req.query("nightStart");
+  const nightEnd = c.req.query("nightEnd");
   const statuses = c.req.queries("status");
-  const reservations = await searchReservations(
-    db,
-    venueId,
-    dateStart,
-    dateEnd,
-    statuses && statuses.length > 0 ? statuses : undefined,
-  );
+  let reservations;
+  if (nightStart === undefined && nightEnd === undefined) {
+    if (!dateStart || !dateEnd) return error(c, "invalid_request");
+    reservations = await searchReservations(db, venueId, dateStart, dateEnd, statuses);
+  } else {
+    if (dateStart !== undefined || dateEnd !== undefined) return error(c, "invalid_request");
+    if (!nightStart || !nightEnd || !isDate(nightStart) || !isDate(nightEnd)) return error(c, "invalid_request");
+    reservations = await listByNights(db, venueId, nightStart, nightEnd, statuses);
+  }
   return c.json({ reservations: reservations.map((r) => toApi(r, venueId)) });
 });
 
@@ -1135,8 +1139,12 @@ app.get("/v1/venues/:venueId/reservations", async (c) => {
 app.get("/v1/venues/:venueId/agenda", async (c) => {
   const venueId = c.req.param("venueId");
   const date = c.req.query("date");
-  if (!date || !isDate(date)) return error(c, "invalid_request");
-  const reservations = await listByDate(db, venueId, date);
+  const night = c.req.query("night");
+  if (night !== undefined && date !== undefined) return error(c, "invalid_request");
+  const day = night ?? date;
+  if (!day || !isDate(day)) return error(c, "invalid_request");
+  const reservations =
+    night === undefined ? await listByDate(db, venueId, day) : await listByNights(db, venueId, day, addDays(day, 1));
   return c.json({ reservations: await withDietary(reservations, venueId) });
 });
 
@@ -1207,10 +1215,12 @@ app.get("/v1/venues/:venueId/floor", async (c) => {
   const venueId = c.req.param("venueId");
   const date = c.req.query("date");
   const time = c.req.query("time");
+  const night = c.req.query("night");
   if ((date !== undefined && !isDate(date)) || (time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
     return error(c, "invalid_request");
   }
-  const tables = await getFloorPlan(db, venueId, date, time);
+  if (night !== undefined && (date !== undefined || !isDate(night))) return error(c, "invalid_request");
+  const tables = await getFloorPlan(db, venueId, date, time, night);
   return c.json({ tables });
 });
 
