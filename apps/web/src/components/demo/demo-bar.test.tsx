@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
@@ -80,9 +80,32 @@ describe("the demo bar", () => {
   it("lists the tour, and ticks steps from real bookings", async () => {
     search([reservation({ id: "a" }), reservation({ id: "b", status: "cancelled" })]);
     renderWithApp(<DemoBar status={status} />);
-    expect(await screen.findByText("Take the tour (2 of 4 done)")).toBeInTheDocument();
+    expect(await screen.findByText("Take the tour (2 of 5 done)")).toBeInTheDocument();
     expect(screen.getByText(/open View trace in its menu/)).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  it("puts moving the booking third, after the agenda and before cancelling it", () => {
+    search([]);
+    renderWithApp(<DemoBar status={status} />);
+    const steps = screen.getAllByRole("listitem");
+    expect(steps[1]).toHaveTextContent("open View trace in its menu");
+    expect(steps[2]).toHaveTextContent("Move it to another time: Move reservation in its menu");
+    expect(steps[3]).toHaveTextContent("Cancel it");
+  });
+
+  it("opens the agenda from the move step on the booking's day, and keeps its own manual tick", async () => {
+    search([reservation({ id: "a", date: "2026-12-05" })]);
+    const user = userEvent.setup();
+    renderWithApp(<DemoBar status={status} />);
+    await screen.findByText("Take the tour (1 of 5 done)");
+    const move = within(screen.getAllByRole("listitem")[2]!);
+    await user.click(move.getByRole("button", { name: "Open agenda" }));
+    expect(new URLSearchParams(window.location.search).get("date")).toBe("2026-12-05");
+    await user.click(move.getByRole("button", { name: "Mark as done" }));
+    expect(screen.getByText("Take the tour (2 of 5 done)")).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem("oc-demo-checklist:v1")!)).toEqual(["move"]);
+    window.history.replaceState(null, "", "/");
   });
 
   it("names the time of the full evening, and keeps the table on Automatic", () => {
@@ -94,7 +117,7 @@ describe("the demo bar", () => {
   it("does not count a booking staff made as the diner's", async () => {
     search([reservation({ bookedVia: "staff" })]);
     renderWithApp(<DemoBar status={status} />);
-    expect(await screen.findByText("Take the tour (0 of 4 done)")).toBeInTheDocument();
+    expect(await screen.findByText("Take the tour (0 of 5 done)")).toBeInTheDocument();
   });
 
   it("keeps the manual tick for finding the booking in the agenda, and remembers it", async () => {
@@ -102,20 +125,20 @@ describe("the demo bar", () => {
     const user = userEvent.setup();
     const first = renderWithApp(<DemoBar status={status} />);
     await user.click(screen.getAllByRole("button", { name: "Mark as done" })[0]!);
-    expect(screen.getByText("Take the tour (1 of 4 done)")).toBeInTheDocument();
+    expect(screen.getByText("Take the tour (1 of 5 done)")).toBeInTheDocument();
     first.unmount();
     renderWithApp(<DemoBar status={status} />);
-    expect(screen.getByText("Take the tour (1 of 4 done)")).toBeInTheDocument();
+    expect(screen.getByText("Take the tour (1 of 5 done)")).toBeInTheDocument();
   });
 
   it("keeps the double-booking step as its own manual tick, apart from the agenda step", async () => {
     search([]);
     const user = userEvent.setup();
     renderWithApp(<DemoBar status={status} />);
-    const [agenda, rule] = screen.getAllByRole("button", { name: "Mark as done" });
+    const [agenda, , rule] = screen.getAllByRole("button", { name: "Mark as done" });
     await user.click(rule!);
-    expect(screen.getByText("Take the tour (1 of 4 done)")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Mark as done" })).toHaveLength(1);
+    expect(screen.getByText("Take the tour (1 of 5 done)")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Mark as done" })).toHaveLength(2);
     expect(agenda).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem("oc-demo-checklist:v1")!)).toEqual(["rule"]);
   });
@@ -124,8 +147,8 @@ describe("the demo bar", () => {
     search([reservation({ id: "a", date: "2026-12-05" }), reservation({ id: "b", date: "2026-12-01" })]);
     const user = userEvent.setup();
     renderWithApp(<DemoBar status={status} />);
-    await screen.findByText("Take the tour (1 of 4 done)");
-    await user.click(screen.getByRole("button", { name: "Open agenda" }));
+    await screen.findByText("Take the tour (1 of 5 done)");
+    await user.click(screen.getAllByRole("button", { name: "Open agenda" })[0]!);
     expect(new URLSearchParams(window.location.search).get("date")).toBe("2026-12-05");
     window.history.replaceState(null, "", "/");
   });
@@ -135,18 +158,19 @@ describe("the demo bar", () => {
     useUiStore.setState({ locale: "es" });
     renderWithApp(<DemoBar status={status} />);
     expect(screen.getByText(/Se borrará el 3 de diciembre de 2026/)).toBeInTheDocument();
-    expect(screen.getByText("Recorrido guiado: 0 de 4")).toBeInTheDocument();
+    expect(screen.getByText("Recorrido guiado: 0 de 5")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Cliente/ })).toBeInTheDocument();
+    expect(screen.getByText(/Muévela a otra hora: «Mover reserva» en su menú.*con tu email recibes el aviso/)).toBeInTheDocument();
   });
 
   it("carries a short tour title for phones, in both languages", () => {
     search([]);
     const english = renderWithApp(<DemoBar status={status} />);
-    expect(screen.getByText("Tour 0/4")).toBeInTheDocument();
+    expect(screen.getByText("Tour 0/5")).toBeInTheDocument();
     english.unmount();
     useUiStore.setState({ locale: "es" });
     renderWithApp(<DemoBar status={status} />);
-    expect(screen.getByText("Guía 0/4")).toBeInTheDocument();
+    expect(screen.getByText("Guía 0/5")).toBeInTheDocument();
   });
 
   it("works when the browser refuses storage", async () => {
@@ -157,7 +181,7 @@ describe("the demo bar", () => {
     const user = userEvent.setup();
     renderWithApp(<DemoBar status={status} />);
     await user.click(screen.getAllByRole("button", { name: "Mark as done" })[0]!);
-    expect(screen.getByText("Take the tour (1 of 4 done)")).toBeInTheDocument();
+    expect(screen.getByText("Take the tour (1 of 5 done)")).toBeInTheDocument();
     spy.mockRestore();
   });
 
@@ -173,7 +197,7 @@ describe("the demo bar", () => {
     search([]);
     const user = userEvent.setup();
     const first = renderWithApp(<DemoBar status={status} />);
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
     await user.click(screen.getByRole("button", { name: /Take the tour/ }));
     expect(window.localStorage.getItem("oc-demo-folded:v1")).toBe("1");
     first.unmount();
@@ -183,11 +207,11 @@ describe("the demo bar", () => {
     expect(window.localStorage.getItem("oc-demo-folded:v1")).toBe("0");
   });
 
-  it("folds itself once all four steps are done, unless the visitor chose", async () => {
+  it("folds itself once all five steps are done, unless the visitor chose", async () => {
     search([reservation({ id: "a" }), reservation({ id: "b", status: "cancelled" })]);
-    window.localStorage.setItem("oc-demo-checklist:v1", JSON.stringify(["agenda", "rule"]));
+    window.localStorage.setItem("oc-demo-checklist:v1", JSON.stringify(["agenda", "move", "rule"]));
     renderWithApp(<DemoBar status={status} />);
-    expect(await screen.findByText("Take the tour (4 of 4 done)")).toBeInTheDocument();
+    expect(await screen.findByText("Take the tour (5 of 5 done)")).toBeInTheDocument();
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   });
 });
