@@ -36,3 +36,9 @@ Facts read in the code: `timeReasons` in `apps/api/src/lib/reservations.ts` find
 - **A new error code `closed_day`.** Rejected. It adds a code, an `errors.md` entry and a message for no change in what the caller does. A reason detail carries it.
 - **Walk-ins bypass the weekday.** Rejected, see above.
 - **A `null` `days` that means all.** Rejected. A non-null set with a default has one meaning.
+
+## Amendment 2026-11-30: which service is first
+
+"First match" had no order. The queries that read services set none, so the service a booking got depended on the stored order of the rows and on the query plan: saving one of two overlapping services again could move later bookings to the other (measured under a sequential scan).
+
+The first match is now the service that opens earliest, and between two that open together, the first by name. This applies wherever a time is resolved to a service: create, modify, walk-in and the explanation. Bookings already stored keep their service.
