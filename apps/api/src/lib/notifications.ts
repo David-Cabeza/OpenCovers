@@ -52,7 +52,8 @@ export async function notifyReservation(
     if (!reservation) return;
 
     const to = kind === "notice" ? venue.noticeAddress : reservation.guestContact;
-    if (!to) return;
+    // A phone number is a valid contact and not an address: it never reaches the mail provider.
+    if (!to?.includes("@")) return;
     if (!(await mayEmail(db, venueId, to))) return;
 
     const already = (
