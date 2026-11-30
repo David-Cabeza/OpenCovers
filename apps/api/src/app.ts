@@ -186,7 +186,7 @@ import {
   webhookPolicyFromEnv,
 } from "./lib/webhooks";
 import { ERRORS, errorBody, invalidBodyError, type ErrorCode } from "./lib/errors";
-import { addDays, isCalendarDate, isValidTimeZone, localDateTime } from "./lib/time";
+import { addDays, isCalendarDate, isValidTimeZone, nightOf } from "./lib/time";
 import {
   addWaitlist,
   cancelWaitlist,
@@ -454,7 +454,7 @@ app.get("/v1/public/:bookingKey/days", async (c) => {
   const partySize = Number(rawParty);
   const { minPartySize, maxPartySize } = target.settings;
   if (partySize < minPartySize || partySize > maxPartySize) return error(c, "invalid_request");
-  const from = rawFrom ?? localDateTime(new Date(), target.venue.timezone).date;
+  const from = rawFrom ?? nightOf(new Date(), target.venue.dayChangeTime, target.venue.timezone);
   const dates = Array.from({ length: rawDays === undefined ? 12 : Number(rawDays) }, (_, i) => addDays(from, i));
   return c.json({
     from,

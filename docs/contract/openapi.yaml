@@ -51,8 +51,8 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. The service night of
-    docs/adr/0031-service-night.md that is not built (C104 and C105) is
-    planned this way.
+    docs/adr/0031-service-night.md that is not built (C105) is planned this
+    way.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
     and `/r`, which are served at the root of the widget origin.
@@ -3027,6 +3027,12 @@ paths:
         their night (C103), and are never mixed into `times` or `slots`, so
         a client that ignores `afterMidnight` cannot book the wrong night.
         `reason` describes `times` alone.
+
+        Today (C104) is the current night (C100). Before `dayChangeTime`
+        the calendar yesterday is still tonight: its answer lists in
+        `afterMidnight` the starts still open, and `reason` is not
+        `past_date`. Every start is held to the rules of a public create at
+        the moment of the read, so none that has passed is listed.
       security: []
       parameters:
         - $ref: "#/components/parameters/bookingKey"
@@ -3048,17 +3054,6 @@ paths:
             `invalid_request`. Narrows `times` and `slots` to the times with
             a free table in that zone (C66).
           schema: { type: string }
-      x-planned:
-        cases: [C104]
-        adr: docs/adr/0031-service-night.md
-        description: |
-          Built in part. The times after midnight follow the rules of their
-          night, and `past_date` and `beyond_horizon` count from the current
-          night (C103). Today is still the calendar date for the default `from`
-          of `/days` and for `afterMidnight`, which a date before it does not
-          carry, even when it is the current night. Once built, today is the
-          current night (C100) for both. The shape of the answer does not
-          change.
       responses:
         "200":
           description: The bookable times
@@ -3105,9 +3100,10 @@ paths:
         time to list, is `outside_window` on its own, so a range may mix it
         with other statuses.
 
-        `from` defaults to today in the venue's time zone. It follows the
-        date rules of C61: a value that is not a real `YYYY-MM-DD` date, or
-        is outside `1900-01-01` to `9998-12-31`, fails with
+        `from` defaults to the current night (C100, C104) in the venue's
+        time zone, which before `dayChangeTime` is the calendar yesterday.
+        It follows the date rules of C61: a value that is not a real
+        `YYYY-MM-DD` date, or is outside `1900-01-01` to `9998-12-31`, fails with
         `invalid_request`. `days` defaults to 12, and a value that is not an
         integer from 1 to 14 fails with `invalid_request`. A missing
         `partySize`, or one that is not an integer of at least 1, fails with
@@ -3146,7 +3142,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: The first date. Defaults to today in the venue's time zone.
+          description: The first date. Defaults to the current night (C104).
           schema: { type: string, format: date }
         - name: days
           in: query
@@ -3157,17 +3153,6 @@ paths:
           in: query
           required: true
           schema: { type: integer, minimum: 1 }
-      x-planned:
-        cases: [C104]
-        adr: docs/adr/0031-service-night.md
-        description: |
-          Built in part. The times after midnight follow the rules of their
-          night, and `past_date` and `beyond_horizon` count from the current
-          night (C103). Today is still the calendar date for the default `from`
-          of `/days` and for `afterMidnight`, which a date before it does not
-          carry, even when it is the current night. Once built, today is the
-          current night (C100) for both. The shape of the answer does not
-          change.
       responses:
         "200":
           description: The status of each date
@@ -6206,7 +6191,22 @@ components:
           nullable: true
           description: |
             The effective horizon, the smaller of the online and the venue's,
-            or 365 when both are null (C60).
+            or 365 when both are null (C60). It counts nights from
+            `currentNight`.
+        currentNight:
+          type: string
+          format: date
+          description: |
+            The current night (C100, C104) in the venue's time zone when the
+            config was read: the calendar date, or the day before while the
+            local time is before the venue's day change. It is the public
+            channel's today. A client takes it as the first and default date,
+            and `currentNight` plus `maxAdvanceDays` as the last night a
+            guest can book, whatever its own clock and time zone say. (A
+            service that opens before the day change is listed under the day
+            it opens, so it can have times of that last night under the date
+            after it.) It changes once a day, so a page left open reads the
+            config again. An engine older than C104 does not send it.
         askConsent: { type: boolean }
         confirmationMode: { $ref: "#/components/schemas/ConfirmationMode" }
         challenge: { $ref: "#/components/schemas/FormChallenge" }
@@ -6285,8 +6285,10 @@ components:
       required: [date, times]
       description: |
         The bookable starts after midnight of the services that open on the
-        queried date (C98). Present only when there is at least one, and
-        never for a date before today. A public create for one of them sends
+        queried date (C98). Present only when there is at least one still
+        open, so a night that is over has none. A date before the current
+        night has one only while a service that runs past the day change
+        still has starts ahead (C104). A public create for one of them sends
         this object's `date` with the time, not the queried date. The rules
         are those of that create, so lead time, horizon, blocked dates and
         the guest's per-day cap apply to this `date`, while the weekdays of
@@ -6341,7 +6343,7 @@ components:
         from:
           type: string
           format: date
-          description: The first date. Today in the venue's time zone when the query left it out.
+          description: The first date. The current night (C104) when the query left it out.
         partySize: { type: integer }
         days:
           type: array

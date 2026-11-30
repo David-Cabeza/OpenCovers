@@ -6,7 +6,7 @@ import { effectivePublicZones, getOnlineBooking, enabledLocales, type OnlineBook
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
 import { applyChannel, type OnlineRules } from "./reservations";
 import { linkExpiry } from "./self-service";
-import { formatTime, isCalendarDate } from "./time";
+import { formatTime, isCalendarDate, nightOf } from "./time";
 import type { Db } from "./venue";
 
 // The guest-facing channel of ADR-0017. Nothing here returns an id, a table, a zone or attribution.
@@ -131,6 +131,7 @@ export async function publicConfig(db: Db, target: PublicVenue, challenge: FormC
     weekdays,
     leadTimeMinutes: online.venue.leadTimeMinutes,
     maxAdvanceDays: online.venue.maxAdvanceDays,
+    currentNight: nightOf(new Date(), venue.dayChangeTime, venue.timezone),
     askConsent: settings.askConsent,
     confirmationMode: settings.confirmationMode,
     challenge,

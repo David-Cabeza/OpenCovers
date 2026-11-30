@@ -266,12 +266,22 @@ describe("the date rules apply to the night of the time, as on a create (C98, C1
     });
   });
 
-  // Phase 6 (C104) offers the rest of the current night's times here.
-  it("offers none for a date before the calendar today, the current night included", async () => {
+  it("offers the rest of the current night, and nothing of a night that is over", async () => {
     clockAt(SATURDAY, "00:10");
     const v = await makeVenue();
-    expect(await availability(v, FRIDAY)).toEqual({ date: FRIDAY, partySize: 2, times: [], reason: null });
-    expect(await day(v, FRIDAY)).toEqual({ date: FRIDAY, status: "closed", firstTime: null });
+    expect(await availability(v, FRIDAY)).toEqual({
+      date: FRIDAY,
+      partySize: 2,
+      times: [],
+      reason: null,
+      afterMidnight: { date: SATURDAY, times: ["00:30"] },
+    });
+    expect(await day(v, FRIDAY)).toEqual({
+      date: FRIDAY,
+      status: "closed",
+      firstTime: null,
+      afterMidnight: { date: SATURDAY, firstTime: "00:30" },
+    });
     const thursday = addDays(FRIDAY, -1);
     expect(await availability(v, thursday)).toEqual({ date: thursday, partySize: 2, times: [], reason: "past_date" });
     expect(await day(v, thursday)).toEqual({ date: thursday, status: "outside_window", firstTime: null });

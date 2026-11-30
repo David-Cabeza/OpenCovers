@@ -1,10 +1,10 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 4 built (C99 to C103 pass, C104 in part). Phases 5 to 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 4 and 6 built (C99 to C104 pass). Phases 5 and 7 not built.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
-The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. Phase 4 builds the rules by night (C103). No code of phases 5 to 7 is built.
+The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. Phase 4 builds the rules by night (C103). Phase 6 builds today as the current night on the public channel (C104). No code of phases 5 and 7 is built.
 
 ## What changes for the restaurant
 
@@ -150,7 +150,7 @@ We adopt option C with W1.
    Note 2026-11-30, phase 3: the night reads do not filter by `nightRange` alone. When the clock skips or repeats `dayChangeTime` itself, `nightRange` and `nightOf` differ by up to the length of the change, and an agenda read would leave out a booking whose `serviceDate` is the night asked. So the query takes `nightRange` with a day to spare on each side and keeps the rows by `nightOf`. The dates that stay on `reservations.date` are the calendar reads of the agenda and search, which keep their meaning, and the per-guest cap until phase 4.
 
    Note 2026-11-30: `toTimestamp` is fixed and pacing already reads each slot as a wall-clock time on its own calendar date, ahead of phase 3 ([ADR-0032](0032-clock-change-times.md), C8). Counting by held interval is still phase 3.
-5. **Availability.** The staff grid stays by opening day (ADR-0015), with a `date` per slot (#502). A service that opens at 00:00 stays in the grid of the day it opens, while its bookings get the night before as `serviceDate`. The staff app fetches both grids when it shows a night. The public side is #505's: after-midnight times only in `afterMidnight`, with its own `date`. This record adds nothing to the public shape.
+5. **Availability.** The staff grid stays by opening day (ADR-0015), with a `date` per slot (#502). A service that opens at 00:00 stays in the grid of the day it opens, while its bookings get the night before as `serviceDate`. The staff app fetches both grids when it shows a night. The public side is #505's: after-midnight times only in `afterMidnight`, with its own `date`. This record adds nothing to the public shape. (Phase 6 adds `currentNight` to the public config: see the note under "What the day-change time changes in #505".)
 6. **Rules.** Blocked dates, the horizon and the per-guest cap compare `nightOf(start)`. The guest-day lock is keyed by night. "Today" for the horizon and for `past_date` is `nightOf(now)`. Lead time stays on instants. Service weekdays stay as ADR-0015 says.
 7. **Writes.** `date` on create, walk-in and modify stays the calendar date of `time`. A move's cap runs when the night changes, not the calendar date.
 8. **Waitlist.** A public entry's `date` is a night. "Today's" staff queue and the seat check use `nightOf(now)`. The leave link expires at the end of the entry's night. Retention removes public entries whose night is over.
@@ -172,6 +172,13 @@ We adopt option C with W1.
 | `afterMidnight.date`, weekdays, lead time | Calendar date, opening day, clock. | Unchanged. |
 
 Note 2026-11-30, phase 4: the public reads and the create share one rule path, so the first three rows and the rules of row five are built with phase 4. A read that kept calendar rules would have offered times the create refuses. `past_date` and `beyond_horizon` count from the current night too (section 6). Left for phase 6: row four, and the default `from` of `/days`. Until then, between 00:00 and the day-change time, the current night's remaining times are not listed online, though a create takes them.
+
+Note 2026-11-30, phase 6: two things differ from what this record planned.
+
+- The public shape gains one field, although the plan says phase 6 changes none. The public config carries `currentNight`. Without it the widget takes today from the browser, so between 00:00 and the day-change time it offers a last date that answers `beyond_horizon`, and it cannot work the night out, because the config holds neither `dayChangeTime` nor the night. The field is optional in the contract and says nothing else about the venue. The last bookable night needs no field of its own: it is `currentNight` plus `maxAdvanceDays`.
+- `afterMidnight` no longer drops a date for being before today, neither by the calendar nor by the night. Each start is judged by the create's rules, which already refuse a past one. A date before the current night keeps a start only when a service runs past the day-change time, which with `00:00` is any service past midnight. A create takes such a start, so the read lists it, beside `reason: past_date`.
+
+The widget reads neither change yet. Until it does, its calendar today goes on deciding its first and last date.
 
 ### Plan
 
