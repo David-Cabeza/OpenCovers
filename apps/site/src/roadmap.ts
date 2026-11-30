@@ -395,7 +395,7 @@ export const today: Today[] = [
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
 ];
 
-export const todayLegend = "85 de los 101 casos de conformidad pasan, 9 están a medias y decimos por qué, y 7 describen cómo una reserva después de medianoche pertenece a su noche y aún no están construidos. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP.";
+export const todayLegend = "87 de los 101 casos de conformidad pasan, 9 están a medias y decimos por qué, y 5 describen cómo una reserva después de medianoche se lista y se cuenta en su noche y aún no están construidos. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",

@@ -1,10 +1,10 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105, GAP. Phases 2 to 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phase 2 built (C99 and C100 pass). Phases 3 to 7 not built.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
-The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). No code of phases 2 to 7 is built.
+The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. No code of phases 3 to 7 is built.
 
 ## What changes for the restaurant
 

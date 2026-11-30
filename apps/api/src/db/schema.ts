@@ -48,6 +48,8 @@ export const venues = pgTable("venues", {
   maxAdvanceDays: integer("max_advance_days"),
   maxActivePerGuestPerDay: integer("max_active_per_guest_per_day"),
   blockedDates: jsonb("blocked_dates").$type<DateRange[]>().notNull().default([]),
+  // When the venue's day changes, `HH:MM` from 00:00 to 08:00 (ADR-0031, C99).
+  dayChangeTime: text("day_change_time").notNull().default("05:00"),
   publicProfileEnabled: boolean("public_profile_enabled").notNull().default(false),
   publicStreet: text("public_street"),
   publicLocality: text("public_locality"),
@@ -63,6 +65,7 @@ export const venues = pgTable("venues", {
   publicLongitude: doublePrecision("public_longitude"),
 }, (t) => [
   check("venues_overbooking_ceiling", sql`${t.overbookingCeiling} >= 0 AND ${t.overbookingCeiling} <= 1000`),
+  check("venues_day_change_time", sql`${t.dayChangeTime} ~ '^(0[0-7]:[0-5][0-9]|08:00)$'`),
   check("venues_max_advance_days", sql`${t.maxAdvanceDays} IS NULL OR (${t.maxAdvanceDays} >= 0 AND ${t.maxAdvanceDays} <= 1000)`),
   check(
     "venues_max_active_per_guest_per_day",
@@ -219,6 +222,7 @@ export const reservations = pgTable(
     check("reservations_commentary_length", sql`char_length(${t.commentary}) <= 500`),
     check("reservations_dietary_object", sql`${t.dietary} IS NULL OR jsonb_typeof(${t.dietary}) = 'object'`),
     index("idx_reservations_venue_date").on(t.venueId, t.date),
+    index("idx_reservations_venue_starts_at").on(t.venueId, t.startsAt),
     index("idx_reservations_venue_guest").on(t.venueId, t.guestId),
     index("idx_reservations_unlinked_retention")
       .on(t.venueId, t.endsAt, t.id)

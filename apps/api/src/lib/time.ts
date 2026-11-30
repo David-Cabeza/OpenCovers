@@ -95,6 +95,20 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 }
 
+/** The night an instant belongs to: its local date, or the day before when its local time is before `dayChangeTime` (C100). */
+export function nightOf(instant: Date, dayChangeTime: string, timezone = "UTC"): string {
+  const { date, time } = localDateTime(instant, timezone);
+  return time < dayChangeTime ? addDays(date, -1) : date;
+}
+
+/** The instants of a night, `start` included and `end` excluded. Both ends are wall-clock times. */
+export function nightRange(night: string, dayChangeTime: string, timezone = "UTC"): { start: Date; end: Date } {
+  return {
+    start: toTimestamp(night, dayChangeTime, timezone),
+    end: toTimestamp(addDays(night, 1), dayChangeTime, timezone),
+  };
+}
+
 // ISO weekday (1 Monday to 7 Sunday) of a calendar date. The date is already the
 // venue's local date, so no time zone is involved.
 export function isoWeekday(date: string): number {

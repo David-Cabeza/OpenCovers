@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, gte, inArray, ne, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   guestAudit,
   guests,
   reservations,
+  services,
   tombstones,
   venueMemberships,
   venues,
@@ -24,6 +25,7 @@ import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
 import { boundLockWaits, isLockFailure, lockOverbooking, sha256Hex } from "./reservations";
 import { deleteLinks } from "./self-service";
+import { nightOf, normalizeMinute, serviceWindow, toMinutes } from "./time";
 import type { TurnTime } from "./turn-times";
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -44,14 +46,20 @@ export interface VenueConfig {
   maxAdvanceDays: number | null;
   maxActivePerGuestPerDay: number | null;
   blockedDates: DateRange[];
+  dayChangeTime: string;
   /** Read only: the instance switch `DIETARY`, the same for every venue (ADR-0027). */
   dietaryEnabled: boolean;
   /** Read only: values of this venue's current and upcoming bookings exist and no read returns them (C82). */
   dietaryValuesHidden: boolean;
 }
 
+/** Advice in the answer of a config save. It never stops the save (C99). */
+export type ConfigWarning =
+  | { code: "day_change_inside_service"; message: string; services: string[] }
+  | { code: "nights_moved"; message: string; count: number };
+
 export type ConfigResult =
-  | { ok: true; config: VenueConfig }
+  | { ok: true; config: VenueConfig; warnings: ConfigWarning[] }
   | { ok: false; code: "notice_address_required" | "venue_not_found" | "venue_busy" };
 
 export interface ErasureResult {
@@ -103,6 +111,7 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     maxAdvanceDays: venue.maxAdvanceDays,
     maxActivePerGuestPerDay: venue.maxActivePerGuestPerDay,
     blockedDates: venue.blockedDates,
+    dayChangeTime: venue.dayChangeTime,
     dietaryEnabled: dietaryEnabled(),
     dietaryValuesHidden: await dietaryValuesHidden(db, venueId, venue.timezone),
   };
@@ -130,6 +139,7 @@ export async function setConfig(
     maxAdvanceDays?: number | null;
     maxActivePerGuestPerDay?: number | null;
     blockedDates?: DateRange[];
+    dayChangeTime?: string;
   },
 ): Promise<ConfigResult> {
   // The merge reads every column and writes every column back, so two updates to different fields would lose one.
@@ -158,6 +168,7 @@ export async function setConfig(
     const maxActivePerGuestPerDay =
       input.maxActivePerGuestPerDay !== undefined ? input.maxActivePerGuestPerDay : venue.maxActivePerGuestPerDay;
     const blockedDates = input.blockedDates ?? venue.blockedDates;
+    const dayChangeTime = input.dayChangeTime ?? venue.dayChangeTime;
     const resendApiKey =
       input.resendApiKey !== undefined
         ? input.resendApiKey === ""
@@ -187,10 +198,16 @@ export async function setConfig(
         maxAdvanceDays,
         maxActivePerGuestPerDay,
         blockedDates,
+        dayChangeTime,
       })
       .where(eq(venues.id, venueId));
+    const warnings = [
+      ...(await serviceCrossingWarnings(tx, venueId, dayChangeTime)),
+      ...(await movedNightWarnings(tx, venueId, venue.timezone, venue.dayChangeTime, dayChangeTime)),
+    ];
     return {
       ok: true,
+      warnings,
       config: {
         enabled,
         noticeAddress,
@@ -206,6 +223,7 @@ export async function setConfig(
         maxAdvanceDays,
         maxActivePerGuestPerDay,
         blockedDates,
+        dayChangeTime,
         dietaryEnabled: dietaryEnabled(),
         dietaryValuesHidden: await dietaryValuesHidden(tx, venueId, venue.timezone),
       },
@@ -215,6 +233,50 @@ export async function setConfig(
     if (isLockFailure(error)) return { ok: false, code: "venue_busy" };
     throw error;
   });
+}
+
+/** The services open before and after the day-change time, so their bookings fall on two nights. */
+async function serviceCrossingWarnings(tx: DbTx, venueId: string, dayChangeTime: string): Promise<ConfigWarning[]> {
+  const rows = await tx.select().from(services).where(eq(services.venueId, venueId)).orderBy(services.name);
+  const crossed = rows
+    .filter((service) => {
+      const { start, end } = serviceWindow(service.openStart, service.openEnd);
+      const change = normalizeMinute(toMinutes(dayChangeTime), start);
+      return change > start && change < end;
+    })
+    .map((service) => service.name);
+  if (crossed.length === 0) return [];
+  return [
+    {
+      code: "day_change_inside_service",
+      message: `The day changes at ${dayChangeTime}, while a service is open. Its bookings split across two nights.`,
+      services: crossed,
+    },
+  ];
+}
+
+/** The upcoming bookings that a new day-change time files under another night. No row is written. */
+async function movedNightWarnings(
+  tx: DbTx,
+  venueId: string,
+  timezone: string,
+  from: string,
+  to: string,
+): Promise<ConfigWarning[]> {
+  if (from === to) return [];
+  const upcoming = await tx
+    .select({ startsAt: reservations.startsAt })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.venueId, venueId),
+        inArray(reservations.status, ["booked", "seated"]),
+        gte(reservations.startsAt, new Date()),
+      ),
+    );
+  const count = upcoming.filter((r) => nightOf(r.startsAt, from, timezone) !== nightOf(r.startsAt, to, timezone)).length;
+  if (count === 0) return [];
+  return [{ code: "nights_moved", message: `Upcoming reservations that moved to another night: ${count}.`, count }];
 }
 
 export async function erase(

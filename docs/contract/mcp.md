@@ -52,7 +52,9 @@ The HTTP API refuses a reservation or waitlist write that carries a field it doe
 
 Each slot of `reservation.availability` carries `date`, the date to send with its `time` to `reservation.create` or `reservation.walk_in` (C36). For a service that runs past midnight it is the day after the date asked for the times after midnight. The descriptions of the three tools say so from the next package release.
 
-Planned in [ADR-0031](../adr/0031-service-night.md) and not built (C100, C101). Every reservation the tools return will carry `serviceDate`, its night, passed through from the HTTP API. `reservation.agenda` will take an optional `night` and `reservation.search` optional `nightStart` and `nightEnd`, in a later package release. Until then they take `date`, `dateStart` and `dateEnd`, which are calendar dates and keep that meaning. ADR-0031 plans no change to `venue.setConfig`, so it does not take `dayChangeTime`.
+Every reservation the tools return carries `serviceDate`, its night, passed through from the HTTP API ([ADR-0031](../adr/0031-service-night.md), C100). `venue.getConfig` returns `dayChangeTime`, and `venue.setConfig` returns the API's `warnings` (C99); it does not take `dayChangeTime`, as ADR-0031 plans no change to it.
+
+Planned and not built (C101): `reservation.agenda` will take an optional `night` and `reservation.search` optional `nightStart` and `nightEnd`, in a later package release. Until then they take `date`, `dateStart` and `dateEnd`, which are calendar dates and keep that meaning.
 
 A tool error reads `API error <status>: <code>` followed by ` (retryable)` or ` (not retryable)`, taken from the `retryable` field of the HTTP error. See [errors.md](errors.md).
 

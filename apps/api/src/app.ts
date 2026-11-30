@@ -166,7 +166,7 @@ import {
   type GuestWrite,
 } from "./lib/guests";
 import { toCountryCode } from "./lib/contact";
-import { isMaxActivePerGuest, isMaxAdvanceDays, parseBlockedDates } from "./lib/booking-policy";
+import { isDayChangeTime, isMaxActivePerGuest, isMaxAdvanceDays, parseBlockedDates } from "./lib/booking-policy";
 import { parseTurnTimes } from "./lib/turn-times";
 import { notifyReservation } from "./lib/notifications";
 import {
@@ -1441,6 +1441,7 @@ function toApi(reservation: Reservation, venueId: string) {
     venueId,
     date: reservation.date,
     time: reservation.time,
+    serviceDate: reservation.serviceDate,
     service: reservation.service,
     zone: reservation.zone,
     partySize: reservation.partySize,
@@ -1495,6 +1496,7 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   const blockedDates = body.blockedDates === undefined ? undefined : parseBlockedDates(body.blockedDates);
   if (blockedDates === null) return error(c, "invalid_request");
   if (body.maxAdvanceDays != null && !isMaxAdvanceDays(body.maxAdvanceDays)) return error(c, "invalid_request");
+  if (body.dayChangeTime !== undefined && !isDayChangeTime(body.dayChangeTime)) return error(c, "invalid_request");
   if (body.maxActivePerGuestPerDay != null && !isMaxActivePerGuest(body.maxActivePerGuestPerDay)) {
     return error(c, "invalid_request");
   }
@@ -1515,9 +1517,10 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
     maxAdvanceDays: body.maxAdvanceDays,
     maxActivePerGuestPerDay: body.maxActivePerGuestPerDay,
     blockedDates,
+    dayChangeTime: body.dayChangeTime,
   });
   if (!result.ok) return error(c, result.code);
-  return c.json(result.config);
+  return c.json({ ...result.config, warnings: result.warnings });
 });
 
 app.get("/v1/venues/:venueId/public-profile", async (c) => {

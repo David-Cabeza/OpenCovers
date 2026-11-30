@@ -45,6 +45,7 @@ describe("venue config and erasure", () => {
     const enableOk = await setConfig(db, "config", { enabled: true });
     expect(enableOk).toEqual({
       ok: true,
+      warnings: [],
       config: {
         enabled: true,
         noticeAddress: "owner@example.com",
@@ -59,6 +60,7 @@ describe("venue config and erasure", () => {
         maxAdvanceDays: null,
         maxActivePerGuestPerDay: null,
         blockedDates: [],
+        dayChangeTime: "05:00",
         dietaryEnabled: false,
         dietaryValuesHidden: false,
       },
@@ -125,6 +127,7 @@ describe("venue config and erasure", () => {
       maxAdvanceDays: null,
       maxActivePerGuestPerDay: null,
       blockedDates: [],
+      dayChangeTime: "05:00",
       dietaryEnabled: false,
       dietaryValuesHidden: false,
     });
