@@ -379,7 +379,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
 ];
 
 export const today: Today[] = [
-  { area: "Reservas y disponibilidad", works: "Crear, modificar, cancelar y sentar. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.", preview: "", missing: "Mover una reserva a otro día desde la sala y las herramientas MCP (la API ya lo hace, lo comprueba antes de enviarlo y guarda dónde estaba)." },
+  { area: "Reservas y disponibilidad", works: "Crear, modificar, cancelar y sentar. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.", preview: "", missing: "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)." },
   { area: "Mesas y sala", works: "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio.", preview: "", missing: "Hoja de servicio para imprimir." },
   { area: "Clientes", works: "Una ficha por local emparejada por email o teléfono, fusión y lista de bloqueados, por API.", preview: "", missing: "Pantalla en la app de sala." },
   { area: "Lista de espera y sin reserva", works: "En la app de sala.", preview: "La lista pública: construida, apagada por defecto y con textos provisionales.", missing: "Aviso de mesa lista; revisión legal de sus textos." },
