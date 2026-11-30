@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Availability, Reservation, VenueConfig } from "@/lib/api";
-import { shiftIso, todayIso } from "@/lib/date";
+import { longDate, shiftIso, todayIso } from "@/lib/date";
 import { useUiStore } from "@/stores/ui-store";
 import { fakeBooking } from "@/test/fake-booking";
 import { mockApi, renderWithApp, resetApiMocks, type RecordedRequest } from "@/test/mock-api";
@@ -40,6 +41,12 @@ const slots = (free: string[]): Availability => ({
   dinner: ["20:00", "20:30", "21:00", "21:30"].map((time) => ({ time, available: free.includes(time), type: "free" })),
 });
 
+const service = (openStart: string, openEnd: string) => ({
+  "GET /v1/venues/v1/services": {
+    body: { services: [{ name: "dinner", openStart, openEnd, days: [1, 2, 3, 4, 5, 6, 7] }] },
+  },
+});
+
 const queryOf = (req: RecordedRequest) => new URLSearchParams(req.path.split("?")[1]);
 
 afterEach(() => {
@@ -60,6 +67,7 @@ function dialog({
 } = {}) {
   const server = fakeBooking(booking);
   const api = mockApi({
+    ...service("17:00", "23:00"),
     "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
     "GET /v1/venues/v1/config": config ? { body: config } : { status: 500, body: {} },
     [`GET ${GRID}`]: (req) => ({ body: { availability: grid(queryOf(req).get("date")!, queryOf(req).get("zone")) } }),
@@ -506,5 +514,222 @@ describe("a service whose name has spaces", () => {
     await time("20:00");
 
     expect(screen.getByRole("group", { name: /^all day long ?2 of 4 free$/ })).toBeInTheDocument();
+  });
+});
+
+describe("a service that crosses midnight", () => {
+  const night = (free = ["23:30", "00:30"]): Availability => ({
+    dinner: ["23:30", "00:30"].map((time) => ({ time, available: free.includes(time), type: "free" })),
+  });
+  /** Booked at 00:30 of the night of `DAY`, so on the next calendar date. */
+  const LATE: Reservation = { ...BOOKING, date: OTHER_DAY, time: "00:30" };
+  const NEW_NIGHT = shiftIso(DAY, 5);
+  const open = (options: Parameters<typeof dialog>[0] = {}) =>
+    dialog({ grid: () => night(), ...options, routes: { ...service("19:00", "01:00"), ...options.routes } });
+  const radio = (name: string) => screen.findByRole("radio", { name });
+
+  it("sends a time after midnight with the next day's date, and says it is the next day", async () => {
+    const { save, sent, user, time } = open({ booking: { ...BOOKING, time: "23:30" } });
+    await time("23:30");
+
+    await user.click(await radio("00:30, next day"));
+    expect(
+      screen.getByText(`${longDate(DAY)}. The chosen time is after midnight, on ${longDate(OTHER_DAY)}.`),
+    ).toBeInTheDocument();
+    expect(screen.getByText(`+1: after midnight, on ${longDate(OTHER_DAY)}`)).toBeInTheDocument();
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
+  });
+
+  it("shows a booking after midnight on the night it belongs to, and writes nothing when left as it is", async () => {
+    const { save, api, gridCalls, onOpenChange } = open({ booking: LATE });
+
+    expect(await radio("00:30, next day current time")).toBeChecked();
+    expect(screen.getByLabelText("Date")).toHaveValue(DAY);
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(new RegExp(`${longDate(OTHER_DAY)} at 00:30`));
+    expect(gridCalls()).toEqual([{ date: DAY, partySize: "4", reservationId: "r1" }]);
+    await save();
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("keeps the booking's own time offered on its night, though the grid says it is taken", async () => {
+    open({ booking: LATE, grid: () => night([]) });
+
+    expect(await radio("00:30, next day current time")).toBeEnabled();
+    expect(await radio("23:30")).toBeDisabled();
+  });
+
+  it("moves it to another night on that night's next day", async () => {
+    const { setDate, save, sent } = open({ booking: LATE });
+    await radio("00:30, next day current time");
+
+    setDate(NEW_NIGHT);
+    // The same clock time of another night is not the current time.
+    expect(await radio("00:30, next day")).toBeChecked();
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: shiftIso(NEW_NIGHT, 1) }]));
+  });
+
+  it("moves it before midnight of the same night", async () => {
+    const { save, sent, pick } = open({ booking: LATE });
+
+    await pick("23:30");
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: DAY, time: "23:30" }]));
+  });
+
+  it("drops a time after midnight that another night does not have free", async () => {
+    const { setDate } = open({ booking: LATE, grid: (date) => night(date === DAY ? ["23:30"] : ["23:30"]) });
+    await radio("00:30, next day current time");
+
+    setDate(NEW_NIGHT);
+
+    expect(await screen.findByText("00:30 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await radio("00:30, next day")).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("explains a night with no free time at the booking's own time of that night", async () => {
+    const { setDate, api } = open({
+      booking: LATE,
+      grid: (date) => night(date === DAY ? ["23:30"] : []),
+      routes: { [`GET ${EXPLAIN}`]: { body: { reasons: [], nearest: [] } } },
+    });
+    await radio("00:30, next day current time");
+
+    setDate(NEW_NIGHT);
+
+    await waitFor(() => expect(api.calls("GET", EXPLAIN)).toHaveLength(1));
+    expect(queryOf(api.calls("GET", EXPLAIN)[0]).get("date")).toBe(shiftIso(NEW_NIGHT, 1));
+  });
+});
+
+describe("a booking changed meanwhile, after the date was changed", () => {
+  it("keeps the time the staff had on screen, not the new stored one", async () => {
+    const { server, setDate, time, save, sent } = dialog({
+      grid: () => slots(["20:00", "20:30", "21:00", "21:30"]),
+    });
+    await time("20:30");
+    setDate(OTHER_DAY);
+    await waitFor(async () => expect(await time("20:30")).toBeChecked());
+    server.change({ time: "21:00" });
+
+    await save();
+    await screen.findByRole("alert");
+    expect(await time("20:30")).toBeChecked();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await save();
+
+    await waitFor(() => expect(sent()[1]).toEqual({ version: 4, date: OTHER_DAY, time: "20:30" }));
+  });
+});
+
+describe("a refusal that arrives after another booking was opened", () => {
+  it.each([
+    ["slot_taken", 409, "Not moved: that time is no longer free. Pick another one."],
+    ["outside_hours", 409, "That time is outside the venue's opening hours."],
+    ["party_size_too_large", 409, "Not moved: the party does not fit in that zone."],
+    ["reservation_not_found", 404, "Not saved: this booking no longer exists."],
+    ["reservation_changed", 409, "Not saved: this booking changed while you had it open."],
+    ["invalid_transition", 409, "Not saved: this booking changed while you had it open."],
+    ["error", 500, "Could not move the reservation."],
+  ])("%s is a toast and leaves that dialog alone", async (code, status, text) => {
+    const other: Reservation = { ...BOOKING, id: "r2", guest: { name: "Bea", contact: "bea@example.com" } };
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const api = mockApi({
+      ...service("17:00", "23:00"),
+      "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+      "GET /v1/venues/v1/config": { body: { notificationsEnabled: true } },
+      [`GET ${GRID}`]: { body: { availability: slots(["20:00", "21:30"]) } },
+      [`POST ${MODIFY}`]: { status, body: { code } },
+    });
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST") await held;
+      return answered(input, init);
+    });
+    let show!: (reservation: Reservation | null) => void;
+    function Host() {
+      const [reservation, setReservation] = useState<Reservation | null>(BOOKING);
+      show = setReservation;
+      return (
+        <MoveReservationDialog
+          venueId="v1"
+          reservation={reservation}
+          onOpenChange={(isOpen) => !isOpen && setReservation(null)}
+          onViewDay={() => {}}
+        />
+      );
+    }
+    renderWithApp(<Host />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "21:30" }));
+    await user.click(screen.getByRole("button", { name: "Move reservation" }));
+    act(() => show(null));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    act(() => show(other));
+    await user.click(await screen.findByRole("radio", { name: "20:00" }));
+    const reads = api.calls("GET", GRID).length;
+
+    await act(async () => answer());
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "20:00" })).toBeChecked();
+    expect(saveButton()).toBeEnabled();
+    expect(api.calls("GET", GRID)).toHaveLength(reads);
+  });
+});
+
+describe("a refused change of zone alone", () => {
+  it.each([
+    ["no_suitable_table", "en", "Not moved: there is no free table in that zone.", /^Zone$/],
+    ["no_suitable_table", "es", "No se ha movido: no hay ninguna mesa libre en esa zona.", /^Zona$/],
+    ["slot_taken", "en", "Not moved: there is no free table in that zone.", /^Zone$/],
+  ] as const)("%s in %s is about the zone, and the time stays", async (code, locale, text, label) => {
+    useUiStore.setState({ locale });
+    const { setZone, time, save } = dialog({ routes: { [`POST ${MODIFY}`]: { status: 409, body: { code } } } });
+    await time("20:00");
+    await setZone("Terraza");
+    await time("20:00");
+
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(await time("20:30")).toBeChecked();
+    expect(screen.getByRole("combobox", { name: label })).toHaveFocus();
+  });
+});
+
+describe("the copy", () => {
+  it("says email in Spanish", async () => {
+    useUiStore.setState({ locale: "es" });
+    const { time } = dialog();
+    await time("20:00");
+
+    expect(screen.getByRole("checkbox", { name: "Avisar al cliente por email" })).toBeInTheDocument();
+  });
+
+  it("adds no line about chosen tables under a day with no free time", async () => {
+    const { setDate, time, api } = dialog({
+      grid: (date) => slots(date === DAY ? ["20:00"] : []),
+      routes: {
+        [`GET ${EXPLAIN}`]: { body: { reasons: [{ code: "no_suitable_table", message: "x", details: {} }], nearest: [] } },
+      },
+    });
+    await time("20:00");
+
+    setDate(OTHER_DAY);
+
+    expect(await screen.findByText("No time is left that day for this party.")).toBeInTheDocument();
+    await waitFor(() => expect(api.calls("GET", EXPLAIN)).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(/Those tables/)).not.toBeInTheDocument();
   });
 });
