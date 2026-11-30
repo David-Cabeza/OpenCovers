@@ -463,11 +463,9 @@ interface SlotRequest {
   outOfZone?: "held" | "any";
   /**
    * The booking keeps its date and time: its start stands, and its end too unless left out, in which case the turn
-   * time of the party sets it. No time or service rule runs (ADR-0028, section 1) unless `ruled` is set.
+   * time of the party sets it. No time or service rule runs (ADR-0028, section 1).
    */
   keeps?: { startsAt: Date; endsAt?: Date };
-  /** Runs the time and service rules also on a slot the booking keeps, as a read of it does (C92). */
-  ruled?: boolean;
 }
 
 function bookingWindow(venue: VenueRow, request: SlotRequest) {
@@ -733,15 +731,15 @@ type OverbookRoom = (startsAt: Date, endsAt: Date, covers: number, exceptId?: st
  * Places a reservation: its service, window and tables (ADR-0028, section 1). Create, a modify of a `booked`
  * reservation and the availability reads all place through here. It reads and never writes. `venue` and `serviceRows` are the channel's view (`applyChannel`).
  *
- * `reasons` are the time and service rules the slot breaks, in order. A request that `keeps` its slot and is not
- * `ruled` has none, and no `service` either: the booking keeps the one it has. `refusal` is the first code that
+ * `reasons` are the time and service rules the slot breaks, in order. A request that `keeps` its slot has none,
+ * and no `service` either: the booking keeps the one it has. `refusal` is the first code that
  * refuses it before any table is searched: those rules, then the named tables. The search is `findTables`, apart, so that a write
  * can check its guest caps and take the planner lock first. It answers no tables when the ceiling takes the party.
  */
 async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: ServiceRow[], request: SlotRequest) {
   const { partySize, zone, tableIds, exceptId } = request;
   const { startsAt, endsAt } = bookingWindow(venue, request);
-  const { service, reasons } = request.keeps && !request.ruled
+  const { service, reasons } = request.keeps
     ? { service: null, reasons: [] }
     : timeReasons(venue, serviceRows, request, startsAt, Date.now());
   reasons.push(...serviceReasons(service, request));
@@ -785,8 +783,8 @@ async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: Servic
 type SlotQuery = Pick<SlotRequest, "date" | "time" | "partySize" | "zone">;
 
 /**
- * Why the slot cannot be booked, in order. With `moving`, why that reservation cannot take it: it is placed as the
- * modify places it, and every date and time, its own included, runs the time and service rules (C92).
+ * Why the slot cannot be booked, in order. With `moving`, why a modify of that reservation to it would fail (C92):
+ * it is placed as the modify places it, or not at all when the modify would change nothing.
  */
 async function evaluateSlot(
   db: Db,
@@ -795,8 +793,17 @@ async function evaluateSlot(
   query: SlotQuery,
   moving?: Moving,
 ): Promise<Reason[]> {
+  if (
+    moving &&
+    query.date === moving.current.date &&
+    query.time === moving.time &&
+    query.partySize === moving.current.partySize &&
+    query.zone === moving.current.zone
+  ) {
+    return [];
+  }
   const request: SlotRequest = moving
-    ? { ...moveRequest(moving.current, moving.time, query, moving.tableIds), ruled: true }
+    ? moveRequest(moving.current, moving.time, query, moving.tableIds)
     : { ...query, walkIn: false };
   const { reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
   const cap = moving && moveCap(venue, moving.current, query.date);

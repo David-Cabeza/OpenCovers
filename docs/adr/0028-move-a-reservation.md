@@ -149,9 +149,16 @@ With email on and a contact, a staff modify sends one `confirmation` for the new
 
 `GET /availability` and `GET /availability/explain` take an optional `reservationId`. With it they leave that reservation out, use its zone unless the read names one in `zone` (an empty one names none), and apply the daily cap for a date other than the booking's. The explanation's `available` is true exactly when a move with the same date, time, party size and zone, without `tables`, would succeed. A reservation that is not `booked` answers `409 invalid_transition`, and an unknown id or one of another venue answers `reservation_not_found`. A read is a snapshot and not a hold (C3).
 
-Two points the code of the reads settles, with C92. At the booking's own date and time they run the time and service rules, which section 1 does not run on a modify that keeps them, so `available` matches the modify for every other date and time; the tables there are checked as that modify checks them, held tables outside the zone included. And an empty `zone` on either read means no zone, as `zone: ""` does on a modify. Availability took `zone` after the explanation did (2026-11-30), so that a list of times stays true when staff pick another zone. Without `reservationId` it ignores it.
+Two points the code of the reads settles, with C92. At the booking's own date and time the tables are checked as a modify that keeps them checks them, held tables outside the zone included (the amendment below says which rules run there). And an empty `zone` on either read means no zone, as `zone: ""` does on a modify. Availability took `zone` after the explanation did (2026-11-30), so that a list of times stays true when staff pick another zone. Without `reservationId` it ignores it.
 
 `dryRun` on the write is rejected: a screen needs the list of times, and a write that does not write complicates idempotency.
+
+Amendment of 2026-11-30, decided by the owner: the reads match the modify.
+
+- As first built, the reads ran the time and service rules also at the booking's own date and time, which a modify that keeps them does not run (section 1). They could refuse a party or zone change that the modify accepts. They no longer run them there.
+- So `explain` with `reservationId` answers what the modify answers for every date and time. With the booking's own date, time, party size and zone the modify changes nothing and looks at no table, and the reads say available.
+- `availability` answers the same for the slot at the booking's own date and time. It lists the slot times of the services as they are now and adds none. A booking whose time is no longer one of them (the hours, the weekdays or the slot interval changed) has no slot there, and `nearest`, which takes its times from the list of the date asked, does not offer it. `explain` answers for it. Listing it would mean putting a time under a service that no longer offers it, so a client that wants to offer "keep this time" adds it itself.
+- The match is of one moment. A read holds nothing (C3), so a later modify can still fail, with `slot_taken`, `venue_busy` or `reservation_changed` among others.
 
 ### 11. Errors
 
