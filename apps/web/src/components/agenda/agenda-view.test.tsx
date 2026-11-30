@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { NavigationProvider } from "@/components/layout/navigation";
 import type { Reservation } from "@/lib/api";
-import { longDate } from "@/lib/date";
+import { longDate, shiftIso, todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { AgendaView } from "./agenda-view";
 
@@ -502,5 +503,103 @@ describe("AgendaView day in the address", () => {
 
     await waitFor(() => expect(window.location.search).toBe("?date=2026-12-07"));
     await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda").at(-1)?.path).toContain("date=2026-12-07"));
+  });
+});
+
+describe("moving a booking from the agenda", () => {
+  afterEach(() => {
+    resetApiMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  async function menuFor(status: string, role: "read" | "write") {
+    mockApi({ [AGENDA]: { body: { reservations: [reservation({ status })] } } });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role }}>
+        <AgendaView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    await openRowMenu(user);
+    await screen.findByRole("menuitem", { name: "View trace" });
+    return { user };
+  }
+
+  it("offers Move reservation on a booked reservation, and opens the dialog", async () => {
+    const { user } = await menuFor("booked", "write");
+
+    await user.click(screen.getByRole("menuitem", { name: "Move reservation" }));
+
+    expect(await screen.findByRole("dialog", { name: "Move reservation" })).toBeInTheDocument();
+  });
+
+  it.each(["seated", "attended", "cancelled", "no_show"])("does not offer it on a %s one", async (status) => {
+    await menuFor(status, "write");
+    expect(screen.queryByRole("menuitem", { name: "Move reservation" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer it to a role that only reads", async () => {
+    await menuFor("booked", "read");
+    expect(screen.queryByRole("menuitem", { name: "Move reservation" })).not.toBeInTheDocument();
+  });
+
+  async function moveTo(change: () => Promise<void> | void, moved: Partial<Reservation>) {
+    const day = shiftIso(todayIso(), 2);
+    window.history.replaceState(null, "", `/?date=${day}`);
+    const state = { current: reservation({ date: day }) };
+    mockApi({
+      [AGENDA]: (req) => ({
+        body: { reservations: req.path.includes(state.current.date) ? [state.current] : [] },
+      }),
+      "GET /v1/venues/v1/services": {
+        body: {
+          services: [
+            { name: "lunch", openStart: "13:00", openEnd: "16:00", days: [1, 2, 3, 4, 5, 6, 7] },
+            { name: "dinner", openStart: "20:00", openEnd: "23:00", days: [1, 2, 3, 4, 5, 6, 7] },
+          ],
+        },
+      },
+      "GET /v1/venues/v1/availability": {
+        body: { availability: { lunch: [{ time: "13:00", available: true, type: "free" }], dinner: [{ time: "20:30", available: true, type: "free" }] } },
+      },
+      [MODIFY]: () => {
+        state.current = { ...state.current, version: 2, ...moved };
+        return { body: state.current };
+      },
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <AgendaView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    await openRowMenu(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Move reservation" }));
+    await screen.findByRole("radio", { name: "13:00" });
+    await change();
+    await user.click(await screen.findByRole("button", { name: "Move reservation" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  }
+
+  it("gives the focus back to the row's menu, also when the move redraws it under another service", async () => {
+    await moveTo(async () => userEvent.click(screen.getByRole("radio", { name: "13:00" })), { time: "13:00", service: "lunch" });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Actions for the 13:00 reservation, Jane Doe" })).toHaveFocus(),
+    );
+  });
+
+  it("takes a booking moved to another day off this one and leaves the focus on the day field", async () => {
+    const next = shiftIso(todayIso(), 3);
+    await moveTo(
+      async () => {
+        fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Date"), { target: { value: next } });
+        await userEvent.click(await screen.findByRole("radio", { name: "20:30" }));
+      },
+      { date: next },
+    );
+
+    expect(screen.queryByText("Jane Doe")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Date")).toHaveFocus());
   });
 });

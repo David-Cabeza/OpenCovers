@@ -1,0 +1,540 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
+import { toast } from "sonner";
+import { ConflictNotice } from "@/components/reservation/conflict-notice";
+import { SlotTime } from "@/components/availability/slot-explanation";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Loading, Skeleton } from "@/components/ui/skeleton";
+import { useAvailability } from "@/hooks/use-availability";
+import { useReservationConflict } from "@/hooks/use-reservation-conflict";
+import { useServices } from "@/hooks/use-services";
+import { useTables } from "@/hooks/use-tables";
+import { useVenueConfig } from "@/hooks/use-venue-config";
+import { useVenueToday } from "@/hooks/use-venue-today";
+import { useT } from "@/i18n";
+import { api, type Reservation, type Service } from "@/lib/api";
+import { longDate, shiftIso } from "@/lib/date";
+import { apiErrorText, errorMessage, isApiError } from "@/lib/error-message";
+import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
+import { bookingNight, calendarDate, nightSlots, type NightSlot } from "@/lib/service-night";
+
+/** A time of a night. `nextDay` when it is after midnight, so on the calendar date after the night's. */
+interface Slot {
+  time: string;
+  nextDay: boolean;
+}
+
+/** What the dialog edits. `night` and `slot` left out are the booking's own, and `slot` is null while none is chosen. */
+interface MoveDraft {
+  night?: string;
+  slot?: Slot | null;
+  zone: string;
+  notify: boolean;
+}
+
+/** What is sent: only what differs from the booking as last read, and the version read. */
+type MoveBody = { version: number; date?: string; time?: string; zone?: string; notifyGuest?: false };
+
+const toDraft = (r: Reservation | null): MoveDraft => ({ zone: r?.zone ?? "", notify: true });
+
+const slotKey = ({ time, nextDay }: Slot) => (nextDay ? `${time}+1` : time);
+
+const ownSlot = (r: Reservation, services: Service[]): Slot => ({ time: r.time, nextDay: bookingNight(r, services).nextDay });
+
+/** Null when nothing changed. */
+function moveBody(stored: Reservation, night: string, slot: Slot, { zone: chosen, notify }: MoveDraft): MoveBody | null {
+  const on = calendarDate(night, slot.nextDay);
+  const date = on !== stored.date;
+  const time = slot.time !== stored.time;
+  const zone = chosen !== (stored.zone ?? "");
+  if (!date && !time && !zone) return null;
+  return {
+    version: stored.version,
+    ...(date && { date: on }),
+    ...(time && { time: slot.time }),
+    ...(zone && { zone: chosen }),
+    // Alone with `version` it is refused (C87), and a change of zone alone tells the guest nothing.
+    ...(!notify && (date || time) && { notifyGuest: false as const }),
+  };
+}
+
+interface TimeOption extends Slot {
+  free: boolean;
+  current: boolean;
+}
+
+/**
+ * The times to offer. `own` is the booking's time when the night asked about is its own, else null. That time is
+ * always offered, whatever the grid says: keeping it is no change of time, and the read holds it to rules that the
+ * write does not.
+ */
+function timeOptions(grid: [string, NightSlot[]][], own: Slot | null) {
+  const isOwn = (s: Slot) => own !== null && slotKey(s) === slotKey(own);
+  const services = grid
+    .filter(([, slots]) => slots.length > 0)
+    .map(([name, slots]) => ({
+      name,
+      options: slots.map((s): TimeOption => ({
+        time: s.time,
+        nextDay: s.nextDay,
+        free: s.available || isOwn(s),
+        current: isOwn(s),
+      })),
+    }));
+  const all = services.flatMap((s) => s.options);
+  // The hours changed since it was booked, so no service offers it any more.
+  const orphan: TimeOption | null = own !== null && !all.some(isOwn) ? { ...own, free: true, current: true } : null;
+  const free = new Set([...all, ...(orphan ? [orphan] : [])].filter((o) => o.free).map(slotKey));
+  return { services, orphan, free };
+}
+
+/** The refusals after which the times on screen are read again. */
+const SLOT_TAKEN = ["no_suitable_table", "slot_taken"];
+const SLOT_RULES = [
+  "outside_hours",
+  "lead_time_violation",
+  "beyond_booking_horizon",
+  "date_blocked",
+  "party_size_too_small",
+  "guest_booking_limit",
+];
+
+const zoneValue = (zone: string) => `z:${zone}`;
+
+export function MoveReservationDialog({
+  venueId,
+  reservation,
+  onOpenChange,
+  onViewDay,
+  onCloseAutoFocus,
+}: {
+  venueId: string;
+  reservation: Reservation | null;
+  onOpenChange: (open: boolean) => void;
+  onViewDay: (date: string) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const queryClient = useQueryClient();
+  const dateField = useRef<HTMLInputElement>(null);
+  const zoneField = useRef<HTMLButtonElement>(null);
+  const alert = useRef<HTMLParagraphElement>(null);
+
+  // `last` keeps the content in place while the dialog fades out.
+  const [{ seen, last }, setSeen] = useState({ seen: reservation, last: reservation });
+  const [draft, setDraft] = useState(() => toDraft(reservation));
+  /** A chosen time that the day or zone now asked about does not offer. */
+  const [dropped, setDropped] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  if (reservation !== seen) {
+    setSeen({ seen: reservation, last: reservation ?? last });
+    if (reservation) {
+      setDraft(toDraft(reservation));
+      setDropped(null);
+      setRefusal(null);
+      // A save of the booking shown before may still be on its way.
+      setSaving(false);
+    }
+  }
+
+  const shown = useRef(reservation);
+  const askedAgain = useRef(false);
+  useEffect(() => {
+    shown.current = reservation;
+    askedAgain.current = false;
+  }, [reservation]);
+
+  const { base, conflict, reread, clear, gone } = useReservationConflict(venueId, reservation);
+  const stored = reservation && base?.id === reservation.id ? base : last;
+  const storedZone = stored?.zone ?? "";
+  const closed = stored !== null && stored.status !== "booked";
+  const isGone = conflict?.kind === "gone";
+
+  // Which night the booking belongs to, and which times are after midnight, depend on the services' hours.
+  const hours = useServices(reservation ? venueId : null);
+  const services = hours.data?.services ?? [];
+  const ready = hours.data !== undefined;
+  const ownNight = stored ? bookingNight(stored, services).night : "";
+  const own = stored ? ownSlot(stored, services) : null;
+  const night = draft.night ?? ownNight;
+  const slot = draft.slot === undefined ? own : draft.slot;
+  const onOwnNight = night === ownNight;
+
+  const { today } = useVenueToday(venueId);
+  // A booking of a past day keeps its own date. Any other past date is a mistake.
+  const past = ready && night !== "" && !onOwnNight && night < today;
+  const asking = reservation !== null && ready && !closed && !isGone && night !== "" && !past;
+  const zoneAsked = draft.zone !== storedZone ? draft.zone : undefined;
+  const move = { reservationId: stored?.id ?? "", zone: zoneAsked };
+  const times = useAvailability(asking ? venueId : null, night, stored?.partySize ?? 0, move);
+  const loading = (reservation !== null && hours.isPending) || (asking && times.isFetching);
+  const options =
+    asking && times.data && !times.isFetching && !times.isError
+      ? timeOptions(nightSlots(night, times.data.availability, services), onOwnNight ? own : null)
+      : null;
+  const unoffered = options && slot && !options.free.has(slotKey(slot)) ? slot.time : null;
+  useEffect(() => {
+    if (unoffered === null) return;
+    setDropped(unoffered);
+    setDraft((d) => ({ ...d, slot: null }));
+  }, [unoffered]);
+
+  const noneFree = options !== null && options.free.size === 0;
+  const askedDate = night === "" ? "" : calendarDate(night, own?.nextDay ?? false);
+  const why = useQuery({
+    queryKey: ["availability-explain", venueId, askedDate, stored?.time, stored?.partySize, stored?.id, zoneAsked],
+    queryFn: () => api.explainAvailability(venueId, askedDate, stored!.time, stored!.partySize, move),
+    enabled: noneFree,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const tables = useTables(reservation ? venueId : null).data?.tables ?? [];
+  const zones = [...new Set([...tables.map((table) => table.zone), storedZone].filter(Boolean))];
+  const config = useVenueConfig(reservation ? venueId : null);
+  const hasEmail = Boolean(stored?.guest.contact?.includes("@"));
+  const emailOff = config.data?.notificationsEnabled === false;
+  const slotChanged =
+    slot && stored ? calendarDate(night, slot.nextDay) !== stored.date || slot.time !== stored.time : !onOwnNight;
+
+  /** Fields nobody touched take what is stored now, and the others keep what was chosen. */
+  function rebase(from: Reservation, to: Reservation) {
+    setDraft((d) => {
+      const sameNight = d.night === undefined || d.night === bookingNight(from, services).night;
+      // A time is chosen for a night, so on a night the staff changed it is theirs, even if left as it was.
+      const sameSlot =
+        sameNight && (d.slot === undefined || (d.slot !== null && slotKey(d.slot) === slotKey(ownSlot(from, services))));
+      return {
+        ...d,
+        night: sameNight ? undefined : d.night,
+        slot: sameSlot ? undefined : d.slot,
+        zone: d.zone === (from.zone ?? "") ? (to.zone ?? "") : d.zone,
+      };
+    });
+  }
+
+  // The read of the times refused the booking itself: it is no longer `booked`, or no longer there.
+  const readError = times.error ?? why.error;
+  const lost = asking && (isApiError(readError, "invalid_transition") || isApiError(readError, "reservation_not_found"));
+  useEffect(() => {
+    if (!lost || !stored || askedAgain.current) return;
+    askedAgain.current = true;
+    void reread().then(({ fresh, stillShown }) => {
+      if (stillShown && typeof fresh !== "string") rebase(stored, fresh);
+    });
+  }, [lost]);
+
+  // Centred, the buttons under it show too. Again once the times are back, which move everything below them.
+  useEffect(() => {
+    if (refusal && !loading) alert.current?.scrollIntoView?.({ block: "center" });
+  }, [refusal, loading]);
+
+  const summary = (r: Reservation) =>
+    t(r.guest.name ? "reservation.move.description" : "reservation.move.descriptionUnnamed", {
+      date: longDate(r.date),
+      time: r.time,
+      count: r.partySize,
+      name: r.guest.name ?? "",
+    });
+
+  function edit(change: Partial<MoveDraft>) {
+    setDraft((d) => ({ ...d, ...change }));
+    setRefusal(null);
+    if (!("notify" in change)) setDropped(null);
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!reservation || !stored || !slot) return;
+    const body = moveBody(stored, night, slot, draft);
+    // Nothing is written, so close without saying anything was moved.
+    if (!body) {
+      onOpenChange(false);
+      return;
+    }
+    setSaving(true);
+    setRefusal(null);
+    clear();
+    try {
+      const saved = await api.modifyReservation(venueId, reservation.id, body);
+      rememberReservation(queryClient, venueId, saved);
+      if (body.date !== undefined) {
+        // It leaves the day on screen now, not when that day is read again.
+        const key = ["agenda", venueId, stored.date];
+        queryClient.setQueryData<{ reservations: Reservation[] }>(
+          key,
+          (day) => day && { reservations: day.reservations.filter((r) => r.id !== saved.id) },
+          { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt },
+        );
+      }
+      refreshBookings(queryClient, venueId);
+      const held = (saved.tables ?? []).map((tableId) => tables.find((x) => x.id === tableId)?.name ?? tableId);
+      toast.success(t("reservation.move.done"), {
+        description: t("reservation.move.doneDetail", {
+          date: longDate(saved.date),
+          time: saved.time,
+          tables: held.join(", ") || t("reservation.move.noTable"),
+        }),
+        ...(body.date !== undefined && {
+          duration: 10_000,
+          action: { label: t("reservation.move.viewDay"), onClick: () => onViewDay(saved.date) },
+        }),
+      });
+      if (shown.current === reservation) onOpenChange(false);
+    } catch (err) {
+      const refused = (codes: string[]) => codes.some((code) => isApiError(err, code));
+      const zoneAlone = body.zone !== undefined && body.date === undefined && body.time === undefined;
+      const tooSmall = isApiError(err, "party_size_too_large") && draft.zone !== "";
+      const rule = SLOT_RULES.find((c) => isApiError(err, c));
+      /** What the dialog says of a refused slot or zone. Null for any other failure. */
+      const why = refused(SLOT_TAKEN)
+        ? t(!zoneAlone ? "reservation.move.slotGone" : body.zone ? "reservation.move.zoneFull" : "reservation.noFreeTable")
+        : tooSmall
+          ? t("reservation.move.zoneTooSmall")
+          : rule
+            ? (apiErrorText(rule) ?? t("reservation.move.failed"))
+            : null;
+      // The dialog was closed meanwhile, and may show another booking: a toast that names this one is all there is.
+      if (shown.current !== reservation) {
+        // The agenda only: reading free times again would redraw the dialog now open.
+        void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+        const text = refused(["reservation_changed", "invalid_transition"])
+          ? t("reservation.conflict.unsaved")
+          : isApiError(err, "reservation_not_found")
+            ? t("reservation.conflict.gone")
+            : (why ?? errorMessage(err, t("reservation.move.failed")));
+        toast.error(text, { description: summary(stored) });
+        return;
+      }
+      if (refused(["reservation_changed", "invalid_transition"])) {
+        const { fresh, stillShown } = await reread();
+        if (!stillShown) toast.error(t("reservation.conflict.unsaved"), { description: summary(stored) });
+        else if (typeof fresh !== "string") {
+          rebase(stored, fresh);
+          setDropped(null);
+        }
+      } else if (isApiError(err, "reservation_not_found")) gone();
+      else if (why === null) toast.error(errorMessage(err, t("reservation.move.failed")));
+      else {
+        setRefusal(why);
+        // A change of zone alone says nothing against the time, which stays as it was.
+        if (tooSmall || (zoneAlone && refused(SLOT_TAKEN))) zoneField.current?.focus();
+        else {
+          if (refused(SLOT_TAKEN)) setDraft((d) => ({ ...d, slot: null }));
+          void times.refetch();
+        }
+      }
+    } finally {
+      if (shown.current === reservation) setSaving(false);
+    }
+  }
+
+  const firstReason = why.data?.reasons[0];
+  const group = `${id}-time`;
+  const timeOption = ({ time, nextDay, free, current }: TimeOption) => {
+    const key = slotKey({ time, nextDay });
+    const label = nextDay ? t("availability.nextDayTime", { time }) : time;
+    return (
+      <label key={key} className="relative flex">
+        <input
+          type="radio"
+          name={group}
+          value={key}
+          checked={slot !== null && slotKey(slot) === key}
+          disabled={!free}
+          onChange={() => edit({ slot: { time, nextDay } })}
+          aria-label={current ? `${label} ${t("reservation.move.current")}` : label}
+          className="peer absolute inset-0 cursor-pointer appearance-none rounded-md disabled:cursor-not-allowed"
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none flex min-h-10 w-full flex-col items-center justify-center rounded-md border px-1 py-1 text-sm font-medium tabular-nums coarse:min-h-11",
+            "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
+            free
+              ? "border-primary/30 text-primary peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground"
+              : "border-transparent bg-muted/60 text-muted-foreground line-through",
+          )}
+        >
+          <span>
+            <SlotTime slot={{ time, nextDay }} />
+          </span>
+          {current && <span className="text-center text-[0.625rem] leading-tight font-normal">{t("reservation.move.current")}</span>}
+        </span>
+      </label>
+    );
+  };
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2";
+
+  return (
+    <Dialog open={reservation !== null} onOpenChange={onOpenChange}>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          dateField.current?.focus();
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DialogHeader>
+          <DialogTitle>{t("reservation.move.title")}</DialogTitle>
+          <DialogDescription>{stored && summary(stored)}</DialogDescription>
+        </DialogHeader>
+
+        <form noValidate onSubmit={(event) => void onSubmit(event)} className="min-w-0 space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-date`}>{t("reservation.move.date")}</Label>
+            <Input
+              ref={dateField}
+              id={`${id}-date`}
+              type="date"
+              min={today}
+              value={ready ? night : ""}
+              // A time left as it was is chosen too, from the moment its night changes.
+              onChange={(e) => edit({ night: e.target.value, ...(ready && { slot }) })}
+              aria-invalid={past || undefined}
+              aria-describedby={`${id}-day`}
+            />
+            <p id={`${id}-day`} aria-live="polite" className={cn("text-sm first-letter:uppercase", past ? "text-destructive" : "text-muted-foreground")}>
+              {past
+                ? t("reservation.move.pastDate")
+                : ready &&
+                  night &&
+                  (slot?.nextDay
+                    ? t("reservation.move.dayNextDay", { date: longDate(night), next: longDate(shiftIso(night, 1)) })
+                    : longDate(night))}
+            </p>
+          </div>
+
+          <fieldset className="min-w-0 space-y-3">
+            <legend className="mb-2 text-sm font-medium">{t("reservation.move.time")}</legend>
+            <p aria-live="polite" className="sr-only">
+              {options?.services
+                .map((s) => `${s.name}: ${t("reservation.move.freeOf", { free: s.options.filter((o) => o.free).length, total: s.options.length })}`)
+                .join(". ")}
+            </p>
+            <div aria-live="polite" className="space-y-1 text-sm empty:hidden">
+              {dropped !== null && slot === null && !noneFree && <p>{t("reservation.move.dropped", { time: dropped })}</p>}
+              {noneFree && <p>{t("reservation.move.noneFree")}</p>}
+              {/* The API's table refusals speak of chosen tables, and say no more than the line above. */}
+              {noneFree && firstReason && !SLOT_TAKEN.includes(firstReason.code) && (
+                <p className="text-muted-foreground">{apiErrorText(firstReason.code)}</p>
+              )}
+            </div>
+            {loading ? (
+              <Loading>
+                <Skeleton className="h-24 w-full" />
+              </Loading>
+            ) : (hours.isError && !ready) || (asking && times.isError && (!lost || conflict?.kind === "unread")) ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-sm text-destructive">{t("reservation.move.loadFailed")}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void (ready ? times.refetch() : hours.refetch())}>
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              options && (
+                <>
+                  {options.orphan && <div className={grid}>{timeOption(options.orphan)}</div>}
+                  {options.services.map((service, index) => (
+                    <div key={service.name} role="group" aria-labelledby={`${id}-service-${index}`} className="space-y-2">
+                      <div id={`${id}-service-${index}`} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className="text-sm font-medium first-letter:uppercase">{service.name}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {t("reservation.move.freeOf", {
+                            free: service.options.filter((o) => o.free).length,
+                            total: service.options.length,
+                          })}
+                        </span>
+                      </div>
+                      <div className={grid}>{service.options.map(timeOption)}</div>
+                    </div>
+                  ))}
+                  {options.services.some((s) => s.options.some((o) => o.nextDay)) && (
+                    <p className="text-sm text-muted-foreground">
+                      {t("availability.nextDayNote", { date: longDate(shiftIso(night, 1)) })}
+                    </p>
+                  )}
+                </>
+              )
+            )}
+          </fieldset>
+
+          {zones.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-zone`}>{t("reservation.move.zone")}</Label>
+              <Select value={zoneValue(draft.zone)} onValueChange={(value) => edit({ zone: value.slice(2) })}>
+                <SelectTrigger ref={zoneField} id={`${id}-zone`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={zoneValue("")}>{t("reservation.move.noZone")}</SelectItem>
+                  {zones.map((zone) => (
+                    <SelectItem key={zone} value={zoneValue(zone)}>
+                      {zone}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {!hasEmail ? (
+            <p className="text-sm text-muted-foreground">{t("reservation.move.noEmail")}</p>
+          ) : emailOff ? (
+            <p className="text-sm text-muted-foreground">{t("reservation.move.emailOff")}</p>
+          ) : (
+            <div>
+              <label className="flex min-h-6 items-center gap-2 text-sm coarse:min-h-11">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-primary"
+                  checked={draft.notify}
+                  disabled={!slotChanged}
+                  aria-describedby={slotChanged ? undefined : `${id}-notify`}
+                  onChange={(e) => edit({ notify: e.target.checked })}
+                />
+                {t("reservation.move.notify")}
+              </label>
+              {!slotChanged && (
+                <p id={`${id}-notify`} className="text-sm text-muted-foreground">
+                  {t("reservation.move.notifySlotOnly")}
+                </p>
+              )}
+            </div>
+          )}
+
+          <ConflictNotice conflict={conflict} status={stored?.status} openedStatus={reservation?.status} closed={closed} />
+          {refusal && (
+            <p ref={alert} role="alert" className="rounded-lg border-2 border-destructive bg-danger-soft px-3 py-2 text-sm">
+              {refusal}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" disabled={saving || options === null || slot === null || unoffered !== null}>
+              {saving ? t("reservation.move.saving") : t("reservation.move.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

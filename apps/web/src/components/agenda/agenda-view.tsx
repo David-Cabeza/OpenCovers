@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarPlusIcon,
@@ -27,6 +27,7 @@ import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { MoveReservationDialog } from "@/components/reservation/move-reservation-dialog";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
 import { Pill } from "@/components/pill";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
@@ -90,12 +91,16 @@ function nextQuarterHour(): string {
 export function AgendaView({ venueId }: { venueId: string }) {
   const t = useT();
   const pastDayId = useId();
+  const page = useRef<HTMLDivElement>(null);
   const [date, setDate] = useDayParam();
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   // Taken when the dialog opens: the screen redraws as it refreshes, and the form must keep the time it showed.
   const [openedAt, setOpenedAt] = useState(nextQuarterHour);
   const [editing, setEditing] = useState<Reservation | null>(null);
+  const [moving, setMoving] = useState<Reservation | null>(null);
+  // Kept after the dialog closes: the focus goes back to its row, which a move to another hour may have redrawn.
+  const movedId = useRef("");
   const [assigning, setAssigning] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState<Reservation | null>(null);
   const [tracing, setTracing] = useState<Reservation | null>(null);
@@ -179,7 +184,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const groups = groupByService(reservations);
 
   return (
-    <div className="space-y-6">
+    <div ref={page} className="space-y-6">
       <PageHeader
         title={t("agenda.title")}
         description={<span className="first-letter:uppercase">{longDate(date)}</span>}
@@ -259,6 +264,14 @@ export function AgendaView({ venueId }: { venueId: string }) {
                     onCancel={() => setCancelling(r)}
                     onStatus={(status) => setStatus.mutate({ id: r.id, status })}
                     onEdit={() => setEditing(r)}
+                    onMove={
+                      canWrite && r.status === "booked"
+                        ? () => {
+                            movedId.current = r.id;
+                            setMoving(r);
+                          }
+                        : undefined
+                    }
                     onTrace={() => setTracing(r)}
                     onWithdraw={canWrite && r.dietary ? () => setWithdrawing(r) : undefined}
                   />
@@ -299,6 +312,24 @@ export function AgendaView({ venueId }: { venueId: string }) {
           if (!open) setEditing(null);
         }}
       />
+      <MoveReservationDialog
+        venueId={venueId}
+        reservation={moving}
+        onOpenChange={(open) => {
+          if (!open) setMoving(null);
+        }}
+        onViewDay={setDate}
+        onCloseAutoFocus={(event) => {
+          // The row's menu button, or the day field when the booking left this day.
+          const row = page.current?.querySelector<HTMLElement>(`[data-row-actions="${movedId.current}"]`);
+          const target = row ?? page.current?.querySelector<HTMLElement>("input[type=date]");
+          if (!target) return;
+          event.preventDefault();
+          target.focus();
+          // The day field can be under the phone's sticky bar, where focusing it does not bring it out.
+          if (!row) target.scrollIntoView?.({ block: "center" });
+        }}
+      />
       <ConfirmDialog
         open={withdrawing !== null}
         title={t("dietary.deleteTitle")}
@@ -331,6 +362,7 @@ function ReservationRow({
   onCancel,
   onStatus,
   onEdit,
+  onMove,
   onTrace,
   onWithdraw,
 }: {
@@ -342,6 +374,8 @@ function ReservationRow({
   onCancel: () => void;
   onStatus: (status: string) => void;
   onEdit: () => void;
+  /** Absent unless the booking is `booked` and the role can write. */
+  onMove?: () => void;
   onTrace: () => void;
   /** Absent when there is nothing recorded to delete, or the role cannot write. */
   onWithdraw?: () => void;
@@ -380,7 +414,7 @@ function ReservationRow({
       <div className="md:order-last">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={t("agenda.rowActionsFor", { time: reservation.time, name: reservation.guest.name || t("agenda.rowGuestless") })}>
+            <Button variant="ghost" size="icon" data-row-actions={reservation.id} aria-label={t("agenda.rowActionsFor", { time: reservation.time, name: reservation.guest.name || t("agenda.rowGuestless") })}>
               <MoreHorizontalIcon className="size-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -395,6 +429,9 @@ function ReservationRow({
                 {t(action.labelKey)}
               </DropdownMenuItem>
             ))}
+            {onMove && (
+              <DropdownMenuItem onSelect={onMove} disabled={saving}>{t("agenda.move")}</DropdownMenuItem>
+            )}
             {canAssign && (
               <DropdownMenuItem onSelect={onAssign} disabled={saving}>
                 {tableIds.length > 0 ? t("agenda.changeTables") : t("agenda.assignTables")}

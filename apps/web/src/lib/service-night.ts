@@ -14,6 +14,22 @@ const minutesOf = (hhmm: string) => {
   return h * 60 + m;
 };
 
+/** The calendar date of a time of the night of `night`. */
+export const calendarDate = (night: string, nextDay: boolean) => (nextDay ? shiftIso(night, 1) : night);
+
+/**
+ * The night a booking belongs to, which is the day before its own date when it is in the part of its service
+ * after midnight. A service that is gone, or no longer crosses midnight, leaves the booking on its own date.
+ */
+export function bookingNight(booking: { date: string; time: string; service: string }, services: Service[]) {
+  const service = services.find((s) => s.name === booking.service);
+  const nextDay =
+    service !== undefined &&
+    minutesOf(service.openEnd) <= minutesOf(service.openStart) &&
+    minutesOf(booking.time) < minutesOf(service.openEnd);
+  return { night: nextDay ? shiftIso(booking.date, -1) : booking.date, nextDay };
+}
+
 /**
  * The grid of a date holds the services that open that date, and answers times only. A service that crosses
  * midnight runs into the next date, while every write takes the calendar date: a time earlier than the
@@ -27,7 +43,7 @@ export function nightSlots(night: string, availability: Availability, services: 
       name,
       slots.map(({ time, available }) => {
         const nextDay = minutesOf(time) < opens;
-        return { time, available, nextDay, date: nextDay ? shiftIso(night, 1) : night };
+        return { time, available, nextDay, date: calendarDate(night, nextDay) };
       }),
     ];
   });
