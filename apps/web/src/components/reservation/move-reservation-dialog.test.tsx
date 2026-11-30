@@ -36,7 +36,7 @@ const TABLES = [
   { id: "t2", name: "Table 2", seats: 4, zone: "Terraza" },
 ];
 
-/** 20:00 free, 20:30 taken (the booking's own time on its own day), 21:00 taken, 21:30 free. */
+/** The times of a day, free the ones named. */
 const slots = (date: string, free: string[]): Availability => ({
   dinner: ["20:00", "20:30", "21:00", "21:30"].map((time) => ({ date, time, available: free.includes(time), type: "free" })),
 });
@@ -49,6 +49,22 @@ const service = (openStart: string, openEnd: string) => ({
 
 const queryOf = (req: RecordedRequest) => new URLSearchParams(req.path.split("?")[1]);
 
+/** As the API answers: the booking's own time reads as free on its own day, and taken on another. */
+const usual = (date: string) => slots(date, date === DAY ? ["20:00", "20:30", "21:30"] : ["20:00", "21:30"]);
+
+/** As the API answers in another zone with no table left at the booking's own time. */
+const ownTakenInZone = (date: string, zone: string | null) =>
+  slots(date, zone === null ? ["20:00", "20:30", "21:30"] : ["20:00", "21:30"]);
+
+/** `explain` for the booking's own time: free in its own zone, and in another one whatever `inZone` says. */
+const explainOwn = (inZone: boolean) => ({
+  [`GET ${EXPLAIN}`]: (req: RecordedRequest) => {
+    const available = queryOf(req).get("zone") === null || inZone;
+    const reasons = available ? [] : [{ code: "no_suitable_table", message: "x", details: {} }];
+    return { body: { available, reasons, nearest: [] } };
+  },
+});
+
 afterEach(() => {
   resetApiMocks();
   useUiStore.setState({ locale: "en" });
@@ -56,7 +72,7 @@ afterEach(() => {
 
 function dialog({
   booking = BOOKING,
-  grid = (date) => slots(date, ["20:00", "21:30"]),
+  grid = usual,
   config = { notificationsEnabled: true },
   routes = {},
 }: {
@@ -107,7 +123,7 @@ describe("opening the move dialog", () => {
     expect(gridCalls()).toEqual([{ date: DAY, partySize: "4", reservationId: "r1" }]);
   });
 
-  it("offers the free times, strikes the others and always keeps the booking's own time on its own day", async () => {
+  it("offers the free times, strikes the others and marks the booking's own time", async () => {
     const { time, pick } = dialog();
 
     expect(await time("21:00")).toBeDisabled();
@@ -120,12 +136,123 @@ describe("opening the move dialog", () => {
     expect(await time("21:00")).not.toBeChecked();
   });
 
-  it("shows the current time first when the day's hours no longer offer it", async () => {
-    const { time } = dialog({ booking: { ...BOOKING, time: "17:15" } });
+  it("shows the current time first when the day's hours no longer offer it, as explain answers for it", async () => {
+    const { time, api } = dialog({ booking: { ...BOOKING, time: "17:15" }, routes: explainOwn(true) });
 
     await time("20:00");
     expect(screen.getAllByRole("radio")[0]).toHaveAccessibleName("17:15 current time");
     expect(screen.getAllByRole("radio")[0]).toBeEnabled();
+    expect(screen.getAllByRole("radio")[0]).toBeChecked();
+    expect(api.calls("GET", EXPLAIN).map((r) => Object.fromEntries(queryOf(r)))).toEqual([
+      { date: DAY, time: "17:15", partySize: "4", reservationId: "r1" },
+    ]);
+  });
+});
+
+describe("the booking's own time in another zone", () => {
+  it("is struck when the grid says it is taken there, and comes back with its own zone", async () => {
+    const { setZone, time, pick, api } = dialog({ grid: ownTakenInZone });
+    await time("20:00");
+
+    await setZone("Terraza");
+
+    expect(await screen.findByText("20:30 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await time("20:30")).toBeDisabled();
+    expect(await time("20:30")).not.toBeChecked();
+    expect(await time("20:30")).toHaveAccessibleName("20:30 current time");
+    expect(screen.getByText("2 of 4 free")).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+
+    await setZone("Sala");
+    await pick("20:30");
+    expect(saveButton()).toBeEnabled();
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("says why when the zone leaves no time free, its own included", async () => {
+    const { setZone, time } = dialog({
+      grid: (date, zone) => slots(date, zone === null ? ["20:30"] : []),
+      routes: {
+        [`GET ${EXPLAIN}`]: {
+          body: { available: false, reasons: [{ code: "party_size_too_large", message: "x", details: {} }], nearest: [] },
+        },
+      },
+    });
+    await time("20:30");
+
+    await setZone("Terraza");
+
+    expect(await screen.findByText("No time is left that day for this party.")).toBeInTheDocument();
+    expect(await screen.findByText("The party is too large for that time.")).toBeInTheDocument();
+    expect(await time("20:30")).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  const OFF_GRID: Reservation = { ...BOOKING, time: "17:15" };
+
+  it("which the grid does not list, is sent with the zone alone when explain accepts it", async () => {
+    const { setZone, time, save, sent, api } = dialog({ booking: OFF_GRID, routes: explainOwn(true) });
+    await time("17:15");
+
+    await setZone("Terraza");
+    expect(await time("17:15")).toBeChecked();
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, zone: "Terraza" }]));
+    expect(queryOf(api.calls("GET", EXPLAIN)[1]).get("zone")).toBe("Terraza");
+  });
+
+  it("which the grid does not list, is struck when explain refuses it", async () => {
+    const { setZone, time } = dialog({ booking: OFF_GRID, routes: explainOwn(false) });
+    await time("17:15");
+
+    await setZone("Terraza");
+
+    expect(await screen.findByText("17:15 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await time("17:15")).toBeDisabled();
+    expect(await time("17:15")).not.toBeChecked();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("which the grid does not list, is asked about again after a refused save", async () => {
+    let filled = false;
+    const { setZone, time, save } = dialog({
+      booking: OFF_GRID,
+      routes: {
+        [`GET ${EXPLAIN}`]: () => ({ body: { available: !filled, reasons: [], nearest: [] } }),
+        [`POST ${MODIFY}`]: () => {
+          filled = true;
+          return { status: 409, body: { code: "no_suitable_table" } };
+        },
+      },
+    });
+    await time("17:15");
+    await setZone("Terraza");
+    await time("17:15");
+
+    await save();
+
+    expect(await screen.findByText("17:15 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await time("17:15")).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("which the grid does not list, is not offered while explain could not be read", async () => {
+    let fail = true;
+    const { user, time } = dialog({
+      booking: OFF_GRID,
+      routes: {
+        [`GET ${EXPLAIN}`]: () => (fail ? { status: 500, body: {} } : { body: { available: true, reasons: [] } }),
+      },
+    });
+
+    expect(await screen.findByText("Could not load the free times.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await time("17:15")).toBeEnabled();
+    expect(saveButton()).toBeEnabled();
   });
 });
 
@@ -242,7 +369,7 @@ describe("changing the date", () => {
 
   it("does not call a booking's own past day a mistake", async () => {
     const past = shiftIso(todayIso(), -2);
-    const { time } = dialog({ booking: { ...BOOKING, date: past }, grid: (date) => slots(date, []) });
+    const { time } = dialog({ booking: { ...BOOKING, date: past }, grid: (date) => slots(date, ["20:30"]) });
 
     expect(await time("20:30")).toBeEnabled();
     expect(screen.queryByText("You can't move a booking to a past day.")).not.toBeInTheDocument();
@@ -251,7 +378,7 @@ describe("changing the date", () => {
 
   it("says why a day has no free time, from one explain request", async () => {
     const { setDate, time, api } = dialog({
-      grid: (date) => slots(date, date === DAY ? ["20:00"] : []),
+      grid: (date) => slots(date, date === DAY ? ["20:00", "20:30"] : []),
       routes: {
         [`GET ${EXPLAIN}`]: { body: { reasons: [{ code: "date_blocked", message: "x", details: {} }], nearest: [] } },
       },
@@ -408,7 +535,9 @@ describe("a refused move", () => {
   });
 
   it("gives the fields nobody touched what is stored now", async () => {
-    const { server, setZone, time, save, sent } = dialog({ grid: (date) => slots(date, ["20:00", "21:30"]) });
+    const { server, setZone, time, save, sent } = dialog({
+      grid: (date) => slots(date, ["20:00", "20:30", "21:30"]),
+    });
     await time("20:00");
     await setZone("Terraza");
     await time("20:00");
@@ -510,7 +639,7 @@ describe("the zone field", () => {
 
 describe("a service whose name has spaces", () => {
   it("still names its group of times", async () => {
-    const { time } = dialog({ grid: (date) => ({ "all day long": slots(date, ["20:00"]).dinner }) });
+    const { time } = dialog({ grid: (date) => ({ "all day long": slots(date, ["20:00", "20:30"]).dinner }) });
     await time("20:00");
 
     expect(screen.getByRole("group", { name: /^all day long ?2 of 4 free$/ })).toBeInTheDocument();
@@ -520,7 +649,7 @@ describe("a service whose name has spaces", () => {
 describe("a time that two services list", () => {
   /** 20:30, the booking's own time, and 21:30 are in both. */
   const overlapping = (date: string): Availability => {
-    const { dinner } = slots(date, ["20:00", "21:30"]);
+    const { dinner } = usual(date);
     return { dinner, late: dinner.filter((s) => s.time === "20:30" || s.time === "21:30") };
   };
   const listed = async (service: string, name: string) =>
@@ -621,11 +750,11 @@ describe("a service that crosses midnight", () => {
     expect(api.writes()).toEqual([]);
   });
 
-  it("keeps the booking's own time offered on its night, though the grid says it is taken", async () => {
-    open({ booking: LATE, grid: (date) => night(date, []) });
+  it("strikes the booking's own time on its night when the grid says it is taken", async () => {
+    open({ booking: LATE, grid: (date) => night(date, ["23:30"]) });
 
-    expect(await radio("00:30, next day current time")).toBeEnabled();
-    expect(await radio("23:30")).toBeDisabled();
+    expect(await screen.findByText("00:30 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await radio("00:30, next day current time")).toBeDisabled();
   });
 
   it("moves it to another night on that night's next day", async () => {
@@ -650,7 +779,7 @@ describe("a service that crosses midnight", () => {
   });
 
   it("drops a time after midnight that another night does not have free", async () => {
-    const { setDate } = open({ booking: LATE, grid: (date) => night(date, ["23:30"]) });
+    const { setDate } = open({ booking: LATE, grid: (date) => night(date, date === DAY ? undefined : ["23:30"]) });
     await radio("00:30, next day current time");
 
     setDate(NEW_NIGHT);
@@ -663,7 +792,7 @@ describe("a service that crosses midnight", () => {
   it("explains a night with no free time at the booking's own time of that night", async () => {
     const { setDate, api } = open({
       booking: LATE,
-      grid: (date) => night(date, date === DAY ? ["23:30"] : []),
+      grid: (date) => night(date, date === DAY ? ["23:30", "00:30"] : []),
       routes: { [`GET ${EXPLAIN}`]: { body: { reasons: [], nearest: [] } } },
     });
     await radio("00:30, next day current time");
@@ -712,7 +841,7 @@ describe("a refusal that arrives after another booking was opened", () => {
       ...service("17:00", "23:00"),
       "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
       "GET /v1/venues/v1/config": { body: { notificationsEnabled: true } },
-      [`GET ${GRID}`]: { body: { availability: slots(DAY, ["20:00", "21:30"]) } },
+      [`GET ${GRID}`]: { body: { availability: usual(DAY) } },
       [`POST ${MODIFY}`]: { status, body: { code } },
     });
     const answered = globalThis.fetch;
@@ -771,6 +900,34 @@ describe("a refused change of zone alone", () => {
     expect(await time("20:30")).toBeChecked();
     expect(screen.getByRole("combobox", { name: label })).toHaveFocus();
   });
+
+  it("reads the times again, and strikes the booking's own time if the zone filled meanwhile", async () => {
+    let filled = false;
+    const { setZone, time, save, user } = dialog({
+      routes: {
+        [`GET ${GRID}`]: (req) => ({
+          body: { availability: filled ? ownTakenInZone(DAY, queryOf(req).get("zone")) : usual(DAY) },
+        }),
+        [`POST ${MODIFY}`]: () => {
+          filled = true;
+          return { status: 409, body: { code: "no_suitable_table" } };
+        },
+      },
+    });
+    await time("20:00");
+    await setZone("Terraza");
+    await time("20:00");
+
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not moved: there is no free table in that zone.");
+    expect(await screen.findByText("20:30 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await time("20:30")).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Zone" })).toHaveFocus();
+    expect(saveButton()).toBeDisabled();
+    await user.click(await time("20:00"));
+    expect(saveButton()).toBeEnabled();
+  });
 });
 
 describe("the copy", () => {
@@ -784,7 +941,7 @@ describe("the copy", () => {
 
   it("adds no line about chosen tables under a day with no free time", async () => {
     const { setDate, time, api } = dialog({
-      grid: (date) => slots(date, date === DAY ? ["20:00"] : []),
+      grid: (date) => slots(date, date === DAY ? ["20:00", "20:30"] : []),
       routes: {
         [`GET ${EXPLAIN}`]: { body: { reasons: [{ code: "no_suitable_table", message: "x", details: {} }], nearest: [] } },
       },
