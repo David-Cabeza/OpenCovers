@@ -34,6 +34,8 @@ import { bookingNight, calendarDate, nightSlots, type NightSlot } from "@/lib/se
 interface Slot {
   time: string;
   nextDay: boolean;
+  /** The heading it is checked under. Services can list the same time, and what is sent does not depend on which. */
+  service?: string;
 }
 
 /** What the dialog edits. `night` and `slot` left out are the booking's own, and `slot` is null while none is chosen. */
@@ -51,7 +53,11 @@ const toDraft = (r: Reservation | null): MoveDraft => ({ zone: r?.zone ?? "", no
 
 const slotKey = ({ time, nextDay }: Slot) => (nextDay ? `${time}+1` : time);
 
-const ownSlot = (r: Reservation, services: Service[]): Slot => ({ time: r.time, nextDay: bookingNight(r, services).nextDay });
+const ownSlot = (r: Reservation, services: Service[]): Slot => ({
+  time: r.time,
+  nextDay: bookingNight(r, services).nextDay,
+  service: r.service,
+});
 
 /** Null when nothing changed. */
 function moveBody(stored: Reservation, night: string, slot: Slot, { zone: chosen, notify }: MoveDraft): MoveBody | null {
@@ -344,9 +350,14 @@ export function MoveReservationDialog({
     }
   }
 
+  // Only one radio of a group can be checked: the chosen heading's, or the first that lists the time.
+  const listedIn = options?.services
+    .filter((s) => slot && s.options.some((o) => slotKey(o) === slotKey(slot)))
+    .map((s) => s.name);
+  const checkedIn = listedIn?.find((name) => name === slot?.service) ?? listedIn?.[0];
   const firstReason = why.data?.reasons[0];
   const group = `${id}-time`;
-  const timeOption = ({ time, nextDay, free, current }: TimeOption) => {
+  const timeOption = ({ time, nextDay, free, current }: TimeOption, service?: string) => {
     const key = slotKey({ time, nextDay });
     const label = nextDay ? t("availability.nextDayTime", { time }) : time;
     return (
@@ -355,9 +366,9 @@ export function MoveReservationDialog({
           type="radio"
           name={group}
           value={key}
-          checked={slot !== null && slotKey(slot) === key}
+          checked={slot !== null && slotKey(slot) === key && service === checkedIn}
           disabled={!free}
-          onChange={() => edit({ slot: { time, nextDay } })}
+          onChange={() => edit({ slot: { time, nextDay, service } })}
           aria-label={current ? `${label} ${t("reservation.move.current")}` : label}
           className="peer absolute inset-0 cursor-pointer appearance-none rounded-md disabled:cursor-not-allowed"
         />
@@ -461,7 +472,7 @@ export function MoveReservationDialog({
                           })}
                         </span>
                       </div>
-                      <div className={grid}>{service.options.map(timeOption)}</div>
+                      <div className={grid}>{service.options.map((option) => timeOption(option, service.name))}</div>
                     </div>
                   ))}
                   {options.services.some((s) => s.options.some((o) => o.nextDay)) && (
