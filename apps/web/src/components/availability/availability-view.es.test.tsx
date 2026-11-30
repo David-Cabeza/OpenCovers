@@ -15,14 +15,13 @@ describe("AvailabilityView in Spanish", () => {
         body: {
           availability: {
             dinner: [
-              { time: "20:00", available: true, type: "standard" },
-              { time: "20:15", available: false, type: "standard" },
+              { date: todayIso(), time: "20:00", available: true, type: "standard" },
+              { date: todayIso(), time: "20:15", available: false, type: "standard" },
             ],
           },
         },
       },
       "GET /v1/venues/v1/tables": { body: { tables: [] } },
-      "GET /v1/venues/v1/services": { body: { services: [{ name: "dinner", openStart: "20:00", openEnd: "23:00", days: [1] }] } },
     });
     renderWithApp(<AvailabilityView venueId="v1" />);
 

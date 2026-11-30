@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useAvailability } from "@/hooks/use-availability";
-import { useServices } from "@/hooks/use-services";
 import { useT } from "@/i18n";
 import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
@@ -24,12 +23,8 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
   const [partySize, setPartySize] = useState(2);
   const [slot, setSlot] = useState<NightSlot | null>(null);
   const grid = useAvailability(venueId, date, partySize);
-  // The grid answers times only: each service's opening says which of them are after midnight.
-  const opening = useServices(venueId);
-  const isPending = grid.isPending || opening.isPending;
-  const failed = [grid, opening].find((q) => q.isError && !q.data);
 
-  const services = nightSlots(date, grid.data?.availability ?? {}, opening.data?.services ?? []);
+  const services = nightSlots(date, grid.data?.availability ?? {});
   const night = services.flatMap(([, slots]) => slots);
 
   return (
@@ -75,14 +70,14 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
         }
       />
 
-      {isPending ? (
+      {grid.isPending ? (
         <Loading><Skeleton className="h-64 w-full" /></Loading>
-      ) : failed ? (
+      ) : grid.isError && !grid.data ? (
         <LoadError
           what={t("availability.loadWhat")}
-          error={failed.error}
-          retrying={failed.isRefetching}
-          onRetry={() => void failed.refetch()}
+          error={grid.error}
+          retrying={grid.isRefetching}
+          onRetry={() => void grid.refetch()}
         />
       ) : services.length === 0 ? (
         <EmptyState

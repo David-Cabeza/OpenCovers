@@ -8,16 +8,13 @@ import { AvailabilityView } from "./availability-view";
 const NIGHT = "2030-01-01";
 const NEXT = "2030-01-02";
 
-const slot = (time: string, available = true) => ({ time, available, type: "free" });
+const slot = (date: string, time: string, available = true) => ({ date, time, available, type: "free" });
 
 /** A service that crosses midnight: the grid of a night holds times of the next calendar day. */
-function setup({ openStart = "19:00", slots = [slot("23:30"), slot("00:00", false), slot("00:30")] } = {}) {
+function setup({ slots = [slot(NIGHT, "23:30"), slot(NEXT, "00:00", false), slot(NEXT, "00:30")] } = {}) {
   window.history.replaceState(null, "", `/?date=${NIGHT}`);
   const api = mockApi({
     "GET /v1/venues/v1/availability": { body: { availability: { dinner: slots } } },
-    "GET /v1/venues/v1/services": {
-      body: { services: [{ name: "dinner", openStart, openEnd: "01:00", days: [1, 2, 3, 4, 5, 6, 7] }] },
-    },
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
     "GET /v1/venues/v1/agenda": { body: { reservations: [] } },
     // As the API answers: its nearest times are of the date asked about, so for a time after midnight they are
@@ -85,19 +82,19 @@ describe("AvailabilityView with a service that crosses midnight", () => {
   });
 
   it("books a nearest time before midnight on the day shown", async () => {
-    const s = setup({ slots: [slot("23:15", false), slot("23:30")] });
+    const s = setup({ slots: [slot(NIGHT, "23:15", false), slot(NIGHT, "23:30")] });
     await s.user.click(await screen.findByRole("button", { name: "23:15" }));
     const why = await screen.findByRole("dialog", { name: "Why 23:15 is not available" });
     await s.user.click(await within(why).findByRole("button", { name: "23:30" }));
     expect(await create(s)).toMatchObject({ date: NIGHT, time: "23:30" });
   });
 
-  // Overlapping services can rule out every start of a service before midnight, so its first slot is already
-  // the next day. Its opening time still says so.
-  it("goes by the service's opening, not by the first time of the grid", async () => {
-    const s = setup({ openStart: "23:00", slots: [slot("00:00"), slot("00:30")] });
+  // Nothing in a list of times that starts after midnight says they are of the next day: only each slot's date does.
+  it("takes the day from the slot, on a grid that holds no time before midnight", async () => {
+    const s = setup({ slots: [slot(NEXT, "00:00"), slot(NEXT, "00:30")] });
     await s.user.click(await screen.findByRole("button", { name: "00:00, next day" }));
     expect(await create(s)).toMatchObject({ date: NEXT, time: "00:00" });
+    expect(s.api.calls("GET", "/v1/venues/v1/services")).toEqual([]);
   });
 
   describe("in Spanish", () => {

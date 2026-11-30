@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { todayIso } from "@/lib/date";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { AvailabilityView } from "./availability-view";
 
@@ -10,19 +11,14 @@ const EXPLAIN = "GET /v1/venues/v1/availability/explain";
 
 const AVAILABILITY = {
   dinner: [
-    { time: "20:00", available: true, type: "standard" },
-    { time: "20:15", available: false, type: "standard" },
-    { time: "20:30", available: true, type: "standard" },
+    { date: todayIso(), time: "20:00", available: true, type: "standard" },
+    { date: todayIso(), time: "20:15", available: false, type: "standard" },
+    { date: todayIso(), time: "20:30", available: true, type: "standard" },
   ],
-};
-
-const SERVICES = {
-  "GET /v1/venues/v1/services": { body: { services: [{ name: "dinner", openStart: "20:00", openEnd: "23:00", days: [1] }] } },
 };
 
 function setup() {
   const api = mockApi({
-    ...SERVICES,
     [ROUTE]: { body: { availability: AVAILABILITY } },
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
   });
@@ -38,7 +34,6 @@ function setup2(explain: { status?: number; body?: unknown } = {
   },
 }) {
   const api = mockApi({
-    ...SERVICES,
     [ROUTE]: { body: { availability: AVAILABILITY } },
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
     [EXPLAIN]: explain,
@@ -118,7 +113,7 @@ describe("AvailabilityView", () => {
   });
 
   it("points the host to Settings when no service is configured", async () => {
-    mockApi({ ...SERVICES, [ROUTE]: { body: { availability: {} } } });
+    mockApi({ [ROUTE]: { body: { availability: {} } } });
     renderWithApp(<AvailabilityView venueId="v1" />);
     expect(await screen.findByText("No services configured")).toBeInTheDocument();
   });

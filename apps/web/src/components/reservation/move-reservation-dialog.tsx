@@ -164,7 +164,7 @@ export function MoveReservationDialog({
   const closed = stored !== null && stored.status !== "booked";
   const isGone = conflict?.kind === "gone";
 
-  // Which night the booking belongs to, and which times are after midnight, depend on the services' hours.
+  // Which night the booking belongs to depends on its service's hours: the booking itself does not say.
   const hours = useServices(reservation ? venueId : null);
   const services = hours.data?.services ?? [];
   const ready = hours.data !== undefined;
@@ -184,7 +184,7 @@ export function MoveReservationDialog({
   const loading = (reservation !== null && hours.isPending) || (asking && times.isFetching);
   const options =
     asking && times.data && !times.isFetching && !times.isError
-      ? timeOptions(nightSlots(night, times.data.availability, services), onOwnNight ? own : null)
+      ? timeOptions(nightSlots(night, times.data.availability), onOwnNight ? own : null)
       : null;
   const unoffered = options && slot && !options.free.has(slotKey(slot)) ? slot.time : null;
   useEffect(() => {
