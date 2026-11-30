@@ -517,6 +517,52 @@ describe("a service whose name has spaces", () => {
   });
 });
 
+describe("a time that two services list", () => {
+  /** 20:30, the booking's own time, and 21:30 are in both. */
+  const overlapping = (date: string): Availability => {
+    const { dinner } = slots(date, ["20:00", "21:30"]);
+    return { dinner, late: dinner.filter((s) => s.time === "20:30" || s.time === "21:30") };
+  };
+  const listed = async (service: string, name: string) =>
+    within(await screen.findByRole("group", { name: new RegExp(`^${service}`) })).getByRole("radio", { name });
+
+  it.each([
+    ["dinner", "late"],
+    ["late", "dinner"],
+  ])("opens checked under the booking's own service, %s", async (own, other) => {
+    dialog({ booking: { ...BOOKING, service: own }, grid: overlapping });
+
+    expect(await listed(own, "20:30 current time")).toBeChecked();
+    expect(await listed(other, "20:30 current time")).not.toBeChecked();
+  });
+
+  it("stays checked where it was picked, and is sent as that time", async () => {
+    const { user, save, sent } = dialog({ grid: overlapping });
+
+    await user.click(await listed("dinner", "21:30"));
+    expect(await listed("dinner", "21:30")).toBeChecked();
+    expect(await listed("late", "21:30")).not.toBeChecked();
+    await user.click(await listed("late", "21:30"));
+    expect(await listed("late", "21:30")).toBeChecked();
+    expect(await listed("dinner", "21:30")).not.toBeChecked();
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, time: "21:30" }]));
+  });
+
+  it("stays checked under another service when the day asked no longer lists it where it was picked", async () => {
+    const { user, setDate } = dialog({
+      grid: (date) => (date === DAY ? overlapping(date) : slots(date, ["21:30"])),
+    });
+    await user.click(await listed("late", "21:30"));
+
+    setDate(OTHER_DAY);
+
+    await waitFor(() => expect(screen.queryByRole("group", { name: /^late/ })).not.toBeInTheDocument());
+    expect(await listed("dinner", "21:30")).toBeChecked();
+  });
+});
+
 describe("a service that crosses midnight", () => {
   const night = (date: string, free = ["23:30", "00:30"]): Availability => ({
     dinner: ["23:30", "00:30"].map((time) => ({
