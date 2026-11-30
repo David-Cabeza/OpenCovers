@@ -13,6 +13,7 @@ import { DayNav } from "@/components/day-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { Stat } from "@/components/stat";
 import { StatusBadge, statusLabel } from "./status-badge";
+import { UnclosedReservations } from "./unclosed-reservations";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
@@ -39,6 +40,7 @@ import { useAgenda } from "@/hooks/use-agenda";
 import { useAvailability } from "@/hooks/use-availability";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
+import { useUnclosedReservations } from "@/hooks/use-unclosed-reservations";
 import { useT, type MessageKey } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate, nowTime, todayIso } from "@/lib/date";
@@ -111,7 +113,8 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const reservations = data?.reservations ?? [];
   const tables = useTables(venueId, { live: true });
   const { data: tablesData } = tables;
-  const staleMessage = useStaleMessage([agenda, tables]);
+  const unclosed = useUnclosedReservations(venueId, canWrite);
+  const staleMessage = useStaleMessage([agenda, tables, unclosed]);
   const tableNames = new Map((tablesData?.tables ?? []).map((table) => [table.id, table.name]));
 
   // Only asked for while the dialog is open: the first free time of the day is its default.
@@ -213,6 +216,13 @@ export function AgendaView({ venueId }: { venueId: string }) {
             )}
           </div>
         }
+      />
+
+      <UnclosedReservations
+        venueId={venueId}
+        reservations={unclosed.reservations}
+        onViewDay={setDate}
+        focusDayField={() => page.current?.querySelector<HTMLElement>("input[type=date]")?.focus()}
       />
 
       {isPending ? (

@@ -100,6 +100,8 @@ export interface VenueConfig {
   maxAdvanceDays: number | null;
   maxActivePerGuestPerDay: number | null;
   blockedDates: { from: string; to: string }[];
+  /** `HH:MM`. A time before it belongs to the night before (C100). */
+  dayChangeTime: string;
   /** Read only. Anything but `true` means the instance does not take `dietary` (C82). */
   dietaryEnabled?: boolean;
   /** Read only. `true` means stored values exist that no answer returns. `false` or absent says nothing (C82). */
@@ -178,6 +180,8 @@ export interface Reservation {
   id: string;
   venueId: string;
   date: string;
+  /** The night of its start (C100). The API sends it on every staff answer. */
+  serviceDate?: string;
   time: string;
   service: string;
   partySize: number;
@@ -525,6 +529,12 @@ export const api = {
   searchReservations: (venueId: string, dateStart: string, dateEnd: string) =>
     request<{ reservations: Reservation[] }>(
       `/v1/venues/${venueId}/reservations/search?dateStart=${dateStart}&dateEnd=${dateEnd}`,
+    ),
+
+  /** The booked and seated reservations of the nights from `nightStart`, included, to `nightEnd`, excluded (C101). */
+  openReservationsByNight: (venueId: string, nightStart: string, nightEnd: string) =>
+    request<{ reservations: Reservation[] }>(
+      `/v1/venues/${venueId}/reservations/search?nightStart=${nightStart}&nightEnd=${nightEnd}&status=booked&status=seated`,
     ),
 
   getReservation: (venueId: string, id: string) =>

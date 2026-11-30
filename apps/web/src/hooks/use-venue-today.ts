@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useVenues } from "@/hooks/use-venues";
-import { isoDateIn, todayIso } from "@/lib/date";
+import { isoDateIn, nightIn, todayIso } from "@/lib/date";
 
 /** How often a screen left open asks the clock whether the day has changed. */
 const CHECK_MS = 10_000;
@@ -22,4 +22,10 @@ export function useVenueToday(venueId: string) {
   const timezone = useVenues().data?.venues.find((v) => v.id === venueId)?.timezone;
   const readToday = () => (timezone ? isoDateIn(timezone) : todayIso());
   return { today: useSyncExternalStore(subscribe, readToday), readToday };
+}
+
+/** The service night running at the venue, or null until its time zone and day-change time are known. */
+export function useCurrentNight(venueId: string, dayChangeTime: string | undefined) {
+  const timezone = useVenues().data?.venues.find((v) => v.id === venueId)?.timezone;
+  return useSyncExternalStore(subscribe, () => (timezone && dayChangeTime ? nightIn(timezone, dayChangeTime) : null));
 }
