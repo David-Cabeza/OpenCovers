@@ -34,7 +34,7 @@ import {
   isoWeekday,
   localDateTime,
   normalizeMinute,
-  nowInTimezone,
+  instantOrNow,
   serviceWindow,
   toMinutes,
   toTime,
@@ -66,6 +66,8 @@ export interface CreateReservationInput {
   ownerPrincipal?: string;
   /** ADR-0024: set by the public create only. Stored once. */
   guestLocale?: string | null;
+  /** The walk-in of now only: the instant it arrives, which `date` and `time` cannot name in a repeated hour. */
+  startsAt?: Date;
   channel?: Channel;
   origin?: Origin | null;
 }
@@ -444,6 +446,8 @@ export function applyChannel(
 }
 
 interface SlotRequest {
+  /** The start, when it is known as an instant and not only as `date` and `time`. */
+  startsAt?: Date;
   date: string;
   time: string;
   partySize: number;
@@ -470,7 +474,7 @@ interface SlotRequest {
 
 function bookingWindow(venue: VenueRow, request: SlotRequest) {
   const minutes = request.durationMinutes ?? turnMinutes(venue.turnTimes, request.partySize);
-  const startsAt = request.keeps?.startsAt ?? toTimestamp(request.date, request.time, venue.timezone);
+  const startsAt = request.keeps?.startsAt ?? request.startsAt ?? toTimestamp(request.date, request.time, venue.timezone);
   return { startsAt, endsAt: request.keeps?.endsAt ?? new Date(startsAt.getTime() + minutes * 60000) };
 }
 
@@ -1045,6 +1049,7 @@ export async function createReservation(
     walkIn: input.initialStatus === "seated",
     durationMinutes: input.durationMinutes,
     tableIds: input.tableIds,
+    startsAt: input.startsAt,
   };
   // A refusal binds a first attempt only. The key is looked up first, so a replay of a create that succeeded
   // returns the stored answer whatever the rules or the clock say now (C2, C58).
@@ -1190,13 +1195,14 @@ export async function walkIn(
 ): Promise<WriteResult> {
   const venue = await venueOf(db, venueId);
   if (!venue) return { ok: false, code: "venue_not_found" };
-  const now = nowInTimezone(venue.timezone);
+  const { date, time, at } = instantOrNow(input.date, input.time, venue.timezone);
   return createReservation(
     db,
     venueId,
     {
-      date: input.date ?? now.date,
-      time: input.time ?? now.time,
+      date,
+      time,
+      startsAt: at,
       partySize: input.partySize,
       tableIds: input.tableIds,
       zone: input.zone,
@@ -1784,8 +1790,7 @@ export async function getFloorPlan(
 ): Promise<FloorTable[]> {
   const venue = await venueOf(db, venueId);
   if (!venue) return [];
-  const now = nowInTimezone(venue.timezone);
-  const point = toTimestamp(date ?? now.date, time ?? now.time, venue.timezone);
+  const { at: point } = instantOrNow(date, time, venue.timezone);
   const allTables = await db
     .select()
     .from(tables)
@@ -2197,11 +2202,10 @@ export async function explainSlot(
   };
 }
 
+// `minutes` counts from the midnight of `date`, past 24h for a service that runs into the next day.
 function slotTimestamp(date: string, minutes: number, timezone: string): Date {
   const day = Math.floor(minutes / (24 * 60));
-  const minuteOfDay = minutes % (24 * 60);
-  const ts = toTimestamp(date, toTime(minuteOfDay), timezone);
-  return new Date(ts.getTime() + day * 86400000);
+  return toTimestamp(addDays(date, day), toTime(minutes % (24 * 60)), timezone);
 }
 
 export async function sha256Hex(input: string): Promise<string> {

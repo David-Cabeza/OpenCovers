@@ -16,6 +16,11 @@ info:
     send it again with the same `Idempotency-Key` (C1). A config save that
     changes `overbookingCeiling` can answer it too (C24).
 
+    A `date` and a `time` name a wall-clock time in the venue's time zone.
+    On a day the clock changes, a time it skips moves forward by the length
+    of the gap, and a time that happens twice is the first of the two: the
+    "compatible" rule of Temporal and RFC 5545 (C8, ADR-0032).
+
     Some calls are rate limited per client address. A refused call returns
     429 with the code `rate_limited` and a `Retry-After` header. The limited
     calls are the sign-in and sign-up routes under /api/auth, invitation
@@ -406,12 +411,11 @@ paths:
         adr: docs/adr/0031-service-night.md
         description: |
           Not built. Today `covers` counts the reservations stored on `date`, so
-          a booking after midnight counts in no pacing, and a slot after midnight
-          is read as `date` plus 24 hours, an hour off when the clock changes
-          that night. Once built, `date` names a night (C100) and the answer
-          keeps its shape. Each slot is a wall-clock time on its own calendar
-          date, the next one for a time before the service's opening, converted
-          to an instant as a create converts that date and time. `covers` counts
+          a booking after midnight counts in no pacing. Each slot is already a
+          wall-clock time on its own calendar date, the next one for a time
+          before the service's opening, converted to an instant as a create
+          converts that date and time (C8). Once built, `date` names a night
+          (C100) and the answer keeps its shape. `covers` counts
           every `booked` and `seated` reservation whose held interval contains
           the slot, with no filter by night or date (C102).
       responses:
