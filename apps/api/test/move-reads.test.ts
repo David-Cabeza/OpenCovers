@@ -367,12 +367,93 @@ describe("C92 the booking's own date and time", () => {
     // A new party size takes the new turn time, which runs into the 21:30 booking.
     await agrees(r.id, { partySize: 1 }, "no_suitable_table");
   });
+});
 
-  it("is evaluated like any other slot, so a rule made since the booking blocks it", async () => {
+/** The whole placement a read asks about, so that a modify can carry the same values, equal ones included. */
+async function sameAsAsked(id: string, asked: Asked) {
+  const { date, time, partySize, zone } = await read(id);
+  return { date, time, partySize, zone, ...asked };
+}
+
+// Rules the booking's own slot comes to break after it was made. `listed` says whether that time is still one of a
+// service's slot intervals on that day.
+const SINCE: [string, () => Promise<unknown>, string, boolean][] = [
+  ["a blocked date", () => config({ blockedDates: [{ from: SAT, to: SAT }] }), "date_blocked", true],
+  ["a lead time it is now within", () => config({ leadTimeMinutes: 5_000_000 }), "lead_time_violation", true],
+  ["a horizon it is now beyond", () => config({ maxAdvanceDays: 0 }), "beyond_booking_horizon", true],
+  ["a last seating now before it", () => config({ lastSeatingOffsetMinutes: 240 }), "outside_hours", true],
+  ["a service minimum above the party", () => db.update(services).set({ minPartySize: 6 }), "party_size_too_small", true],
+  ["a service maximum below the party", () => db.update(services).set({ maxPartySize: 1 }), "party_size_too_large", true],
+  ["a slot interval it is now off", () => config({ slotIntervalMinutes: 45 }), "outside_hours", false],
+  ["hours that no longer cover it", () => db.execute(sql`update services set open_start = '21:00' where name = 'dinner'`), "outside_hours", false],
+  ["a weekday no longer served", () => db.execute(sql`update services set days = '{7}'`), "outside_hours", false],
+];
+
+describe("C92 the booking's own date and time answers what the modify answers", () => {
+  it.each(SINCE)("accepts a party change, a zone change and no change under %s", async (_name, since, code, listed) => {
+    for (const asked of [{ partySize: 1 }, { zone: "terrace" }, {}]) {
+      await reset();
+      const r = await booked();
+      await since();
+      // The rule is in force: a create of the same slot is refused by it.
+      const create = await post("/reservations", { date: SAT, time: "20:00", partySize: 2 });
+      expect(create.body.code).toBe(code);
+
+      const body = await sameAsAsked(r.id, asked);
+      expect(await explain(r.id, asked)).toMatchObject({ available: true, reasons: [], nearest: [] });
+      expect((await grid(SAT, body.partySize, r.id, asked.zone)).get("20:00")).toBe(listed ? true : undefined);
+      const res = await move(r.id, body);
+      expect(res.status, res.body.code).toBe(200);
+      expect(res.body).toMatchObject(body);
+    }
+  });
+
+  it.each(SINCE)("still names %s for another time", async (_name, since, code) => {
+    const r = await booked();
+    await since();
+    await agrees(r.id, { time: "20:15" }, code);
+  });
+
+  it("refuses only for the tables, as the modify does", async () => {
     const r = await booked();
     await config({ blockedDates: [{ from: SAT, to: SAT }] });
-    expect((await explain(r.id)).reasons[0].code).toBe("date_blocked");
-    expect((await grid(SAT, 2, r.id)).get("20:00")).toBe(false);
+    const asked = { partySize: 40 };
+    expect((await grid(SAT, 40, r.id)).get("20:00")).toBe(false);
+    const said = await agrees(r.id, asked, "party_size_too_large");
+    expect(said.reasons.map((x: any) => x.code)).toEqual(["party_size_too_large"]);
+    expect(said.nearest).toEqual([]);
+  });
+
+  it("looks for no table when nothing changes, even with tables that no longer seat it", async () => {
+    const r = await booked({ tables: ["a"] });
+    for (const id of ["b", "c", "t"]) await booked({ tables: [id], partySize: id === "c" ? 6 : 2 });
+    await db.execute(sql`update tables set seats = 1 where id = 'a'`);
+    const body = await sameAsAsked(r.id, {});
+    expect(await explain(r.id)).toMatchObject({ available: true, reasons: [], nearest: [] });
+    expect((await grid(SAT, 2, r.id)).get("20:00")).toBe(true);
+    expect((await move(r.id, body)).body).toMatchObject({ ...body, tables: ["a"], version: r.version });
+  });
+
+  it("looks for no table when nothing changes and a booking without tables is over the ceiling", async () => {
+    await config({ overbookingCeiling: 4 });
+    await booked({ tables: ["a", "b", "c", "t"], partySize: 8 });
+    const r = await booked({ partySize: 4 });
+    expect(r.tables).toEqual([]);
+    await config({ overbookingCeiling: 0 });
+    expect((await explain(r.id)).available).toBe(true);
+    expect((await grid(SAT, 4, r.id)).get("20:00")).toBe(true);
+    expect((await move(r.id, await sameAsAsked(r.id, {}))).body).toMatchObject({ version: r.version, tables: [] });
+    // A party change does search, and finds nothing.
+    await agrees(r.id, { partySize: 3 }, "no_suitable_table");
+  });
+
+  it("offers the booking's own time as a nearest time", async () => {
+    const r = await booked();
+    await config({ blockedDates: [{ from: SAT, to: SAT }] });
+    const said = await agrees(r.id, { time: "20:15" }, "date_blocked");
+    expect(said.nearest).toEqual(["20:00"]);
+    expect([...(await grid(SAT, 2, r.id))].filter(([, free]) => free).map(([time]) => time)).toEqual(["20:00"]);
+    expect((await move(r.id, await sameAsAsked(r.id, { time: said.nearest[0] }))).status).toBe(200);
   });
 });
 

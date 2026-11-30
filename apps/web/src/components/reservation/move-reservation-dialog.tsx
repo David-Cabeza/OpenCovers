@@ -77,8 +77,8 @@ interface TimeOption extends Slot {
 
 /**
  * The times to offer. `own` is the booking's time when the night asked about is its own, else null. That time is
- * always offered, whatever the grid says: keeping it is no change of time, and the read holds it to rules that the
- * write does not.
+ * always offered, whatever the grid says: keeping it is no change of time, and the grid does not list it when no
+ * service offers it any more.
  */
 function timeOptions(grid: [string, NightSlot[]][], own: Slot | null) {
   const isOwn = (s: Slot) => own !== null && slotKey(s) === slotKey(own);
