@@ -52,6 +52,8 @@ The HTTP API refuses a reservation or waitlist write that carries a field it doe
 
 Each slot of `reservation.availability` carries `date`, the date to send with its `time` to `reservation.create` or `reservation.walk_in` (C36). For a service that runs past midnight it is the day after the date asked for the times after midnight. The descriptions of the three tools say so from the next package release.
 
+Planned in [ADR-0031](../adr/0031-service-night.md) and not built (C100, C101). Every reservation the tools return will carry `serviceDate`, its night, passed through from the HTTP API. `reservation.agenda` will take an optional `night` and `reservation.search` optional `nightStart` and `nightEnd`, in a later package release. Until then they take `date`, `dateStart` and `dateEnd`, which are calendar dates and keep that meaning. ADR-0031 plans no change to `venue.setConfig`, so it does not take `dayChangeTime`.
+
 A tool error reads `API error <status>: <code>` followed by ` (retryable)` or ` (not retryable)`, taken from the `retryable` field of the HTTP error. See [errors.md](errors.md).
 
 Reservation writes and `waitlist.seat` return the reservation. `waitlist.add` and `waitlist.cancel` return the waiting entries. Erasure needs an `admin` key, and a key without it gets `forbidden`. It returns the counts of erased reservations, guest records, and waitlist entries, and `blocklistEntriesKept`, the guest blocklist entries that match the erased guests and stay in place. Reads never mutate.
