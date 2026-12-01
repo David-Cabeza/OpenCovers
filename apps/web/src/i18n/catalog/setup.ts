@@ -152,6 +152,21 @@ export default defineMessages({
     "setup.venue.resendHelp": "Each venue uses its own Resend account. The key is never shown back; leave blank to keep the current one.",
     "setup.venue.rules": "Booking rules",
     "setup.venue.rulesDescription": "How the engine accepts bookings. Times are in minutes.",
+    "setup.venue.day": "Your day",
+    "setup.venue.dayDescription": "For nights that run past midnight.",
+    "setup.venue.dayChange": "The day changes at",
+    "setup.venue.dayChangeHelp":
+      "A time before it counts with the day before: with 05:00, a table at 00:30 on Saturday is on Friday, with Friday's blocked dates and per-guest limit. From 00:00 to 08:00; 00:00 keeps calendar days. Only an admin can change this.",
+    "setup.venue.dayChangeInvalid": "The day has to change between 00:00 and 08:00.",
+    "setup.venue.warning.insideService": {
+      one: "{services} is open when the day changes at {time}, so its bookings are split between two days. Pick a time when it is closed.",
+      other:
+        "{services} are open when the day changes at {time}, so their bookings are split between two days. Pick a time when they are closed.",
+    },
+    "setup.venue.warning.nightsMoved": {
+      one: "{count} upcoming reservation now shows on another day. Its date and time have not changed.",
+      other: "{count} upcoming reservations now show on another day. Their dates and times have not changed.",
+    },
     "setup.venue.slotInterval": "Slot interval",
     "setup.venue.leadTime": "Lead time",
     "setup.venue.lastSeating": "Last seating offset",
@@ -173,7 +188,7 @@ export default defineMessages({
     "setup.policy.noLimit": "No limit",
     "setup.policy.advanceHelp": "The furthest day ahead a guest can book, 0 to {max}. Empty turns the rule off.",
     "setup.policy.perGuest": "Bookings per guest per day",
-    "setup.policy.perGuestHelp": "Active bookings one guest can hold on the same date, 1 to {max}. Empty turns the rule off.",
+    "setup.policy.perGuestHelp": "Active bookings one guest can hold on the same day, 1 to {max}. Empty turns the rule off.",
     "setup.policy.blockedDates": "Blocked dates",
     "setup.policy.blockedHelp": "One per line: a day as YYYY-MM-DD or a range as YYYY-MM-DD..YYYY-MM-DD, both ends included. The list is saved sorted and merged. Empty clears it.",
     "setup.policy.save": "Save booking policy",
@@ -330,6 +345,21 @@ export default defineMessages({
     "setup.venue.resendHelp": "Cada local usa su propia cuenta de Resend. La clave no se vuelve a mostrar; déjala en blanco para conservar la actual.",
     "setup.venue.rules": "Reglas de reserva",
     "setup.venue.rulesDescription": "Cómo acepta reservas el motor. Los tiempos están en minutos.",
+    "setup.venue.day": "Tu jornada",
+    "setup.venue.dayDescription": "Para las noches que pasan de medianoche.",
+    "setup.venue.dayChange": "El día cambia a las",
+    "setup.venue.dayChangeHelp":
+      "Una hora anterior cuenta con el día anterior: con las 05:00, una mesa a las 00:30 del sábado es del viernes, con las fechas bloqueadas y el límite por cliente del viernes. De 00:00 a 08:00; con las 00:00 se usan días naturales. Solo un administrador puede cambiarlo.",
+    "setup.venue.dayChangeInvalid": "El día tiene que cambiar entre las 00:00 y las 08:00.",
+    "setup.venue.warning.insideService": {
+      one: "{services} está abierto cuando el día cambia a las {time}, así que sus reservas se reparten en dos días. Elige una hora en la que esté cerrado.",
+      other:
+        "{services} están abiertos cuando el día cambia a las {time}, así que sus reservas se reparten en dos días. Elige una hora en la que estén cerrados.",
+    },
+    "setup.venue.warning.nightsMoved": {
+      one: "{count} reserva próxima se ve ahora en otro día. Su fecha y su hora no han cambiado.",
+      other: "{count} reservas próximas se ven ahora en otro día. Sus fechas y horas no han cambiado.",
+    },
     "setup.venue.slotInterval": "Intervalo entre franjas",
     "setup.venue.leadTime": "Antelación mínima",
     "setup.venue.lastSeating": "Margen de última entrada",
@@ -350,7 +380,7 @@ export default defineMessages({
     "setup.policy.noLimit": "Sin límite",
     "setup.policy.advanceHelp": "El día más lejano en el que se puede reservar, de 0 a {max}. Vacío desactiva la regla.",
     "setup.policy.perGuest": "Reservas por cliente y día",
-    "setup.policy.perGuestHelp": "Reservas activas que un cliente puede tener en la misma fecha, de 1 a {max}. Vacío desactiva la regla.",
+    "setup.policy.perGuestHelp": "Reservas activas que un cliente puede tener el mismo día, de 1 a {max}. Vacío desactiva la regla.",
     "setup.policy.blockedDates": "Fechas bloqueadas",
     "setup.policy.blockedHelp": "Una por línea: un día como AAAA-MM-DD o un rango como AAAA-MM-DD..AAAA-MM-DD, con ambos extremos incluidos. La lista se guarda ordenada y fusionada. Vacía, se borra.",
     "setup.policy.save": "Guardar política de reservas",

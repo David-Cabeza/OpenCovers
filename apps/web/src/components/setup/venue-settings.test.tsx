@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { Role } from "@/lib/api";
 import { ThemeProvider } from "@/lib/theme";
+import { useUiStore } from "@/stores/ui-store";
 import { VenueSettings } from "./venue-settings";
 
 const CONFIG = {
@@ -167,5 +168,121 @@ describe("VenueSettings overbooking ceiling", () => {
     renderSettings("write");
 
     expect(await ceilingInput()).toBeDisabled();
+  });
+});
+
+describe("VenueSettings day change", () => {
+  afterEach(() => {
+    toast.dismiss();
+    vi.unstubAllGlobals();
+    useUiStore.setState({ locale: "en" });
+  });
+
+  const WITH_DAY = { ...CONFIG, dayChangeTime: "05:00" };
+
+  /** The config as stored, and a save that answers with it and the warnings given. */
+  function server(warnings: unknown[] = [], stored: Record<string, unknown> = WITH_DAY) {
+    const puts: Record<string, unknown>[] = [];
+    let current = stored;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== "PUT") return json(current);
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        puts.push(body);
+        current = { ...current, ...body };
+        return json({ ...current, warnings });
+      }),
+    );
+    return puts;
+  }
+
+  const field = () => screen.findByLabelText("The day changes at");
+  const loaded = () => waitFor(() => expect(screen.getByLabelText("The day changes at")).toHaveValue("05:00"));
+  const change = async (value: string) => fireEvent.change(await field(), { target: { value } });
+  const save = (name = "Save settings") => userEvent.setup().click(screen.getByRole("button", { name }));
+
+  it("shows the venue's time and sends it only when it changes", async () => {
+    const puts = server();
+    renderSettings("admin");
+    await loaded();
+
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).not.toHaveProperty("dayChangeTime");
+
+    await change("04:00");
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1]).toMatchObject({ dayChangeTime: "04:00" });
+  });
+
+  it("says in plain words what the save warns of", async () => {
+    server([
+      { code: "day_change_inside_service", message: "raw", services: ["dinner", "late"] },
+      { code: "nights_moved", message: "raw", count: 3 },
+      { code: "something_new", message: "raw" },
+    ]);
+    renderSettings("admin");
+    await loaded();
+    await change("01:00");
+    await save();
+
+    expect(
+      await screen.findByText(
+        "dinner and late are open when the day changes at 01:00, so their bookings are split between two days. Pick a time when they are closed.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("3 upcoming reservations now show on another day. Their dates and times have not changed."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("raw")).not.toBeInTheDocument();
+
+    // A warning is about the time that was saved.
+    await change("02:00");
+    expect(screen.queryByText(/split between two days/)).not.toBeInTheDocument();
+  });
+
+  it("says it in Spanish", async () => {
+    useUiStore.setState({ locale: "es" });
+    server([{ code: "day_change_inside_service", message: "raw", services: ["cena"] }]);
+    renderSettings("admin");
+    await waitFor(() => expect(screen.getByLabelText("El día cambia a las")).toHaveValue("05:00"));
+    await save("Guardar ajustes");
+
+    expect(
+      await screen.findByText(
+        "cena está abierto cuando el día cambia a las 05:00, así que sus reservas se reparten en dos días. Elige una hora en la que esté cerrado.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each(["08:01", "23:00", ""])("does not send a time outside 00:00 to 08:00 (%s)", async (value) => {
+    const puts = server();
+    renderSettings("admin");
+    await loaded();
+    await change(value);
+    await save();
+
+    expect(await screen.findByText("The day has to change between 00:00 and 08:00.")).toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+  });
+
+  it("is locked for a user who is not an admin, and never sent", async () => {
+    const puts = server();
+    renderSettings("write");
+    await loaded();
+    expect(await field()).toBeDisabled();
+
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).not.toHaveProperty("dayChangeTime");
+  });
+
+  it("is not offered by an engine that has no day change", async () => {
+    server([], CONFIG);
+    renderSettings("admin");
+    await ceilingInput();
+    expect(screen.queryByLabelText("The day changes at")).not.toBeInTheDocument();
   });
 });
