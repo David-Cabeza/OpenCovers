@@ -132,7 +132,8 @@ export default defineMessages({
     "setup.mcp.codeHelp": "Run it in a terminal, in the folder where you will use Claude Code. It adds the server for that folder only.",
     "setup.mcp.copyCode": "Copy Claude Code command",
     "setup.mcp.codeCopied": "Command copied",
-    "setup.mcp.venueId": "The tools ask for the venue id. Give Claude this one:",
+    "setup.mcp.venueId":
+      "Claude finds the venue by itself. If your engine is an older version and Claude cannot list venues, give it this id:",
     "setup.mcp.copyVenueId": "Copy venue id",
     "setup.mcp.venueIdCopied": "Venue id copied",
     "setup.keys.principal": "Principal",
@@ -339,7 +340,8 @@ export default defineMessages({
     "setup.mcp.codeHelp": "Ejecútalo en un terminal, en la carpeta donde vayas a usar Claude Code. Añade el servidor solo para esa carpeta.",
     "setup.mcp.copyCode": "Copiar el comando de Claude Code",
     "setup.mcp.codeCopied": "Comando copiado",
-    "setup.mcp.venueId": "Las herramientas piden el id del local. Dale este a Claude:",
+    "setup.mcp.venueId":
+      "Claude encuentra el local por sí solo. Si tu motor es una versión anterior y Claude no puede listar locales, dale este id:",
     "setup.mcp.copyVenueId": "Copiar el id del local",
     "setup.mcp.venueIdCopied": "Id del local copiado",
     "setup.keys.principal": "Principal",
