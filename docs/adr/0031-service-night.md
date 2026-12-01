@@ -1,6 +1,6 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 6 built (C99 to C105 pass). Phase 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 6 built (C99 to C105 pass), and phase 7, the staff app.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
@@ -186,6 +186,13 @@ Note 2026-12-01, phase 5 (section 8), built as planned with these points.
 - The caps of the public join (C71) count entries of the current night or later.
 - Not changed, and open: the join still follows the `status` of `/days` (C69), which is stated over starts on the date itself (C98). Once those have all passed, from late evening and after midnight, tonight reads `closed` even when its free tables after midnight run out, and it takes no new join. Entries already made keep working. Offering `full` there changes C63, C98 and C69.
 - A service that opens at 00:00 is listed under the day it opens, while its starts belong to the night before. A join for that date names the later night, so its entry cannot be seated during that service.
+
+Note 2026-12-01, phase 7 (section 9), built as planned with these points.
+
+- Section 5 says the app fetches both grids when it shows a night. It does so for availability and for pacing, and only for a venue where a service opens before the day change. From the grid of the night's own date it takes everything but what belongs to the night before, and from the next date's grid what belongs to this night. So each time is listed under one night, and a service that runs past the day change keeps its tail under the day it opens, although a booking there reads the next night.
+- The agenda, pre-shift sheet and floor plan wait for the venue's config before they show a day. If it cannot be read they take the engine's default day change, `05:00`, so that bookings and their allergies stay on screen.
+- The floor plan also reads the agenda of the night before when a table is held by a booking that is not in the night on screen, so its allergy mark is not lost at the day change.
+- A time typed by hand is sent with the calendar date it has in the night on screen: the next date when it is before the day change.
 
 ### Plan
 
