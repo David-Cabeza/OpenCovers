@@ -34,7 +34,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
   return <NightGate venueId={venueId}>{(clock) => <Waitlist venueId={venueId} clock={clock} />}</NightGate>;
 }
 
-function Waitlist({ venueId, clock: { tonight, readNow } }: { venueId: string; clock: VenueClock }) {
+function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: string; clock: VenueClock }) {
   const t = useT();
   const queryClient = useQueryClient();
   // A seat is a walk-in now, so the API seats only entries for the venue's current night (C105), and those with no
@@ -128,6 +128,12 @@ function Waitlist({ venueId, clock: { tonight, readNow } }: { venueId: string; c
       // An entry for another day is refused with the code of a gone one, while it still waits. The day may have just
       // changed, so the clock is asked again.
       const now = readNow().night;
+      // With the day change unknown, only the server knows whether the entry is for another night.
+      if (assumed && isApiError(err, "invalid_transition") && entry.date) {
+        toast.error(t("waitlist.seatFailed"));
+        invalidate();
+        return;
+      }
       if (isApiError(err, "invalid_transition") && entry.date && entry.date !== now) {
         toast.error(t("waitlist.otherDay", { night: longDate(now), date: longDate(entry.date) }));
         invalidate();
@@ -224,7 +230,7 @@ function Waitlist({ venueId, clock: { tonight, readNow } }: { venueId: string; c
                 entry={e}
                 position={index + 1}
                 held={held.has(e.id)}
-                otherDay={e.date && e.date !== tonight ? e.date : null}
+                otherDay={!assumed && e.date && e.date !== tonight ? e.date : null}
                 tonight={tonight}
                 onSeat={() => seat.mutate(e)}
                 onRemove={() => {

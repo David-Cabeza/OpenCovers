@@ -108,7 +108,15 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const [newOpen, setNewOpen] = useState(false);
   // Taken when the dialog opens: the screen redraws as it refreshes, and the day can change behind it, but the form
   // must keep the night and the time it showed. `now` is set when that night was the one running.
-  const [opened, setOpened] = useState<{ night: string; now: string | null }>({ night: date, now: null });
+  const [opened, setOpened] = useState<{ night: string; now: string | null; assumed: boolean }>({
+    night: date,
+    now: null,
+    assumed: false,
+  });
+  // A night taken under an assumed day change is taken again once the real one is read. The time stays.
+  if (opened.assumed && !clock.assumed) {
+    setOpened({ night: opened.now === null ? opened.night : clock.readNow().night, now: opened.now, assumed: false });
+  }
   const [editing, setEditing] = useState<Reservation | null>(null);
   const [moving, setMoving] = useState<Reservation | null>(null);
   // Kept after the dialog closes: the focus goes back to its row, which a move to another hour may have redrawn.
@@ -125,7 +133,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const reservations = data?.reservations ?? [];
   const tables = useTables(venueId, { live: true });
   const { data: tablesData } = tables;
-  const unclosed = useUnclosedReservations(venueId, canWrite, tonight);
+  // Not under an assumed day change: the night still running could be listed, and closed, as an earlier one.
+  const unclosed = useUnclosedReservations(venueId, canWrite && !clock.assumed, tonight);
   const staleMessage = useStaleMessage([agenda, tables, unclosed]);
   const tableNames = new Map((tablesData?.tables ?? []).map((table) => [table.id, table.name]));
 
@@ -207,8 +216,13 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               disabled={isPast}
               aria-describedby={isPast ? pastDayId : undefined}
               onClick={() => {
-                const now = date === tonight ? nextQuarterHour(clock.readNow().time, dayChangeTime) : null;
-                setOpened({ night: date, now });
+                // The night and the time of one reading: the screen may not have seen the day change yet.
+                const now = date === tonight ? clock.readNow() : null;
+                setOpened({
+                  night: now?.night ?? date,
+                  now: now && nextQuarterHour(now.time, dayChangeTime),
+                  assumed: clock.assumed,
+                });
                 setNewOpen(true);
               }}
             >
@@ -312,6 +326,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         dayChangeTime={dayChangeTime}
         night={opened.night}
         time={newTime}
+        onRetryDayChange={clock.assumed ? clock.retry : undefined}
         partySize={2}
         open={newOpen}
         onOpenChange={setNewOpen}

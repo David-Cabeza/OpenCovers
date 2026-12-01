@@ -1,8 +1,9 @@
 import { errorMessage } from "@/lib/error-message";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { DayChangeUnknown } from "@/components/day-change-unknown";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,6 +49,8 @@ type NewReservationDialogProps = {
   partySize: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Set while the day change is unknown: nothing is booked, and this reads it again. */
+  onRetryDayChange?: () => void;
 } & (
   | {
       /** Shows a time field, for callers that open the dialog without a chosen slot. */
@@ -71,6 +74,7 @@ export function NewReservationDialog({
   open,
   onOpenChange,
   timeEditable = false,
+  onRetryDayChange,
 }: NewReservationDialogProps) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -145,8 +149,11 @@ export function NewReservationDialog({
     }
   }, [open, partySize, reset, resetDietary]);
 
+  // The default can arrive late, with the grid or the day change, and must not replace a time already typed.
+  const typedTime = useRef(false);
   useEffect(() => {
-    if (open) setTime(initialTime);
+    if (!open) typedTime.current = false;
+    else if (!typedTime.current) setTime(initialTime);
   }, [open, initialTime]);
 
   function chooseMode(manual: boolean) {
@@ -235,6 +242,7 @@ export function NewReservationDialog({
                 required
                 value={time}
                 onChange={(e) => {
+                  typedTime.current = true;
                   setTime(e.target.value);
                   setTableError(null);
                 }}
@@ -370,11 +378,13 @@ export function NewReservationDialog({
             />
           </div>
 
+          {onRetryDayChange && <DayChangeUnknown onRetry={onRetryDayChange} />}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting || onRetryDayChange !== undefined}>
               {isSubmitting ? t("reservation.new.creating") : t("reservation.new.create")}
             </Button>
           </DialogFooter>

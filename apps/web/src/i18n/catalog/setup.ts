@@ -352,9 +352,9 @@ export default defineMessages({
       "Una hora anterior cuenta con el día anterior: con las 05:00, una mesa a las 00:30 del sábado es del viernes, con las fechas bloqueadas y el límite por cliente del viernes. De 00:00 a 08:00; con las 00:00 se usan días naturales. Solo un administrador puede cambiarlo.",
     "setup.venue.dayChangeInvalid": "El día tiene que cambiar entre las 00:00 y las 08:00.",
     "setup.venue.warning.insideService": {
-      one: "{services} está abierto cuando el día cambia a las {time}, así que sus reservas se reparten en dos días. Elige una hora en la que esté cerrado.",
+      one: "{services} está abierto a la hora en que cambia el día ({time}), así que sus reservas se reparten en dos días. Elige una hora en la que esté cerrado.",
       other:
-        "{services} están abiertos cuando el día cambia a las {time}, así que sus reservas se reparten en dos días. Elige una hora en la que estén cerrados.",
+        "{services} están abiertos a la hora en que cambia el día ({time}), así que sus reservas se reparten en dos días. Elige una hora en la que estén cerrados.",
     },
     "setup.venue.warning.nightsMoved": {
       one: "{count} reserva próxima se ve ahora en otro día. Su fecha y su hora no han cambiado.",

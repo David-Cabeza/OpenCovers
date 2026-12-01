@@ -257,11 +257,15 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   <p id="day-change-help" className="text-sm text-muted-foreground">
                     {t("setup.venue.dayChangeHelp")}
                   </p>
-                  {/* Always there, so that a screen reader hears the text when it arrives. */}
-                  <div role="status" className="space-y-1 rounded-lg bg-warning-soft px-3 py-2 text-sm empty:hidden">
-                    {said.map((text) => (
-                      <p key={text}>{text}</p>
-                    ))}
+                  {/* In the page while empty, so that its text is read out when it arrives. */}
+                  <div role="status" className="empty:m-0">
+                    {said.length > 0 && (
+                      <div className="space-y-1 rounded-lg bg-warning-soft px-3 py-2 text-sm">
+                        {said.map((text) => (
+                          <p key={text}>{text}</p>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </Group>

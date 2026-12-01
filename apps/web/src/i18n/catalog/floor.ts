@@ -76,7 +76,7 @@ export default defineMessages({
     "floor.date": "Fecha",
     "floor.time": "Hora",
     "floor.now": "Ahora",
-    "floor.nextDayTime": "Las {time} ya son del {date}, pasada la medianoche.",
+    "floor.nextDayTime": "{time}: pasada la medianoche, ya es {date}.",
     "floor.free": "Libres",
     "floor.occupied": "Ocupadas",
     "floor.seatedCovers": { one: "{count} comensal en mesas", other: "{count} comensales en mesas" },

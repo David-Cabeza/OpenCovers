@@ -319,9 +319,9 @@ export const api = {
   listTables: (venueId: string) =>
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`),
 
-  /** A `time` before the venue's day change is read on the calendar day after `night` (C101). */
-  getFloorPlan: (venueId: string, night: string, time: string) =>
-    request<{ tables: FloorTable[] }>(`/v1/venues/${venueId}/floor?night=${night}&time=${time}`),
+  /** By `night`, a `time` before the venue's day change is read on the calendar day after it (C101). */
+  getFloorPlan: (venueId: string, by: "night" | "date", day: string, time: string) =>
+    request<{ tables: FloorTable[] }>(`/v1/venues/${venueId}/floor?${by}=${day}&time=${time}`),
 
   getPacing: (venueId: string, date: string) =>
     request<{ pacing: PacingService[] }>(

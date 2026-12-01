@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { toast } from "sonner";
 import { ConflictNotice } from "@/components/reservation/conflict-notice";
 import { SlotTime } from "@/components/booking-time";
+import { DayChangeUnknown } from "@/components/day-change-unknown";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -118,7 +119,7 @@ const zoneValue = (zone: string) => `z:${zone}`;
 export function MoveReservationDialog({
   venueId,
   reservation,
-  clock: { tonight, dayChangeTime },
+  clock: { tonight, dayChangeTime, assumed, retry },
   onOpenChange,
   onViewDay,
   onCloseAutoFocus,
@@ -276,7 +277,7 @@ export function MoveReservationDialog({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!reservation || !stored || !slot) return;
+    if (!reservation || !stored || !slot || assumed) return;
     const body = moveBody(stored, night, slot, draft);
     // Nothing is written, so close without saying anything was moved.
     if (!body) {
@@ -438,7 +439,8 @@ export function MoveReservationDialog({
                 .map((s) => `${s.name}: ${t("reservation.move.freeOf", { free: s.options.filter((o) => o.free).length, total: s.options.length })}`)
                 .join(". ")}
             </p>
-            <div aria-live="polite" className="space-y-1 text-sm empty:hidden">
+            {/* In the page while empty, so that its text is read out when it arrives. */}
+            <div aria-live="polite" className="space-y-1 text-sm empty:m-0">
               {dropped !== null && slot === null && !noneFree && (
                 <p>{t(ownTakenInZone ? "reservation.move.droppedInZone" : "reservation.move.dropped", { time: dropped })}</p>
               )}
@@ -538,11 +540,13 @@ export function MoveReservationDialog({
             </p>
           )}
 
+          {assumed && <DayChangeUnknown onRetry={retry} />}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={saving || options === null || slot === null || unoffered !== null}>
+            <Button type="submit" disabled={saving || assumed || options === null || slot === null || unoffered !== null}>
               {saving ? t("reservation.move.saving") : t("reservation.move.save")}
             </Button>
           </DialogFooter>
