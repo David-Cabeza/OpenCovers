@@ -14,7 +14,6 @@ Feature PRs append their entries here. The release PR moves them under a version
 ### Added
 
 - An API key can find the venues it may act on: `GET /v1/venues` with an `apikey` header returns the venues the key is granted, with `id`, `name`, `timezone`, `enabled` and the key's `role`, where it answered `401` before. A key with the all-venues grant `*` lists every venue of the instance, so do not hand such a key to an assistant on a shared instance ([ADR-0033](docs/adr/0033-key-venue-discovery.md), C106). A session gets what it got.
-- Two MCP tools, in the next MCP release: `venue.list`, which the assistant calls first so it never guesses a venue id, and `venue.floor`, every table of a venue and whether it is free at a moment, without guest names (C107). Every `venueId` argument now says to take the id from `venue.list`.
 - After the staff app creates an API key, the same dialog shows the MCP setup for it, ready to copy: the Claude Desktop JSON, the `claude mcp add` command and the venue id the tools ask for. Both setups carry the new key and the app's own address as `OPENCOVERS_BASE_URL`. They need Node.js 22.9 or newer on the person's computer, and the claude.ai web chat cannot use them. In the hosted demo the dialog also says when the sandbox, and the key with it, is deleted.
 - The staff app shows one night on one screen, past midnight included ([ADR-0031](docs/adr/0031-service-night.md), phase 7). Today on every screen is the venue's current night, by its time zone and day-change time, not the date of the browser. The agenda, pre-shift sheet, floor plan and the list of open reservations read by night, pacing and availability show the night's times, and a time after midnight is marked **+1**. Where a service runs past midnight the day headings read "Night of …". A time typed after midnight, such as 00:30 on Friday's agenda, is booked on Saturday: before, it was booked early on Friday. The new reservation dialog shows a table as busy when it is held from the other side of midnight. **Settings** has the day-change time, from 00:00 to 08:00, for admins, with the warnings a save answers. If the day-change time cannot be read within a few seconds, the screens still list bookings and say so, and booking a typed time and moving a reservation wait until it is read. A venue with no service past midnight looks as before in the daytime.
 - The public config (`GET /v1/public/{bookingKey}`) carries `currentNight`, the venue's current service night: the calendar date there, or the day before until the day change. A client takes it as today, and `currentNight` plus `maxAdvanceDays` as the last night a guest can book (C104).
@@ -106,6 +105,20 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 - The API's error log no longer holds the bound parameters of a failed database query, the database's row detail, or the text of a request body that is not valid JSON. All three could hold guest data.
 - `GET`, `POST` and `DELETE /v1/auth/keys` now require an `admin` API key that holds the all-venues grant (`*`). An `admin` key granted only named venues gets `403 forbidden` there, so it can no longer act on keys outside its venues. It still manages its own venues' keys through `/v1/venues/{venueId}/keys`.
+
+## MCP 0.5.0 - package `@opencovers/mcp`
+
+An assistant on 0.4.0 has no way to find the venue id the tools ask for. With 0.5.0 it takes the id from `venue.list`. That tool needs an engine that answers `GET /v1/venues` to an API key ([ADR-0033](docs/adr/0033-key-venue-discovery.md)): an older engine answers `401`. A key with the all-venues grant `*` lists every venue of the instance, so do not give such a key to an assistant on a shared instance.
+
+### Added
+
+- `venue.list`: the venues the key may act on, with `id`, `name`, `timezone`, `enabled` and the key's `role` (C106).
+- `venue.floor`: every table of a venue and whether it is free at one moment, without guest names (C107). Free is not bookable: `reservation.availability` answers that.
+
+### Changed
+
+- Every `venueId` argument says to take the id from `venue.list` and never to guess it, and the server's MCP instructions say to call `venue.list` first.
+- The README lists the 20 tools by group and says which keys not to give an assistant.
 
 ## MCP 0.4.0 - package `@opencovers/mcp`
 
