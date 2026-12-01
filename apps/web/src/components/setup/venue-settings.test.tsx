@@ -243,6 +243,21 @@ describe("VenueSettings day change", () => {
     expect(screen.queryByText(/split between two days/)).not.toBeInTheDocument();
   });
 
+  // A region that appears together with its text is not read out.
+  it("has its live region on the page, and not hidden, before there is anything to say", async () => {
+    server([{ code: "nights_moved", message: "raw", count: 1 }]);
+    renderSettings("admin");
+    await loaded();
+
+    const region = screen.getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+    expect(region.className).not.toMatch(/hidden/);
+
+    await change("04:00");
+    await save();
+    await waitFor(() => expect(region).toHaveTextContent("1 upcoming reservation now shows on another day."));
+  });
+
   it("says it in Spanish", async () => {
     useUiStore.setState({ locale: "es" });
     server([{ code: "day_change_inside_service", message: "raw", services: ["cena"] }]);
@@ -252,7 +267,7 @@ describe("VenueSettings day change", () => {
 
     expect(
       await screen.findByText(
-        "cena está abierto cuando el día cambia a las 05:00, así que sus reservas se reparten en dos días. Elige una hora en la que esté cerrado.",
+        "cena está abierto a la hora en que cambia el día (05:00), así que sus reservas se reparten en dos días. Elige una hora en la que esté cerrado.",
       ),
     ).toBeInTheDocument();
   });

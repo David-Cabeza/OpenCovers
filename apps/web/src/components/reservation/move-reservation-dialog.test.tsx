@@ -47,7 +47,13 @@ const service = (openStart: string, openEnd: string) => ({
   },
 });
 
-const CLOCK = { tonight: todayIso(), dayChangeTime: "05:00", readNow: () => ({ night: todayIso(), time: "12:00" }) };
+const CLOCK = {
+  tonight: todayIso(),
+  dayChangeTime: "05:00",
+  assumed: false,
+  retry: () => {},
+  readNow: () => ({ night: todayIso(), date: todayIso(), time: "12:00" }),
+};
 
 const queryOf = (req: RecordedRequest) => new URLSearchParams(req.path.split("?")[1]);
 
@@ -77,7 +83,9 @@ function dialog({
   grid = usual,
   config = { notificationsEnabled: true },
   routes = {},
+  clock = CLOCK,
 }: {
+  clock?: typeof CLOCK;
   booking?: Reservation;
   grid?: (date: string, zone: string | null) => Availability;
   config?: Partial<VenueConfig> | null;
@@ -98,7 +106,7 @@ function dialog({
     <MoveReservationDialog
       venueId="v1"
       reservation={booking}
-      clock={CLOCK}
+      clock={clock}
       onOpenChange={onOpenChange}
       onViewDay={onViewDay}
     />,
@@ -960,5 +968,32 @@ describe("the copy", () => {
     await waitFor(() => expect(api.calls("GET", EXPLAIN)).toHaveLength(1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText(/Those tables/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the dialog's announcements", () => {
+  it("has its live region on the page, and not hidden, before there is anything to say", async () => {
+    const { time } = dialog();
+    await time("20:00");
+
+    const regions = screen.getByRole("dialog").querySelectorAll("[aria-live=polite]");
+    expect(regions.length).toBeGreaterThan(0);
+    for (const region of regions) expect(region.getAttribute("class")).not.toMatch(/empty:hidden/);
+  });
+});
+
+describe("while the day change cannot be read", () => {
+  it("moves nothing, says why and offers to read it again", async () => {
+    const retry = vi.fn();
+    const { time, pick, sent, user } = dialog({ clock: { ...CLOCK, assumed: true, retry } });
+    await time("21:00");
+    await pick("21:00");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not read when your day changes");
+    expect(saveButton()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Read it again" }));
+
+    expect(retry).toHaveBeenCalled();
+    expect(sent()).toEqual([]);
   });
 });

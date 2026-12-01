@@ -4,8 +4,10 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgendaView } from "@/components/agenda/agenda-view";
 import { AvailabilityView } from "@/components/availability/availability-view";
+import { WaitlistView } from "@/components/waitlist/waitlist-view";
 import { FloorView } from "@/components/floor/floor-view";
 import { PacingView } from "@/components/pacing/pacing-view";
+import { NavigationProvider } from "@/components/layout/navigation";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import type { Reservation } from "@/lib/api";
 import { useUiStore } from "@/stores/ui-store";
@@ -58,7 +60,10 @@ function setup(
     nights = {},
     dayChangeTime = "05:00",
     routes = {},
+    silent = "",
   }: {
+    /** A path that ends with this is never answered. */
+    silent?: string;
     services?: (typeof DINNER)[];
     nights?: Record<string, Reservation[]>;
     dayChangeTime?: string;
@@ -77,9 +82,15 @@ function setup(
     "POST /v1/venues/v1/reservations": { body: { id: "r9", tables: [] } },
     ...routes,
   });
-  renderWithApp(view);
+  if (silent) {
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith(silent) ? new Promise<Response>(() => {}) : answered(input, init),
+    );
+  }
+  const { queryClient } = renderWithApp(view);
   const asked = (path: string) => api.calls("GET", `/v1/venues/v1/${path}`).map((r) => Object.fromEntries(query(r)));
-  return { api, asked, user: userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) }) };
+  return { api, queryClient, asked, user: userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) }) };
 }
 
 beforeEach(() => {
@@ -167,6 +178,16 @@ describe("the agenda after midnight", () => {
     expect(screen.getByText("Friday, December 25")).toBeInTheDocument();
     expect(screen.queryByText(/Night of/)).not.toBeInTheDocument();
     expect(screen.queryByText("+1")).not.toBeInTheDocument();
+  });
+
+  it("says the time on the floor plan in a form that fits every hour", async () => {
+    useUiStore.setState({ locale: "es" });
+    vi.setSystemTime(at(SAT, "01:15"));
+    setup(<FloorView venueId="v1" />, { routes: { "GET /v1/venues/v1/floor": { body: { tables: [] } } } });
+
+    expect(
+      await screen.findByText("01:15: pasada la medianoche, ya es sábado, 26 de diciembre."),
+    ).toBeInTheDocument();
   });
 
   it("says the night in Spanish", async () => {
@@ -415,5 +436,162 @@ describe("while the venue's day is not known", () => {
 
     expect(await screen.findByText("Ana")).toBeInTheDocument();
     expect(s.asked("agenda")).toEqual([{ night: FRI }]);
+  });
+});
+
+// The screen asks the clock every ten seconds, and a press can land before it has asked again.
+describe("a press just past the day change, before the screen has noticed", () => {
+  it("opens the new reservation on the night and the time of one reading of the clock", async () => {
+    vi.setSystemTime(at(SAT, "04:59"));
+    const s = setup(<AgendaView venueId="v1" />);
+    await screen.findByRole("button", { name: "New reservation" });
+
+    vi.setSystemTime(at(SAT, "05:00"));
+    const dialog = await newReservation(s);
+
+    expect(within(dialog).getByLabelText("Time")).toHaveValue("05:15");
+    expect(await create(s, dialog)).toMatchObject({ date: SAT, time: "05:15" });
+  });
+
+  it("shows the live floor plan under the night it was read for", async () => {
+    vi.setSystemTime(at(SAT, "04:59"));
+    const s = setup(<FloorView venueId="v1" />, {
+      routes: { "GET /v1/venues/v1/floor": { body: { tables: [{ ...TABLES[0], occupied: false }] } } },
+    });
+    await waitFor(() => expect(s.asked("floor")).toEqual([{ night: FRI, time: "04:59" }]));
+
+    vi.setSystemTime(at(SAT, "05:00"));
+    // The plan is read again ahead of the screen's own check of the day.
+    await act(() => s.queryClient.refetchQueries({ queryKey: ["floor"] }));
+
+    expect(s.asked("floor").at(-1)).toEqual({ night: SAT, time: "05:00" });
+    await waitFor(() => expect(screen.getByLabelText("Date")).toHaveValue(SAT));
+    await waitFor(() => expect(s.asked("agenda")).toContainEqual({ night: SAT }));
+  });
+});
+
+const UNKNOWN = /Could not read when your day changes/;
+
+describe("while the day change cannot be read", () => {
+  // The venue changes its day at 00:00, so the engine's default of 05:00 is wrong for it after midnight.
+  function unread(view: ReactElement, options: Parameters<typeof setup>[1] = {}) {
+    const state = { down: true };
+    const s = setup(view, {
+      ...options,
+      routes: {
+        "GET /v1/venues/v1/config": () => (state.down ? { status: 500, body: {} } : { body: { dayChangeTime: "00:00" } }),
+        ...options.routes,
+      },
+    });
+    return { ...s, recover: () => (state.down = false) };
+  }
+
+  it("says so, and keeps the bookings and their allergies on screen", async () => {
+    unread(<AgendaView venueId="v1" />, { nights: { [FRI]: [booking("Ana", SAT, "00:30")] } });
+
+    expect(await screen.findByText("Ana")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(UNKNOWN);
+    expect(within(screen.getByRole("alert")).getByRole("button", { name: "Read it again" })).toBeInTheDocument();
+  });
+
+  it("books nothing until it is read, and then books the right day with what was typed", async () => {
+    const s = unread(<AgendaView venueId="v1" />);
+    const dialog = await newReservation(s);
+    typeTime(dialog, "00:30");
+    await s.user.type(within(dialog).getByLabelText("Guest name"), "Ana");
+
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(UNKNOWN);
+    expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeDisabled();
+    expect(s.api.writes()).toHaveLength(0);
+
+    s.recover();
+    await s.user.click(within(dialog).getByRole("button", { name: "Read it again" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeEnabled());
+
+    expect(within(dialog).getByLabelText("Time")).toHaveValue("00:30");
+    expect(await create(s, dialog)).toMatchObject({ date: SAT, time: "00:30", guest: { name: "Ana" } });
+  });
+
+  it("keeps a time typed on another day when the day change arrives", async () => {
+    window.history.replaceState(null, "", "/?date=2027-01-08");
+    const s = unread(<AgendaView venueId="v1" />);
+    const dialog = await newReservation(s);
+    typeTime(dialog, "00:30");
+
+    s.recover();
+    await s.user.click(within(dialog).getByRole("button", { name: "Read it again" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeEnabled());
+
+    expect(within(dialog).getByLabelText("Time")).toHaveValue("00:30");
+    expect(await create(s, dialog)).toMatchObject({ date: "2027-01-08", time: "00:30" });
+  });
+
+  it("books no slot of availability, and drops the one picked under the assumed day when it is read", async () => {
+    const s = unread(<AvailabilityView venueId="v1" />, {
+      routes: {
+        "GET /v1/venues/v1/availability": (req) => ({
+          body: { availability: { dinner: [{ date: query(req).get("date"), time: "20:00", available: true }] } },
+        }),
+      },
+    });
+    await s.user.click(await screen.findByRole("button", { name: "20:00" }));
+    const dialog = await screen.findByRole("dialog", { name: "New reservation" });
+    expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeDisabled();
+
+    s.recover();
+    await s.user.click(within(dialog).getByRole("button", { name: "Read it again" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(s.api.writes()).toHaveLength(0);
+  });
+
+  it("follows the live floor by the calendar date, which needs no day change", async () => {
+    const s = unread(<FloorView venueId="v1" />, {
+      routes: { "GET /v1/venues/v1/floor": { body: { tables: [{ ...TABLES[0], occupied: false }] } } },
+    });
+
+    await waitFor(() => expect(s.asked("floor")).toEqual([{ date: SAT, time: "00:30" }]));
+    expect(screen.getByLabelText("Date")).toHaveValue(SAT);
+    expect(screen.queryByText(/is after midnight/)).not.toBeInTheDocument();
+  });
+
+  it("leaves the server to judge which waitlist entry can be seated", async () => {
+    const entry = { id: "w1", venueId: "v1", partySize: 2, zone: "", guestName: "Marta", guestContact: "", status: "waiting",
+      reservationId: null, createdAt: new Date().toISOString(), date: SAT };
+    const s = unread(<WaitlistView venueId="v1" />, {
+      routes: {
+        "GET /v1/venues/v1/waitlist": { body: { entries: [entry] } },
+        "POST /v1/venues/v1/waitlist/w1/seat": { status: 409, body: { code: "invalid_transition" } },
+      },
+    });
+
+    const seat = await screen.findByRole("button", { name: "Seat" });
+    expect(seat).not.toHaveAttribute("aria-disabled");
+    await s.user.click(seat);
+
+    expect(await screen.findByText("Could not seat.")).toBeInTheDocument();
+    expect(screen.queryByText(/Only the waitlist for|no longer waiting/)).not.toBeInTheDocument();
+  });
+
+  it("offers no list of open reservations, which could hold tonight's", async () => {
+    const s = unread(<NavigationProvider value={{ goTo: () => {}, role: "write" }}><AgendaView venueId="v1" /></NavigationProvider>);
+
+    await screen.findByRole("alert");
+    expect(s.asked("reservations/search")).toHaveLength(0);
+  });
+
+  it("is the same after a few seconds without an answer", async () => {
+    const s = setup(<AgendaView venueId="v1" />, {
+      nights: { [FRI]: [booking("Ana", SAT, "00:30")] },
+      silent: "/config",
+    });
+    expect(screen.queryByText("Ana")).not.toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+
+    expect(await screen.findByText("Ana")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(UNKNOWN);
+    const dialog = await newReservation(s);
+    expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeDisabled();
   });
 });
