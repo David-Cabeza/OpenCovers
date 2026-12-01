@@ -2,7 +2,6 @@ import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -17,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { CopyButton, McpSetup } from "./mcp-setup";
 
 interface KeyFormValues {
   principal: string;
@@ -35,7 +35,6 @@ export function CreateKeyDialog({
   const t = useT();
   const queryClient = useQueryClient();
   const [generated, setGenerated] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const {
     register,
@@ -48,7 +47,6 @@ export function CreateKeyDialog({
     if (open) {
       reset({ principal: "", role: "write" });
       setGenerated(null);
-      setCopied(false);
     }
   }, [open, reset]);
 
@@ -67,12 +65,6 @@ export function CreateKeyDialog({
     }
   }
 
-  async function copy() {
-    await navigator.clipboard.writeText(generated as string);
-    setCopied(true);
-    toast.success(t("setup.keys.copied"));
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -82,7 +74,7 @@ export function CreateKeyDialog({
         </DialogHeader>
 
         {generated ? (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <p className="text-sm text-muted-foreground">
               {t("setup.keys.copyNow")}
             </p>
@@ -90,10 +82,9 @@ export function CreateKeyDialog({
               <code className="flex-1 break-all rounded-md bg-muted px-3 py-2 text-sm">
                 {generated}
               </code>
-              <Button variant="outline" size="icon" aria-label={t("setup.keys.copyLabel")} onClick={copy}>
-                {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-              </Button>
+              <CopyButton text={generated} label={t("setup.keys.copyLabel")} copiedMessage={t("setup.keys.copied")} />
             </div>
+            <McpSetup venueId={venueId} apiKey={generated} />
             <DialogFooter>
               <Button onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
             </DialogFooter>
