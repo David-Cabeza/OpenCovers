@@ -109,7 +109,7 @@ describe("WaitlistView", () => {
     expect(api.requests.at(-1)?.path).toBe("/v1/venues/v1/waitlist");
     await user.type(screen.getByLabelText("Show the waitlist for a date"), "2030-06-01");
     await waitFor(() => expect(api.requests.at(-1)?.path).toBe("/v1/venues/v1/waitlist?date=2030-06-01"));
-    await user.click(screen.getByRole("button", { name: "Back to today" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Back to today" })).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Back to the current list" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back to the current list" })).toBeNull());
   });
 });

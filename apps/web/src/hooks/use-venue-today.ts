@@ -24,8 +24,12 @@ export function useVenueToday(venueId: string) {
   return { today: useSyncExternalStore(subscribe, readToday), readToday };
 }
 
-/** The service night running at the venue, or null until its time zone and day-change time are known. */
+/**
+ * The service night running at the venue, or null until its time zone and day-change time are known. `night` is the
+ * one on screen; `readNight` asks the clock now.
+ */
 export function useCurrentNight(venueId: string, dayChangeTime: string | undefined) {
   const timezone = useVenues().data?.venues.find((v) => v.id === venueId)?.timezone;
-  return useSyncExternalStore(subscribe, () => (timezone && dayChangeTime ? nightIn(timezone, dayChangeTime) : null));
+  const readNight = () => (timezone && dayChangeTime ? nightIn(timezone, dayChangeTime) : null);
+  return { night: useSyncExternalStore(subscribe, readNight), readNight };
 }

@@ -16,7 +16,7 @@ export const isOpen = (status: string) => status === "booked" || status === "sea
  */
 export function useUnclosedReservations(venueId: string, enabled: boolean) {
   const config = useVenueConfig(enabled ? venueId : null);
-  const night = useCurrentNight(venueId, config.data?.dayChangeTime);
+  const { night } = useCurrentNight(venueId, config.data?.dayChangeTime);
   const query = useQuery({
     queryKey: ["agenda", venueId, "unclosed", night],
     queryFn: () => api.openReservationsByNight(venueId, shiftIso(night as string, -UNCLOSED_NIGHTS), night as string),
