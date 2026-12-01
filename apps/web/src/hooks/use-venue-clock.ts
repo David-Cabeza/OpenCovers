@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { useVenues } from "@/hooks/use-venues";
@@ -29,7 +30,7 @@ export interface VenueClock {
   dayChangeTime: string;
   /**
    * The venue's day change could not be read, and `tonight` rests on the engine's default. Lists may show it, but
-   * nothing may write a date that came from it.
+   * no write may work a date out from it: a typed time is not booked and a reservation is not moved.
    */
   assumed: boolean;
   /** Reads the day change again. */
@@ -46,12 +47,17 @@ export interface VenueClock {
 export function useVenueClock(venueId: string): VenueClock | null {
   const venues = useVenues();
   const config = useVenueConfig(venueId, { watch: true });
+  const queryClient = useQueryClient();
   const waiting = !config.data;
   const [lateFor, setLateFor] = useState<string | null>(null);
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => setLateFor(venueId), CONFIG_WAIT_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // Coming back to a venue waits for its config again.
+      setLateFor(null);
+    };
   }, [venueId, waiting]);
   // Counted, not `isError`: another attempt would otherwise take the screen back to loading.
   const assumed = waiting && (config.errorUpdateCount > 0 || lateFor === venueId);
@@ -76,7 +82,8 @@ export function useVenueClock(venueId: string): VenueClock | null {
     tonight,
     dayChangeTime,
     assumed,
-    retry: () => void config.refetch(),
+    // Cancelled first: with nothing read yet, asking again would only join a request that has had no answer.
+    retry: () => void queryClient.cancelQueries({ queryKey: ["config", venueId] }).then(() => config.refetch()),
     readNow: () => read(dayChangeTime),
   };
 }

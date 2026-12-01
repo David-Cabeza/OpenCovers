@@ -23,7 +23,7 @@ export default defineMessages({
     // Not "Try again": a screen that also failed to load has that button for its own list.
     "dates.readAgain": "Read it again",
     "dates.dayChangeUnknown":
-      "Could not read when your day changes, so the day shown may be wrong. Booking and moving wait until it can be read.",
+      "Could not read when your day changes, so the day shown may be wrong. Booking a typed time and moving a reservation wait until it can be read.",
     "dates.justNow": "just now",
     "dates.minutesAgo": "{count}m ago",
     "dates.hoursAgo": "{count}h ago",
@@ -54,7 +54,7 @@ export default defineMessages({
     "dates.nextDay": "día siguiente",
     "dates.readAgain": "Leerlo otra vez",
     "dates.dayChangeUnknown":
-      "No se pudo leer a qué hora cambia tu día, así que el día que ves puede no ser el correcto. No se puede reservar ni mover hasta leerlo.",
+      "No se pudo leer a qué hora cambia tu día, así que el día que ves puede no ser el correcto. No se puede reservar escribiendo la hora ni mover una reserva hasta leerlo.",
     "dates.justNow": "ahora mismo",
     "dates.minutesAgo": "hace {count} min",
     "dates.hoursAgo": "hace {count} h",

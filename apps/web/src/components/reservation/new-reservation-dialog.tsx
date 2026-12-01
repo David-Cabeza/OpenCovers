@@ -49,7 +49,7 @@ type NewReservationDialogProps = {
   partySize: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Set while the day change is unknown: nothing is booked, and this reads it again. */
+  /** Set while a typed time cannot be booked because the day change is unknown. It reads it again. */
   onRetryDayChange?: () => void;
 } & (
   | {

@@ -24,15 +24,14 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
 }
 
 function Availability({ venueId, clock }: { venueId: string; clock: VenueClock }) {
-  const { tonight, dayChangeTime, assumed, retry } = clock;
+  // No block under an assumed day change: what is booked here is a slot, on the date the API gave it.
+  const { tonight, dayChangeTime } = clock;
   const t = useT();
   const nav = useNavigation();
   const [date, setDate] = useDayParam(tonight);
   const [partySize, setPartySize] = useState(2);
   // With the night it was picked on, which the dialog keeps when the day changes behind it.
-  const [picked, setPicked] = useState<{ slot: NightSlot; night: string; assumed: boolean } | null>(null);
-  // A slot picked on a night of an assumed day change is picked again on the real one.
-  if (picked?.assumed && !assumed) setPicked(null);
+  const [picked, setPicked] = useState<{ slot: NightSlot; night: string } | null>(null);
   const grid = useAvailability(venueId, date, partySize, dayChangeTime);
   const label = useDayLabel(venueId, dayChangeTime);
 
@@ -116,7 +115,7 @@ function Availability({ venueId, clock }: { venueId: string; clock: VenueClock }
               partySize={partySize}
               slots={slots}
               night={night}
-              onSelect={(slot) => setPicked({ slot, night: date, assumed })}
+              onSelect={(slot) => setPicked({ slot, night: date })}
             />
           ))}
         </div>
@@ -131,7 +130,6 @@ function Availability({ venueId, clock }: { venueId: string; clock: VenueClock }
         partySize={partySize}
         open={picked !== null}
         onOpenChange={(open) => !open && setPicked(null)}
-        onRetryDayChange={assumed ? retry : undefined}
       />
     </div>
   );
