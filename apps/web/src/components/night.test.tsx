@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgendaView } from "@/components/agenda/agenda-view";
 import { AvailabilityView } from "@/components/availability/availability-view";
@@ -8,6 +8,7 @@ import { WaitlistView } from "@/components/waitlist/waitlist-view";
 import { FloorView } from "@/components/floor/floor-view";
 import { PacingView } from "@/components/pacing/pacing-view";
 import { NavigationProvider } from "@/components/layout/navigation";
+import { NightGate } from "@/components/night-gate";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import type { Reservation } from "@/lib/api";
 import { useUiStore } from "@/stores/ui-store";
@@ -60,10 +61,10 @@ function setup(
     nights = {},
     dayChangeTime = "05:00",
     routes = {},
-    silent = "",
+    silent,
   }: {
-    /** A path that ends with this is never answered. */
-    silent?: string;
+    /** While this is true a config read is not answered, and ends only when it is given up, as `fetch` does. */
+    silent?: () => boolean;
     services?: (typeof DINNER)[];
     nights?: Record<string, Reservation[]>;
     dayChangeTime?: string;
@@ -85,7 +86,9 @@ function setup(
   if (silent) {
     const answered = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation((input, init) =>
-      String(input).endsWith(silent) ? new Promise<Response>(() => {}) : answered(input, init),
+      String(input).endsWith("/config") && silent()
+        ? new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))
+        : answered(input, init),
     );
   }
   const { queryClient } = renderWithApp(view);
@@ -526,7 +529,7 @@ describe("while the day change cannot be read", () => {
     expect(await create(s, dialog)).toMatchObject({ date: "2027-01-08", time: "00:30" });
   });
 
-  it("books no slot of availability, and drops the one picked under the assumed day when it is read", async () => {
+  it("books a slot of availability on its own date, and keeps what was typed when the day change is read", async () => {
     const s = unread(<AvailabilityView venueId="v1" />, {
       routes: {
         "GET /v1/venues/v1/availability": (req) => ({
@@ -534,15 +537,21 @@ describe("while the day change cannot be read", () => {
         }),
       },
     });
+    expect(await screen.findByRole("alert")).toHaveTextContent(UNKNOWN);
     await s.user.click(await screen.findByRole("button", { name: "20:00" }));
     const dialog = await screen.findByRole("dialog", { name: "New reservation" });
-    expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeDisabled();
+    await s.user.type(within(dialog).getByLabelText("Guest name"), "Ana");
+
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeEnabled();
 
     s.recover();
-    await s.user.click(within(dialog).getByRole("button", { name: "Read it again" }));
+    await act(() => s.queryClient.refetchQueries({ queryKey: ["config"] }));
 
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(s.api.writes()).toHaveLength(0);
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Guest name")).toHaveValue("Ana");
+    // The slot picked on the grid of Friday, which the screen assumed was today.
+    expect(await create(s, dialog)).toMatchObject({ date: FRI, time: "20:00", guest: { name: "Ana" } });
   });
 
   it("follows the live floor by the calendar date, which needs no day change", async () => {
@@ -580,18 +589,74 @@ describe("while the day change cannot be read", () => {
     expect(s.asked("reservations/search")).toHaveLength(0);
   });
 
-  it("is the same after a few seconds without an answer", async () => {
+  async function unanswered() {
+    const state = { down: true };
     const s = setup(<AgendaView venueId="v1" />, {
       nights: { [FRI]: [booking("Ana", SAT, "00:30")] },
-      silent: "/config",
+      silent: () => state.down,
     });
     expect(screen.queryByText("Ana")).not.toBeInTheDocument();
-
     await act(() => vi.advanceTimersByTimeAsync(6_000));
-
     expect(await screen.findByText("Ana")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(UNKNOWN);
+    return { ...s, recover: () => (state.down = false) };
+  }
+
+  it("is the same after a few seconds without an answer, and reads it again when asked", async () => {
+    const s = await unanswered();
+    s.recover();
+    await s.user.click(screen.getByRole("button", { name: "Read it again" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    const dialog = await newReservation(s);
+    expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeEnabled();
+  });
+
+  it("recovers by itself once the unanswered read is given up and the server answers", async () => {
+    const s = await unanswered();
+    s.recover();
+    // The read is given up at 15 s, and the screen asks again every minute.
+    await act(() => vi.advanceTimersByTimeAsync(80_000));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("blocks a typed time while the read is unanswered", async () => {
+    const s = await unanswered();
     const dialog = await newReservation(s);
     expect(within(dialog).getByRole("button", { name: "Create reservation" })).toBeDisabled();
+  });
+});
+
+describe("a change of venue while a config read is unanswered", () => {
+  it("waits for it again on coming back, before assuming a day", async () => {
+    mockApi({
+      "GET /v1/venues": {
+        body: { venues: ["v1", "v2"].map((id) => ({ id, name: id, timezone: ZONE, enabled: true, role: "write" })) },
+      },
+      "GET /v1/venues/v2/config": { body: { dayChangeTime: "05:00" } },
+    });
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith("/v1/venues/v1/config") ? new Promise<Response>(() => {}) : answered(input, init),
+    );
+    let show!: (venueId: string) => void;
+    function Host() {
+      const [venueId, setVenueId] = useState("v1");
+      show = setVenueId;
+      return <NightGate venueId={venueId}>{(clock) => <p>{clock.assumed ? "assumed" : `read ${venueId}`}</p>}</NightGate>;
+    }
+    renderWithApp(<Host />);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByText("assumed")).toBeInTheDocument();
+
+    act(() => show("v2"));
+    expect(await screen.findByText("read v2")).toBeInTheDocument();
+    act(() => show("v1"));
+
+    expect(screen.queryByText("assumed")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByText("assumed")).toBeInTheDocument();
   });
 });
