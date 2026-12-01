@@ -23,7 +23,7 @@ Environment variables:
 | `OPENCOVERS_API_KEY` | (required) | The agent key the server authenticates with. |
 | `OPENCOVERS_BASE_URL` | `http://localhost:3000` | The API base URL. |
 
-The key determines which venues the server can see and which tools it may call. A read-only key is rejected on writes.
+The key determines which venues the server can see and which tools it may call. A read-only key is rejected on writes. `venue.list` returns the venues the key may act on, and the assistant takes every `venueId` from it. A key made with `POST /v1/auth/keys` and the all-venues grant lists every venue of the instance, so on an instance shared by several restaurants never give such a key to an assistant: make a key per venue under **Setup → API keys**.
 
 Create and revoke keys from the staff app under **Setup → API keys** (venue admins only).
 
@@ -46,7 +46,7 @@ claude mcp add opencovers \
 
 In Claude Desktop, use the configuration under [Configure a host](#configure-a-host) with that base URL, then restart the app.
 
-The tools take a `venueId`, and a key cannot list venues. The staff app shows the id when you create the key; give it to your assistant.
+Ask your assistant anything about the restaurant, such as "list Friday's agenda and tell me which tables are free at 21:30". It calls `venue.list` first, which returns the venues the key may act on with their ids, so you do not need to give it one. The demo key reaches only your sandbox. Versions up to 0.4.0 lack `venue.list`: with one of them, copy the venue id the staff app shows when you create the key and give it to your assistant.
 
 Put the key only in the host's configuration, never in a chat. Use invented data: the demo is a sandbox, and it is deleted after 14 days without a sign-in.
 
@@ -91,11 +91,11 @@ Or from a clone of the repository:
 
 ## Tools
 
-The server has 18 tools. See [docs/contract/mcp.md](../../docs/contract/mcp.md) for the full catalog, with the API route, hints and arguments of each.
+The server has 20 tools. See [docs/contract/mcp.md](../../docs/contract/mcp.md) for the full catalog, with the API route, hints and arguments of each.
 
 - Reservations (12): `reservation.availability`, `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.create`, `reservation.walk_in`, `reservation.modify`, `reservation.cancel`, `reservation.status`, `reservation.events` and `reservation.erasure` (admin key only).
 - Waitlist (4): `waitlist.list`, `waitlist.add`, `waitlist.seat` and `waitlist.cancel`.
-- Venue (2): `venue.getConfig` and `venue.setConfig`.
+- Venue (4): `venue.list` (the venues the key may act on, call it first), `venue.floor` (every table and whether it is free at a moment, without guest names), `venue.getConfig` and `venue.setConfig`.
 
 Every write that books, changes a booking or touches the waitlist takes an optional `idempotencyKey`. To retry after a timeout or an error, send the same key as the first call, and the engine returns the first result instead of writing twice. Without a key each call is a new write.
 
