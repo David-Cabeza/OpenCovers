@@ -35,7 +35,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
   const queryClient = useQueryClient();
   // A seat is a walk-in now, so the API seats only entries for the venue's current night (C105), and those with no
   // date. Until the day-change time is known, and with an engine that has none, that is the venue's today.
-  const config = useVenueConfig(venueId);
+  const config = useVenueConfig(venueId, { watch: true });
   const { today, readToday } = useVenueToday(venueId);
   const { night, readNight } = useCurrentNight(venueId, config.data?.dayChangeTime);
   const tonight = night ?? today;
