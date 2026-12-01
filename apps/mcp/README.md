@@ -46,6 +46,8 @@ claude mcp add opencovers \
 
 In Claude Desktop, use the configuration under [Configure a host](#configure-a-host) with that base URL, then restart the app.
 
+The tools take a `venueId`, and a key cannot list venues. The staff app shows the id when you create the key; give it to your assistant.
+
 Put the key only in the host's configuration, never in a chat. Use invented data: the demo is a sandbox, and it is deleted after 14 days without a sign-in.
 
 The server runs on your computer (stdio). The claude.ai web chat cannot start it, and there is no remote `/mcp` endpoint yet.
