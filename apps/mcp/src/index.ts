@@ -5,7 +5,7 @@ import { z } from "zod";
 import { request } from "./client.js";
 import { type ToolResult, fail } from "./fail.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 function ok(data: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
@@ -83,6 +83,9 @@ const RETRY =
 const SLOT_DATE =
   " For a time taken from reservation.availability, send that slot's date with it, which for a time after midnight is the next day.";
 
+const CALENDAR_DATE =
+  "Calendar date of the time, as YYYY-MM-DD, so 00:30 on Friday night takes Saturday's date. The answer's serviceDate is the night booked.";
+
 const idempotencyKey = (key?: string) => key ?? crypto.randomUUID();
 
 export function createServer(): McpServer {
@@ -97,7 +100,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string().describe("The venue id."),
-        date: z.string().describe("Date as YYYY-MM-DD."),
+        date: z.string().describe("The day the service opens, as YYYY-MM-DD."),
         partySize: z.number().int().positive().describe("Number of guests."),
       }),
     },
@@ -210,7 +213,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
-        date: z.string().describe("Date as YYYY-MM-DD."),
+        date: z.string().describe(CALENDAR_DATE),
         time: z.string().describe("Time as HH:MM in the venue timezone."),
         partySize: z.number().int().positive(),
         tables: z
@@ -267,7 +270,7 @@ export function createServer(): McpServer {
       inputSchema: z.object({
         venueId: z.string(),
         partySize: z.number().int().positive(),
-        date: z.string().optional().describe("Date as YYYY-MM-DD. Defaults to today."),
+        date: z.string().optional().describe(CALENDAR_DATE + " Defaults to today."),
         time: z.string().optional().describe("Time as HH:MM. Defaults to now."),
         tables: z.array(z.string()).optional().describe("Table ids. Omit to auto-assign."),
         zone: z.string().optional(),

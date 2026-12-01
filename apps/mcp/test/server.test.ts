@@ -213,6 +213,31 @@ describe("opencovers MCP server", () => {
   });
 });
 
+describe("times after midnight (C36)", () => {
+  const find = async (name: string) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === name)!;
+    const schema = tool.inputSchema as { properties: Record<string, { description?: string }> };
+    return { description: tool.description ?? "", date: schema.properties.date.description ?? "" };
+  };
+
+  it("tells the caller to book a slot with the slot's own date", async () => {
+    expect((await find("reservation.availability")).description).toContain("send the slot's date");
+    expect((await find("reservation.availability")).date).toContain("day the service opens");
+    for (const name of ["reservation.create", "reservation.walk_in"]) {
+      expect((await find(name)).description, name).toContain("send that slot's date");
+    }
+  });
+
+  it("says on the date argument which date a time after midnight takes, with or without availability", async () => {
+    for (const name of ["reservation.create", "reservation.walk_in"]) {
+      const { date } = await find(name);
+      expect(date, name).toContain("00:30 on Friday night takes Saturday's date");
+      expect(date, name).toContain("serviceDate");
+    }
+  });
+});
+
 describe("waitlist dates (C76)", () => {
   it("sends waitlist.list's optional date as the query parameter, and nothing without it", async () => {
     await client.callTool({ name: "waitlist.list", arguments: { venueId: "v" } });
