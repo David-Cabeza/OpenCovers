@@ -5,7 +5,7 @@ import { forgetMergeState } from "./guests";
 import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
 import { deleteLapsedLinks } from "./self-service";
-import { localDateTime } from "./time";
+import { nightOf } from "./time";
 import { eraseReservations, withMerged, type Db } from "./venue";
 
 export interface RetentionBatch {
@@ -25,7 +25,12 @@ export async function runRetention(
   await deleteLapsedInvitations(db, now);
   await deleteLapsedLinks(db, now);
   const all = await db
-    .select({ id: venues.id, retentionDays: venues.retentionDays, timezone: venues.timezone })
+    .select({
+      id: venues.id,
+      retentionDays: venues.retentionDays,
+      timezone: venues.timezone,
+      dayChangeTime: venues.dayChangeTime,
+    })
     .from(venues);
   for (const venue of all) {
     const cutoff = new Date(now.getTime() - venue.retentionDays * DAY_MS);
@@ -33,8 +38,8 @@ export async function runRetention(
     await inBatches(batch, (limit) => expireGuests(db, venue.id, cutoff, limit));
     await inBatches(batch, (limit) => expireUnlinkedReservations(db, venue.id, cutoff, limit));
     await inBatches(batch, (limit) => expireWaitlist(db, venue.id, cutoff, limit));
-    const today = localDateTime(now, venue.timezone).date;
-    await inBatches(batch, (limit) => expirePublicWaitlist(db, venue.id, today, limit));
+    const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
+    await inBatches(batch, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
     await inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, cutoff, limit));
     await inBatches(batch, (limit) => expireBlocklist(db, venue.id, cutoff, limit));
   }
@@ -179,16 +184,16 @@ async function expireWaitlist(db: Db, venueId: string, cutoff: Date, limit: numb
 }
 
 /**
- * A public entry has no use once its date is over, so it goes on the first run after the end of that date in the
- * venue's time zone, in any status, before the retention period (C78). Its leave link goes with it (cascade).
+ * A public entry has no use once its night is over, so it goes on the first run after the end of that night, in any
+ * status, before the retention period (C78, C105). Its leave link goes with it (cascade).
  */
-async function expirePublicWaitlist(db: Db, venueId: string, today: string, limit: number): Promise<number> {
+async function expirePublicWaitlist(db: Db, venueId: string, tonight: string, limit: number): Promise<number> {
   // Same shape as expireWaitlist: choose the ids, then delete exactly those.
   return db.transaction(async (tx) => {
     const due = await tx
       .select({ id: waitlist.id })
       .from(waitlist)
-      .where(and(eq(waitlist.venueId, venueId), eq(waitlist.source, "widget"), lt(waitlist.date, today)))
+      .where(and(eq(waitlist.venueId, venueId), eq(waitlist.source, "widget"), lt(waitlist.date, tonight)))
       .orderBy(waitlist.date, waitlist.id)
       .limit(limit)
       .for("update", { skipLocked: true });

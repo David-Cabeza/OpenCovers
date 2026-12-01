@@ -56,7 +56,7 @@ import {
   snapshot,
   staff,
   staffList,
-  today,
+  tonight,
   TOKEN,
   type Venue,
 } from "./waitlist-helpers";
@@ -120,13 +120,13 @@ async function expectInvalid(res: Response) {
 /**
  * The join's answer carries `waitlistToken`, a UUID and 43 random base64url characters. A leak scan for a short string,
  * such as the table name "T0", matches that randomness about once in a hundred runs, so the scan reads the answer
- * without the token. Everything else in the answer is still scanned.
+ * without the token. It reads it without `linkExpiresAt` too, an instant such as "…T04:00" that holds "T0" by
+ * itself. Everything else in the answer is still scanned.
  */
 function withoutToken(text: string): string {
   try {
-    const body = JSON.parse(text);
-    if (body && typeof body === "object") delete body.waitlistToken;
-    return JSON.stringify(body);
+    const skipped = ["waitlistToken", "linkExpiresAt"];
+    return JSON.stringify(JSON.parse(text), (name, value) => (skipped.includes(name) ? undefined : value));
   } catch {
     return text;
   }
@@ -268,7 +268,7 @@ describe("C69 public waitlist join", () => {
   });
 
   it("joins a full day and an available day, and is refused exactly where /days says closed or outside_window", async () => {
-    const start = today();
+    const start = tonight();
     const closedWeekday = isoWeekday(addDays(start, 4));
     const v = await makeVenue({
       venue: { blockedDates: [{ from: addDays(start, 6), to: addDays(start, 6) }] },
@@ -408,7 +408,7 @@ describe("C69 public waitlist join", () => {
     expect(ok.status).toBe(200);
     expect(ok.headers.get("set-cookie")).toBeNull();
     expect(ok.headers.get("access-control-allow-origin")).toBeNull();
-    const closed = await join(v.key, joinBody(v, { date: addDays(today(), -1) }));
+    const closed = await join(v.key, joinBody(v, { date: addDays(tonight(), -1) }));
     expect(closed.headers.get("cache-control")).toBe("no-store");
   });
 
@@ -440,7 +440,7 @@ describe("C69 public waitlist join", () => {
     const answers = [
       JSON.stringify(answer),
       await (await join(v.key, joinBody(v, { guest: { name: "Zebulon Quark", contact } }))).text(),
-      await (await join(v.key, joinBody(v, { date: addDays(today(), -3) }))).text(),
+      await (await join(v.key, joinBody(v, { date: addDays(tonight(), -3) }))).text(),
       await (await readEntry(answer.waitlistToken)).text(),
     ];
     expect(answer.waitlistToken).toMatch(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/);
@@ -611,7 +611,7 @@ describe("C71 waitlist caps and waitlist_unavailable", () => {
     const seated = await joined(v, { date: ahead(3), guest });
     const past = await joined(v, { date: ahead(4), guest });
     await db.update(waitlist).set({ status: "seated" }).where(eq(waitlist.id, seated.entryId));
-    await db.update(waitlist).set({ date: addDays(today(), -1) }).where(eq(waitlist.id, past.entryId));
+    await db.update(waitlist).set({ date: addDays(tonight(), -1) }).where(eq(waitlist.id, past.entryId));
     await staff(v, "POST", "/waitlist", { partySize: 2, guest });
     const other = await makeVenue();
     await joined(other, { date: ahead(3), guest });
@@ -627,7 +627,7 @@ describe("C71 waitlist caps and waitlist_unavailable", () => {
     await joined(v, { date: ahead(4), guest: { name: "Ana", contact } });
     const overContact = await snapshot(await join(v.key, joinBody(v, { date: ahead(5), guest: { name: "Ana", contact } })));
     const overDate = await snapshot(await join(v.key, joinBody(v, { date: ahead(3), guest: { name: "Ana", contact } })));
-    const closed = await snapshot(await join(v.key, joinBody(v, { date: addDays(today(), -1) })));
+    const closed = await snapshot(await join(v.key, joinBody(v, { date: addDays(tonight(), -1) })));
     const off = await makeVenue({ settings: { waitlistEnabled: false } });
     const waitlistOff = await snapshot(await join(off.key, joinBody(off)));
     const mailOff = await makeVenue();
@@ -724,7 +724,7 @@ describe("C72 guest blocklist on the public join", () => {
     // Entries already made are not changed.
     for (const m of made) expect((await (await readEntry(m.token)).json()).status).toBe("waiting");
     await expectUnavailable(await join(v.key, joinBody(v, { date: ahead(5), guest })));
-    await expectUnavailable(await join(v.key, joinBody(v, { date: addDays(today(), -1), guest })));
+    await expectUnavailable(await join(v.key, joinBody(v, { date: addDays(tonight(), -1), guest })));
     await expectInvalid(await join(v.key, joinBody(v, { guest, emailConsent: false })));
     await expectInvalid(await join(v.key, joinBody(v, { guest, honeypot: "x" })));
     const off = await makeVenue({ settings: { waitlistEnabled: false } });

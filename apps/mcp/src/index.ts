@@ -557,7 +557,7 @@ export function createServer(): McpServer {
     {
       title: "List waitlist",
       description:
-        "List the guests waiting for a table, oldest first. Without date: today's queue, the entries with no date or today's date. With date (YYYY-MM-DD): the waiting entries guests made through the public waitlist for that date, plus today's queue when it is today. Each entry carries date (null for the same-day queue), windowStart, windowEnd and source (staff or widget). waitlist.seat works only for an entry of today or with no date; for a future date, book with reservation.create and then remove the entry with waitlist.cancel.",
+        "List the guests waiting for a table, oldest first. Without date: tonight's queue, the entries with no date or the current service night's date (the day before, until the venue's day change time). With date (YYYY-MM-DD): the waiting entries guests made through the public waitlist for that night, plus the same-day queue when it is the current night. Each entry carries date (null for the same-day queue), windowStart, windowEnd and source (staff or widget). waitlist.seat works only for an entry of the current night or with no date; for a later night, book with reservation.create and then remove the entry with waitlist.cancel.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: z.string(),
@@ -565,7 +565,7 @@ export function createServer(): McpServer {
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
           .optional()
-          .describe("A local date, YYYY-MM-DD. Omit it for today's queue."),
+          .describe("A service night, YYYY-MM-DD. Omit it for tonight's queue."),
       }),
     },
     async ({ venueId, date }) => {
@@ -614,7 +614,7 @@ export function createServer(): McpServer {
     {
       title: "Seat a waitlist entry",
       description:
-        "Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or today can be seated; another date fails with invalid_transition." +
+        "Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or the current service night can be seated; another date fails with invalid_transition." +
         RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({

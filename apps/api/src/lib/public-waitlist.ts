@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, eq, gte, isNull, sql } from "drizzle-orm";
-import { idempotencyKeys, waitlist, waitlistLinks } from "../db/schema";
+import { idempotencyKeys, venues, waitlist, waitlistLinks } from "../db/schema";
 import { enforceSandboxCap, mailIdentity, mayEmail } from "../demo/limits";
 import { countBlocklistEntries } from "./blocklist";
 import { normalizeContact, venueCountry, type ContactKey } from "./contact";
@@ -13,7 +13,7 @@ import { enabledLocales } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
 import { maskContact, rulesOf, venueView, type PublicVenue } from "./public-booking";
 import { publicDays } from "./reservations";
-import { addDays, isCalendarDate, localDateTime, toTimestamp } from "./time";
+import { isCalendarDate, nightOf, nightRange } from "./time";
 import type { Db, DbTx } from "./venue";
 import { markCancelled } from "./waitlist";
 
@@ -21,7 +21,7 @@ import { markCancelled } from "./waitlist";
 // format of a booking's self-service token (ADR-0017) but lives in `waitlist_links`, so neither kind reaches the
 // other's routes (C74). Nothing here returns an entry id, a venue id, the source or the consent time.
 
-/** The caps of Q7 (C71), constants in v1. An open public entry is `waiting`, from the widget, dated today or later. */
+/** The caps of Q7 (C71), constants in v1. An open public entry is `waiting`, from the widget, for the current night or later (C105). */
 export const WAITLIST_CAPS = { perContact: 2, perContactPerDate: 1, perDate: 50 } as const;
 
 /** The idempotency kinds of the public waitlist. A key of any other kind fails on these routes, and theirs elsewhere. */
@@ -132,9 +132,9 @@ export async function joinableDate(db: Db, target: PublicVenue, date: string, pa
   return day?.status === "available" || day?.status === "full";
 }
 
-/** The end of a local date in the venue's time zone: the next local midnight. The leave link expires then (C74). */
-export function endOfDate(date: string, timezone: string): Date {
-  return toTimestamp(addDays(date, 1), "00:00", timezone);
+/** The end of an entry's night, `dayChangeTime` on the next calendar date. The leave link expires then (C105). */
+export function linkExpiry(night: string, { dayChangeTime, timezone }: { dayChangeTime: string; timezone: string }): Date {
+  return nightRange(night, dayChangeTime, timezone).end;
 }
 
 export type JoinResult =
@@ -172,12 +172,12 @@ export async function joinWaitlist(db: Db, target: PublicVenue, input: WaitlistJ
       const email = input.contactKey.value;
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waitlist-contact:${venue.id}:${email}`}, 0))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`waitlist-date:${venue.id}:${input.date}`}, 0))`);
-      const today = localDateTime(new Date(), venue.timezone).date;
+      const tonight = nightOf(new Date(), venue.dayChangeTime, venue.timezone);
       const open = and(
         eq(waitlist.venueId, venue.id),
         eq(waitlist.source, "widget"),
         eq(waitlist.status, "waiting"),
-        gte(waitlist.date, today),
+        gte(waitlist.date, tonight),
       );
       const [mine] = await tx
         .select({
@@ -213,7 +213,7 @@ export async function joinWaitlist(db: Db, target: PublicVenue, input: WaitlistJ
       });
       // ADR-0018 via Q10: last, so a closed date, a cap or a bad body answer the same for a blocked contact.
       if ((await countBlocklistEntries(tx, venue.id, [input.contactKey])) > 0) throw new JoinRefused("booking_declined");
-      const token = await mintWaitlistLink(tx, venue.id, entryId, endOfDate(input.date, venue.timezone));
+      const token = await mintWaitlistLink(tx, venue.id, entryId, linkExpiry(input.date, venue));
       await tx.insert(idempotencyKeys).values({ key, venueId: venue.id, reservationId: entryId, kind: JOIN_KIND, version: 1 });
       return { ok: true, entryId, token };
     });
@@ -233,6 +233,8 @@ async function mintWaitlistLink(tx: DbTx, venueId: string, entryId: string, expi
 /**
  * The waitlist link a token names while it has not expired, a revoked one included, or null. The lookup goes by link
  * id, and an unknown id runs the same compare against a dummy hash, so the time taken does not tell whether it exists.
+ * The expiry is worked out now, against the database clock, and the stored `expires_at` is not read: the venue can
+ * move `dayChangeTime` after a link is made, and its night moves with it (C105).
  */
 export async function findWaitlistLink(
   db: Db,
@@ -251,31 +253,32 @@ export async function findWaitlistLink(
         secretHash: waitlistLinks.secretHash,
         revokedAt: waitlistLinks.revokedAt,
         leaveKey: waitlistLinks.leaveKey,
-        live: sql<boolean>`${waitlistLinks.expiresAt} > now()`,
+        night: waitlist.date,
+        timezone: venues.timezone,
+        dayChangeTime: venues.dayChangeTime,
+        now: sql`now()`.mapWith(waitlistLinks.createdAt),
       })
       .from(waitlistLinks)
+      .innerJoin(waitlist, eq(waitlist.id, waitlistLinks.entryId))
+      .innerJoin(venues, eq(venues.id, waitlistLinks.venueId))
       .where(eq(waitlistLinks.id, id!))
       .limit(1)
   )[0];
   const same = compare(digest(secret!), row ? Buffer.from(row.secretHash, "hex") : DUMMY_HASH);
-  if (!row || !same || !row.live) return null;
-  const { secretHash: _hash, live: _live, ...link } = row;
+  if (!row || !same || !row.night || row.now >= linkExpiry(row.night, row)) return null;
+  const { secretHash: _hash, night: _night, timezone: _zone, dayChangeTime: _change, now: _now, ...link } = row;
   return link;
 }
 
 /** The guest view of one public entry (`PublicWaitlistEntry`), or null when the entry is gone. */
 export async function waitlistGuestView(db: Db, target: PublicVenue, entryId: string) {
-  const row = (
-    await db
-      .select({ entry: waitlist, expiresAt: waitlistLinks.expiresAt })
-      .from(waitlist)
-      .leftJoin(waitlistLinks, eq(waitlistLinks.entryId, waitlist.id))
-      .where(and(eq(waitlist.id, entryId), eq(waitlist.venueId, target.venue.id)))
-      .limit(1)
-  )[0];
-  const date = row?.entry.date;
-  if (!row || !date) return null;
-  const { entry } = row;
+  const [entry] = await db
+    .select()
+    .from(waitlist)
+    .where(and(eq(waitlist.id, entryId), eq(waitlist.venueId, target.venue.id)))
+    .limit(1);
+  const date = entry?.date;
+  if (!entry || !date) return null;
   return {
     venue: venueView(target),
     date,
@@ -283,7 +286,7 @@ export async function waitlistGuestView(db: Db, target: PublicVenue, entryId: st
     partySize: entry.partySize,
     status: entry.status,
     guest: { contact: maskContact(entry.guestContact.trim().toLowerCase()) },
-    linkExpiresAt: (row.expiresAt ?? endOfDate(date, target.venue.timezone)).toISOString(),
+    linkExpiresAt: linkExpiry(date, target.venue).toISOString(),
   };
 }
 
