@@ -143,7 +143,8 @@ export function createServer(): McpServer {
     "reservation.list",
     {
       title: "List reservations",
-      description: "List all reservations for a venue.",
+      description:
+        "List only the reservations that belong to this key's principal, not every booking of the venue. For every booking, use reservation.agenda for one day or reservation.search for a range of days.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({ venueId: z.string() }),
     },

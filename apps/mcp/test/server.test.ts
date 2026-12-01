@@ -213,6 +213,16 @@ describe("opencovers MCP server", () => {
   });
 });
 
+describe("reservation.list", () => {
+  it("says it lists only the key's own reservations and names the reads for the whole venue", async () => {
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === "reservation.list")?.description ?? "";
+    expect(description).toContain("this key's principal");
+    expect(description).toContain("reservation.agenda");
+    expect(description).toContain("reservation.search");
+  });
+});
+
 describe("times after midnight (C36)", () => {
   const find = async (name: string) => {
     const { tools } = await client.listTools();

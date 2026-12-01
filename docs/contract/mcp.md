@@ -56,6 +56,8 @@ Every reservation the tools return carries `serviceDate`, its night, passed thro
 
 `reservation.agenda` takes `date` or `night`, and `reservation.search` takes `dateStart` and `dateEnd` or `nightStart` and `nightEnd`, sent as those query parameters (C101). `date`, `dateStart` and `dateEnd` are calendar dates, and `night`, `nightStart` and `nightEnd` are service nights, the `serviceDate` of the reservations. All of them are optional in the tool schemas, and the HTTP API refuses a call that sends neither one or both with `invalid_request`. The night arguments reach users with version 0.4.0: version 0.3.0 requires `date`, `dateStart` and `dateEnd`.
 
+`reservation.list` returns only the reservations that belong to the key's principal, as `GET /venues/{venueId}/reservations` does, not every booking of the venue. `reservation.agenda` and `reservation.search` are not limited by principal. The description of `reservation.list` says so and points to them, from version 0.4.0.
+
 A tool error reads `API error <status>: <code>` followed by ` (retryable)` or ` (not retryable)`, taken from the `retryable` field of the HTTP error. See [errors.md](errors.md).
 
 Reservation writes and `waitlist.seat` return the reservation. `waitlist.add` and `waitlist.cancel` return the waiting entries. Erasure needs an `admin` key, and a key without it gets `forbidden`. It returns the counts of erased reservations, guest records, and waitlist entries, and `blocklistEntriesKept`, the guest blocklist entries that match the erased guests and stay in place. Reads never mutate.

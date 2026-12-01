@@ -119,6 +119,7 @@ An assistant on 0.3.0 can book a time after midnight on the night before: asked 
 - `waitlist.list` and `waitlist.seat` say that the waitlist goes by service night (C105): until the venue's day-change time, tonight is the day before.
 - `venue.setConfig` says that `blockedDates`, `maxAdvanceDays` and `maxActivePerGuestPerDay` count service nights (C103).
 - The README explains how to try the server against the hosted demo, and where to find the venue id.
+- `reservation.list` says that it lists only the reservations of the key's principal, not all of the venue's, and points to `reservation.agenda` and `reservation.search` for those. What it returns does not change.
 
 ## MCP 0.3.0 - package `@opencovers/mcp`
 
