@@ -101,4 +101,19 @@ describe("CreateKeyDialog, after the key is created", () => {
     expect(screen.getByRole("button", { name: "Copiar la configuración de Claude Desktop" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar el comando de Claude Code" })).toBeInTheDocument();
   });
+
+  it("stays open on a press outside, which would lose the key for good", async () => {
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    mockApi(ROUTES);
+    renderWithApp(<CreateKeyDialog venueId="v1" open onOpenChange={onOpenChange} />);
+    await user.type(screen.getByLabelText("Principal"), "claude");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await screen.findByRole("button", { name: "Copy key" });
+
+    await user.click(document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

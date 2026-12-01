@@ -67,7 +67,8 @@ export function CreateKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* The key is shown once: a stray press outside must not take it away. Escape and the buttons still close. */}
+      <DialogContent onInteractOutside={generated ? (event) => event.preventDefault() : undefined}>
         <DialogHeader>
           <DialogTitle>{t("setup.keys.dialogTitle")}</DialogTitle>
           <DialogDescription>{t("setup.keys.dialogDescription")}</DialogDescription>
