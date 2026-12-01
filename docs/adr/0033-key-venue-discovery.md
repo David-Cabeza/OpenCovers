@@ -1,6 +1,6 @@
 # ADR-0033: A key lists its venues, and the MCP server reads the floor
 
-- Status: Proposed. The owner approved the goal on 2026-12-01 and approves these decisions by merging the pull request that builds them (C106, C107).
+- Status: Accepted (owner, 2026-12-01: the goal, and these decisions by merging the pull request that built them, #530; C106, C107).
 - Date: 2026-12-01
 - Deciders: David Cabeza (owner)
 
@@ -36,7 +36,7 @@ The rules that bind the answer:
 - The staff app's MCP setup text, which tells the user to give the assistant the venue id, still works and is no longer needed. It is not changed here.
 - An assistant receives venue names and time zones, and table names, seats and zones. It receives no guest name from the floor tool.
 - A `*` key handed to an assistant on a shared instance would list every tenant. Until now it would only reach those it could guess an id for. We accept this: the grant already allows every one of them, and the alternative hides the key's reach instead of limiting it.
-- The npm package keeps 18 tools until the next release, which comes after this change is deployed.
+- The npm package has 20 tools from 0.5.0, released after this change was deployed.
 
 ## Alternatives considered
 

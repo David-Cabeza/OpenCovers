@@ -105,7 +105,7 @@ Antelación mínima (lead time), rejilla de franjas (slot grid) y último pase (
 Confirmaciones, cancelaciones, cambios y avisos vía Resend, uno por versión de reserva (nunca duplicados), con la marca del local (logo y color) y un fichero de calendario (.ics) adjunto. El texto existe solo en español (catálogo `es`); cualquier otro idioma cae a español. Cada local trae su propia cuenta; desactivado hasta que se habilite.
 
 ### 6.8 Servidor MCP
-Catálogo de **18 herramientas** (`reservation.*`, `waitlist.*`, `venue.*`) por stdio.
+Catálogo de **20 herramientas** (`reservation.*`, `waitlist.*`, `venue.*`) por stdio.
 
 ### 6.9 Claves de API con roles
 El administrador del local acuña y revoca claves (`read`/`write`/`admin`) desde la app.
