@@ -370,8 +370,11 @@ describe("the floor plan after midnight", () => {
 
   it("marks the allergies of a guest still seated from the night before the day change", async () => {
     vi.setSystemTime(at(SAT, "05:10"));
-    const s = setup(<FloorView venueId="v1" />, {
-      nights: { [FRI]: [booking("Eva", SAT, "04:00", { status: "seated", dietary: { allergens: ["nuts"] } as never })] },
+    const dietary = { allergens: ["nuts" as const], diets: [], note: "", consented: true as const };
+    setup(<FloorView venueId="v1" />, {
+      nights: {
+        [FRI]: [booking("Eva", SAT, "04:00", { status: "seated", dietary: { ...dietary, recordedAt: "", recordedBy: null } })],
+      },
       routes: {
         "GET /v1/venues/v1/floor": {
           body: { tables: [{ ...TABLES[0], occupied: true, reservationId: "Eva", guestName: "Eva", partySize: 2 }] },
@@ -379,7 +382,7 @@ describe("the floor plan after midnight", () => {
       },
     });
 
-    await waitFor(() => expect(s.asked("agenda")).toContainEqual({ night: FRI }));
+    expect(await screen.findByRole("button", { name: /Table 1 Eva .*Has allergy information/ })).toBeInTheDocument();
   });
 });
 
