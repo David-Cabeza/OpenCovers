@@ -7,7 +7,7 @@ import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { WaitlistView } from "./waitlist-view";
 
 const SEAT_PATH = "/v1/venues/v1/waitlist/w1/seat";
-const NOTE = "Only today's waitlist can be seated. This entry is for Saturday, November 28.";
+const NOTE = "Only the waitlist for Friday, November 27 can be seated now. This entry is for Saturday, November 28.";
 
 function entry(id: string, name: string, date: string | null): WaitlistEntry {
   return {
@@ -25,8 +25,9 @@ function entry(id: string, name: string, date: string | null): WaitlistEntry {
 }
 
 // Fourteen hours ahead of UTC, so the venue's date is not the date of whoever runs the tests.
-function setup(entries: WaitlistEntry[]) {
+function setup(entries: WaitlistEntry[], { dayChangeTime = "00:00" } = {}) {
   const api = mockApi({
+    "GET /v1/venues/v1/config": { body: { dayChangeTime } },
     "GET /v1/venues": { body: { venues: [{ id: "v1", name: "Venue", timezone: "Pacific/Kiritimati", enabled: true, role: "write" }] } },
     "GET /v1/venues/v1/waitlist": { body: { entries } },
     [`POST ${SEAT_PATH}`]: { status: 409, body: { code: "invalid_transition" } },
@@ -59,7 +60,7 @@ describe("seating and the venue's day", () => {
     expect(seatOf("Marta")).toHaveAccessibleDescription(NOTE);
     for (const name of ["Ana", "Walk"]) {
       expect(seatOf(name)).not.toHaveAttribute("aria-disabled");
-      expect(within(rowOf(name)).queryByText(/Only today's waitlist/)).not.toBeInTheDocument();
+      expect(within(rowOf(name)).queryByText(/Only the waitlist for/)).not.toBeInTheDocument();
     }
 
     await user.click(seatOf("Marta"));
@@ -71,7 +72,7 @@ describe("seating and the venue's day", () => {
   it("says it in Spanish", async () => {
     useUiStore.setState({ locale: "es" });
     setup([entry("w1", "Marta", "2026-11-28")]);
-    expect(await screen.findByText("Solo se puede sentar la lista de hoy. Esta entrada es para el sábado, 28 de noviembre.")).toBeVisible();
+    expect(await screen.findByText("Ahora solo se puede sentar la lista del viernes, 27 de noviembre. Esta entrada es para el sábado, 28 de noviembre.")).toBeVisible();
     expect(seatOf("Marta", "Sentar")).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -85,7 +86,7 @@ describe("seating and the venue's day", () => {
 
     expect(seatOf("Ana")).toHaveAttribute("aria-disabled", "true");
     expect(seatOf("Ana")).toHaveFocus();
-    expect(within(rowOf("Ana")).getByText(/Only today's waitlist can be seated/)).toBeVisible();
+    expect(within(rowOf("Ana")).getByText(/Only the waitlist for/)).toBeVisible();
   });
 
   it("explains a refusal that arrives because the day has just changed", async () => {
@@ -95,6 +96,23 @@ describe("seating and the venue's day", () => {
     vi.setSystemTime(new Date("2026-11-27T10:00:01Z"));
     await user.click(seatOf("Ana"));
     await waitFor(() => expect(api.calls("POST", SEAT_PATH)).toHaveLength(1));
-    expect(await screen.findByText("Only today's waitlist can be seated. This entry is for Friday, November 27.", { selector: "[data-title]" })).toBeInTheDocument();
+    expect(await screen.findByText("Only the waitlist for Saturday, November 28 can be seated now. This entry is for Friday, November 27.", { selector: "[data-title]" })).toBeInTheDocument();
+  });
+
+  it("keeps tonight's list seatable after midnight, until the day change", async () => {
+    // 00:59 on Saturday 28 in the venue: the night running is still Friday's.
+    vi.setSystemTime(new Date("2026-11-27T10:59:00Z"));
+    setup([entry("w1", "Ana", "2026-11-27"), entry("w2", "Marta", "2026-11-28")], { dayChangeTime: "05:00" });
+    await screen.findByText("Ana");
+
+    await waitFor(() => expect(seatOf("Marta")).toHaveAttribute("aria-disabled", "true"));
+    expect(seatOf("Ana")).not.toHaveAttribute("aria-disabled");
+    expect(within(rowOf("Marta")).getByText(NOTE)).toBeVisible();
+
+    // 05:00 in the venue: Saturday's night begins.
+    vi.setSystemTime(new Date("2026-11-27T15:00:00Z"));
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
+    expect(seatOf("Ana")).toHaveAttribute("aria-disabled", "true");
+    expect(seatOf("Marta")).not.toHaveAttribute("aria-disabled");
   });
 });
