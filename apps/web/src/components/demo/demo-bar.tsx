@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2Icon, ChevronDownIcon, CircleIcon, ExternalLinkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { shiftIso, todayIso } from "@/lib/date";
+import { useVenueClock } from "@/hooks/use-venue-clock";
+import { shiftIso } from "@/lib/date";
+import { nightOfReservation } from "@/lib/night";
 import { useDayParam } from "@/lib/day-param";
 import { useT } from "@/i18n";
 import { DEPLOY_YOURSELF_URL, dinerLink, formatExpiry, type DemoStatus } from "@/lib/demo";
@@ -125,7 +127,9 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   const [wide] = useState(() => window.matchMedia?.("(min-width: 640px)").matches ?? true);
   const [ticked, setTicked] = useState<StepId[]>(() => readTicked(venueId));
   const nav = useNavigation();
-  const [, setDay] = useDayParam();
+  // Empty until the venue's day is known, and the buttons that open a day wait for it.
+  const tonight = useVenueClock(venueId)?.tonight ?? "";
+  const [, setDay] = useDayParam(tonight);
   useEffect(() => {
     setTicked(readTicked(venueId));
     setFolded(readFolded(venueId));
@@ -134,10 +138,8 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   // The diner books in another tab, so look again when this one comes back into focus and every few seconds.
   const { data } = useQuery({
     queryKey: ["demo-widget-bookings", venueId],
-    queryFn: () => {
-      const today = todayIso();
-      return api.searchReservations(venueId, shiftIso(today, -1), shiftIso(today, 180));
-    },
+    queryFn: () => api.searchReservations(venueId, shiftIso(tonight, -1), shiftIso(tonight, 180)),
+    enabled: tonight !== "",
     refetchInterval: 8_000,
     refetchOnWindowFocus: true,
     staleTime: 0,
@@ -157,13 +159,13 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
     seen.current = widget.length;
   }, [data, widget.length, venueId, queryClient]);
   const cancelled = widget.some((r) => r.status === "cancelled");
-  // The visitor may have booked another day, so the agenda and the floor plan open on their latest booking that is
-  // still on (the widget keeps no creation time, so "latest" is the last date and time), or today without one.
+  // The visitor may have booked another day, so the agenda and the floor plan open on the night of their latest booking
+  // that is still on (the widget keeps no creation time, so "latest" is the last date and time), or tonight without one.
   const live = widget.filter((r) => r.status !== "cancelled");
   const mine = [...(live.length > 0 ? live : widget)]
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
     .at(-1);
-  const mineDay = mine?.date ?? todayIso();
+  const mineDay = mine ? nightOfReservation(mine) : tonight;
 
   const done: Record<StepId, boolean> = {
     book: booked,
@@ -185,6 +187,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
       size="xs"
       variant="outline"
       className="max-sm:h-9 max-sm:px-3 coarse:h-11"
+      disabled={tonight === ""}
       onClick={() => {
         void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
         setDay(day);
@@ -208,7 +211,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
     { id: "agenda", text: t("demo.tour.agenda"), action: manual("agenda", openButton(t("demo.tour.openAgenda"), mineDay)) },
     { id: "move", text: t("demo.tour.move"), action: manual("move", openButton(t("demo.tour.openAgenda"), mineDay)) },
     { id: "cancel", text: t("demo.tour.cancel") },
-    { id: "rule", text: t("demo.tour.rule"), action: manual("rule", openButton(t("demo.tour.openTomorrow"), shiftIso(todayIso(), 1))) },
+    { id: "rule", text: t("demo.tour.rule"), action: manual("rule", openButton(t("demo.tour.openTomorrow"), tonight && shiftIso(tonight, 1))) },
   ];
   const count = Object.values(done).filter(Boolean).length;
   // On a compact screen only the first step left shows (the count in the title says where the visitor is), so the tour

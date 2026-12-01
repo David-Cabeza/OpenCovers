@@ -41,11 +41,14 @@ const SCREENS: [string, () => ReactElement, string, string][] = [
   ["pacing", () => <PacingView venueId="v1" />, "Could not load pacing", "No services configured"],
 ];
 
+/** The failed list's own alert. With the whole server down the screen also says that it could not read the day change. */
+const alertOf = (title: string) => screen.getByText(title).closest("[role=alert]");
+
 describe.each(SCREENS)("%s when it cannot be loaded", (_what, view, title, emptyText) => {
   it("says so, and does not claim there is nothing", async () => {
     renderWithApp(view());
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The server could not be reached");
+    expect(alertOf(title)).toHaveTextContent("The server could not be reached");
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
   });
 
@@ -53,14 +56,14 @@ describe.each(SCREENS)("%s when it cannot be loaded", (_what, view, title, empty
     server.kind = "502";
     renderWithApp(view());
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The server could not be reached");
+    expect(alertOf(title)).toHaveTextContent("The server could not be reached");
   });
 
   it("says the server answered with an error when the API itself reported one", async () => {
     server.kind = "500";
     renderWithApp(view());
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The server answered with an error");
+    expect(alertOf(title)).toHaveTextContent("The server answered with an error");
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
   });
 });

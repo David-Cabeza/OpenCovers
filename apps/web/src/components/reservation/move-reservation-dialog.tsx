@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { ConflictNotice } from "@/components/reservation/conflict-notice";
-import { SlotTime } from "@/components/availability/slot-explanation";
+import { SlotTime } from "@/components/booking-time";
+import { DayChangeUnknown } from "@/components/day-change-unknown";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,18 +18,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
-import { useAvailability } from "@/hooks/use-availability";
+import { useAvailability, type NightSlot } from "@/hooks/use-availability";
 import { useReservationConflict } from "@/hooks/use-reservation-conflict";
-import { useServices } from "@/hooks/use-services";
 import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import { useVenueToday } from "@/hooks/use-venue-today";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT } from "@/i18n";
-import { api, type Reservation, type Service } from "@/lib/api";
+import { api, type Reservation } from "@/lib/api";
 import { longDate, shiftIso } from "@/lib/date";
 import { apiErrorText, errorMessage, isApiError } from "@/lib/error-message";
+import { isNextDay, nightOfReservation } from "@/lib/night";
 import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
-import { bookingNight, calendarDate, nightSlots, type NightSlot } from "@/lib/service-night";
 
 /** A time of a night. `nextDay` when it is after midnight, so on the calendar date after the night's. */
 interface Slot {
@@ -53,15 +53,14 @@ const toDraft = (r: Reservation | null): MoveDraft => ({ zone: r?.zone ?? "", no
 
 const slotKey = ({ time, nextDay }: Slot) => (nextDay ? `${time}+1` : time);
 
-const ownSlot = (r: Reservation, services: Service[]): Slot => ({
-  time: r.time,
-  nextDay: bookingNight(r, services).nextDay,
-  service: r.service,
-});
+const ownSlot = (r: Reservation): Slot => ({ time: r.time, nextDay: isNextDay(r), service: r.service });
+
+/** The calendar date of a time of a night, which is what is sent. */
+const dateOf = (night: string, nextDay: boolean) => (nextDay ? shiftIso(night, 1) : night);
 
 /** Null when nothing changed. */
 function moveBody(stored: Reservation, night: string, slot: Slot, { zone: chosen, notify }: MoveDraft): MoveBody | null {
-  const on = calendarDate(night, slot.nextDay);
+  const on = dateOf(night, slot.nextDay);
   const date = on !== stored.date;
   const time = slot.time !== stored.time;
   const zone = chosen !== (stored.zone ?? "");
@@ -120,12 +119,14 @@ const zoneValue = (zone: string) => `z:${zone}`;
 export function MoveReservationDialog({
   venueId,
   reservation,
+  clock: { tonight, dayChangeTime, assumed, retry },
   onOpenChange,
   onViewDay,
   onCloseAutoFocus,
 }: {
   venueId: string;
   reservation: Reservation | null;
+  clock: VenueClock;
   onOpenChange: (open: boolean) => void;
   onViewDay: (date: string) => void;
   onCloseAutoFocus?: (event: Event) => void;
@@ -168,31 +169,26 @@ export function MoveReservationDialog({
   const closed = stored !== null && stored.status !== "booked";
   const isGone = conflict?.kind === "gone";
 
-  // Which night the booking belongs to depends on its service's hours: the booking itself does not say.
-  const hours = useServices(reservation ? venueId : null);
-  const services = hours.data?.services ?? [];
-  const ready = hours.data !== undefined;
-  const ownNight = stored ? bookingNight(stored, services).night : "";
-  const own = stored ? ownSlot(stored, services) : null;
+  const ownNight = stored ? nightOfReservation(stored) : "";
+  const own = stored ? ownSlot(stored) : null;
   const night = draft.night ?? ownNight;
   const slot = draft.slot === undefined ? own : draft.slot;
   const onOwnNight = night === ownNight;
 
-  const { today } = useVenueToday(venueId);
-  // A booking of a past day keeps its own date. Any other past date is a mistake.
-  const past = ready && night !== "" && !onOwnNight && night < today;
-  const asking = reservation !== null && ready && !closed && !isGone && night !== "" && !past;
+  // A booking of a past night keeps its own. Any other past night is a mistake.
+  const past = night !== "" && !onOwnNight && night < tonight;
+  const asking = reservation !== null && !closed && !isGone && night !== "" && !past;
   const zoneAsked = draft.zone !== storedZone ? draft.zone : undefined;
   const move = { reservationId: stored?.id ?? "", zone: zoneAsked };
-  const times = useAvailability(asking ? venueId : null, night, stored?.partySize ?? 0, move);
+  const times = useAvailability(asking ? venueId : null, night, stored?.partySize ?? 0, dayChangeTime, move);
   const listed =
     asking && times.data && !times.isFetching && !times.isError
-      ? timeOptions(nightSlots(night, times.data.availability), onOwnNight ? own : null)
+      ? timeOptions(times.data, onOwnNight ? own : null)
       : null;
   const unlisted = listed?.unlisted ?? null;
 
   // Why a night has no free time, and what the grid does not say of a time it leaves out (C92).
-  const askedDate = night === "" ? "" : calendarDate(night, own?.nextDay ?? false);
+  const askedDate = night === "" ? "" : dateOf(night, own?.nextDay ?? false);
   const explain = useQuery({
     // Asked again each time the grid is read again, so the two never speak of different moments.
     queryKey: ["availability-explain", venueId, askedDate, stored?.time, stored?.partySize, stored?.id, zoneAsked, times.dataUpdatedAt],
@@ -212,7 +208,7 @@ export function MoveReservationDialog({
       : null;
   // With a time left out, the times are not shown until `explain` has answered for it.
   const loading =
-    (reservation !== null && hours.isPending) || (asking && times.isFetching) || (unlisted !== null && explain.isFetching);
+    (asking && (times.isFetching || (times.isPending && !times.isError))) || (unlisted !== null && explain.isFetching);
   const readFailed = (asking && times.isError) || (unlisted !== null && explain.isError);
   const unoffered = options && slot && !options.free.has(slotKey(slot)) ? slot.time : null;
   useEffect(() => {
@@ -231,15 +227,15 @@ export function MoveReservationDialog({
   const hasEmail = Boolean(stored?.guest.contact?.includes("@"));
   const emailOff = config.data?.notificationsEnabled === false;
   const slotChanged =
-    slot && stored ? calendarDate(night, slot.nextDay) !== stored.date || slot.time !== stored.time : !onOwnNight;
+    slot && stored ? dateOf(night, slot.nextDay) !== stored.date || slot.time !== stored.time : !onOwnNight;
 
   /** Fields nobody touched take what is stored now, and the others keep what was chosen. */
   function rebase(from: Reservation, to: Reservation) {
     setDraft((d) => {
-      const sameNight = d.night === undefined || d.night === bookingNight(from, services).night;
+      const sameNight = d.night === undefined || d.night === nightOfReservation(from);
       // A time is chosen for a night, so on a night the staff changed it is theirs, even if left as it was.
       const sameSlot =
-        sameNight && (d.slot === undefined || (d.slot !== null && slotKey(d.slot) === slotKey(ownSlot(from, services))));
+        sameNight && (d.slot === undefined || (d.slot !== null && slotKey(d.slot) === slotKey(ownSlot(from))));
       return {
         ...d,
         night: sameNight ? undefined : d.night,
@@ -281,7 +277,7 @@ export function MoveReservationDialog({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!reservation || !stored || !slot) return;
+    if (!reservation || !stored || !slot || assumed) return;
     const body = moveBody(stored, night, slot, draft);
     // Nothing is written, so close without saying anything was moved.
     if (!body) {
@@ -293,16 +289,9 @@ export function MoveReservationDialog({
     clear();
     try {
       const saved = await api.modifyReservation(venueId, reservation.id, body);
+      // It leaves the night on screen now, not when that night is read again.
       rememberReservation(queryClient, venueId, saved);
-      if (body.date !== undefined) {
-        // It leaves the day on screen now, not when that day is read again.
-        const key = ["agenda", venueId, stored.date];
-        queryClient.setQueryData<{ reservations: Reservation[] }>(
-          key,
-          (day) => day && { reservations: day.reservations.filter((r) => r.id !== saved.id) },
-          { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt },
-        );
-      }
+      const otherNight = nightOfReservation(saved) !== nightOfReservation(stored);
       refreshBookings(queryClient, venueId);
       const held = (saved.tables ?? []).map((tableId) => tables.find((x) => x.id === tableId)?.name ?? tableId);
       toast.success(t("reservation.move.done"), {
@@ -311,9 +300,9 @@ export function MoveReservationDialog({
           time: saved.time,
           tables: held.join(", ") || t("reservation.move.noTable"),
         }),
-        ...(body.date !== undefined && {
+        ...(otherNight && {
           duration: 10_000,
-          action: { label: t("reservation.move.viewDay"), onClick: () => onViewDay(saved.date) },
+          action: { label: t("reservation.move.viewDay"), onClick: () => onViewDay(nightOfReservation(saved)) },
         }),
       });
       if (shown.current === reservation) onOpenChange(false);
@@ -396,7 +385,7 @@ export function MoveReservationDialog({
           )}
         >
           <span>
-            <SlotTime slot={{ time, nextDay }} />
+            <SlotTime time={time} nextDay={nextDay} />
           </span>
           {current && <span className="text-center text-[0.625rem] leading-tight font-normal">{t("reservation.move.current")}</span>}
         </span>
@@ -426,18 +415,17 @@ export function MoveReservationDialog({
               ref={dateField}
               id={`${id}-date`}
               type="date"
-              min={today}
-              value={ready ? night : ""}
+              min={tonight}
+              value={night}
               // A time left as it was is chosen too, from the moment its night changes.
-              onChange={(e) => edit({ night: e.target.value, ...(ready && { slot }) })}
+              onChange={(e) => edit({ night: e.target.value, slot })}
               aria-invalid={past || undefined}
               aria-describedby={`${id}-day`}
             />
             <p id={`${id}-day`} aria-live="polite" className={cn("text-sm first-letter:uppercase", past ? "text-destructive" : "text-muted-foreground")}>
               {past
                 ? t("reservation.move.pastDate")
-                : ready &&
-                  night &&
+                : night &&
                   (slot?.nextDay
                     ? t("reservation.move.dayNextDay", { date: longDate(night), next: longDate(shiftIso(night, 1)) })
                     : longDate(night))}
@@ -451,7 +439,8 @@ export function MoveReservationDialog({
                 .map((s) => `${s.name}: ${t("reservation.move.freeOf", { free: s.options.filter((o) => o.free).length, total: s.options.length })}`)
                 .join(". ")}
             </p>
-            <div aria-live="polite" className="space-y-1 text-sm empty:hidden">
+            {/* In the page while empty, so that its text is read out when it arrives. */}
+            <div aria-live="polite" className="space-y-1 text-sm empty:m-0">
               {dropped !== null && slot === null && !noneFree && (
                 <p>{t(ownTakenInZone ? "reservation.move.droppedInZone" : "reservation.move.dropped", { time: dropped })}</p>
               )}
@@ -465,10 +454,10 @@ export function MoveReservationDialog({
               <Loading>
                 <Skeleton className="h-24 w-full" />
               </Loading>
-            ) : (hours.isError && !ready) || (readFailed && (!lost || conflict?.kind === "unread")) ? (
+            ) : readFailed && (!lost || conflict?.kind === "unread") ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm text-destructive">{t("reservation.move.loadFailed")}</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => void (ready ? times.refetch() : hours.refetch())}>
+                <Button type="button" variant="outline" size="sm" onClick={() => void times.refetch()}>
                   {t("common.tryAgain")}
                 </Button>
               </div>
@@ -551,11 +540,13 @@ export function MoveReservationDialog({
             </p>
           )}
 
+          {assumed && <DayChangeUnknown onRetry={retry} />}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={saving || options === null || slot === null || unoffered !== null}>
+            <Button type="submit" disabled={saving || assumed || options === null || slot === null || unoffered !== null}>
               {saving ? t("reservation.move.saving") : t("reservation.move.save")}
             </Button>
           </DialogFooter>

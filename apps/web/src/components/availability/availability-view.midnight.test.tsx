@@ -94,7 +94,8 @@ describe("AvailabilityView with a service that crosses midnight", () => {
     const s = setup({ slots: [slot(NEXT, "00:00"), slot(NEXT, "00:30")] });
     await s.user.click(await screen.findByRole("button", { name: "00:00, next day" }));
     expect(await create(s)).toMatchObject({ date: NEXT, time: "00:00" });
-    expect(s.api.calls("GET", "/v1/venues/v1/services")).toEqual([]);
+    const grids = s.api.calls("GET", "/v1/venues/v1/availability");
+    expect(grids.every((r) => r.path.includes(`date=${NIGHT}&`))).toBe(true);
   });
 
   describe("in Spanish", () => {

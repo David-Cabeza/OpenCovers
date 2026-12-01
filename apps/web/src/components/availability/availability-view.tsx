@@ -1,30 +1,41 @@
 import { useState } from "react";
 import { CalendarXIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { SlotTime } from "@/components/booking-time";
 import { DayNav } from "@/components/day-nav";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { NightGate } from "@/components/night-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
-import { useAvailability } from "@/hooks/use-availability";
+import { useAvailability, type NightSlot } from "@/hooks/use-availability";
+import { useDayLabel } from "@/hooks/use-day-label";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT } from "@/i18n";
 import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
-import { nightSlots, type NightSlot } from "@/lib/service-night";
-import { SlotExplanation, SlotTime } from "@/components/availability/slot-explanation";
+import { SlotExplanation } from "@/components/availability/slot-explanation";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 
 export function AvailabilityView({ venueId }: { venueId: string }) {
+  return <NightGate venueId={venueId}>{(clock) => <Availability venueId={venueId} clock={clock} />}</NightGate>;
+}
+
+function Availability({ venueId, clock }: { venueId: string; clock: VenueClock }) {
+  // No block under an assumed day change: what is booked here is a slot, on the date the API gave it.
+  const { tonight, dayChangeTime } = clock;
   const t = useT();
   const nav = useNavigation();
-  const [date, setDate] = useDayParam();
+  const [date, setDate] = useDayParam(tonight);
   const [partySize, setPartySize] = useState(2);
-  const [slot, setSlot] = useState<NightSlot | null>(null);
-  const grid = useAvailability(venueId, date, partySize);
+  // With the night it was picked on, which the dialog keeps when the day changes behind it.
+  const [picked, setPicked] = useState<{ slot: NightSlot; night: string } | null>(null);
+  const grid = useAvailability(venueId, date, partySize, dayChangeTime);
+  const label = useDayLabel(venueId, dayChangeTime);
 
-  const services = nightSlots(date, grid.data?.availability ?? {});
+  const services = grid.data ?? [];
   const night = services.flatMap(([, slots]) => slots);
 
   return (
@@ -33,12 +44,12 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
         title={t("availability.title")}
         description={
           <>
-            <span className="first-letter:uppercase">{longDate(date)}</span> · {t("availability.subtitle", { count: partySize })}
+            <span className="first-letter:uppercase">{label(date)}</span> · {t("availability.subtitle", { count: partySize })}
           </>
         }
         actions={
           <>
-            <DayNav date={date} onChange={setDate} />
+            <DayNav date={date} today={tonight} onChange={setDate} />
             <div className="flex items-center gap-1">
               <Button
                 variant="outline"
@@ -100,10 +111,11 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
               service={service}
               venueId={venueId}
               date={date}
+              dayChangeTime={dayChangeTime}
               partySize={partySize}
               slots={slots}
               night={night}
-              onSelect={setSlot}
+              onSelect={(slot) => setPicked({ slot, night: date })}
             />
           ))}
         </div>
@@ -111,12 +123,13 @@ export function AvailabilityView({ venueId }: { venueId: string }) {
 
       <NewReservationDialog
         venueId={venueId}
-        date={slot?.date ?? date}
-        nightOf={slot?.nextDay ? date : undefined}
-        time={slot?.time ?? ""}
+        dayChangeTime={dayChangeTime}
+        night={picked?.night ?? date}
+        date={picked?.slot.date ?? date}
+        time={picked?.slot.time ?? ""}
         partySize={partySize}
-        open={Boolean(slot)}
-        onOpenChange={(open) => !open && setSlot(null)}
+        open={picked !== null}
+        onOpenChange={(open) => !open && setPicked(null)}
       />
     </div>
   );
@@ -126,6 +139,7 @@ function ServiceSlots({
   service,
   venueId,
   date,
+  dayChangeTime,
   partySize,
   slots,
   night,
@@ -133,8 +147,9 @@ function ServiceSlots({
 }: {
   service: string;
   venueId: string;
-  /** The date of the grid: the night these slots belong to. */
+  /** The night these slots are listed under. */
   date: string;
+  dayChangeTime: string;
   partySize: number;
   slots: NightSlot[];
   /** Every slot of the date, whatever its service. */
@@ -155,19 +170,20 @@ function ServiceSlots({
         {slots.map((slot) =>
           slot.available ? (
             <Button
-              key={slot.time}
+              key={`${slot.date} ${slot.time}`}
               type="button"
               variant="outline"
               aria-label={slot.nextDay ? t("availability.nextDayTime", { time: slot.time }) : undefined}
               onClick={() => onSelect(slot)}
               className="h-10 coarse:h-11 gap-0.5 px-1 border-primary/30 tabular-nums text-primary hover:border-primary hover:bg-accent"
             >
-              <SlotTime slot={slot} />
+              <SlotTime time={slot.time} nextDay={slot.nextDay} />
             </Button>
           ) : (
             <SlotExplanation
-              key={slot.time}
+              key={`${slot.date} ${slot.time}`}
               venueId={venueId}
+              dayChangeTime={dayChangeTime}
               slot={slot}
               night={night}
               partySize={partySize}

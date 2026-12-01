@@ -25,6 +25,8 @@ function setup(
   renderWithApp(
     <NewReservationDialog
       venueId="v1"
+      dayChangeTime="05:00"
+      night="2026-11-20"
       date="2026-11-20"
       time="20:30"
       partySize={partySize}
@@ -168,8 +170,8 @@ describe("NewReservationDialog", () => {
   it("marks tables held at the chosen time, refuses them, and follows the time", async () => {
     const agenda = {
       reservations: [
-        { id: "r9", time: "20:00", status: "booked", partySize: 2, tables: ["t1"], guest: { name: "Irene" } },
-        { id: "r8", time: "13:00", status: "cancelled", partySize: 2, tables: ["t2"], guest: { name: "Ana" } },
+        { id: "r9", date: "2026-11-20", time: "20:00", status: "booked", partySize: 2, tables: ["t1"], guest: { name: "Irene" } },
+        { id: "r8", date: "2026-11-20", time: "13:00", status: "cancelled", partySize: 2, tables: ["t2"], guest: { name: "Ana" } },
       ],
     };
     const { user } = setup({ "GET /v1/venues/v1/agenda": { body: agenda } });

@@ -12,11 +12,12 @@ describe("PacingView in Spanish", () => {
   it("shows the title, the peak, the legend and the date in Spanish", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({ pacing: [{ service: "dinner", slots: [{ time: "20:00", capacity: 10, covers: 4 }] }] }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
+      vi.fn().mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({ pacing: [{ service: "dinner", slots: [{ time: "20:00", capacity: 10, covers: 4 }] }] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
       ),
     );
     render(

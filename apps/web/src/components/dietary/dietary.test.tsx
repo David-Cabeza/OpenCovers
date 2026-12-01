@@ -171,7 +171,7 @@ describe("a recorded value, where staff read the booking", () => {
 });
 
 describe("writing it on a new booking", () => {
-  const newDialog = <NewReservationDialog venueId="v1" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />;
+  const newDialog = <NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />;
 
   it("sends nothing until the writer ticks that the guest agreed, and the tick starts empty", async () => {
     const { api, user } = setup(newDialog);
@@ -253,7 +253,7 @@ describe("a note over its limit", () => {
   const LAST = " do not serve nut desserts";
 
   it.each([
-    ["a new booking", <NewReservationDialog venueId="v1" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />, "Create reservation"],
+    ["a new booking", <NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />, "Create reservation"],
     ["a walk-in", <WalkInDialog venueId="v1" open onOpenChange={() => {}} />, "Seat guest"],
     ["an edit", <EditReservationDialog venueId="v1" reservation={reservation()} onOpenChange={() => {}} />, "Save"],
   ])("is kept whole and blocks saving %s until it is shortened", async (_, dialog, button) => {

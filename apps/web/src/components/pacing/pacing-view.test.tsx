@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PacingView } from "./pacing-view";
 
 function mockPacing(pacing: unknown) {
-  const fetchMock = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify({ pacing }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    }),
+  const fetchMock = vi.fn().mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ pacing }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -44,9 +45,9 @@ describe("PacingView", () => {
     expect(screen.getByText("0/10")).toBeInTheDocument();
     expect(screen.getByText("20:00")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "dinner" })).toBeInTheDocument();
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(
-      /^\/v1\/venues\/v1\/pacing\?date=\d{4}-\d{2}-\d{2}$/,
-    );
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/pacing"))).toEqual([
+      expect.stringMatching(/^\/v1\/venues\/v1\/pacing\?date=\d{4}-\d{2}-\d{2}$/),
+    ]);
   });
 
   it("tells the host to configure services when there are none", async () => {

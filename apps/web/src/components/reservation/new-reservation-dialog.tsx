@@ -1,8 +1,9 @@
 import { errorMessage } from "@/lib/error-message";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { DayChangeUnknown } from "@/components/day-change-unknown";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,15 +22,16 @@ import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { ApiError, api, COMMENTARY_MAX } from "@/lib/api";
-import { longDate } from "@/lib/date";
+import { longDate, minutesOf, shiftIso } from "@/lib/date";
+import { dateInNight, nightOfDateTime } from "@/lib/night";
 
 /** The API holds a table this long when the venue sets no turn time; it does not expose the venue's own. */
 const HELD_MINUTES = 120;
+const DAY_MINUTES = 24 * 60;
 
-const minutesOf = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-};
+/** Minutes from the start of `from` to that time of `date`. */
+const minutesFrom = (from: string, date: string, time: string) =>
+  ((Date.parse(date) - Date.parse(from)) / 86_400_000) * DAY_MINUTES + minutesOf(time);
 
 interface FormValues {
   partySize: number;
@@ -38,37 +40,63 @@ interface FormValues {
   commentary: string;
 }
 
-interface NewReservationDialogProps {
+type NewReservationDialogProps = {
   venueId: string;
-  date: string;
+  dayChangeTime: string;
+  /** The night being booked. */
+  night: string;
   time: string;
   partySize: number;
-  /** Set when the time is after midnight: the date of the service, the day before `date`. */
-  nightOf?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Show a time field, for callers that open the dialog without a chosen slot. */
-  timeEditable?: boolean;
-}
+  /** Set while a typed time cannot be booked because the day change is unknown. It reads it again. */
+  onRetryDayChange?: () => void;
+} & (
+  | {
+      /** Shows a time field, for callers that open the dialog without a chosen slot. */
+      timeEditable: true;
+      date?: undefined;
+    }
+  | {
+      timeEditable?: false;
+      /** The date of the chosen slot, as the API gave it. */
+      date: string;
+    }
+);
 
 export function NewReservationDialog({
   venueId,
-  date,
+  dayChangeTime,
+  night,
+  date: slotDate,
   time: initialTime,
   partySize,
-  nightOf,
   open,
   onOpenChange,
   timeEditable = false,
+  onRetryDayChange,
 }: NewReservationDialogProps) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data } = useTables(venueId);
   const tables = data?.tables ?? [];
-  const { data: agenda } = useAgenda(venueId, date);
   // null: the server assigns the tables. An array: the host chooses them.
   const [selected, setSelected] = useState<string[] | null>(null);
   const [time, setTime] = useState(initialTime);
+  // A typed time takes the calendar date it has in the night: with the day change at 05:00, 00:30 is on the next day.
+  const date = slotDate ?? (time ? dateInNight(night, time, dayChangeTime) : night);
+  // A table held from before the day change, or taken just after it, is in the agenda of the neighbouring night.
+  const timeNight = time ? nightOfDateTime(date, time, dayChangeTime) : night;
+  const intoNight = (minutesOf(time || dayChangeTime) - minutesOf(dayChangeTime) + DAY_MINUTES) % DAY_MINUTES;
+  const neighbour =
+    intoNight < HELD_MINUTES
+      ? shiftIso(timeNight, -1)
+      : intoNight > DAY_MINUTES - HELD_MINUTES
+        ? shiftIso(timeNight, 1)
+        : null;
+  // Closed, the dialog reads nothing.
+  const agenda = useAgenda(open ? venueId : null, timeNight).data;
+  const beside = useAgenda(open && neighbour ? venueId : null, neighbour ?? timeNight).data;
   const [tableError, setTableError] = useState<string | null>(null);
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
@@ -99,13 +127,14 @@ export function NewReservationDialog({
   const busy = useMemo(() => {
     const map = new Map<string, string>();
     const at = minutesOf(time);
-    for (const r of agenda?.reservations ?? []) {
+    const around = [...(agenda?.reservations ?? []), ...(neighbour ? (beside?.reservations ?? []) : [])];
+    for (const r of around) {
       if (r.status !== "booked" && r.status !== "seated") continue;
-      if (Math.abs(minutesOf(r.time) - at) >= HELD_MINUTES) continue;
+      if (Math.abs(minutesFrom(date, r.date, r.time) - at) >= HELD_MINUTES) continue;
       for (const id of r.tables ?? []) map.set(id, r.guest.name ?? "");
     }
     return map;
-  }, [agenda, time]);
+  }, [agenda, beside, neighbour, date, time]);
 
   useEffect(() => {
     setSelected((prev) => (prev?.some((id) => busy.has(id)) ? prev.filter((id) => !busy.has(id)) : prev));
@@ -120,8 +149,11 @@ export function NewReservationDialog({
     }
   }, [open, partySize, reset, resetDietary]);
 
+  // The default can arrive late, with the grid or the day change, and must not replace a time already typed.
+  const typedTime = useRef(false);
   useEffect(() => {
-    if (open) setTime(initialTime);
+    if (!open) typedTime.current = false;
+    else if (!typedTime.current) setTime(initialTime);
   }, [open, initialTime]);
 
   function chooseMode(manual: boolean) {
@@ -194,8 +226,8 @@ export function NewReservationDialog({
         <DialogHeader>
           <DialogTitle>{t("reservation.new.title")}</DialogTitle>
           <DialogDescription>
-            {nightOf
-              ? t("reservation.new.descriptionNextDay", { date: longDate(date), time, night: longDate(nightOf) })
+            {date > night
+              ? t("reservation.new.descriptionNextDay", { date: longDate(date), time, night: longDate(night) })
               : t("reservation.new.description", { date: longDate(date), time })}
           </DialogDescription>
         </DialogHeader>
@@ -210,6 +242,7 @@ export function NewReservationDialog({
                 required
                 value={time}
                 onChange={(e) => {
+                  typedTime.current = true;
                   setTime(e.target.value);
                   setTableError(null);
                 }}
@@ -345,11 +378,13 @@ export function NewReservationDialog({
             />
           </div>
 
+          {onRetryDayChange && <DayChangeUnknown onRetry={onRetryDayChange} />}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting || onRetryDayChange !== undefined}>
               {isSubmitting ? t("reservation.new.creating") : t("reservation.new.create")}
             </Button>
           </DialogFooter>

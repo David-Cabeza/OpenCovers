@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { ClipboardListIcon, MessageSquareTextIcon, PrinterIcon, StarIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
+import { BookingTime } from "@/components/booking-time";
 import { Button } from "@/components/ui/button";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { DayNav } from "@/components/day-nav";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
+import { NightGate } from "@/components/night-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { StaleNotice } from "@/components/stale-notice";
 import { Pill, type PillTone } from "@/components/pill";
@@ -19,15 +21,18 @@ import {
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { Stat } from "@/components/stat";
 import { useAgenda } from "@/hooks/use-agenda";
+import { useDayLabel } from "@/hooks/use-day-label";
 import { useServices } from "@/hooks/use-services";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT, type MessageKey } from "@/i18n";
 import type { Reconfirmation, WaitlistEntry } from "@/lib/api";
-import { longDate } from "@/lib/date";
+import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
 import { isAllergyRisk } from "@/lib/dietary";
+import { isNextDay } from "@/lib/night";
 import { buildPreShift, LARGE_PARTY_MIN, totalCovers, type PreShiftRow } from "@/lib/pre-shift";
 
 const ALL_SERVICES = "all";
@@ -40,8 +45,13 @@ const RECONFIRMATION: Record<Exclude<Reconfirmation, "none">, { labelKey: Messag
 };
 
 export function PreShiftView({ venueId }: { venueId: string }) {
+  return <NightGate venueId={venueId}>{(clock) => <PreShift venueId={venueId} clock={clock} />}</NightGate>;
+}
+
+function PreShift({ venueId, clock: { tonight, dayChangeTime } }: { venueId: string; clock: VenueClock }) {
   const t = useT();
-  const [date, setDate] = useDayParam();
+  const [date, setDate] = useDayParam(tonight);
+  const label = useDayLabel(venueId, dayChangeTime);
   const [service, setService] = useState(ALL_SERVICES);
   const agenda = useAgenda(venueId, date, { live: true });
   const tables = useTables(venueId, { live: true });
@@ -65,9 +75,9 @@ export function PreShiftView({ venueId }: { venueId: string }) {
         title={t("preshift.title")}
         description={
           <>
-            <span className="first-letter:uppercase print:hidden">{longDate(date)}</span>
+            <span className="first-letter:uppercase print:hidden">{label(date)}</span>
             <span className="hidden print:inline">
-              {longDate(date)}
+              {label(date)}
               {service !== ALL_SERVICES && ` · ${service}`}
             </span>
             {/* Paper is read later and cannot refresh, so a sheet printed from old data says so. */}
@@ -90,7 +100,7 @@ export function PreShiftView({ venueId }: { venueId: string }) {
                 ))}
               </SelectContent>
             </Select>
-            <DayNav date={date} onChange={setDate} />
+            <DayNav date={date} today={tonight} onChange={setDate} />
             <Button variant="outline" onClick={() => window.print()}>
               <PrinterIcon />
               {t("preshift.print")}
@@ -152,6 +162,11 @@ export function PreShiftView({ venueId }: { venueId: string }) {
               <PreShiftRowView key={row.reservation.id} row={row} />
             ))}
           </ul>
+          {rows.some((row) => isNextDay(row.reservation)) && (
+            <p className="px-1 text-sm text-muted-foreground">
+              {t("availability.nextDayNote", { date: longDate(shiftIso(date, 1)) })}
+            </p>
+          )}
         </>
       )}
 
@@ -172,7 +187,9 @@ function PreShiftRowView({ row }: { row: PreShiftRow }) {
         large && "border-l-warning",
       )}
     >
-      <div className="font-display text-xl tabular-nums">{reservation.time}</div>
+      <div className="font-display text-xl tabular-nums">
+        <BookingTime reservation={reservation} />
+      </div>
       <div className="min-w-0">
         <div className="line-clamp-2 break-words font-medium @[53rem]:line-clamp-1 print:line-clamp-1" title={reservation.guest.name || undefined}>{reservation.guest.name || "—"}</div>
         {reservation.guest.contact && (

@@ -1,6 +1,6 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 6 built (C99 to C105 pass). Phase 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 6 built (C99 to C105 pass), and phase 7, the staff app.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
@@ -186,6 +186,14 @@ Note 2026-12-01, phase 5 (section 8), built as planned with these points.
 - The caps of the public join (C71) count entries of the current night or later.
 - Not changed, and open: the join still follows the `status` of `/days` (C69), which is stated over starts on the date itself (C98). Once those have all passed, from late evening and after midnight, tonight reads `closed` even when its free tables after midnight run out, and it takes no new join. Entries already made keep working. Offering `full` there changes C63, C98 and C69.
 - A service that opens at 00:00 is listed under the day it opens, while its starts belong to the night before. A join for that date names the later night, so its entry cannot be seated during that service.
+
+Note 2026-12-01, phase 7 (section 9), built as planned with these points.
+
+- Section 5 says the app fetches both grids when it shows a night. It does so for availability and for pacing, and only for a venue where a service opens before the day change. From the grid of the night's own date it takes everything but what belongs to the night before, and from the next date's grid what belongs to this night. So each time is listed under one night, and a service that runs past the day change keeps its tail under the day it opens, although a booking there reads the next night.
+- Every screen that shows a day waits for the venue's config, at most 4 seconds. If it fails or does not answer, the lists take the engine's default day change, `05:00`, so that bookings and their allergies stay on screen, and say so. Until it is read no write works a date out from that guess: a time typed on the agenda is not booked and a reservation is not moved, the list of earlier open reservations is not offered, the waitlist leaves the server to judge a seat, and the floor plan goes by calendar `date`. Walk-ins still work, as they send no date, and so does booking a slot of Availability, which sends the `date` the API gave that slot.
+- The floor plan also reads the agenda of the night before when a table is held by a booking that is not in the night on screen, so its allergy mark is not lost at the day change.
+- A time typed by hand is sent with the calendar date it has in the night on screen: the next date when it is before the day change.
+- Open, two cases where the availability grid and the night disagree: a service that runs past the day change, and any service past midnight with the day change at `00:00`. The grid keeps the tail of the service under the day it opens (section 5), while a booking there belongs to the next night. First, a typed time and a listed slot of the same clock time name different mornings: with `00:00`, 00:30 typed on Friday's agenda books early Friday, and Friday's availability lists 00:30 **+1**, early Saturday. With `05:00` and a service from 22:00 to 06:00, the same happens to 05:30. Second, the move dialog of a booking in such a tail opens on its own night, whose grid does not hold it: it shows the booking's own time alone, marked current, without the times around it, and the same clock time listed under the service is the next morning. The staff app before this phase listed them, by working the night out from the service hours, which section 9 removes.
 
 ### Plan
 

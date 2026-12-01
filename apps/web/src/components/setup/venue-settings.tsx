@@ -1,5 +1,6 @@
 import { errorMessage, isApiError } from "@/lib/error-message";
-import { useT } from "@/i18n";
+import { refreshBookings } from "@/lib/reservation-cache";
+import { currentLocale, useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -17,9 +18,11 @@ import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import { api, type Role } from "@/lib/api";
+import { api, type ConfigWarning, type Role } from "@/lib/api";
 
 export const OVERBOOKING_MAX = 1000;
+/** `00:00` to `08:00`, both included (C99). */
+const DAY_CHANGE = /^(0[0-7]:[0-5]\d|08:00)$/;
 
 function parseCeiling(value: string): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
@@ -41,7 +44,9 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const [leadTimeMinutes, setLeadTimeMinutes] = useState("0");
   const [lastSeatingOffsetMinutes, setLastSeatingOffsetMinutes] = useState("0");
   const [overbookingCeiling, setOverbookingCeiling] = useState("0");
-  const canEditCeiling = role === undefined || role === "admin";
+  const [dayChangeTime, setDayChangeTime] = useState("");
+  const [warnings, setWarnings] = useState<ConfigWarning[]>([]);
+  const isAdmin = role === undefined || role === "admin";
 
   useEffect(() => {
     if (data) {
@@ -55,14 +60,21 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       setLeadTimeMinutes(String(data.leadTimeMinutes));
       setLastSeatingOffsetMinutes(String(data.lastSeatingOffsetMinutes));
       setOverbookingCeiling(String(data.overbookingCeiling ?? 0));
+      setDayChangeTime(data.dayChangeTime ?? "");
     }
   }, [data]);
+
+  // A warning speaks of the time as saved, so it goes with the venue it was about.
+  useEffect(() => setWarnings([]), [venueId]);
 
   const save = useMutation({
     mutationFn: async () => {
       const ceiling = parseCeiling(overbookingCeiling);
       if (ceiling === null) throw new Error("overbooking_ceiling_invalid");
-      return api.setConfig(venueId, {
+      // Sent only when changed: only an admin may set it.
+      const dayChanged = isAdmin && data?.dayChangeTime !== undefined && dayChangeTime !== data.dayChangeTime;
+      if (dayChanged && !DAY_CHANGE.test(dayChangeTime)) throw new Error("day_change_invalid");
+      const answer = await api.setConfig(venueId, {
         enabled,
         noticeAddress,
         notificationsEnabled,
@@ -72,10 +84,18 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
         leadTimeMinutes: Number(leadTimeMinutes) || 0,
         lastSeatingOffsetMinutes: Number(lastSeatingOffsetMinutes) || 0,
         overbookingCeiling: ceiling,
+        dayChangeTime: dayChanged ? dayChangeTime : undefined,
       });
+      return { ...answer, dayChanged };
     },
-    onSuccess: (config) => {
+    onSuccess: ({ warnings: said, dayChanged, ...config }) => {
       queryClient.setQueryData(["config", venueId], config);
+      setWarnings(said ?? []);
+      // Bookings read another night now, so every list kept by night is out of date.
+      if (dayChanged) {
+        refreshBookings(queryClient, venueId);
+        void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
+      }
       setResendConfigured(config.resendConfigured);
       setResendApiKey("");
       toast.success(t("setup.venue.saved"));
@@ -84,12 +104,26 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       const message =
         err instanceof Error && err.message === "overbooking_ceiling_invalid"
           ? t("setup.venue.ceilingInvalid", { max: OVERBOOKING_MAX })
+          : err instanceof Error && err.message === "day_change_invalid"
+          ? t("setup.venue.dayChangeInvalid")
           : isApiError(err, "forbidden")
             ? t("setup.venue.forbidden")
             : errorMessage(err, t("setup.venue.saveFailed"));
       toast.error(message);
     },
   });
+
+  /** A warning in the app's words. A code this app does not know says nothing. */
+  function warningText(warning: ConfigWarning): string | null {
+    if (warning.code === "nights_moved") return t("setup.venue.warning.nightsMoved", { count: warning.count });
+    if (warning.code !== "day_change_inside_service") return null;
+    return t("setup.venue.warning.insideService", {
+      count: warning.services.length,
+      services: new Intl.ListFormat(currentLocale()).format(warning.services),
+      time: data?.dayChangeTime ?? "",
+    });
+  }
+  const said = warnings.flatMap((warning) => warningText(warning) ?? []);
 
   return (
     <Card>
@@ -202,6 +236,41 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
               </div>
             </Group>
 
+            {data?.dayChangeTime !== undefined && (
+              <Group title={t("setup.venue.day")} description={t("setup.venue.dayDescription")}>
+                <div className="space-y-2">
+                  <Label htmlFor="day-change">{t("setup.venue.dayChange")}</Label>
+                  <Input
+                    id="day-change"
+                    type="time"
+                    min="00:00"
+                    max="08:00"
+                    className="w-40"
+                    disabled={!isAdmin}
+                    aria-describedby="day-change-help"
+                    value={dayChangeTime}
+                    onChange={(e) => {
+                      setDayChangeTime(e.target.value);
+                      setWarnings([]);
+                    }}
+                  />
+                  <p id="day-change-help" className="text-sm text-muted-foreground">
+                    {t("setup.venue.dayChangeHelp")}
+                  </p>
+                  {/* In the page while empty, so that its text is read out when it arrives. */}
+                  <div role="status" className="empty:m-0">
+                    {said.length > 0 && (
+                      <div className="space-y-1 rounded-lg bg-warning-soft px-3 py-2 text-sm">
+                        {said.map((text) => (
+                          <p key={text}>{text}</p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Group>
+            )}
+
             <Group title={t("setup.venue.overbooking")} description={t("setup.venue.overbookingDescription")}>
               <div className="space-y-2">
                 <Label htmlFor="overbooking-ceiling">{t("setup.venue.ceiling")}</Label>
@@ -212,7 +281,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   max={OVERBOOKING_MAX}
                   step={1}
                   className="w-40"
-                  disabled={!canEditCeiling}
+                  disabled={!isAdmin}
                   value={overbookingCeiling}
                   onChange={(e) => setOverbookingCeiling(e.target.value)}
                 />

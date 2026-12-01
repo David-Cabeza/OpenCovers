@@ -101,12 +101,17 @@ export interface VenueConfig {
   maxActivePerGuestPerDay: number | null;
   blockedDates: { from: string; to: string }[];
   /** `HH:MM`. A time before it belongs to the night before (C100). */
-  dayChangeTime: string;
+  dayChangeTime?: string;
   /** Read only. Anything but `true` means the instance does not take `dietary` (C82). */
   dietaryEnabled?: boolean;
   /** Read only. `true` means stored values exist that no answer returns. `false` or absent says nothing (C82). */
   dietaryValuesHidden?: boolean;
 }
+
+/** Advice a config save answers with. It never stops the save (C99). */
+export type ConfigWarning =
+  | { code: "day_change_inside_service"; services: string[] }
+  | { code: "nights_moved"; count: number };
 
 export interface ApiKey {
   principal: string;
@@ -314,12 +319,9 @@ export const api = {
   listTables: (venueId: string) =>
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`),
 
-  getFloorPlan: (venueId: string, date?: string, time?: string) =>
-    request<{ tables: FloorTable[] }>(
-      `/v1/venues/${venueId}/floor${
-        date && time ? `?date=${date}&time=${time}` : ""
-      }`,
-    ),
+  /** By `night`, a `time` before the venue's day change is read on the calendar day after it (C101). */
+  getFloorPlan: (venueId: string, by: "night" | "date", day: string, time: string) =>
+    request<{ tables: FloorTable[] }>(`/v1/venues/${venueId}/floor?${by}=${day}&time=${time}`),
 
   getPacing: (venueId: string, date: string) =>
     request<{ pacing: PacingService[] }>(
@@ -412,9 +414,10 @@ export const api = {
       maxAdvanceDays?: number | null;
       maxActivePerGuestPerDay?: number | null;
       blockedDates?: { from: string; to: string }[];
+      dayChangeTime?: string;
     },
   ) =>
-    request<VenueConfig>(`/v1/venues/${venueId}/config`, {
+    request<VenueConfig & { warnings?: ConfigWarning[] }>(`/v1/venues/${venueId}/config`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),
@@ -521,21 +524,15 @@ export const api = {
       body: JSON.stringify({ token }),
     }),
 
-  agenda: (venueId: string, date: string) =>
-    request<{ reservations: Reservation[] }>(
-      `/v1/venues/${venueId}/agenda?date=${date}`,
-    ),
+  agenda: (venueId: string, night: string) =>
+    request<{ reservations: Reservation[] }>(`/v1/venues/${venueId}/agenda?night=${night}`),
 
-  searchReservations: (venueId: string, dateStart: string, dateEnd: string) =>
-    request<{ reservations: Reservation[] }>(
-      `/v1/venues/${venueId}/reservations/search?dateStart=${dateStart}&dateEnd=${dateEnd}`,
-    ),
-
-  /** The booked and seated reservations of the nights from `nightStart`, included, to `nightEnd`, excluded (C101). */
-  openReservationsByNight: (venueId: string, nightStart: string, nightEnd: string) =>
-    request<{ reservations: Reservation[] }>(
-      `/v1/venues/${venueId}/reservations/search?nightStart=${nightStart}&nightEnd=${nightEnd}&status=booked&status=seated`,
-    ),
+  /** The reservations of the nights from `nightStart`, included, to `nightEnd`, excluded (C101). */
+  searchReservations: (venueId: string, nightStart: string, nightEnd: string, statuses: string[] = []) => {
+    const query = new URLSearchParams({ nightStart, nightEnd });
+    for (const status of statuses) query.append("status", status);
+    return request<{ reservations: Reservation[] }>(`/v1/venues/${venueId}/reservations/search?${query}`);
+  },
 
   getReservation: (venueId: string, id: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}`),

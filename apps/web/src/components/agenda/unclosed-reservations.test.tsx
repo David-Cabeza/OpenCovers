@@ -237,6 +237,19 @@ describe("reservations of earlier nights that are still open", () => {
     expect(screen.getByLabelText("Date")).toHaveFocus();
   });
 
+  it("sends staff to the night of a booking after midnight, not to its calendar date", async () => {
+    const { user } = setup([reservation({ date: "2026-11-28", time: "00:30" })], {
+      fail: () => ({ status: 409, body: { code: "table_required" } }),
+    });
+    await openReview(user);
+
+    await press(user, "Jane Doe", "Attended");
+    await user.click(await within(row("Jane Doe")).findByRole("button", { name: "Go to that day" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-27");
+  });
+
   it("opens on the first row, so a second Enter from the keyboard marks nobody", async () => {
     const { user, writes } = setup([reservation(), reservation({ id: "r2", time: "21:00", guest: { name: "John Roe" } })]);
     (await screen.findByRole("button", { name: "Review" })).focus();

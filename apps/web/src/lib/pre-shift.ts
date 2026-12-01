@@ -30,7 +30,10 @@ export function buildPreShift(
       large: reservation.partySize >= LARGE_PARTY_MIN,
       commentary: commentaryOf(reservation),
     }))
-    .sort((a, b) => a.reservation.time.localeCompare(b.reservation.time));
+    // By date first: in a night, 00:30 is the day after 23:30.
+    .sort((a, b) =>
+      `${a.reservation.date} ${a.reservation.time}`.localeCompare(`${b.reservation.date} ${b.reservation.time}`),
+    );
 }
 
 export function totalCovers(rows: PreShiftRow[]): number {

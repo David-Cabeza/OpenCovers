@@ -47,6 +47,14 @@ const service = (openStart: string, openEnd: string) => ({
   },
 });
 
+const CLOCK = {
+  tonight: todayIso(),
+  dayChangeTime: "05:00",
+  assumed: false,
+  retry: () => {},
+  readNow: () => ({ night: todayIso(), date: todayIso(), time: "12:00" }),
+};
+
 const queryOf = (req: RecordedRequest) => new URLSearchParams(req.path.split("?")[1]);
 
 /** As the API answers: the booking's own time reads as free on its own day, and taken on another. */
@@ -75,7 +83,9 @@ function dialog({
   grid = usual,
   config = { notificationsEnabled: true },
   routes = {},
+  clock = CLOCK,
 }: {
+  clock?: typeof CLOCK;
   booking?: Reservation;
   grid?: (date: string, zone: string | null) => Availability;
   config?: Partial<VenueConfig> | null;
@@ -93,7 +103,13 @@ function dialog({
   const onOpenChange = vi.fn();
   const onViewDay = vi.fn();
   renderWithApp(
-    <MoveReservationDialog venueId="v1" reservation={booking} onOpenChange={onOpenChange} onViewDay={onViewDay} />,
+    <MoveReservationDialog
+      venueId="v1"
+      reservation={booking}
+      clock={clock}
+      onOpenChange={onOpenChange}
+      onViewDay={onViewDay}
+    />,
   );
   const user = userEvent.setup();
   const time = (hhmm: string) => screen.findByRole("radio", { name: new RegExp(`^${hhmm}`) });
@@ -702,7 +718,7 @@ describe("a service that crosses midnight", () => {
     })),
   });
   /** Booked at 00:30 of the night of `DAY`, so on the next calendar date. */
-  const LATE: Reservation = { ...BOOKING, date: OTHER_DAY, time: "00:30" };
+  const LATE: Reservation = { ...BOOKING, date: OTHER_DAY, serviceDate: DAY, time: "00:30" };
   const NEW_NIGHT = shiftIso(DAY, 5);
   const open = (options: Parameters<typeof dialog>[0] = {}) =>
     dialog({ grid: (date) => night(date), ...options, routes: { ...service("19:00", "01:00"), ...options.routes } });
@@ -717,21 +733,6 @@ describe("a service that crosses midnight", () => {
       screen.getByText(`${longDate(DAY)}. The chosen time is after midnight, on ${longDate(OTHER_DAY)}.`),
     ).toBeInTheDocument();
     expect(screen.getByText(`+1: after midnight, on ${longDate(OTHER_DAY)}`)).toBeInTheDocument();
-    await save();
-
-    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
-  });
-
-  // The services are a read of their own and can be behind the grid. What is sent for a time of the grid is its date.
-  it("goes by the slot's date, though the services read says the service does not cross midnight", async () => {
-    const { save, sent, user, time } = dialog({
-      booking: { ...BOOKING, time: "23:30" },
-      grid: (date) => night(date),
-      routes: service("00:00", "23:59"),
-    });
-    await time("23:30");
-
-    await user.click(await radio("00:30, next day"));
     await save();
 
     await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
@@ -767,6 +768,18 @@ describe("a service that crosses midnight", () => {
     await save();
 
     await waitFor(() => expect(sent()).toEqual([{ version: 3, date: shiftIso(NEW_NIGHT, 1) }]));
+  });
+
+  it("keeps a booking moved across midnight on its night, with no way to another day to offer", async () => {
+    const { save, sent, user, time } = open({ booking: { ...BOOKING, serviceDate: DAY, time: "23:30" } });
+    await time("23:30");
+    await user.click(await radio("00:30, next day"));
+
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
+    expect(await screen.findByText("Reservation moved")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View that day" })).not.toBeInTheDocument();
   });
 
   it("moves it before midnight of the same night", async () => {
@@ -857,6 +870,7 @@ describe("a refusal that arrives after another booking was opened", () => {
         <MoveReservationDialog
           venueId="v1"
           reservation={reservation}
+          clock={CLOCK}
           onOpenChange={(isOpen) => !isOpen && setReservation(null)}
           onViewDay={() => {}}
         />
@@ -954,5 +968,32 @@ describe("the copy", () => {
     await waitFor(() => expect(api.calls("GET", EXPLAIN)).toHaveLength(1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText(/Those tables/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the dialog's announcements", () => {
+  it("has its live region on the page, and not hidden, before there is anything to say", async () => {
+    const { time } = dialog();
+    await time("20:00");
+
+    const regions = screen.getByRole("dialog").querySelectorAll("[aria-live=polite]");
+    expect(regions.length).toBeGreaterThan(0);
+    for (const region of regions) expect(region.getAttribute("class")).not.toMatch(/empty:hidden/);
+  });
+});
+
+describe("while the day change cannot be read", () => {
+  it("moves nothing, says why and offers to read it again", async () => {
+    const retry = vi.fn();
+    const { time, pick, sent, user } = dialog({ clock: { ...CLOCK, assumed: true, retry } });
+    await time("21:00");
+    await pick("21:00");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not read when your day changes");
+    expect(saveButton()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Read it again" }));
+
+    expect(retry).toHaveBeenCalled();
+    expect(sent()).toEqual([]);
   });
 });

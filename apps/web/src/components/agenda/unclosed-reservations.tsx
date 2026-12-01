@@ -9,13 +9,12 @@ import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
 import { errorMessage, isApiError } from "@/lib/error-message";
+import { nightOfReservation as nightOf } from "@/lib/night";
 import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 import { StatusBadge, statusLabel } from "./status-badge";
 
 type Outcome = "attended" | "no_show";
 type Problem = { text: string; needsTable?: boolean };
-
-const nightOf = (r: Reservation) => r.serviceDate ?? r.date;
 
 /** Newest night first, and by time inside a night (the order of the search). */
 function byNight(reservations: Reservation[]): [string, Reservation[]][] {
@@ -157,7 +156,7 @@ export function UnclosedReservations({
                       onViewDay={() => {
                         viewingDay.current = true;
                         setOpen(false);
-                        onViewDay(r.date);
+                        onViewDay(nightOf(r));
                       }}
                     />
                   ))}

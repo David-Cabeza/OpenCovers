@@ -30,7 +30,11 @@ export interface RecordedRequest {
 
 type Handler = MockResponse | ((req: RecordedRequest) => MockResponse);
 
-export function mockApi(routes: Record<string, Handler>) {
+// Every venue has a config, and the screens that show a day wait for it. At `00:00` a night is its calendar date.
+const DEFAULT_ROUTES: Record<string, Handler> = { "GET /v1/venues/v1/config": { body: { dayChangeTime: "00:00" } } };
+
+export function mockApi(given: Record<string, Handler>) {
+  const routes = { ...DEFAULT_ROUTES, ...given };
   const requests: RecordedRequest[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);

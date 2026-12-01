@@ -19,8 +19,8 @@ export function pacingLevel(slot: PacingSlot): PacingLevel {
 }
 
 /** The slot with the highest share of its capacity booked, or null when nothing is booked. */
-export function peakSlot(slots: PacingSlot[]): PacingSlot | null {
-  let peak: PacingSlot | null = null;
+export function peakSlot<T extends PacingSlot>(slots: T[]): T | null {
+  let peak: T | null = null;
   for (const slot of slots) {
     if (slot.covers === 0) continue;
     if (!peak || pacingRatio(slot) > pacingRatio(peak)) peak = slot;

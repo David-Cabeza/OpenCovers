@@ -18,6 +18,12 @@ export default defineMessages({
     "dates.weekday.6.long": "Saturday",
     "dates.weekday.7.long": "Sunday",
     "dates.everyDay": "Every day",
+    "dates.nightOf": "Night of {date}",
+    "dates.nextDay": "next day",
+    // Not "Try again": a screen that also failed to load has that button for its own list.
+    "dates.readAgain": "Read it again",
+    "dates.dayChangeUnknown":
+      "Could not read when your day changes, so the day shown may be wrong. Booking a typed time and moving a reservation wait until it can be read.",
     "dates.justNow": "just now",
     "dates.minutesAgo": "{count}m ago",
     "dates.hoursAgo": "{count}h ago",
@@ -44,6 +50,11 @@ export default defineMessages({
     "dates.weekday.6.long": "Sábado",
     "dates.weekday.7.long": "Domingo",
     "dates.everyDay": "Todos los días",
+    "dates.nightOf": "Noche del {date}",
+    "dates.nextDay": "día siguiente",
+    "dates.readAgain": "Leerlo otra vez",
+    "dates.dayChangeUnknown":
+      "No se pudo leer a qué hora cambia tu día, así que el día que ves puede no ser el correcto. No se puede reservar escribiendo la hora ni mover una reserva hasta leerlo.",
     "dates.justNow": "ahora mismo",
     "dates.minutesAgo": "hace {count} min",
     "dates.hoursAgo": "hace {count} h",

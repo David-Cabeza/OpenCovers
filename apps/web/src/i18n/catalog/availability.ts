@@ -37,7 +37,7 @@ export default defineMessages({
     "availability.empty.action": "Añadir servicios",
     "availability.freeOf": "{free} de {total} libres",
     "availability.why": "Por qué {time} no está disponible",
-    "availability.whyNextDay": "Por qué las {time} del día siguiente no están disponibles",
+    "availability.whyNextDay": "Por qué no está disponible: {time}, día siguiente",
     "availability.explainFailed": "No se pudo cargar la explicación.",
     "availability.nearest": "Horas libres más cercanas",
     "availability.nextDayTime": "{time}, día siguiente",

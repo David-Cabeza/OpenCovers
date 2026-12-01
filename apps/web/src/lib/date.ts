@@ -11,8 +11,11 @@ export function todayIso(): string {
   return toIsoDate(new Date());
 }
 
-/** The date in an IANA time zone. A zone this browser does not know reads as UTC, as the API reads one it does not. */
-export function isoDateIn(timeZone: string, at: Date = new Date()): string {
+/**
+ * The date in an IANA time zone, or in the browser's with none. A zone this browser does not know reads as UTC, as the
+ * API reads one it does not.
+ */
+export function isoDateIn(timeZone: string | undefined, at: Date = new Date()): string {
   const options = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
   try {
     return new Intl.DateTimeFormat("en-CA", { ...options, timeZone }).format(at);
@@ -21,24 +24,25 @@ export function isoDateIn(timeZone: string, at: Date = new Date()): string {
   }
 }
 
-/** The service night running in an IANA time zone: before `dayChangeTime` it is still the night before (C100). */
-export function nightIn(timeZone: string, dayChangeTime: string, at: Date = new Date()): string {
+/** The time of day, `HH:MM`, in an IANA time zone. */
+export function clockIn(timeZone: string | undefined, at: Date = new Date()): string {
   const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
-  let clock: string;
   try {
-    clock = new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).format(at);
+    return new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).format(at);
   } catch {
-    clock = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(at);
+    return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(at);
   }
-  const date = isoDateIn(timeZone, at);
-  return clock < dayChangeTime ? shiftIso(date, -1) : date;
 }
 
-export function nowTime(): string {
-  const now = new Date();
-  const h = String(now.getHours()).padStart(2, "0");
-  const m = String(now.getMinutes()).padStart(2, "0");
-  return `${h}:${m}`;
+/** The service night running in an IANA time zone: before `dayChangeTime` it is still the night before (C100). */
+export function nightIn(timeZone: string | undefined, dayChangeTime: string, at: Date = new Date()): string {
+  const date = isoDateIn(timeZone, at);
+  return clockIn(timeZone, at) < dayChangeTime ? shiftIso(date, -1) : date;
+}
+
+export function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
 }
 
 export function timeAgo(iso: string): string {

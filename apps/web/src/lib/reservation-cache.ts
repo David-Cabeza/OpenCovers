@@ -3,16 +3,19 @@ import { api, type Reservation } from "@/lib/api";
 import { isApiError } from "@/lib/error-message";
 
 /**
- * Puts the reservation a write or a read answered into the cached agenda days at once. A dialog opened before the next
- * read would otherwise send the version from before this app's own write, and be refused for it.
+ * Puts the reservation a write or a read answered into the cached agenda lists at once. A dialog opened before the next
+ * read would otherwise send the version from before this app's own write, and be refused for it. The list of a night
+ * the booking has left loses it.
  */
 export function rememberReservation(queryClient: QueryClient, venueId: string, saved: Reservation) {
   const cached = queryClient.getQueriesData<{ reservations: Reservation[] }>({ queryKey: ["agenda", venueId] });
   for (const [key, data] of cached) {
     if (!data?.reservations.some((r) => r.id === saved.id && r.version < saved.version)) continue;
+    // `["agenda", venueId, night]` lists one night. A longer key spans several.
+    const left = key.length === 3 && saved.serviceDate !== undefined && saved.serviceDate !== key[2];
     queryClient.setQueryData<{ reservations: Reservation[] }>(
       key,
-      { reservations: data.reservations.map((r) => (r.id === saved.id ? saved : r)) },
+      { reservations: data.reservations.flatMap((r) => (r.id !== saved.id ? [r] : left ? [] : [saved])) },
       // The rest of the day is as old as it was, and the stale notice must keep saying so.
       { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt },
     );
@@ -21,7 +24,7 @@ export function rememberReservation(queryClient: QueryClient, venueId: string, s
 
 /** Asks again for every screen that shows bookings. */
 export function refreshBookings(queryClient: QueryClient, venueId: string) {
-  for (const name of ["agenda", "availability", "floor", "reservation"]) {
+  for (const name of ["agenda", "availability", "floor", "pacing", "reservation"]) {
     void queryClient.invalidateQueries({ queryKey: [name, venueId] });
   }
 }
