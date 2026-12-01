@@ -145,6 +145,7 @@ describe("C40 public surface and venue isolation", () => {
       weekdays: [5, 6],
       leadTimeMinutes: 60,
       maxAdvanceDays: 90,
+      currentNight: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       askConsent: false,
       confirmationMode: "auto",
       challenge: { nonce: expect.any(String), issuedAt: expect.any(String), difficulty: 4, signature: expect.any(String) },

@@ -35,7 +35,7 @@ import { GUEST_MODIFY_EMAILS } from "../src/lib/notifications";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
-import { addDays, localDateTime } from "../src/lib/time";
+import { addDays, localDateTime, nightOf } from "../src/lib/time";
 import { widgetCsp } from "../src/lib/widget-page";
 
 const config = challengeConfigFromEnv();
@@ -222,11 +222,13 @@ describe("guest modify emails are capped per reservation", () => {
 describe("public horizon and retention", () => {
   it("defaults the public horizon to 365 days when venue and online settings are null", async () => {
     const v = await makeVenue();
+    // The horizon counts nights from the current one (C103), which before the day change is yesterday's.
+    const tonight = nightOf(new Date(), "05:00", "Europe/Madrid");
     expect((await publicCreate(v.key, createBody(v.key, { date: "9999-12-28" }))).status).toBe(400);
-    const res = await publicCreate(v.key, createBody(v.key, { date: ahead(366) }));
+    const res = await publicCreate(v.key, createBody(v.key, { date: addDays(tonight, 366) }));
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("beyond_booking_horizon");
-    expect((await publicCreate(v.key, createBody(v.key, { date: ahead(365) }))).status).toBe(200);
+    expect((await publicCreate(v.key, createBody(v.key, { date: addDays(tonight, 365) }))).status).toBe(200);
     const cfg = await (await app.request(`/v1/public/${v.key}`)).json();
     expect(cfg.maxAdvanceDays).toBe(365);
   });

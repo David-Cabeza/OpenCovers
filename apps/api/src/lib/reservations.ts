@@ -2045,7 +2045,7 @@ const freeTimes = (slots: GridSlot[]) => [...new Set(slots.filter((s) => s.avail
 
 // The one availability computation of the public channel, shared by `publicTimes` and `publicDays`. `slots` start on
 // `date`. `late` are the starts after midnight of the services that open on it, which are dated the next day (C98).
-// A date before the calendar today has none: its night is not offered.
+// Every one is judged by the create's rules, so a past start drops out whatever date was asked.
 async function publicDayGrid(
   db: Db,
   view: PublicChannelView,
@@ -2056,10 +2056,8 @@ async function publicDayGrid(
   const grid = Object.values(await gridAvailability(db, venue, serviceRows, date, partySize, "")).flat();
   const slots = grid.filter((s) => s.date === date);
   const times = freeTimes(slots);
-  const now = new Date();
-  // `late` still goes by the calendar date. The reasons go by the current night, as the horizon of a create does.
-  const late = date < localDateTime(now, venue.timezone).date ? [] : grid.filter((s) => s.date !== date);
-  const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
+  const late = grid.filter((s) => s.date !== date);
+  const tonight = nightOf(new Date(), venue.dayChangeTime, venue.timezone);
   let reason: PublicEmptyReason | null = null;
   if (times.length === 0 && date < tonight) reason = "past_date";
   else if (times.length === 0 && venue.maxAdvanceDays !== null && date > addDays(tonight, venue.maxAdvanceDays)) {
