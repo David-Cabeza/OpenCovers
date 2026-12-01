@@ -237,6 +237,20 @@ describe("reservations of earlier nights that are still open", () => {
     expect(screen.getByLabelText("Date")).toHaveFocus();
   });
 
+  it("opens on the first row, so a second Enter from the keyboard marks nobody", async () => {
+    const { user, writes } = setup([reservation(), reservation({ id: "r2", time: "21:00", guest: { name: "John Roe" } })]);
+    (await screen.findByRole("button", { name: "Review" })).focus();
+
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog");
+    expect(row("Jane Doe")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(writes()).toEqual([]);
+
+    await user.tab();
+    expect(within(row("Jane Doe")).getByRole("button", { name: "Attended" })).toHaveFocus();
+  });
+
   it("says it in Spanish", async () => {
     useUiStore.setState({ locale: "es" });
     const { user } = setup([reservation(), reservation({ id: "r2", guest: { name: "John Roe" } })]);
