@@ -156,7 +156,7 @@ describe("the booking's own time in another zone", () => {
 
     await setZone("Terraza");
 
-    expect(await screen.findByText("20:30 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await screen.findByText("There is no free table in that zone at 20:30. Pick another time or zone.")).toBeInTheDocument();
     expect(await time("20:30")).toBeDisabled();
     expect(await time("20:30")).not.toBeChecked();
     expect(await time("20:30")).toHaveAccessibleName("20:30 current time");
@@ -208,7 +208,7 @@ describe("the booking's own time in another zone", () => {
 
     await setZone("Terraza");
 
-    expect(await screen.findByText("17:15 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await screen.findByText("There is no free table in that zone at 17:15. Pick another time or zone.")).toBeInTheDocument();
     expect(await time("17:15")).toBeDisabled();
     expect(await time("17:15")).not.toBeChecked();
     expect(saveButton()).toBeDisabled();
@@ -232,7 +232,7 @@ describe("the booking's own time in another zone", () => {
 
     await save();
 
-    expect(await screen.findByText("17:15 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await screen.findByText("There is no free table in that zone at 17:15. Pick another time or zone.")).toBeInTheDocument();
     expect(await time("17:15")).toBeDisabled();
     expect(saveButton()).toBeDisabled();
   });
@@ -921,7 +921,7 @@ describe("a refused change of zone alone", () => {
     await save();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Not moved: there is no free table in that zone.");
-    expect(await screen.findByText("20:30 is not free that day. Pick another time.")).toBeInTheDocument();
+    expect(await screen.findByText("There is no free table in that zone at 20:30. Pick another time or zone.")).toBeInTheDocument();
     expect(await time("20:30")).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Zone" })).toHaveFocus();
     expect(saveButton()).toBeDisabled();

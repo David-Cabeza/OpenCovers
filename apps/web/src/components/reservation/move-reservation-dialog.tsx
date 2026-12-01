@@ -222,6 +222,8 @@ export function MoveReservationDialog({
   }, [unoffered]);
 
   const noneFree = options !== null && options.free.size === 0;
+  // The booking's own time on its own night in another zone: only that zone's tables can refuse it (C92).
+  const ownTakenInZone = Boolean(zoneAsked) && onOwnNight && dropped === stored?.time;
 
   const tables = useTables(reservation ? venueId : null).data?.tables ?? [];
   const zones = [...new Set([...tables.map((table) => table.zone), storedZone].filter(Boolean))];
@@ -450,7 +452,9 @@ export function MoveReservationDialog({
                 .join(". ")}
             </p>
             <div aria-live="polite" className="space-y-1 text-sm empty:hidden">
-              {dropped !== null && slot === null && !noneFree && <p>{t("reservation.move.dropped", { time: dropped })}</p>}
+              {dropped !== null && slot === null && !noneFree && (
+                <p>{t(ownTakenInZone ? "reservation.move.droppedInZone" : "reservation.move.dropped", { time: dropped })}</p>
+              )}
               {noneFree && <p>{t("reservation.move.noneFree")}</p>}
               {/* The API's table refusals speak of chosen tables, and say no more than the line above. */}
               {noneFree && firstReason && !SLOT_TAKEN.includes(firstReason.code) && (
