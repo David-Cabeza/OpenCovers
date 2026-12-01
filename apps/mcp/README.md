@@ -27,6 +27,31 @@ The key determines which venues the server can see and which tools it may call. 
 
 Create and revoke keys from the staff app under **Setup → API keys** (venue admins only).
 
+## Try it against the hosted demo
+
+You do not need to run the API. The [hosted demo](https://demo.opencovers.dev) gives you a sandbox restaurant with invented data.
+
+1. Sign in at <https://demo.opencovers.dev>. Needs Node.js 22.9 or newer on your computer.
+2. In the staff app, open **Setup → API keys** and create a key. Choose `write` to make bookings.
+3. Add the server to your host with `OPENCOVERS_BASE_URL` set to `https://demo.opencovers.dev`.
+
+In Claude Code:
+
+```bash
+claude mcp add opencovers \
+  --env OPENCOVERS_API_KEY=your-key \
+  --env OPENCOVERS_BASE_URL=https://demo.opencovers.dev \
+  -- npx -y @opencovers/mcp
+```
+
+In Claude Desktop, use the configuration under [Configure a host](#configure-a-host) with that base URL, then restart the app.
+
+The tools take a `venueId`, and a key cannot list venues. The staff app shows the id when you create the key; give it to your assistant.
+
+Put the key only in the host's configuration, never in a chat. Use invented data: the demo is a sandbox, and it is deleted after 14 days without a sign-in.
+
+The server runs on your computer (stdio). The claude.ai web chat cannot start it, and there is no remote `/mcp` endpoint yet.
+
 ## Configure a host
 
 Claude Desktop (`claude_desktop_config.json`), using the npm package:
