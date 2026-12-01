@@ -30,7 +30,7 @@ pnpm workspace (`apps/*`, `packages/*`):
 | `apps/api` | The engine and HTTP API (`/v1`, auth under `/api`) | Node, Hono, Drizzle, PostgreSQL, Better Auth |
 | `apps/web` | Staff app (agenda, availability, floor plan, setup) | React, Tailwind, shadcn/ui, TanStack Query |
 | `apps/widget` | Guest booking widget; the API writes its page at `/w/{bookingKey}` and serves the build | React, Tailwind, Vite |
-| `apps/mcp` | MCP server, 18 tools over stdio, wraps the HTTP API | `@modelcontextprotocol/sdk` |
+| `apps/mcp` | MCP server, 20 tools over stdio, wraps the HTTP API | `@modelcontextprotocol/sdk` |
 | `apps/site` | Public website at opencovers.dev | React, Vite, Tailwind, static build |
 | `docs/` | Contract (`docs/contract`), ADRs, requirements, brand kit (`docs/brand`) | Markdown, OpenAPI |
 
