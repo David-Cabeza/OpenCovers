@@ -7,7 +7,7 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables, venues } from "../src/db/schema";
 import { dateInTz } from "../src/demo/template";
 import { addKey } from "../src/lib/api-keys";
-import { endOfDate } from "../src/lib/public-waitlist";
+import { linkExpiry } from "../src/lib/public-waitlist";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
 
 const QUARTER = 15 * 60_000;
@@ -71,8 +71,9 @@ describe("toTimestamp around a clock change", () => {
   });
 
   it("takes the next day when the next midnight is skipped, and the first midnight when it repeats", () => {
-    expect(wall(endOfDate("2026-09-05", "America/Santiago").getTime(), "America/Santiago")).toBe("2026-09-06T01:00");
-    expect(endOfDate("2026-10-31", "America/Havana").toISOString()).toBe("2026-11-01T04:00:00.000Z");
+    const midnight = (night: string, timezone: string) => linkExpiry(night, { timezone, dayChangeTime: "00:00" });
+    expect(wall(midnight("2026-09-05", "America/Santiago").getTime(), "America/Santiago")).toBe("2026-09-06T01:00");
+    expect(midnight("2026-10-31", "America/Havana").toISOString()).toBe("2026-11-01T04:00:00.000Z");
   });
 
   it("moves a date by calendar days, not by 24 hours, for the demo agenda", () => {

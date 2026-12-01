@@ -6,11 +6,12 @@ import { db } from "../src/db/client";
 import { services, tables, venues, waitlist, waitlistLinks } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve, type FormChallenge } from "../src/lib/public-challenge";
-import { addDays, localDateTime } from "../src/lib/time";
+import { addDays, nightOf } from "../src/lib/time";
 
 export const TZ = "Europe/Madrid";
-export const today = () => localDateTime(new Date(), TZ).date;
-export const ahead = (days: number) => addDays(today(), days);
+/** The current night of a venue made here (C105): it keeps the default day change of 05:00. */
+export const tonight = () => nightOf(new Date(), "05:00", TZ);
+export const ahead = (days: number) => addDays(tonight(), days);
 export const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
 
 const challengeConfig = challengeConfigFromEnv();

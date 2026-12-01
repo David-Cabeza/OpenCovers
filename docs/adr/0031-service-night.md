@@ -1,10 +1,10 @@
 # ADR-0031: A booking after midnight belongs to its night
 
-- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 4 and 6 built (C99 to C104 pass). Phases 5 and 7 not built.
+- Status: Accepted (owner, 2026-11-30: D1, D2, D3, D5, D6 and D7; D4 was decided earlier with #505). Contract written: C99 to C105. Phases 2 to 6 built (C99 to C105 pass). Phase 7 not built.
 - Date: 2026-11-30
 - Deciders: David Cabeza (owner)
 
-The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. Phase 4 builds the rules by night (C103). Phase 6 builds today as the current night on the public channel (C104). No code of phases 5 and 7 is built.
+The owner agreed on 2026-11-30 that this is designed before it is built, and approved its decisions the same day. Phase 1 puts them in the contract (`docs/contract`, C99 to C105, written as GAP). Phase 2 builds `dayChangeTime` with its warnings, `nightOf` and `nightRange`, the `(venue_id, starts_at)` index and `serviceDate`. Phase 3 builds the night reads and pacing by held interval. Phase 4 builds the rules by night (C103). Phase 6 builds today as the current night on the public channel (C104). Phase 5, built after phase 6, takes the waitlist by night (C105). No code of phase 7 is built.
 
 ## What changes for the restaurant
 
@@ -178,7 +178,14 @@ Note 2026-11-30, phase 6: two things differ from what this record planned.
 - The public shape gains one field, although the plan says phase 6 changes none. The public config carries `currentNight`. Without it the widget takes today from the browser, so between 00:00 and the day-change time it offers a last date that answers `beyond_horizon`, and it cannot work the night out, because the config holds neither `dayChangeTime` nor the night. The field is optional in the contract and says nothing else about the venue. The last bookable night needs no field of its own: it is `currentNight` plus `maxAdvanceDays`.
 - `afterMidnight` no longer drops a date for being before today, neither by the calendar nor by the night. Each start is judged by the create's rules, which already refuse a past one. A date before the current night keeps a start only when a service runs past the day-change time, which with `00:00` is any service past midnight. A create takes such a start, so the read lists it, beside `reason: past_date`.
 
-The widget reads neither change yet. Until it does, its calendar today goes on deciding its first and last date.
+Update 2026-12-01: the widget reads both changes since #520. Its first, default and last dates come from `currentNight`, and without that field from the browser's date.
+
+Note 2026-12-01, phase 5 (section 8), built as planned with these points.
+
+- The leave link's end is worked out at each read from the entry's night and the venue's `dayChangeTime` and time zone, and compared with the database clock. The stored `expires_at` still records the end at the time the link was made, and nothing reads it. So a link made before this phase, or before the venue moved its day change, ends with its night, as C105 now says. As with D7, nothing is rewritten.
+- The caps of the public join (C71) count entries of the current night or later.
+- Not changed, and open: the join still follows the `status` of `/days` (C69), which is stated over starts on the date itself (C98). Once those have all passed, from late evening and after midnight, tonight reads `closed` even when its free tables after midnight run out, and it takes no new join. Entries already made keep working. Offering `full` there changes C63, C98 and C69.
+- A service that opens at 00:00 is listed under the day it opens, while its starts belong to the night before. A join for that date names the later night, so its entry cannot be seated during that service.
 
 ### Plan
 

@@ -20,7 +20,7 @@ vi.mock("../src/lib/mailer", async (original) => ({
 
 import { migrateDb } from "../src/db/migrate";
 import { events, guests, idempotencyKeys, reservations, waitlist, waitlistLinks } from "../src/db/schema";
-import { endOfDate, findWaitlistLink } from "../src/lib/public-waitlist";
+import { findWaitlistLink, linkExpiry } from "../src/lib/public-waitlist";
 import { solve } from "../src/lib/public-challenge";
 import { runRetention } from "../src/lib/retention";
 import { addDays } from "../src/lib/time";
@@ -40,7 +40,7 @@ import {
   snapshot,
   staff,
   staffList,
-  today,
+  tonight,
   TOKEN,
   TZ,
   type Venue,
@@ -72,6 +72,11 @@ async function booking(v: Venue) {
   return (await res.json()).selfServiceToken as string;
 }
 
+const MADRID_NIGHT = { dayChangeTime: "05:00", timezone: TZ };
+
+/** Moves an entry to the night before the current one, which ends its link (C105). */
+const expire = (entryId: string) => db.update(waitlist).set({ date: addDays(tonight(), -1) }).where(eq(waitlist.id, entryId));
+
 /** A venue whose one service is open all day, so a walk-in (a seat) works whenever the test runs. */
 const allDay = () => makeVenue({ services: [{ name: "allday", openStart: "00:00", openEnd: "23:59" }] });
 
@@ -95,7 +100,7 @@ describe("C74 waitlist token and entry read", () => {
       revokedAt: null,
       leaveKey: null,
     });
-    expect(rows[0]!.expiresAt.toISOString()).toBe(endOfDate(ahead(10), TZ).toISOString());
+    expect(rows[0]!.expiresAt.toISOString()).toBe(linkExpiry(ahead(10), MADRID_NIGHT).toISOString());
     // The database refuses a second link for the entry.
     await expect(
       db.insert(waitlistLinks).values({ id: crypto.randomUUID(), venueId: v.id, entryId, secretHash: "0".repeat(64), expiresAt: new Date() }),
@@ -106,10 +111,13 @@ describe("C74 waitlist token and entry read", () => {
     expect(otherSecret).not.toBe(secret);
   });
 
-  it("expires at the end of the entry's date in the venue's time zone", () => {
-    expect(endOfDate("2026-07-01", "Europe/Madrid").toISOString()).toBe("2026-07-01T22:00:00.000Z");
-    expect(endOfDate("2026-12-31", "Europe/Madrid").toISOString()).toBe("2026-12-31T23:00:00.000Z");
-    expect(endOfDate("2026-12-31", "America/New_York").toISOString()).toBe("2027-01-01T05:00:00.000Z");
+  it("expires at the end of the entry's night in the venue's time zone", () => {
+    const end = (night: string, timezone: string, dayChangeTime = "05:00") => linkExpiry(night, { timezone, dayChangeTime }).toISOString();
+    expect(end("2026-07-01", "Europe/Madrid")).toBe("2026-07-02T03:00:00.000Z");
+    expect(end("2026-12-31", "Europe/Madrid")).toBe("2027-01-01T04:00:00.000Z");
+    expect(end("2026-12-31", "America/New_York")).toBe("2027-01-01T10:00:00.000Z");
+    // With 00:00 a night is its calendar date.
+    expect(end("2026-12-31", "Europe/Madrid", "00:00")).toBe("2026-12-31T23:00:00.000Z");
   });
 
   it("reads the guest view, which changes nothing and holds no id, zone, source, consent or name", async () => {
@@ -139,7 +147,7 @@ describe("C74 waitlist token and entry read", () => {
     expect((await staff(v, "POST", `/waitlist/${cancelled.entryId}/cancel`)).status).toBe(200);
     expect((await (await readEntry(cancelled.token)).json()).status).toBe("cancelled");
     const seated = await joined(v, { date: ahead(1) });
-    await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, seated.entryId));
+    await db.update(waitlist).set({ date: tonight() }).where(eq(waitlist.id, seated.entryId));
     expect((await staff(v, "POST", `/waitlist/${seated.entryId}/seat`)).status).toBe(200);
     expect((await (await readEntry(seated.token)).json()).status).toBe("seated");
   });
@@ -153,7 +161,7 @@ describe("C74 waitlist token and entry read", () => {
     const { token } = await joined(v);
     const [linkId, secret] = token.split(".") as [string, string];
     const expired = await joined(v);
-    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(waitlistLinks.id, expired.token.split(".")[0]!));
+    await expire(expired.entryId);
     const left = await joined(v);
     expect((await leave(left.token)).status).toBe(200);
     const erased = await joined(v);
@@ -198,16 +206,6 @@ describe("C74 waitlist token and entry read", () => {
     expect(await findWaitlistLink(db, `${crypto.randomUUID()}.${token.split(".")[1]}`, compare)).toBeNull();
     expect(await findWaitlistLink(db, token, compare)).not.toBeNull();
     expect(calls).toEqual([32, 32]);
-  });
-
-  it("works just before the expiry and fails just after, by the database clock", async () => {
-    const v = await makeVenue();
-    const { token } = await joined(v);
-    const id = token.split(".")[0]!;
-    await db.update(waitlistLinks).set({ expiresAt: sql`now() + interval '1 minute'` }).where(eq(waitlistLinks.id, id));
-    expect((await readEntry(token)).status).toBe(200);
-    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 millisecond'` }).where(eq(waitlistLinks.id, id));
-    await expectLinkInvalid(await readEntry(token));
   });
 
   it("keeps working with online booking off, a rotated key and the waitlist off, and ignores cookies and keys", async () => {
@@ -286,7 +284,7 @@ describe("C75 waitlist leave", () => {
     const a = await joined(v);
     const keyA = crypto.randomUUID();
     expect((await leave(a.token, keyA)).status).toBe(200);
-    await db.update(waitlistLinks).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(waitlistLinks.entryId, a.entryId));
+    await expire(a.entryId);
     await expectLinkInvalid(await leave(a.token, keyA));
     const b = await joined(v);
     const keyB = crypto.randomUUID();
@@ -306,7 +304,7 @@ describe("C75 waitlist leave", () => {
     expect(link!.revokedAt).toBeNull();
     expect((await readEntry(cancelled.token)).status).toBe(200);
     const seated = await joined(v, { date: ahead(2) });
-    await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, seated.entryId));
+    await db.update(waitlist).set({ date: tonight() }).where(eq(waitlist.id, seated.entryId));
     await staff(v, "POST", `/waitlist/${seated.entryId}/seat`);
     expect((await leave(seated.token)).status).toBe(409);
     expect((await (await readEntry(seated.token)).json()).status).toBe("seated");
@@ -343,7 +341,7 @@ describe("C75 waitlist leave", () => {
       expect(leaves.every((r) => r.status === 200 || r.status === 404 || r.status === 409)).toBe(true);
 
       const c = await joined(v, { date: ahead(1) });
-      await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, c.entryId));
+      await db.update(waitlist).set({ date: tonight() }).where(eq(waitlist.id, c.entryId));
       const [left, seat] = await Promise.all([leave(c.token), staff(v, "POST", `/waitlist/${c.entryId}/seat`)]);
       expect([left.status, seat.status].sort()).toEqual([200, 409]);
       const [row] = await db.select().from(waitlist).where(eq(waitlist.id, c.entryId));
@@ -384,15 +382,15 @@ describe("C76 staff waitlist with dates", () => {
     const sameDay = await (await staff(v, "POST", "/waitlist", { partySize: 2 })).json();
     const later = await joined(v, { date: ahead(5) });
     const todays = await joined(v, { date: ahead(6) });
-    await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, todays.entryId));
+    await db.update(waitlist).set({ date: tonight() }).where(eq(waitlist.id, todays.entryId));
     const past = await joined(v, { date: ahead(7) });
-    await db.update(waitlist).set({ date: addDays(today(), -1) }).where(eq(waitlist.id, past.entryId));
+    await db.update(waitlist).set({ date: addDays(tonight(), -1) }).where(eq(waitlist.id, past.entryId));
 
     const plain = await staffList(v);
     expect(plain.body.entries.map((e: { id: string }) => e.id)).toEqual([sameDay.entries[0].id, todays.entryId]);
-    expect((await staffList(v, today())).body).toEqual(plain.body);
+    expect((await staffList(v, tonight())).body).toEqual(plain.body);
     expect((await staffList(v, ahead(5))).body.entries.map((e: { id: string }) => e.id)).toEqual([later.entryId]);
-    expect((await staffList(v, addDays(today(), -1))).body.entries.map((e: { id: string }) => e.id)).toEqual([past.entryId]);
+    expect((await staffList(v, addDays(tonight(), -1))).body.entries.map((e: { id: string }) => e.id)).toEqual([past.entryId]);
     expect((await staffList(v, ahead(5), v.read)).status).toBe(200);
     for (const bad of ["tomorrow", "2026-02-30", "1899-12-31", ""]) {
       const res = await staffList(v, bad);
@@ -411,7 +409,7 @@ describe("C77 seating a dated entry", () => {
     const v = await allDay();
     const future = await joined(v, { date: ahead(4) });
     const past = await joined(v, { date: ahead(5) });
-    await db.update(waitlist).set({ date: addDays(today(), -1) }).where(eq(waitlist.id, past.entryId));
+    await db.update(waitlist).set({ date: addDays(tonight(), -1) }).where(eq(waitlist.id, past.entryId));
     const key = crypto.randomUUID();
     for (const e of [future, past]) {
       const res = await staff(v, "POST", `/waitlist/${e.entryId}/seat`, undefined, key);
@@ -427,7 +425,7 @@ describe("C77 seating a dated entry", () => {
     expect((await staff(v, "POST", `/waitlist/${sameDay.id}/seat`, undefined, key)).status).toBe(200);
     // Today's public entry seats like any other, and its guest view reads seated.
     const todays = await joined(v, { date: ahead(1) });
-    await db.update(waitlist).set({ date: today() }).where(eq(waitlist.id, todays.entryId));
+    await db.update(waitlist).set({ date: tonight() }).where(eq(waitlist.id, todays.entryId));
     expect((await staff(v, "POST", `/waitlist/${todays.entryId}/seat`)).status).toBe(200);
     expect((await (await readEntry(todays.token)).json()).status).toBe("seated");
     // The status check comes first: a cancelled future entry is still invalid_transition.
@@ -448,8 +446,8 @@ describe("C78 retention and erasure of public waitlist entries", () => {
     const elsewhere = await joined(other, { date: ahead(5) });
     const sameDay = await (await staff(v, "POST", "/waitlist", { partySize: 2, guest: { name: "Eva", contact: nextContact() } })).json();
 
-    // Just before the local midnight that ends the date the entries stay; just after, they go.
-    const end = endOfDate(date, TZ);
+    // Just before the end of the night the entries stay; just after, they go.
+    const end = linkExpiry(date, MADRID_NIGHT);
     await runRetention(db, new Date(end.getTime() - 60_000));
     expect(await entriesOf(v.id)).toHaveLength(4);
     await runRetention(db, new Date(end.getTime() + 60_000));
@@ -467,7 +465,7 @@ describe("C78 retention and erasure of public waitlist entries", () => {
     // Bounded batches, and overlapping runs delete each entry once.
     const many = await makeVenue();
     for (let i = 0; i < 6; i++) await joined(many, { date: ahead(8) });
-    await db.update(waitlist).set({ date: addDays(today(), -2) }).where(eq(waitlist.venueId, many.id));
+    await db.update(waitlist).set({ date: addDays(tonight(), -2) }).where(eq(waitlist.venueId, many.id));
     await runRetention(db, new Date(), { size: 2, perRun: 2 });
     expect((await entriesOf(many.id)).length).toBe(2);
     await Promise.all([runRetention(db, new Date(), { size: 1, perRun: 5 }), runRetention(db, new Date(), { size: 1, perRun: 5 })]);

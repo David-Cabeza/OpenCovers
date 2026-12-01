@@ -5,7 +5,7 @@ import * as schema from "../db/schema";
 import { claimKey } from "./idempotency";
 import type { Origin } from "./origin";
 import { boundLockWaits, isLockFailure, walkIn, type WriteErrorCode } from "./reservations";
-import { localDateTime } from "./time";
+import { nightOf } from "./time";
 import { enforceSandboxCap } from "../demo/limits";
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -21,7 +21,7 @@ export interface WaitlistEntry {
   status: string;
   reservationId: string | null;
   createdAt: string;
-  /** The local date a guest asked for through the public join, or null for the same-day queue (C76). */
+  /** The night a guest asked for through the public join, or null for the same-day queue (C76, C105). */
   date: string | null;
   windowStart: string | null;
   windowEnd: string | null;
@@ -65,10 +65,14 @@ function toEntry(row: typeof waitlist.$inferSelect): WaitlistEntry {
   };
 }
 
-/** Today's date in the venue's time zone, or null for an unknown venue. */
-export async function venueToday(db: Db | DbTx, venueId: string): Promise<string | null> {
-  const venue = (await db.select({ timezone: venues.timezone }).from(venues).where(eq(venues.id, venueId)).limit(1))[0];
-  return venue ? localDateTime(new Date(), venue.timezone).date : null;
+/** Today on the waitlist is the venue's current night (C105). Null for an unknown venue. */
+async function currentNight(db: Db | DbTx, venueId: string): Promise<string | null> {
+  const [venue] = await db
+    .select({ timezone: venues.timezone, dayChangeTime: venues.dayChangeTime })
+    .from(venues)
+    .where(eq(venues.id, venueId))
+    .limit(1);
+  return venue ? nightOf(new Date(), venue.dayChangeTime, venue.timezone) : null;
 }
 
 export async function addWaitlist(
@@ -108,12 +112,13 @@ export async function addWaitlist(
 }
 
 /**
- * The waiting entries, oldest first (C76). Without `date`, or with today's, the same-day queue (a null date) and
- * today's entries; with another date, only the entries of that date.
+ * The waiting entries, oldest first (C76). Without `date`, or with the current night, the same-day queue (a null
+ * date) and tonight's entries; with another date, only the entries of that date.
  */
 export async function listWaitlist(db: Db, venueId: string, date?: string): Promise<WaitlistEntry[]> {
-  const today = (await venueToday(db, venueId)) ?? localDateTime(new Date()).date;
-  const day = date ?? today;
+  const tonight = await currentNight(db, venueId);
+  if (tonight === null) return [];
+  const day = date ?? tonight;
   const rows = await db
     .select()
     .from(waitlist)
@@ -121,7 +126,7 @@ export async function listWaitlist(db: Db, venueId: string, date?: string): Prom
       and(
         eq(waitlist.venueId, venueId),
         eq(waitlist.status, "waiting"),
-        day === today ? or(isNull(waitlist.date), eq(waitlist.date, day)) : eq(waitlist.date, day),
+        day === tonight ? or(isNull(waitlist.date), eq(waitlist.date, day)) : eq(waitlist.date, day),
       ),
     )
     .orderBy(waitlist.createdAt, waitlist.id);
@@ -155,8 +160,8 @@ export async function seatWaitlist(
       return { ok: false, code: "invalid_request" };
     }
     if (row.status !== "waiting") return { ok: false, code: "invalid_transition" };
-    // A seat is a walk-in now, so only today's queue seats: an entry for another date stays waiting (C77, Q8).
-    if (row.date !== null && row.date !== (await venueToday(tx, venueId))) return { ok: false, code: "invalid_transition" };
+    // A seat is a walk-in now, so only tonight's queue seats: an entry for another night stays waiting (C77, C105).
+    if (row.date !== null && row.date !== (await currentNight(tx, venueId))) return { ok: false, code: "invalid_transition" };
 
     const result = await walkIn(
       tx,

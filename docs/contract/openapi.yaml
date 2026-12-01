@@ -50,9 +50,7 @@ info:
     GAP, or PARTIAL when a first step is built, in
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
-    says, so a client must not send it. The service night of
-    docs/adr/0031-service-night.md that is not built (C105) is planned this
-    way.
+    says, so a client must not send it. Nothing is planned this way today.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
     and `/r`, which are served at the root of the widget origin.
@@ -802,27 +800,19 @@ paths:
         staff added it, the same-day queue (ADR-0021, section 3, C76).
 
         Without `date`, the answer is the waiting entries whose `date` is
-        null or today in the venue's time zone, so staff see today's queue
-        as before. With `date`, it is the waiting entries of that date, and
-        when that date is today also the entries with a null `date`, so the
-        answer for today is the same with or without the filter. A `date`
+        null or the current night (C100, C105): today in the venue's time
+        zone, or the day before until its `dayChangeTime`. With `date`, it
+        is the waiting entries of that date, and when that date is the
+        current night also the entries with a null `date`, so the answer
+        for tonight is the same with or without the filter. A `date`
         that breaks the date rules of C61 fails with `invalid_request`.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - name: date
           in: query
           required: false
-          description: A local date, `YYYY-MM-DD`. Without it, today and the entries with no date.
+          description: A night, `YYYY-MM-DD`. Without it, the current night and the entries with no date.
           schema: { type: string, format: date }
-      x-planned:
-        cases: [C105]
-        adr: docs/adr/0031-service-night.md
-        description: |
-          Not built. Today is the calendar date in the venue's time zone. Once
-          built, a dated entry's `date` names a night (C100) and today is the
-          current night, so after midnight and before the venue's
-          `dayChangeTime` the list without `date` still holds the entries of the
-          night that is running.
       responses:
         "200":
           description: The waiting entries
@@ -879,8 +869,10 @@ paths:
         of another kind of write, fails with `invalid_request`. An entry that
         is no longer waiting fails with `invalid_transition`.
 
-        Only an entry whose `date` is null or today in the venue's time zone
-        can be seated. An entry for another date, earlier or later, fails
+        Only an entry whose `date` is null or the current night (C100, C105)
+        can be seated, so an entry for Friday seats at 00:30 on Saturday
+        before the venue's `dayChangeTime`, as a walk-in stored with
+        Saturday's date. An entry for another night, earlier or later, fails
         with `invalid_transition` and stays `waiting`, with nothing written.
         Seating is still a walk-in now (C59, C77). For a future date staff
         book with the staff create and then remove the entry with
@@ -895,14 +887,6 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/NoFields" }
-      x-planned:
-        cases: [C105]
-        adr: docs/adr/0031-service-night.md
-        description: |
-          Not built. Today an entry must be dated null or today's calendar date.
-          Once built, it must be dated null or the current night (C100), so an
-          entry for Friday seats at 00:30 on Saturday before the venue's
-          `dayChangeTime`, as a walk-in stored with Saturday's date.
       responses:
         "200":
           description: The new reservation
@@ -3365,7 +3349,7 @@ paths:
         public entries per contact in the venue, at most 1 per contact per
         date, and at most 50 open public entries per date in the venue. An
         open public entry is a `waiting` entry with `source` `widget` whose
-        date is today or later. A join over any cap fails with
+        date is the current night (C100, C105) or later. A join over any cap fails with
         `waitlist_unavailable` and writes nothing, the same answer as a
         closed date, so the answer does not say which cap was reached
         (C71).
@@ -3441,7 +3425,7 @@ paths:
         expired or revoked link, a link whose entry was erased or deleted by
         retention, and a booking token all fail with `404` and
         `self_service_link_invalid`, the same body and headers. The link
-        expires at the end of the entry's date in the venue's time zone.
+        expires at the end of the entry's night (C105).
         Reading works in every status until then, also after staff seat or
         cancel the entry, and after online booking is turned off or the
         booking key rotated. Every answer, a failure included, sends
@@ -5090,7 +5074,7 @@ components:
           type: string
           format: date
           nullable: true
-          description: The local date the guest asked for, or null for the same-day queue. Null on every entry staff add.
+          description: The night (C100) the guest asked for, or null for the same-day queue. Null on every entry staff add.
         windowStart:
           type: string
           nullable: true
@@ -5110,14 +5094,6 @@ components:
             `staff` for an entry added with `waitlist.add` (and every entry
             made before this field), `widget` for one from
             `public.joinWaitlist`.
-      x-planned:
-        cases: [C105]
-        adr: docs/adr/0031-service-night.md
-        description: |
-          Not built. Today a dated entry's `date` is a calendar date and today
-          is the calendar date. Once built, the `date` of a public entry names a
-          night (C100), and the staff list, the seat, the leave link's expiry,
-          retention and the caps of C71 read today as the current night.
 
     WaitlistEntries:
       type: object
@@ -6671,14 +6647,7 @@ components:
         linkExpiresAt:
           type: string
           format: date-time
-          description: The end of the entry's date in the venue's time zone. From then on the link fails with `self_service_link_invalid`.
-      x-planned:
-        cases: [C105]
-        adr: docs/adr/0031-service-night.md
-        description: |
-          Not built. Today the link expires at the local midnight that ends
-          `date`. Once built, it expires at the end of the entry's night, at the
-          venue's `dayChangeTime` on the next calendar date.
+          description: The end of the entry's night (C105), the venue's `dayChangeTime` on the calendar date after `date`. From then on the link fails with `self_service_link_invalid`.
 
     PublicWaitlistJoined:
       type: object
