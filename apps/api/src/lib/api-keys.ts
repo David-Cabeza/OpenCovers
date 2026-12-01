@@ -1,6 +1,6 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { apiKeys, grants } from "../db/schema";
+import { apiKeys, grants, venues } from "../db/schema";
 import * as schema from "../db/schema";
 import { sha256Hex } from "./reservations";
 import { enforceSandboxCap } from "../demo/limits";
@@ -102,6 +102,28 @@ export async function authenticate(
   )[0];
   if (!granted) return { ok: false, reason: "venue_not_found" };
   return { ok: true, principal: row.principal, role: row.role as Role, keyId: keyIdOf(hash) };
+}
+
+export type KeyVenue = { id: string; name: string; timezone: string; enabled: boolean; role: Role };
+
+/**
+ * The venues a key may act on (C106, ADR-0033), or null for an unknown key. A `*` grant reaches every venue, so it
+ * lists them all. A grant that names no existing venue lists nothing, and only the key's own grants are read.
+ */
+export async function listKeyVenues(db: Db, key: string): Promise<KeyVenue[] | null> {
+  const hash = await sha256Hex(key);
+  const [row] = await db.select({ role: apiKeys.role }).from(apiKeys).where(eq(apiKeys.hash, hash)).limit(1);
+  if (!row) return null;
+  const granted = (await db.select({ venueId: grants.venueId }).from(grants).where(eq(grants.keyHash, hash))).map(
+    (g) => g.venueId,
+  );
+  if (granted.length === 0) return [];
+  const rows = await db
+    .select({ id: venues.id, name: venues.name, timezone: venues.timezone, enabled: venues.enabled })
+    .from(venues)
+    .where(granted.includes("*") ? undefined : inArray(venues.id, granted))
+    .orderBy(asc(venues.name), asc(venues.id));
+  return rows.map((v) => ({ ...v, role: row.role as Role }));
 }
 
 /** The instance-wide key routes act on every venue, so they need an `admin` key that holds the all-venues grant. */

@@ -10,6 +10,7 @@ import {
   authenticate,
   authenticateAdmin,
   listKeys,
+  listKeyVenues,
   listVenueKeys,
   revokeKey,
   revokeVenueKey,
@@ -665,6 +666,12 @@ const adminOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 app.get("/v1/venues", async (c) => {
+  // A key, with or without a cookie, is answered for the key, as on the venue routes (C106).
+  const key = c.req.header("apikey");
+  if (key) {
+    const venues = await listKeyVenues(db, key);
+    return venues ? c.json({ venues }) : error(c, "unauthorized");
+  }
   const user = await sessionUser(c);
   if (!user) return error(c, "unauthorized");
   const venues = await listVenuesForUser(db, user.id);
