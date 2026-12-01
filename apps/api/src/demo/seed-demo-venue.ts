@@ -16,7 +16,7 @@
 // OWNER_NAME, MEMBER_EMAIL, MEMBER_PASSWORD. The default passwords is a local-development value that is public in the
 // source. Every guest is invented and uses an example.com address.
 import { randomUUID } from "node:crypto";
-import { DEMO_TEMPLATE, planReservations, settle, templateServices, timeInTz } from "./template";
+import { DEMO_TEMPLATE, planReservations, settle, templateServices, type PlannedReservation } from "./template";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const EMAIL = process.env.EMAIL ?? "demo@opencovers.test";
@@ -27,7 +27,6 @@ const MEMBER_EMAIL = process.env.MEMBER_EMAIL ?? "andres.roca@example.com";
 const MEMBER_PASSWORD = process.env.MEMBER_PASSWORD ?? "demo-member-123";
 const PENDING_INVITE_EMAIL = DEMO_TEMPLATE.pendingInvitation.email;
 const VENUE_NAME = DEMO_TEMPLATE.venue.name;
-const TZ = DEMO_TEMPLATE.venue.timezone;
 const ALLDAY = process.env.ALLDAY === "1";
 
 if (process.env.NODE_ENV === "production") {
@@ -78,8 +77,6 @@ function soft(r: Reply, what: string): Json | null {
   if (r.status >= 400) console.warn(`  skipped ${what}: ${r.status} ${r.json?.code ?? r.text.slice(0, 120)}`);
   return r.status < 400 ? (r.json ?? {}) : null;
 }
-
-const nowHHMM = () => timeInTz(TZ);
 
 try {
   await fetch(BASE + "/health");
@@ -152,7 +149,7 @@ const onlineBooking = soft(
   "online booking",
 );
 
-const created: { id: string; time: string; partySize: number; day: number; seated?: boolean }[] = [];
+const created: (PlannedReservation & { id: string })[] = [];
 for (const p of planReservations(DEMO_TEMPLATE)) {
   const out = soft(
     await api("POST", `${V}/reservations`, {
@@ -167,10 +164,10 @@ for (const p of planReservations(DEMO_TEMPLATE)) {
     }),
     `reservation ${p.date} ${p.time}`,
   );
-  if (out) created.push({ id: out.id, time: out.time, partySize: out.partySize, day: p.day, seated: p.seated });
+  if (out) created.push({ ...p, id: out.id });
 }
 
-for (const s of settle(created, nowHHMM())) {
+for (const s of settle(DEMO_TEMPLATE, created)) {
   const path = `${V}/reservations/${created[s.index]!.id}`;
   if (s.action === "cancel") soft(await api("POST", `${path}/cancel`, { key: true }), "cancel");
   else if (s.action === "modify") soft(await api("POST", `${path}/modify`, { key: true, body: { partySize: s.partySize } }), "modify");

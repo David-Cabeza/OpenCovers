@@ -26,8 +26,8 @@ import {
   planReservations,
   settle,
   templateServices,
-  timeInTz,
   type DemoTemplate,
+  type PlannedReservation,
 } from "./template";
 
 export interface Sandbox {
@@ -39,7 +39,6 @@ export interface Sandbox {
 
 export interface ProvisionOptions {
   template?: DemoTemplate;
-  now?: Date;
   /** `https` origin of the demo host. It becomes the only allowed origin of the sandbox's widget. */
   origin?: string | null;
 }
@@ -137,8 +136,7 @@ async function build(
   template: DemoTemplate,
   options: ProvisionOptions,
 ): Promise<string | null> {
-  const now = options.now ?? new Date();
-  const tz = template.venue.timezone;
+  const now = new Date();
 
   for (const service of templateServices(template, false)) {
     must(await upsertService(db, venueId, service), `service ${service.name}`);
@@ -173,7 +171,7 @@ async function build(
   const online = must(await setOnlineBooking(db, venueId, booking), "online booking");
 
   const plan = planReservations(template, now);
-  const created: { id: string; day: number; time: string; partySize: number; seated?: boolean }[] = [];
+  const created: (PlannedReservation & { id: string })[] = [];
   for (const [n, p] of plan.entries()) {
     const result: WriteResult = await createReservation(
       db,
@@ -193,10 +191,10 @@ async function build(
       `demo-${venueId}-create-${n}`,
     );
     // A slot the engine refuses (a service is not open at that time of day) is skipped, as the HTTP seed does.
-    if (result.ok) created.push({ id: result.id, day: p.day, time: p.time, partySize: p.partySize, seated: p.seated });
+    if (result.ok) created.push({ ...p, id: result.id });
   }
 
-  for (const [n, s] of settle(created, timeInTz(tz, now)).entries()) {
+  for (const [n, s] of settle(template, created, now).entries()) {
     const res = created[s.index]!;
     const key = `demo-${venueId}-settle-${n}`;
     if (s.action === "cancel") await cancelReservation(db, venueId, res.id, key, null);
