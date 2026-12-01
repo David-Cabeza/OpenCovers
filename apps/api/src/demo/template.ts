@@ -3,10 +3,11 @@
 // object, so the demo cannot drift from the engine: a feature that adds a screen or a setting adds it here.
 //
 // Bodies (`publicProfile`, `onlineBooking`, `config`) have the shape of the matching HTTP request. Dates are never
-// written down. `planReservations` derives them from the day of provisioning. Every guest is invented and uses an
-// example.com address.
+// written down. `planReservations` derives them from the night running at provisioning (ADR-0031). A time before
+// `config.dayChangeTime` is on the calendar date after its night. Every guest is invented and uses an example.com
+// address.
 
-import { addDays, localDateTime, nightOf } from "../lib/time";
+import { addDays, nightOf, toTimestamp } from "../lib/time";
 
 export interface ServiceTemplate {
   name: string;
@@ -52,7 +53,7 @@ export interface DemoTemplate {
   publicProfile: Record<string, unknown>;
   onlineBooking: Record<string, unknown>;
   guests: GuestTemplate[];
-  /** Booking times, party sizes and the number of days ahead (today included) the agenda is filled for. */
+  /** Booking times, party sizes and the number of nights (the one running included) the agenda is filled for. */
   slots: string[];
   parties: number[];
   bookingDays: number;
@@ -63,10 +64,15 @@ export interface DemoTemplate {
   walkIn: { name: string; partySize: number };
   /**
    * One evening on which every table is taken, so Availability shows a time that is not free for any party size and
-   * the tour can show the no-double-booking rule. `day` is days from today; the bookings that would overlap it are
-   * left out of the plan.
+   * the tour can show the no-double-booking rule. `day` is nights from the one running; the bookings that would
+   * overlap it are left out of the plan.
    */
   fullService: { day: number; time: string; guestName: string; commentary: string; clearMinutes: number };
+  /**
+   * Late bookings of the night running, on both sides of midnight. Each is seated once its time has passed and stays
+   * so, and stays `booked` until then.
+   */
+  lateTonight: { name: string; local: string; time: string; partySize: number }[];
   /**
    * Bookings of the night before the one running that nobody closed, so the agenda shows its notice. Each stays
    * `booked`, or `seated` when `seated` is true.
@@ -79,7 +85,7 @@ export const DEMO_TEMPLATE: DemoTemplate = {
   venue: { name: "La Taberna del Faro", timezone: "Europe/Madrid" },
   services: [
     { name: "Comidas", openStart: "13:00", openEnd: "16:30", minPartySize: 1, maxPartySize: 10 },
-    { name: "Cenas", openStart: "20:00", openEnd: "23:30", minPartySize: 1, maxPartySize: 12 },
+    { name: "Cenas", openStart: "20:00", openEnd: "01:00", minPartySize: 1, maxPartySize: 12 },
   ],
   allDayService: { name: "Todo el día", openStart: "09:00", openEnd: "23:45", minPartySize: 1, maxPartySize: 12 },
   tables: [
@@ -158,8 +164,14 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { name: "Cristina Nieto", local: "cristina.nieto", partySize: 2 },
   ],
   walkIn: { name: "Mesa de barra", partySize: 2 },
-  // Tomorrow at 21:00 (the tour names it). `clearMinutes` is wider than the longest turn time, so nothing else holds a table.
+  // Tomorrow at 21:00, the night after the current one (the tour names it). `clearMinutes` is wider than the longest
+  // turn time, so nothing else holds a table.
   fullService: { day: 1, time: "21:00", guestName: "Cena de empresa", commentary: "Ejemplo de servicio completo", clearMinutes: 150 },
+  lateTonight: [
+    { name: "Rocío Navarro", local: "rocio.navarro", time: "23:30", partySize: 4 },
+    { name: "Iván Cordero", local: "ivan.cordero", time: "00:15", partySize: 2 },
+    { name: "Nuria Esteban", local: "nuria.esteban", time: "00:30", partySize: 3 },
+  ],
   unclosed: [
     { name: "Manuel Rivas", local: "manuel.rivas", time: "20:30", partySize: 2, seated: false },
     { name: "Beatriz Soto", local: "beatriz.soto", time: "21:00", partySize: 4, seated: true },
@@ -172,37 +184,36 @@ export function templateServices(template: DemoTemplate, allDay: boolean): Servi
   return allDay ? [template.allDayService] : template.services;
 }
 
-/** The calendar date `offsetDays` from `now` in `timeZone`, as YYYY-MM-DD. */
-export function dateInTz(timeZone: string, offsetDays: number, now: Date = new Date()): string {
-  return addDays(localDateTime(now, timeZone).date, offsetDays);
-}
-
-/** The wall-clock time in `timeZone`, as HH:MM. */
-export function timeInTz(timeZone: string, now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+/** The night `offset` nights from the one running at `now` (ADR-0031). The staff app's "today" is offset 0. */
+export function nightAhead(template: DemoTemplate, offset: number, now: Date = new Date()): string {
+  return addDays(nightOf(now, template.config.dayChangeTime, template.venue.timezone), offset);
 }
 
 export interface PlannedReservation {
-  /** 0 is today, negative is before it. */
+  /** Nights from the one running: 0 is tonight, negative is before it. */
   day: number;
+  /** The calendar date of `time`, as a create takes it: for a time after midnight, the day after its night. */
   date: string;
   time: string;
   partySize: number;
   guestName: string;
   contact: string;
   commentary: string;
-  /** For a past booking: it is seated and left that way. */
+  /** Set on a booking settled by name: `true` seats it once its time has passed, `false` leaves it `booked`. */
   seated?: boolean;
 }
 
-/** The bookings that fill the agenda, relative to `now`. Deterministic: the same day gives the same plan. */
+/** The bookings that fill the agenda, relative to `now`. Deterministic: the same night gives the same plan. */
 export function planReservations(template: DemoTemplate, now: Date = new Date()): PlannedReservation[] {
   const plan: PlannedReservation[] = [];
   const full = template.fullService;
   const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const on = (day: number, time: string) => {
+    const night = nightAhead(template, day, now);
+    return { day, date: time < template.config.dayChangeTime ? addDays(night, 1) : night, time };
+  };
   let g = 0;
   for (let day = 0; day < template.bookingDays; day += 1) {
-    const date = dateInTz(template.venue.timezone, day, now);
     template.slots.forEach((time, i) => {
       if ((i + day) % 2 === 1 && day > 0) return;
       if (day === full.day && Math.abs(minutes(time) - minutes(full.time)) < full.clearMinutes) return;
@@ -210,9 +221,7 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
       const partySize = template.parties[g % template.parties.length]!;
       g += 1;
       plan.push({
-        day,
-        date,
-        time,
+        ...on(day, time),
         partySize,
         guestName: guest.name,
         contact: `${guest.local}@example.com`,
@@ -221,36 +230,27 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
     });
   }
   // One booking per table, each as large as its table, so no table is left for anyone else at that time.
-  const date = dateInTz(template.venue.timezone, full.day, now);
   [...template.tables]
     .sort((a, b) => b.seats - a.seats)
     .forEach((table, n) => {
       plan.push({
-        day: full.day,
-        date,
-        time: full.time,
+        ...on(full.day, full.time),
         partySize: table.seats,
         guestName: `${full.guestName} ${n + 1}`,
         contact: `cena.empresa.${n + 1}@example.com`,
         commentary: full.commentary,
       });
     });
-  // Counted from the night running, not from today: until the day change, yesterday's date is still tonight.
-  const today = dateInTz(template.venue.timezone, 0, now);
-  const lastNightIsYesterday = nightOf(now, template.config.dayChangeTime, template.venue.timezone) === today;
-  const day = lastNightIsYesterday ? -1 : -2;
-  for (const u of template.unclosed) {
-    plan.push({
-      day,
-      date: addDays(today, day),
-      time: u.time,
-      partySize: u.partySize,
-      guestName: u.name,
-      contact: `${u.local}@example.com`,
-      commentary: "",
-      seated: u.seated,
-    });
-  }
+  const named = (day: number, b: DemoTemplate["lateTonight"][number], seated: boolean): PlannedReservation => ({
+    ...on(day, b.time),
+    partySize: b.partySize,
+    guestName: b.name,
+    contact: `${b.local}@example.com`,
+    commentary: "",
+    seated,
+  });
+  for (const late of template.lateTonight) plan.push(named(0, late, true));
+  for (const u of template.unclosed) plan.push(named(-1, u, u.seated));
   return plan;
 }
 
@@ -259,19 +259,23 @@ export type Settlement =
   | { index: number; action: "modify"; partySize: number };
 
 /**
- * What happened to the bookings already past today (`created` are the ones that exist, in plan order), the seating
- * of the earlier ones marked `seated`, and one change to a booking tomorrow, so the trace of a booking shows more
- * than its creation.
+ * What happened to the bookings of tonight and earlier whose time has passed at `now` (`created` are the ones that
+ * exist, in plan order), the seating of those marked `seated`, and one change to a booking of tomorrow, so the trace
+ * of a booking shows more than its creation. A booking that has not started stays `booked`.
  */
 export function settle(
-  created: readonly { day: number; time: string; partySize: number; seated?: boolean }[],
-  nowHHMM: string,
+  template: DemoTemplate,
+  created: readonly Pick<PlannedReservation, "day" | "date" | "time" | "partySize" | "seated">[],
+  now: Date = new Date(),
 ): Settlement[] {
   const out: Settlement[] = [];
   let n = 0;
   created.forEach((res, index) => {
-    if (res.day < 0 && res.seated) out.push({ index, action: "seated" });
-    if (res.day !== 0 || res.time >= nowHHMM) return;
+    if (res.day > 0 || toTimestamp(res.date, res.time, template.venue.timezone) >= now) return;
+    if (res.seated !== undefined) {
+      if (res.seated) out.push({ index, action: "seated" });
+      return;
+    }
     if (n % 5 === 4) out.push({ index, action: "no_show" });
     else if (n % 5 === 3) out.push({ index, action: "cancel" });
     else {

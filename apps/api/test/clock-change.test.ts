@@ -5,7 +5,7 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, services, tables, venues } from "../src/db/schema";
-import { dateInTz } from "../src/demo/template";
+import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
 import { addKey } from "../src/lib/api-keys";
 import { linkExpiry } from "../src/lib/public-waitlist";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
@@ -79,7 +79,7 @@ describe("toTimestamp around a clock change", () => {
   it("moves a date by calendar days, not by 24 hours, for the demo agenda", () => {
     // 23:30 on 27 March in Madrid. 24 hours later is 00:30 on the 29th.
     const now = new Date("2027-03-27T22:30:00Z");
-    expect(dateInTz("Europe/Madrid", 1, now)).toBe("2027-03-28");
+    expect(nightAhead(DEMO_TEMPLATE, 1, now)).toBe("2027-03-28");
   });
 });
 

@@ -33,7 +33,7 @@ import { provisionSandbox } from "../src/demo/provision";
 import { purgeVenue } from "../src/demo/purge";
 import { demoSettings, poolSettings, sandboxLimits } from "../src/demo/settings";
 import { CHALLENGE_HEADER, SOLUTION_HEADER, magicLinkChallenges } from "../src/demo/magic-link-challenge";
-import { DEMO_TEMPLATE, dateInTz } from "../src/demo/template";
+import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
 import { blocklistKeys } from "../src/lib/blocklist";
 import { addToBlocklist } from "../src/lib/blocklist";
 import { addVenueKey } from "../src/lib/api-keys";
@@ -484,7 +484,7 @@ describe("F6: caps count inside the transaction", () => {
     const [{ n: existing }] = await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venueId));
     vi.stubEnv("DEMO_MAX_RESERVATIONS", String(existing! + 4));
     vi.stubEnv("DEMO_MAX_GUESTS", "1000");
-    const date = dateInTz(DEMO_TEMPLATE.venue.timezone, 4);
+    const date = nightAhead(DEMO_TEMPLATE, 4);
     const results = await Promise.all(
       Array.from({ length: 30 }, (_, i) =>
         createReservation(db, venueId, { date, time: i % 2 ? "21:00" : "21:30", partySize: 1, guestName: "G", guestContact: `c${i}@example.com`, overbook: true } as never, `race-${i}`),
@@ -501,7 +501,7 @@ describe("F6: caps count inside the transaction", () => {
     const [{ n: known }] = await db.select({ n: count() }).from(guests).where(eq(guests.venueId, venueId));
     vi.stubEnv("DEMO_MAX_GUESTS", String(known! + 3));
     vi.stubEnv("DEMO_MAX_RESERVATIONS", "1000");
-    const date = dateInTz(DEMO_TEMPLATE.venue.timezone, 4);
+    const date = nightAhead(DEMO_TEMPLATE, 4);
     await Promise.all(
       Array.from({ length: 12 }, (_, i) =>
         createReservation(db, venueId, { date, time: i % 2 ? "21:00" : "21:30", partySize: 1, guestName: "G", guestContact: `new${i}@example.com` }, `g-${i}`),

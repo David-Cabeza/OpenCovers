@@ -39,7 +39,7 @@ import {
 import { provisionSandbox } from "../src/demo/provision";
 import { purgeVenue, VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { demoSettings } from "../src/demo/settings";
-import { DEMO_TEMPLATE, dateInTz } from "../src/demo/template";
+import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
 import { enabledLocales, LOCALES } from "../src/lib/online-booking";
 import { notifyReservation } from "../src/lib/notifications";
 import {
@@ -52,7 +52,7 @@ import {
 } from "../src/lib/public-challenge";
 import { createRateLimiter, DEFAULT_RULES, rateLimitConfigFromEnv, rulesFor } from "../src/lib/rate-limit";
 import { createReservation } from "../src/lib/reservations";
-import { addDays, nightOf, toTimestamp } from "../src/lib/time";
+import { addDays, nightOf, toTimestamp, localDateTime } from "../src/lib/time";
 import { setConfig } from "../src/lib/venue";
 
 const DEMO_ENV = { DEMO_MODE: "1" };
@@ -78,6 +78,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -193,7 +194,7 @@ describe("sandbox provisioning", () => {
     expect((await db.select().from(tables).where(eq(tables.venueId, venueId))).length).toBe(DEMO_TEMPLATE.tables.length);
 
     // Every screen has data: agenda for tomorrow, floor plan, waitlist, team.
-    const tomorrow = dateInTz(DEMO_TEMPLATE.venue.timezone, 1);
+    const tomorrow = nightAhead(DEMO_TEMPLATE, 1);
     const agenda = await app.request(`/v1/venues/${venueId}/agenda?date=${tomorrow}`, json(cookie));
     expect(agenda.status).toBe(200);
     expect(((await agenda.json()) as { reservations: unknown[] }).reservations.length).toBeGreaterThan(0);
@@ -236,7 +237,7 @@ describe("sandbox provisioning", () => {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({
-        date: dateInTz(DEMO_TEMPLATE.venue.timezone, 2),
+        date: nightAhead(DEMO_TEMPLATE, 2),
         time: "21:15",
         partySize: 2,
         guest: { name: "Visitante", contact: email },
@@ -261,12 +262,15 @@ describe("sandbox provisioning", () => {
       const { timezone } = DEMO_TEMPLATE.venue;
       const { account, cookie } = await signInWithMagicLink(freshEmail());
       await purgeVenue(db, (await sandboxOf(account.email))!.venueId);
-      const now = toTimestamp(dateInTz(timezone, 0), clock, timezone);
+      const now = toTimestamp(localDateTime(new Date(), timezone).date, clock, timezone);
+      // The whole build reads one clock, the walk-in included, whatever time the tests run at.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(now);
       sent.length = 0;
       const mailed = vi.fn(async () => new Response("{}", { status: 200 }));
       vi.stubGlobal("fetch", mailed);
 
-      const { venueId } = await provisionSandbox(db, account.id, { now });
+      const { venueId } = await provisionSandbox(db, account.id);
 
       const night = nightOf(now, DEMO_TEMPLATE.config.dayChangeTime, timezone);
       const res = await app.request(
@@ -319,7 +323,7 @@ describe("sandbox provisioning", () => {
     const b = await signInWithMagicLink(freshEmail());
     const [sa, sb] = [await sandboxOf(a.account.email), await sandboxOf(b.account.email)];
     expect(sa!.venueId).not.toBe(sb!.venueId);
-    const other = await app.request(`/v1/venues/${sb!.venueId}/agenda?date=${dateInTz("Europe/Madrid", 1)}`, json(a.cookie));
+    const other = await app.request(`/v1/venues/${sb!.venueId}/agenda?date=${nightAhead(DEMO_TEMPLATE, 1)}`, json(a.cookie));
     expect(other.status).toBe(404);
   });
 
@@ -632,7 +636,7 @@ describe("abuse limits", () => {
     const [{ n: existing }] = await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venueId));
     vi.stubEnv("DEMO_MAX_RESERVATIONS", String(existing! + 1));
     const input = (time: string) => ({
-      date: dateInTz(DEMO_TEMPLATE.venue.timezone, 5),
+      date: nightAhead(DEMO_TEMPLATE, 5),
       time,
       partySize: 2,
       guestName: "Cap",
@@ -651,7 +655,7 @@ describe("abuse limits", () => {
     await db.insert(venues).values({ id: "real", name: "Real", timezone: "Europe/Madrid" });
     await db.insert(services).values({ venueId: "real", name: "dinner", openStart: "20:00", openEnd: "23:30" });
     await db.insert(tables).values([{ id: "t1", venueId: "real", name: "T1", seats: 4 }, { id: "t2", venueId: "real", name: "T2", seats: 4 }]);
-    const date = dateInTz("Europe/Madrid", 3);
+    const date = nightAhead(DEMO_TEMPLATE, 3);
     for (const [i, time] of ["20:00", "20:30"].entries()) {
       const r = await createReservation(db, "real", { date, time, partySize: 2, guestName: "A", guestContact: `a${i}@example.com` }, `real-${i}`);
       expect(r).toMatchObject({ ok: true });
@@ -681,7 +685,7 @@ describe("abuse limits", () => {
       return new Response("{}", { status: 200 });
     });
 
-    const date = dateInTz(DEMO_TEMPLATE.venue.timezone, 6);
+    const date = nightAhead(DEMO_TEMPLATE, 6);
     const stranger = await createReservation(db, venueId, { date, time: "21:00", partySize: 2, guestName: "S", guestContact: "stranger@example.com" }, "mail-1");
     const own = await createReservation(db, venueId, { date, time: "21:30", partySize: 2, guestName: "O", guestContact: owner }, "mail-2");
     if (!stranger.ok || !own.ok) throw new Error("setup failed");
