@@ -49,8 +49,9 @@ describe("CreateKeyDialog, after the key is created", () => {
     );
   });
 
-  it("gives the venue id, which the tools ask for and a key cannot list", async () => {
+  it("keeps the venue id for an older engine, and says Claude finds the venue itself", async () => {
     const { user } = await createKey();
+    expect(screen.getByText(/Claude finds the venue by itself.*older version.*give it this id/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Copy venue id" }));
     expect(await clipboard()).toBe("v1");
   });
