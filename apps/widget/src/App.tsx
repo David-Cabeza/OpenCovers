@@ -116,7 +116,9 @@ function BookingForm(props: {
 }) {
   const { api, t, locale, config, onDone, onWaitlisted } = props;
   const ids = useId();
-  const today = todayLocal();
+  // The venue's current night (C104) is the first bookable date. An older engine sends none: the browser's today.
+  const [night, setNight] = useState(config.currentNight);
+  const today = night ?? todayLocal();
   const maxDate = config.maxAdvanceDays === null ? undefined : addDays(today, config.maxAdvanceDays);
 
   const [step, setStepState] = useState<Step>("choose");
@@ -138,6 +140,8 @@ function BookingForm(props: {
   const [strip, setStrip] = useState<Strip>({ kind: "loading" });
   // The first day of the strip. One `/days` call per (from, party).
   const [stripFrom, setStripFrom] = useState(today);
+  // A page left open can outlive the night its strip started on.
+  const from = stripFrom < today ? today : stripFrom;
   const stripParty = useRef<number | "more" | null>(null);
   const stripFailed = useRef(false);
   const [reload, setReload] = useState(0);
@@ -188,7 +192,7 @@ function BookingForm(props: {
     }
     let live = true;
     setStrip({ kind: "loading" });
-    void api.days(stripFrom, STRIP_DAYS, party).then((result) => {
+    void api.days(from, STRIP_DAYS, party).then((result) => {
       if (!live) return;
       const partyChanged = stripParty.current !== null && stripParty.current !== party;
       stripParty.current = party;
@@ -210,8 +214,8 @@ function BookingForm(props: {
     return () => {
       live = false;
     };
-    // `today` and `maxDate` come from the same render as `config`.
-  }, [api, config, stripFrom, party]);
+    // `today` only moves together with `from`, or after the first date is set.
+  }, [api, config, from, party]);
 
   // Runs again on every return to the times step, so slots that went stale while the guest filled in the
   // details (taken, or inside the lead time by now) are never listed again.
@@ -229,6 +233,8 @@ function BookingForm(props: {
         setTimes({ kind: "loaded", slots: listed, reason: result.value.reason ?? null });
         // A chosen time that this answer no longer lists (another zone) is cleared.
         setSlot((current) => (current && listed.find((s) => slotKey(s) === slotKey(current))) || null);
+        // A passed date means the venue's night may have moved on since the config was read.
+        if (result.value.reason === "past_date") void api.config().then((fresh) => fresh.ok && setNight(fresh.value.currentNight));
       } else setTimes({ kind: "failed", failure: result.failure });
     });
     return () => {
@@ -243,7 +249,7 @@ function BookingForm(props: {
   const selectedDay = stripDays.find((day) => day.date === date);
   const offerWaitlist = config.waitlistEnabled === true && party !== "more" && selectedDay?.status === "full";
   const freeDay = noFreeDay && date ? nextFreeDay(stripDays, date) : null;
-  const bounds = pageBounds({ from: stripFrom, today, last: maxDate });
+  const bounds = pageBounds({ from, today, last: maxDate });
   const pick = (day: string) => {
     setDate(day);
     setSlot(null);
@@ -313,7 +319,7 @@ function BookingForm(props: {
                 onChange={(e) => {
                   pick(e.target.value);
                   // A date outside the strip loads the strip from that date.
-                  if (e.target.value) setStripFrom((from) => startFor(e.target.value, from, today));
+                  if (e.target.value) setStripFrom(startFor(e.target.value, from, today));
                 }}
                 className={inputClass}
               />

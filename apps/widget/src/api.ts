@@ -24,6 +24,8 @@ export interface PublicConfig {
   weekdays: number[];
   leadTimeMinutes: number;
   maxAdvanceDays: number | null;
+  /** The venue's current service night, `YYYY-MM-DD` (C104). Absent from an older API. */
+  currentNight?: string;
   askConsent: boolean;
   /** The venue's own privacy notice, an `https` URL or null (C64). Read through `noticeHref`, never rendered raw. */
   privacyNoticeUrl?: string | null;
