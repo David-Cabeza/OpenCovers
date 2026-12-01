@@ -26,7 +26,18 @@ const CONTRACT_TOOLS = [
   "waitlist.cancel",
   "venue.getConfig",
   "venue.setConfig",
+  "venue.list",
+  "venue.floor",
 ];
+
+// What the API answers on GET /floor: guest name and layout included. The MCP tool keeps only what C107 lists.
+const FLOOR = {
+  tables: [
+    { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", shape: "round", posX: 10, posY: 20, rotation: 0, occupied: true, reservationId: "r1", partySize: 2, guestName: "Ana Ruiz" },
+    { id: "t2", name: "Mesa 2", seats: 4, zone: "Terraza", shape: "square", posX: 30, posY: 40, rotation: 90, occupied: false },
+  ],
+};
+const VENUES = { venues: [{ id: "v-1", name: "La Taberna del Faro", timezone: "Europe/Madrid", enabled: true, role: "read" }] };
 
 const KEYED_WRITES: [string, Record<string, unknown>][] = [
   ["reservation.create", { venueId: "v", date: "2026-11-12", time: "21:00", partySize: 2 }],
@@ -54,7 +65,9 @@ beforeAll(async () => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       bodies.push(raw ? JSON.parse(raw) : {});
-      res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      const url = req.url ?? "";
+      const reply = url === "/v1/venues" ? VENUES : url.startsWith("/v1/venues/v/floor") ? FLOOR : {};
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
     });
   });
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
@@ -102,6 +115,8 @@ describe("opencovers MCP server", () => {
       "reservation.events",
       "waitlist.list",
       "venue.getConfig",
+      "venue.list",
+      "venue.floor",
     ];
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint, tool.name).toBe(reads.includes(tool.name));
@@ -420,5 +435,65 @@ describe("tool error text", () => {
     for (const name of ["reservation.agenda", "reservation.search"]) {
       expect(tools.find((t) => t.name === name)?.inputSchema.required, name).toEqual(["venueId"]);
     }
+  });
+});
+
+describe("finding the venue and reading the floor (C106, C107)", () => {
+  const text = (res: unknown) => JSON.parse((res as { content: { text: string }[] }).content[0]!.text);
+
+  it("tells the assistant to call venue.list first, in the server instructions and in every venueId", async () => {
+    expect(client.getInstructions()).toContain("Call venue.list first");
+    const { tools } = await client.listTools();
+    const list = tools.find((t) => t.name === "venue.list")!;
+    expect(list.description).toContain("Call this first");
+    expect(list.description).toContain("Never guess a venueId");
+    const withVenue = tools.filter((t) => (t.inputSchema as { properties: Record<string, unknown> }).properties.venueId);
+    expect(withVenue.length).toBe(CONTRACT_TOOLS.length - 1);
+    for (const tool of withVenue) {
+      const venueId = (tool.inputSchema as { properties: Record<string, { description?: string }> }).properties.venueId;
+      expect(venueId.description, tool.name).toContain("venue.list");
+      expect(venueId.description, tool.name).toContain("Never guess");
+    }
+  });
+
+  it("lists the key's venues as the API returns them", async () => {
+    sent.length = 0;
+    const res = await client.callTool({ name: "venue.list", arguments: {} });
+    expect(res.isError).toBeFalsy();
+    expect(sent.map((s) => s.path)).toEqual(["/v1/venues"]);
+    expect(text(res)).toEqual(VENUES);
+  });
+
+  it("sends the moment as the floor query and returns no guest name or layout", async () => {
+    sent.length = 0;
+    const res = await client.callTool({ name: "venue.floor", arguments: { venueId: "v", night: "2026-12-04", time: "21:30" } });
+    expect(res.isError).toBeFalsy();
+    expect(sent.map((s) => s.path)).toEqual(["/v1/venues/v/floor?night=2026-12-04&time=21%3A30"]);
+    expect(text(res)).toEqual({
+      tables: [
+        { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", occupied: true, reservationId: "r1", partySize: 2 },
+        { id: "t2", name: "Mesa 2", seats: 4, zone: "Terraza", occupied: false },
+      ],
+    });
+    expect(JSON.stringify(res)).not.toContain("Ana Ruiz");
+    await client.callTool({ name: "venue.floor", arguments: { venueId: "v" } });
+    expect(sent.at(-1)!.path).toBe("/v1/venues/v/floor");
+  });
+
+  it("refuses a malformed moment without calling the API", async () => {
+    const before = sent.length;
+    for (const args of [{ night: "04/12/2026" }, { date: "2026-12-4" }, { time: "9:30" }]) {
+      const res = await client.callTool({ name: "venue.floor", arguments: { venueId: "v", ...args } }).catch((e) => e);
+      expect(res instanceof Error || (res as { isError?: boolean }).isError, JSON.stringify(args)).toBeTruthy();
+    }
+    expect(sent.length).toBe(before);
+  });
+
+  it("says what free means and that it is not bookable", async () => {
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === "venue.floor")!.description ?? "";
+    expect(description).toContain("booked or seated");
+    expect(description).toContain("Free is not bookable");
+    expect(description).toContain("reservation.availability");
   });
 });

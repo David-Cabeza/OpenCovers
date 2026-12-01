@@ -75,15 +75,27 @@ paths:
   /venues:
     get:
       operationId: venue.list
-      summary: List the venues the signed-in account belongs to
+      summary: List the venues the caller may act on
       description: |
-        Needs a staff session. A key fails with `unauthorized`. Returns only
-        the venues where the account holds a membership, with its role in
-        each. The `SIGNUP` mode does not change it.
-      security: []
+        With a staff session, returns only the venues where the account
+        holds a membership, with its role in each. The `SIGNUP` mode does
+        not change it.
+
+        With an `apikey` header, returns the venues the key holds a grant
+        for, in the same shape, and `role` is the key's own role in every
+        one of them (C106, ADR-0033). A key that holds the all-venues grant
+        `*` lists every venue of the instance, because it can already act
+        on each of them. A grant that names no existing venue is not
+        listed, so a key with no usable grant answers `200` with
+        `venues: []`. An unknown or revoked key fails with `unauthorized`,
+        as on every route, and no answer names a venue the key is not
+        granted. A request with both a key and a session cookie is answered
+        for the key. Any role may call it, `read` included. Exposed through
+        MCP as `venue.list`. With neither a key nor a session it fails with
+        `unauthorized`. The call is not rate limited.
       responses:
         "200":
-          description: The account's venues, by name
+          description: The caller's venues, by name
           content:
             application/json:
               schema:
@@ -1206,7 +1218,8 @@ paths:
       summary: List the venue's tables
       description: |
         Every table of the venue, ordered by `name` (ties in no fixed order).
-        Any role may read it, `read` included. Not exposed through MCP.
+        Any role may read it, `read` included. Not exposed through MCP:
+        `venue.floor` returns the same tables with their state.
       parameters:
         - $ref: "#/components/parameters/venueId"
       responses:
@@ -1372,7 +1385,13 @@ paths:
         from `GET /venues/{venueId}/floor-items`. Any key or role that can
         read the venue may call it, `read` included. A venue id that does
         not exist, which only a key granted every venue can reach, answers
-        `200` with `tables: []`. Not exposed through MCP.
+        `200` with `tables: []`.
+
+        Exposed through MCP as `venue.floor` (C107, ADR-0033). The tool
+        passes on `id`, `name`, `seats`, `zone`, `occupied`, and for an
+        occupied table `reservationId` and `partySize`. It drops
+        `guestName` and the layout, so no guest name reaches the assistant
+        from it.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - name: date
