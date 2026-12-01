@@ -152,8 +152,9 @@ describe("C63 public day status", () => {
     expect(body.days.map((d) => d.status)).toEqual(["closed", "closed", "full", "available"]);
     expect(body.days[3]!.firstTime).toBe("20:00");
     expect(body.days.slice(0, 3).every((d) => d.firstTime === null)).toBe(true);
-    const past = await days(v, `from=${addDays(today(), -1)}&days=1&partySize=2`);
-    expect(past.body.days).toEqual([{ date: addDays(today(), -1), status: "outside_window", firstTime: null }]);
+    // Two days back: yesterday is still the current night before the day change.
+    const past = await days(v, `from=${addDays(today(), -2)}&days=1&partySize=2`);
+    expect(past.body.days).toEqual([{ date: addDays(today(), -2), status: "outside_window", firstTime: null }]);
   });
 
   it("a blocked date before today is outside_window, the first status that applies", async () => {
@@ -205,6 +206,7 @@ describe("C63 public day status", () => {
   });
 
   it("defaults to 12 dates from today, and days 1 and 14 give 1 and 14", async () => {
+    atMidday();
     const v = await makeVenue();
     const dflt = await days(v, "partySize=2");
     expect(dflt.res.status).toBe(200);

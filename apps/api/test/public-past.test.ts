@@ -146,7 +146,8 @@ describe("public channel never takes a start in the past (C62)", () => {
   it("a past date lists nothing, with reason past_date", async () => {
     const v = await makeVenue();
     expect(await times(v, "2020-01-01")).toMatchObject({ times: [], reason: "past_date" });
-    expect(await times(v, addDays(today(), -1))).toMatchObject({ times: [], reason: "past_date" });
+    // Two days back: yesterday is still the current night before the day change.
+    expect(await times(v, addDays(today(), -2))).toMatchObject({ times: [], reason: "past_date" });
   });
 
   it("refuses a create on a past date and writes nothing", async () => {
