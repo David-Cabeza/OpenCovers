@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
 import { StaleNotice } from "@/components/stale-notice";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { NightGate } from "@/components/night-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
@@ -24,9 +25,10 @@ import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useVenueConfig } from "@/hooks/use-venue-config";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { api, ApiError, type FloorTable, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
-import { nowTime, todayIso } from "@/lib/date";
+import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
 
 /** A move being made: the tables the plan showed the booking on, and the booking as read when the move began. */
@@ -40,31 +42,43 @@ interface MoveStart {
 const MOVABLE = ["booked", "seated"];
 
 export function FloorView({ venueId }: { venueId: string }) {
+  return <NightGate venueId={venueId}>{(clock) => <Floor venueId={venueId} clock={clock} />}</NightGate>;
+}
+
+function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
+  const { tonight, dayChangeTime, readNow } = clock;
   const t = useT();
   const nav = useNavigation();
-  const [date, setDate] = useDayParam();
-  // null until the person picks one. Until then, today's plan follows the clock.
+  const [date, setDate] = useDayParam(tonight);
+  // null until the person picks one. Until then, tonight's plan follows the clock.
   const [picked, setPicked] = useState<string | null>(null);
   const [seatTable, setSeatTable] = useState<FloorTable | null>(null);
   const [moveFrom, setMoveFrom] = useState<{ table: FloorTable; start: MoveStart } | null>(null);
   const queryClient = useQueryClient();
-  const following = picked === null && date === todayIso();
+  const following = picked === null && date === tonight;
   // The last time followed, which another day shows while none is picked.
-  const lastNow = useRef(nowTime());
-  const floor = useFloor(venueId, date, following ? null : (picked ?? lastNow.current));
+  const [openedAt] = useState(() => readNow().time);
+  const lastNow = useRef(openedAt);
+  const floor = useFloor(venueId, date, following ? null : (picked ?? lastNow.current), readNow);
   const { data, isPending, isError, error, isRefetching, refetch } = floor;
   if (following && data) lastNow.current = data.time;
   const time = picked ?? lastNow.current;
   const floorItems = useFloorItems(venueId, { live: true });
   const { data: itemsData } = floorItems;
 
-  // The floor route carries no allergies, and the day's agenda does.
+  // The floor route carries no allergies, and the night's agenda does.
   const agenda = useAgenda(venueId, date, { live: true });
-  const staleMessage = useStaleMessage([floor, floorItems, agenda]);
+  // A guest seated before the day change can still be at a table after it, in the agenda of the night before.
+  const listed = new Set((agenda.data?.reservations ?? []).map((r) => r.id));
+  const fromBefore = Boolean(agenda.data && data?.tables.some((x) => x.reservationId && !listed.has(x.reservationId)));
+  const before = useAgenda(fromBefore ? venueId : null, shiftIso(date, -1), { live: true });
+  const staleMessage = useStaleMessage([floor, floorItems, agenda, before]);
   const config = useVenueConfig(venueId);
   const canRecordDietary = useCanRecordDietary(venueId);
   const shortcut = useDietaryShortcut(venueId);
-  const dietaryById = new Map((agenda.data?.reservations ?? []).map((r) => [r.id, r.dietary]));
+  const dietaryById = new Map(
+    [...(before.data?.reservations ?? []), ...(agenda.data?.reservations ?? [])].map((r) => [r.id, r.dietary]),
+  );
 
   const tables = data?.tables ?? [];
   const items = itemsData?.items ?? [];
@@ -153,9 +167,9 @@ export function FloorView({ venueId }: { venueId: string }) {
           <Button
             variant="outline"
             onClick={() => {
-              setDate(todayIso());
+              setDate(tonight);
               setPicked(null);
-              lastNow.current = nowTime();
+              lastNow.current = readNow().time;
               void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
             }}
           >
@@ -163,6 +177,13 @@ export function FloorView({ venueId }: { venueId: string }) {
           </Button>
         </div>
       </div>
+
+      {/* The date field names the night, so a time after midnight says which day it is. */}
+      {time < dayChangeTime && (
+        <p className="text-sm text-muted-foreground">
+          {t("floor.nextDayTime", { time, date: longDate(shiftIso(date, 1)) })}
+        </p>
+      )}
 
       {tables.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">

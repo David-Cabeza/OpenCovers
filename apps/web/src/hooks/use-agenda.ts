@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { liveQuery } from "@/lib/refresh";
 
-export function useAgenda(venueId: string | null, date: string, { live = false }: { live?: boolean } = {}) {
+/** The reservations of a night, whatever calendar date each is on (C101). */
+export function useAgenda(venueId: string | null, night: string, { live = false }: { live?: boolean } = {}) {
   return useQuery({
-    queryKey: ["agenda", venueId, date],
-    queryFn: () => api.agenda(venueId as string, date),
+    queryKey: ["agenda", venueId, night],
+    queryFn: () => api.agenda(venueId as string, night),
     enabled: Boolean(venueId),
     ...(live ? liveQuery : {}),
   });

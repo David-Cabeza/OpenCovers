@@ -315,7 +315,7 @@ describe("the time of the floor plan", () => {
     await wait(60_000);
 
     await waitFor(() => expect(screen.getByLabelText("Time")).toHaveValue("19:11"));
-    expect(asked(api)).toBe("date=2026-11-27&time=19:11");
+    expect(asked(api)).toBe("night=2026-11-27&time=19:11");
     expect(screen.getByTestId("floor-canvas")).toBe(canvas);
 
     state.failing = true;
@@ -334,7 +334,7 @@ describe("the time of the floor plan", () => {
     await wait(5 * 60_000);
 
     expect(screen.getByLabelText("Time")).toHaveValue("21:00");
-    expect(asked(api)).toBe("date=2026-11-27&time=21:00");
+    expect(asked(api)).toBe("night=2026-11-27&time=21:00");
 
     await user().click(screen.getByRole("button", { name: "Now" }));
     await waitFor(() => expect(screen.getByLabelText("Time")).toHaveValue("19:15"));
@@ -351,7 +351,7 @@ describe("the time of the floor plan", () => {
     await wait(5 * 60_000);
 
     expect(screen.getByLabelText("Time")).toHaveValue("19:10");
-    expect(asked(api)).toBe("date=2026-11-28&time=19:10");
+    expect(asked(api)).toBe("night=2026-11-28&time=19:10");
   });
 
   it("keeps the focus on a table that someone else seats", async () => {

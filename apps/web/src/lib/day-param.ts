@@ -1,10 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { toIsoDate, todayIso } from "@/lib/date";
+import { toIsoDate } from "@/lib/date";
 
 /**
- * The day the staff is looking at lives in the address as `?date=2026-12-06`, so a reload (F5) keeps it. The app has
+ * The night the staff is looking at lives in the address as `?date=2026-12-06`, so a reload (F5) keeps it. The app has
  * no router (screens are component state), so this reads and writes the query by hand, like `settings-section.ts`.
- * Today is the default and is never written, so a stale tab reloaded after midnight shows the new today.
+ * Tonight is the default and is never written, so a stale tab reloaded after the day change shows the new night.
  */
 const PARAM = "date";
 const EVENT = "opencovers:day";
@@ -18,12 +18,12 @@ function isIsoDate(value: string | null): value is string {
 
 const read = () => {
   const value = new URLSearchParams(window.location.search).get(PARAM);
-  return isIsoDate(value) ? value : todayIso();
+  return isIsoDate(value) ? value : null;
 };
 
-function write(date: string) {
+function write(date: string | null) {
   const url = new URL(window.location.href);
-  if (isIsoDate(date) && date !== todayIso()) url.searchParams.set(PARAM, date);
+  if (isIsoDate(date)) url.searchParams.set(PARAM, date);
   else url.searchParams.delete(PARAM);
   const next = url.pathname + url.search + url.hash;
   if (next !== window.location.pathname + window.location.search + window.location.hash) {
@@ -41,8 +41,8 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** The day on screen, shared by every screen that shows one and kept in the address. */
-export function useDayParam(): [string, (date: string) => void] {
-  const date = useSyncExternalStore(subscribe, read);
-  return [date, useCallback((next: string) => write(next), [])];
+/** The night on screen, shared by every screen that shows one and kept in the address. `tonight` is the venue's. */
+export function useDayParam(tonight: string): [string, (date: string) => void] {
+  const picked = useSyncExternalStore(subscribe, read);
+  return [picked ?? tonight, useCallback((next: string) => write(next === tonight ? null : next), [tonight])];
 }

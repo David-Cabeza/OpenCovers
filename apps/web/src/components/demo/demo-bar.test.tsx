@@ -232,3 +232,35 @@ describe("the agenda this tab already loaded", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["agenda", "v1"] }));
   });
 });
+
+describe("the demo bar after midnight", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("looks for bookings by night, and opens the night after the one running", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 00:30 on Saturday 26 December here, so Friday's night is still running.
+    vi.setSystemTime(new Date(2026, 11, 26, 0, 30));
+    const api = mockApi({
+      "GET /v1/venues/v1/config": { body: { dayChangeTime: "05:00" } },
+      "GET /v1/venues/v1/reservations/search": {
+        body: { reservations: [reservation({ date: "2027-01-09", serviceDate: "2027-01-08", time: "00:30" })] },
+      },
+    });
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    renderWithApp(<DemoBar status={status} />);
+    await screen.findByText("Take the tour (1 of 5 done)");
+    expect(api.requests.find((r) => r.path.includes("/search"))?.path).toContain(
+      "nightStart=2026-12-24&nightEnd=2027-06-23",
+    );
+
+    // The agenda step opens on the night of the visitor's booking, not on its calendar date.
+    await user.click(screen.getAllByRole("button", { name: "Open agenda" })[0]);
+    expect(window.location.search).toBe("?date=2027-01-08");
+
+    await user.click(screen.getByRole("button", { name: /tomorrow/i }));
+    expect(window.location.search).toBe("?date=2026-12-26");
+  });
+});

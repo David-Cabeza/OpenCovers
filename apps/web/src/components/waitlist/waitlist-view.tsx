@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
+import { NightGate } from "@/components/night-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pill } from "@/components/pill";
 import { StaleNotice } from "@/components/stale-notice";
@@ -17,8 +18,7 @@ import { Stat } from "@/components/stat";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useDietaryShortcut } from "@/hooks/use-dietary-shortcut";
 import { useStaleMessage } from "@/hooks/use-stale-message";
-import { useVenueConfig } from "@/hooks/use-venue-config";
-import { useCurrentNight, useVenueToday } from "@/hooks/use-venue-today";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT } from "@/i18n";
 import { api, type WaitlistEntry } from "@/lib/api";
@@ -31,14 +31,14 @@ import { AddWaitlistDialog } from "./add-waitlist-dialog";
 const MOVED_HOLD_MS = 1000;
 
 export function WaitlistView({ venueId }: { venueId: string }) {
+  return <NightGate venueId={venueId}>{(clock) => <Waitlist venueId={venueId} clock={clock} />}</NightGate>;
+}
+
+function Waitlist({ venueId, clock: { tonight, readNow } }: { venueId: string; clock: VenueClock }) {
   const t = useT();
   const queryClient = useQueryClient();
   // A seat is a walk-in now, so the API seats only entries for the venue's current night (C105), and those with no
-  // date. Until the day-change time is known, and with an engine that has none, that is the venue's today.
-  const config = useVenueConfig(venueId, { watch: true });
-  const { today, readToday } = useVenueToday(venueId);
-  const { night, readNight } = useCurrentNight(venueId, config.data?.dayChangeTime);
-  const tonight = night ?? today;
+  // date.
   // "" is the default list: the current night and the entries with no date. A date shows the entries guests asked for that day.
   const [filterDate, setFilterDate] = useState("");
   const waitlist = useWaitlist(venueId, filterDate || undefined, { live: true });
@@ -127,7 +127,7 @@ export function WaitlistView({ venueId }: { venueId: string }) {
     onError: (err, entry) => {
       // An entry for another day is refused with the code of a gone one, while it still waits. The day may have just
       // changed, so the clock is asked again.
-      const now = readNight() ?? readToday();
+      const now = readNow().night;
       if (isApiError(err, "invalid_transition") && entry.date && entry.date !== now) {
         toast.error(t("waitlist.otherDay", { night: longDate(now), date: longDate(entry.date) }));
         invalidate();

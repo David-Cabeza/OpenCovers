@@ -1,11 +1,23 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { SlotTime } from "@/components/booking-time";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
+import type { NightSlot } from "@/hooks/use-availability";
 import { api } from "@/lib/api";
-import { nearestFree, type NightSlot } from "@/lib/service-night";
+import { minutesOf } from "@/lib/date";
+
+/** Up to `count` free times of the night, nearest to `slot` first. */
+function nearestFree(slot: NightSlot, night: NightSlot[], count = 3): NightSlot[] {
+  const at = (s: NightSlot) => minutesOf(s.time) + (s.nextDay ? 24 * 60 : 0);
+  const free = new Map(night.filter((s) => s.available).map((s) => [at(s), s]));
+  return [...free]
+    .sort(([a], [b]) => Math.abs(a - at(slot)) - Math.abs(b - at(slot)) || a - b)
+    .slice(0, count)
+    .map(([, s]) => s);
+}
 
 /**
  * An unavailable time slot. It stays muted but is clickable: a click opens a popover that asks
@@ -13,12 +25,14 @@ import { nearestFree, type NightSlot } from "@/lib/service-night";
  */
 export function SlotExplanation({
   venueId,
+  dayChangeTime,
   slot,
   night,
   partySize,
   onPickNearest,
 }: {
   venueId: string;
+  dayChangeTime: string;
   slot: NightSlot;
   /** Every slot of the night on screen. */
   night: NightSlot[];
@@ -37,10 +51,13 @@ export function SlotExplanation({
     retry: false,
   });
   // The API's nearest times are of the date asked about. After midnight that date's own times are the next
-  // night's, so the free times of the night on screen are offered instead.
+  // night's, so the free times of the night on screen are offered instead. Before it, those of that date before the
+  // day change are the night before's.
   const nearest: NightSlot[] = slot.nextDay
     ? nearestFree(slot, night)
-    : (data?.nearest ?? []).map((t) => ({ time: t, date, nextDay: false, available: true }));
+    : (data?.nearest ?? [])
+        .filter((time) => time >= dayChangeTime)
+        .map((time) => ({ time, date, nextDay: false, available: true }));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -55,7 +72,7 @@ export function SlotExplanation({
           aria-label={slot.nextDay ? t("availability.nextDayTime", { time }) : undefined}
           className="h-10 gap-0.5 px-1 border-transparent bg-muted/60 tabular-nums text-muted-foreground line-through"
         >
-          <SlotTime slot={slot} />
+          <SlotTime time={slot.time} nextDay={slot.nextDay} />
         </Button>
       </PopoverAnchor>
       <PopoverContent aria-label={why} className="space-y-2">
@@ -91,7 +108,7 @@ export function SlotExplanation({
                         onPickNearest(other);
                       }}
                     >
-                      <SlotTime slot={other} />
+                      <SlotTime time={other.time} nextDay={other.nextDay} />
                     </Button>
                   ))}
                 </div>
@@ -101,19 +118,5 @@ export function SlotExplanation({
         )}
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** A time of the grid, marked when it is after midnight. The button around it says "next day" aloud. */
-export function SlotTime({ slot }: { slot: Pick<NightSlot, "time" | "nextDay"> }) {
-  return (
-    <>
-      {slot.time}
-      {slot.nextDay && (
-        <sup aria-hidden="true" className="inline-block text-[0.65rem]">
-          +1
-        </sup>
-      )}
-    </>
   );
 }

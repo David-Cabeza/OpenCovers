@@ -1,16 +1,19 @@
 import { GaugeIcon } from "lucide-react";
 import { cn } from "cn";
+import { NightTime } from "@/components/booking-time";
 import { DayNav } from "@/components/day-nav";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { NightGate } from "@/components/night-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePacing } from "@/hooks/use-pacing";
-import type { PacingSlot } from "@/lib/api";
+import { useDayLabel } from "@/hooks/use-day-label";
+import { usePacing, type NightPacingSlot } from "@/hooks/use-pacing";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT } from "@/i18n";
-import { longDate } from "@/lib/date";
+import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
 import {
   HIGH_FROM,
@@ -29,12 +32,17 @@ const LEVEL: Record<PacingLevel, { bar: string; text: string; swatch: string }> 
 };
 
 export function PacingView({ venueId }: { venueId: string }) {
+  return <NightGate venueId={venueId}>{(clock) => <Pacing venueId={venueId} clock={clock} />}</NightGate>;
+}
+
+function Pacing({ venueId, clock: { tonight, dayChangeTime } }: { venueId: string; clock: VenueClock }) {
   const t = useT();
   const nav = useNavigation();
-  const [date, setDate] = useDayParam();
-  const { data, isPending, isError, error, isRefetching, refetch } = usePacing(venueId, date);
+  const [date, setDate] = useDayParam(tonight);
+  const { data, isPending, isError, error, isRefetching, refetch } = usePacing(venueId, date, dayChangeTime);
+  const label = useDayLabel(venueId, dayChangeTime);
 
-  const pacing = data?.pacing ?? [];
+  const pacing = data ?? [];
 
   return (
     <div className="space-y-6">
@@ -42,10 +50,10 @@ export function PacingView({ venueId }: { venueId: string }) {
         title={t("pacing.title")}
         description={
           <>
-            <span className="first-letter:uppercase">{longDate(date)}</span> · {t("pacing.subtitle")}
+            <span className="first-letter:uppercase">{label(date)}</span> · {t("pacing.subtitle")}
           </>
         }
-        actions={<DayNav date={date} onChange={setDate} />}
+        actions={<DayNav date={date} today={tonight} onChange={setDate} />}
       />
 
       {isPending ? (
@@ -79,19 +87,23 @@ export function PacingView({ venueId }: { venueId: string }) {
                   <h2 className="font-display text-lg first-letter:uppercase">{service.service}</h2>
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {peak
-                      ? t("pacing.peak", { covers: peak.covers, capacity: peak.capacity, time: peak.time })
+                      ? t("pacing.peak", {
+                          covers: peak.covers,
+                          capacity: peak.capacity,
+                          time: peak.nextDay ? t("availability.nextDayTime", { time: peak.time }) : peak.time,
+                        })
                       : t("pacing.nothingBooked")}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-5 rounded-xl border bg-card p-4">
                   {groupByHour(service.slots).map((hour) => (
                     <div
-                      key={hour[0].time}
+                      key={`${hour[0].date} ${hour[0].time}`}
                       className="grid gap-1.5"
                       style={{ gridTemplateColumns: `repeat(${hour.length}, 3rem)` }}
                     >
                       {hour.map((slot) => (
-                        <SlotColumn key={slot.time} slot={slot} />
+                        <SlotColumn key={`${slot.date} ${slot.time}`} slot={slot} />
                       ))}
                     </div>
                   ))}
@@ -99,6 +111,11 @@ export function PacingView({ venueId }: { venueId: string }) {
               </section>
             );
           })}
+          {pacing.some((service) => service.slots.some((slot) => slot.nextDay)) && (
+            <p className="px-1 text-sm text-muted-foreground">
+              {t("availability.nextDayNote", { date: longDate(shiftIso(date, 1)) })}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-muted-foreground">
             <Legend level="low" label={t("pacing.level.low")} hint={t("pacing.hint.low", { percent: MEDIUM_FROM * 100 })} />
             <Legend
@@ -115,8 +132,8 @@ export function PacingView({ venueId }: { venueId: string }) {
 }
 
 /** Slots grouped by the hour they start in, so a long service wraps into rows instead of scrolling. */
-function groupByHour(slots: PacingSlot[]): PacingSlot[][] {
-  const groups: PacingSlot[][] = [];
+function groupByHour(slots: NightPacingSlot[]): NightPacingSlot[][] {
+  const groups: NightPacingSlot[][] = [];
   for (const slot of slots) {
     const last = groups[groups.length - 1];
     if (last && last[0].time.slice(0, 2) === slot.time.slice(0, 2)) last.push(slot);
@@ -125,7 +142,7 @@ function groupByHour(slots: PacingSlot[]): PacingSlot[][] {
   return groups;
 }
 
-function SlotColumn({ slot }: { slot: PacingSlot }) {
+function SlotColumn({ slot }: { slot: NightPacingSlot }) {
   const t = useT();
   const level = pacingLevel(slot);
   const ratio = Math.min(pacingRatio(slot), 1);
@@ -133,7 +150,11 @@ function SlotColumn({ slot }: { slot: PacingSlot }) {
   return (
     <div
       className="flex flex-col items-center gap-1.5"
-      title={t("pacing.slotTitle", { time: slot.time, covers: slot.covers, capacity: slot.capacity })}
+      title={t("pacing.slotTitle", {
+        time: slot.nextDay ? t("availability.nextDayTime", { time: slot.time }) : slot.time,
+        covers: slot.covers,
+        capacity: slot.capacity,
+      })}
     >
       <div className="flex h-20 w-full items-end overflow-hidden rounded-md bg-muted/60">
         {slot.covers > 0 && (
@@ -146,7 +167,9 @@ function SlotColumn({ slot }: { slot: PacingSlot }) {
       <div className={cn("text-xs font-semibold tabular-nums", style.text)}>
         {slot.covers}/{slot.capacity}
       </div>
-      <div className="text-xs text-muted-foreground tabular-nums">{slot.time}</div>
+      <div className="text-xs text-muted-foreground tabular-nums">
+        <NightTime time={slot.time} nextDay={slot.nextDay} />
+      </div>
     </div>
   );
 }

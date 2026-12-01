@@ -2,12 +2,11 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
-import { shiftIso, todayIso } from "@/lib/date";
+import { shiftIso } from "@/lib/date";
 
-/** Previous day, date field, next day, and a way back to today. */
-export function DayNav({ date, onChange }: { date: string; onChange: (date: string) => void }) {
+/** Previous day, date field, next day, and a way back to today: the venue's current night. */
+export function DayNav({ date, today, onChange }: { date: string; today: string; onChange: (date: string) => void }) {
   const t = useT();
-  const today = todayIso();
   return (
     <>
       <div className="flex items-center gap-1">

@@ -21,7 +21,7 @@ describe("reservation dialogs in Spanish", () => {
     mockApi({ "GET /v1/venues/v1/tables": { body: { tables: TABLES } } });
     const user = userEvent.setup();
     renderWithApp(
-      <NewReservationDialog venueId="v1" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={vi.fn()} />,
+      <NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={vi.fn()} />,
     );
     expect(await screen.findByText("Nueva reserva")).toBeInTheDocument();
     expect(screen.getByText("viernes, 20 de noviembre a las 20:30")).toBeInTheDocument();

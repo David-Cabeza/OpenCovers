@@ -66,7 +66,7 @@ describe("AgendaView actions", () => {
     window.history.replaceState(null, "", "/?date=2020-01-01");
     setup(reservation());
 
-    const button = screen.getByRole("button", { name: "New reservation" });
+    const button = await screen.findByRole("button", { name: "New reservation" });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription("You can't book a past day");
     expect(screen.getByText("You can't book a past day")).toBeVisible();
@@ -75,7 +75,7 @@ describe("AgendaView actions", () => {
   it("gives no past-day reason for today", async () => {
     setup(reservation());
 
-    expect(screen.getByRole("button", { name: "New reservation" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "New reservation" })).toBeEnabled();
     expect(screen.queryByText("You can't book a past day")).not.toBeInTheDocument();
   });
 
@@ -489,12 +489,12 @@ describe("AgendaView day in the address", () => {
     renderWithApp(<AgendaView venueId="v1" />);
 
     await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda")).toHaveLength(1));
-    expect(api.calls("GET", "/v1/venues/v1/agenda")[0].path).toContain("date=2026-12-06");
+    expect(api.calls("GET", "/v1/venues/v1/agenda")[0].path).toContain("night=2026-12-06");
 
     await user.click(screen.getByRole("button", { name: "Next day" }));
 
     await waitFor(() => expect(window.location.search).toBe("?date=2026-12-07"));
-    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda").at(-1)?.path).toContain("date=2026-12-07"));
+    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda").at(-1)?.path).toContain("night=2026-12-07"));
   });
 });
 

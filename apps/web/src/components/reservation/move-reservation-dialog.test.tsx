@@ -47,6 +47,8 @@ const service = (openStart: string, openEnd: string) => ({
   },
 });
 
+const CLOCK = { tonight: todayIso(), dayChangeTime: "05:00", readNow: () => ({ night: todayIso(), time: "12:00" }) };
+
 const queryOf = (req: RecordedRequest) => new URLSearchParams(req.path.split("?")[1]);
 
 /** As the API answers: the booking's own time reads as free on its own day, and taken on another. */
@@ -93,7 +95,13 @@ function dialog({
   const onOpenChange = vi.fn();
   const onViewDay = vi.fn();
   renderWithApp(
-    <MoveReservationDialog venueId="v1" reservation={booking} onOpenChange={onOpenChange} onViewDay={onViewDay} />,
+    <MoveReservationDialog
+      venueId="v1"
+      reservation={booking}
+      clock={CLOCK}
+      onOpenChange={onOpenChange}
+      onViewDay={onViewDay}
+    />,
   );
   const user = userEvent.setup();
   const time = (hhmm: string) => screen.findByRole("radio", { name: new RegExp(`^${hhmm}`) });
@@ -702,7 +710,7 @@ describe("a service that crosses midnight", () => {
     })),
   });
   /** Booked at 00:30 of the night of `DAY`, so on the next calendar date. */
-  const LATE: Reservation = { ...BOOKING, date: OTHER_DAY, time: "00:30" };
+  const LATE: Reservation = { ...BOOKING, date: OTHER_DAY, serviceDate: DAY, time: "00:30" };
   const NEW_NIGHT = shiftIso(DAY, 5);
   const open = (options: Parameters<typeof dialog>[0] = {}) =>
     dialog({ grid: (date) => night(date), ...options, routes: { ...service("19:00", "01:00"), ...options.routes } });
@@ -717,21 +725,6 @@ describe("a service that crosses midnight", () => {
       screen.getByText(`${longDate(DAY)}. The chosen time is after midnight, on ${longDate(OTHER_DAY)}.`),
     ).toBeInTheDocument();
     expect(screen.getByText(`+1: after midnight, on ${longDate(OTHER_DAY)}`)).toBeInTheDocument();
-    await save();
-
-    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
-  });
-
-  // The services are a read of their own and can be behind the grid. What is sent for a time of the grid is its date.
-  it("goes by the slot's date, though the services read says the service does not cross midnight", async () => {
-    const { save, sent, user, time } = dialog({
-      booking: { ...BOOKING, time: "23:30" },
-      grid: (date) => night(date),
-      routes: service("00:00", "23:59"),
-    });
-    await time("23:30");
-
-    await user.click(await radio("00:30, next day"));
     await save();
 
     await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
@@ -767,6 +760,18 @@ describe("a service that crosses midnight", () => {
     await save();
 
     await waitFor(() => expect(sent()).toEqual([{ version: 3, date: shiftIso(NEW_NIGHT, 1) }]));
+  });
+
+  it("keeps a booking moved across midnight on its night, with no way to another day to offer", async () => {
+    const { save, sent, user, time } = open({ booking: { ...BOOKING, serviceDate: DAY, time: "23:30" } });
+    await time("23:30");
+    await user.click(await radio("00:30, next day"));
+
+    await save();
+
+    await waitFor(() => expect(sent()).toEqual([{ version: 3, date: OTHER_DAY, time: "00:30" }]));
+    expect(await screen.findByText("Reservation moved")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View that day" })).not.toBeInTheDocument();
   });
 
   it("moves it before midnight of the same night", async () => {
@@ -857,6 +862,7 @@ describe("a refusal that arrives after another booking was opened", () => {
         <MoveReservationDialog
           venueId="v1"
           reservation={reservation}
+          clock={CLOCK}
           onOpenChange={(isOpen) => !isOpen && setReservation(null)}
           onViewDay={() => {}}
         />

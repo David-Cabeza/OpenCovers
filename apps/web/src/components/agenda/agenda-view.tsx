@@ -9,7 +9,9 @@ import { cn } from "cn";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { BookingTime } from "@/components/booking-time";
 import { DayNav } from "@/components/day-nav";
+import { NightGate } from "@/components/night-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { Stat } from "@/components/stat";
 import { StatusBadge, statusLabel } from "./status-badge";
@@ -38,14 +40,17 @@ import { LoadError } from "@/components/load-error";
 import { StaleNotice } from "@/components/stale-notice";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useAvailability } from "@/hooks/use-availability";
+import { useDayLabel } from "@/hooks/use-day-label";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
 import { useUnclosedReservations } from "@/hooks/use-unclosed-reservations";
+import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT, type MessageKey } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
-import { longDate, nowTime, todayIso } from "@/lib/date";
+import { longDate, minutesOf, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
 import { errorMessage, isApiError } from "@/lib/error-message";
+import { dateInNight, isNextDay } from "@/lib/night";
 import { rememberReservation } from "@/lib/reservation-cache";
 import { guestInitials } from "@/lib/format";
 
@@ -81,22 +86,29 @@ function groupByService(reservations: Reservation[]) {
   return groups;
 }
 
-/** The next quarter hour, e.g. "19:07" gives "19:15". */
-function nextQuarterHour(): string {
-  const [h, m] = nowTime().split(":").map(Number);
-  const total = Math.min(h * 60 + Math.ceil((m + 1) / 15) * 15, 23 * 60 + 45);
+/** The next quarter hour after `now`, e.g. "19:07" gives "19:15". */
+function nextQuarterHour(now: string, dayChangeTime: string): string {
+  // Past midnight or past the day change the time would name another day, so it stops short of both.
+  const last = now < dayChangeTime ? Math.floor((minutesOf(dayChangeTime) - 1) / 15) * 15 : 23 * 60 + 45;
+  const total = Math.min(Math.ceil((minutesOf(now) + 1) / 15) * 15, last);
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 export function AgendaView({ venueId }: { venueId: string }) {
+  return <NightGate venueId={venueId}>{(clock) => <Agenda venueId={venueId} clock={clock} />}</NightGate>;
+}
+
+function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const t = useT();
+  const { tonight, dayChangeTime } = clock;
   const pastDayId = useId();
   const page = useRef<HTMLDivElement>(null);
-  const [date, setDate] = useDayParam();
+  const [date, setDate] = useDayParam(tonight);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
-  // Taken when the dialog opens: the screen redraws as it refreshes, and the form must keep the time it showed.
-  const [openedAt, setOpenedAt] = useState(nextQuarterHour);
+  // Taken when the dialog opens: the screen redraws as it refreshes, and the day can change behind it, but the form
+  // must keep the night and the time it showed. `now` is set when that night was the one running.
+  const [opened, setOpened] = useState<{ night: string; now: string | null }>({ night: date, now: null });
   const [editing, setEditing] = useState<Reservation | null>(null);
   const [moving, setMoving] = useState<Reservation | null>(null);
   // Kept after the dialog closes: the focus goes back to its row, which a move to another hour may have redrawn.
@@ -113,19 +125,19 @@ export function AgendaView({ venueId }: { venueId: string }) {
   const reservations = data?.reservations ?? [];
   const tables = useTables(venueId, { live: true });
   const { data: tablesData } = tables;
-  const unclosed = useUnclosedReservations(venueId, canWrite);
+  const unclosed = useUnclosedReservations(venueId, canWrite, tonight);
   const staleMessage = useStaleMessage([agenda, tables, unclosed]);
   const tableNames = new Map((tablesData?.tables ?? []).map((table) => [table.id, table.name]));
 
-  // Only asked for while the dialog is open: the first free time of the day is its default.
-  const { data: availability } = useAvailability(newOpen ? venueId : null, date, 2);
-  const isToday = date === todayIso();
-  const isPast = date < todayIso();
-  // The dialog books on `date`, so a time of the grid that is on the next day is no default for it.
-  const firstFree = Object.values(availability?.availability ?? {})
-    .flat()
-    .find((slot) => slot.available && slot.date === date)?.time;
-  const newTime = isToday ? openedAt : (firstFree ?? "20:00");
+  // Only asked for while the dialog is open: the first free time of the night is its default.
+  const { data: availability } = useAvailability(newOpen ? venueId : null, opened.night, 2, dayChangeTime);
+  const label = useDayLabel(venueId, dayChangeTime);
+  const isPast = date < tonight;
+  // The dialog books a time on the date that time has in its night, so no other time of the grid is a default for it.
+  const firstFree = availability
+    ?.flatMap(([, slots]) => slots)
+    .find((slot) => slot.available && slot.date === dateInNight(opened.night, slot.time, dayChangeTime))?.time;
+  const newTime = opened.now ?? firstFree ?? "20:00";
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
@@ -187,15 +199,16 @@ export function AgendaView({ venueId }: { venueId: string }) {
     <div ref={page} className="space-y-6">
       <PageHeader
         title={t("agenda.title")}
-        description={<span className="first-letter:uppercase">{longDate(date)}</span>}
+        description={<span className="first-letter:uppercase">{label(date)}</span>}
         actions={
           <div className="relative flex flex-wrap items-center gap-2">
-            <DayNav date={date} onChange={setDate} />
+            <DayNav date={date} today={tonight} onChange={setDate} />
             <Button
               disabled={isPast}
               aria-describedby={isPast ? pastDayId : undefined}
               onClick={() => {
-                setOpenedAt(nextQuarterHour());
+                const now = date === tonight ? nextQuarterHour(clock.readNow().time, dayChangeTime) : null;
+                setOpened({ night: date, now });
                 setNewOpen(true);
               }}
             >
@@ -286,12 +299,18 @@ export function AgendaView({ venueId }: { venueId: string }) {
               </ul>
             </section>
           ))}
+          {reservations.some(isNextDay) && (
+            <p className="px-1 text-sm text-muted-foreground">
+              {t("availability.nextDayNote", { date: longDate(shiftIso(date, 1)) })}
+            </p>
+          )}
         </>
       )}
 
       <NewReservationDialog
         venueId={venueId}
-        date={date}
+        dayChangeTime={dayChangeTime}
+        night={opened.night}
         time={newTime}
         partySize={2}
         open={newOpen}
@@ -322,6 +341,7 @@ export function AgendaView({ venueId }: { venueId: string }) {
       <MoveReservationDialog
         venueId={venueId}
         reservation={moving}
+        clock={clock}
         onOpenChange={(open) => {
           if (!open) setMoving(null);
         }}
@@ -403,7 +423,9 @@ function ReservationRow({
         finished && "text-muted-foreground",
       )}
     >
-      <div className="font-display text-xl tabular-nums">{reservation.time}</div>
+      <div className="font-display text-xl tabular-nums">
+        <BookingTime reservation={reservation} />
+      </div>
       <div className="flex min-w-0 items-center gap-3">
         <Avatar className="size-9">
           <AvatarFallback className="text-xs">{guestInitials(reservation.guest.name)}</AvatarFallback>
