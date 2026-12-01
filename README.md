@@ -46,6 +46,8 @@ OpenCovers is an open base that answers that. Any developer can build on it, and
 
 Read free time slots per service, create a booking against specific tables, and move, cancel, or seat it. Every write carries an idempotency key and a monotonic version.
 
+A booking after midnight belongs to the night it is part of. Each venue sets when its day changes (05:00 unless set), so with that default 00:30 on Saturday is listed, counted and blocked as Friday night, in the staff app, online booking and the waitlist ([ADR-0031](docs/adr/0031-service-night.md)).
+
 ### 🚫 No double bookings, guaranteed
 
 A GiST exclusion constraint in PostgreSQL rejects overlapping table allocations. It holds for any number of concurrent writers — no application-level locking.
@@ -64,7 +66,7 @@ A venue admin invites staff, changes their roles, and removes members from the s
 
 ### 🤖 An MCP server
 
-The 18-tool catalog (`reservation.*`, `waitlist.*`, `venue.*`) is exposed over stdio, so Claude, Cursor, and other MCP hosts can operate a venue directly. It is published on npm as [`@opencovers/mcp`](https://www.npmjs.com/package/@opencovers/mcp) and listed in the official MCP registry as `io.github.David-Cabeza/opencovers`. Run it with `npx -y @opencovers/mcp`, or [try it against the hosted demo](apps/mcp/README.md#try-it-against-the-hosted-demo) without running anything else. It runs on your computer, so the claude.ai web chat cannot use it. Every reservation and waitlist write tool except `reservation.erasure` takes an optional idempotency key. An agent that retries after a timeout sends the same key and does not book twice. A call without a key is a new write, so the server generates a fresh key for it. A repeated erasure erases nothing more. Each error tells the agent whether a retry can succeed. OAuth 2.1 authorization server behind `MCP_REMOTE`, off by default, part 1 of the remote MCP work (issue #67); no `/mcp` endpoint yet.
+The 18-tool catalog (`reservation.*`, `waitlist.*`, `venue.*`) is exposed over stdio, so Claude, Cursor, and other MCP hosts can operate a venue directly. It is published on npm as [`@opencovers/mcp`](https://www.npmjs.com/package/@opencovers/mcp) and listed in the official MCP registry as `io.github.David-Cabeza/opencovers`. Run it with `npx -y @opencovers/mcp`, or [try it against the hosted demo](apps/mcp/README.md#try-it-against-the-hosted-demo) without running anything else. It runs on your computer, so the claude.ai web chat cannot use it. When an admin creates an API key in the staff app, the dialog shows the setup ready to copy for Claude Desktop and Claude Code, with the venue id the tools ask for. Use 0.4.0 or newer: 0.3.0 can book a time after midnight on the night before. Every reservation and waitlist write tool except `reservation.erasure` takes an optional idempotency key. An agent that retries after a timeout sends the same key and does not book twice. A call without a key is a new write, so the server generates a fresh key for it. A repeated erasure erases nothing more. Each error tells the agent whether a retry can succeed. OAuth 2.1 authorization server behind `MCP_REMOTE`, off by default, part 1 of the remote MCP work (issue #67); no `/mcp` endpoint yet.
 
 ### 🧭 The room, covered
 
@@ -72,7 +74,7 @@ Walk-ins, a waitlist, zones, and automatic table assignment. The engine seats gu
 
 ### 🗓️ Before and during service
 
-The staff app has a pre-shift list of who is coming and what they need, an availability screen that explains why a slot is closed, and a pacing view of covers booked against capacity per time slot.
+The staff app has a pre-shift list of who is coming and what they need, an availability screen that explains why a slot is closed, and a pacing view of covers booked against capacity per time slot. One night is on one screen, with times after midnight marked **+1**. The agenda also says how many reservations of the last 30 nights are still booked or seated, and staff with write access mark each one attended or no-show from there.
 
 ### 🙋 Guests
 
@@ -88,7 +90,7 @@ The staff app speaks Spanish and English, with light and dark themes. A selector
 
 ### 🌐 Online booking (in progress)
 
-A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Setup → Online booking**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
+A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Settings → Online booking**, an admin turns it on, sets the online limits and the allowed sites, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
 
 ### 🪑 A visual floor plan
 
@@ -115,7 +117,7 @@ An admin erases a guest's data by guest record or by principal, and gets back co
 ```mermaid
 flowchart LR
     subgraph web["Staff app · React + Tailwind (5173)"]
-        UI[Agenda · Pre-shift · Floor plan · Availability · Waitlist · Pacing · Team · Setup]
+        UI[Agenda · Pre-shift · Floor plan · Availability · Waitlist · Pacing · Team · Settings]
     end
     subgraph api["API · Node.js + Hono (3000)"]
         AUTH[Better Auth · sessions]
@@ -153,7 +155,7 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174
 
 Open <http://localhost:5173>, sign up, and create a venue. The public site is at <http://localhost:5174>. The full guide is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/README.md). Create an agent key from the staff app under **Setup → API keys**.
+To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/README.md). Create an agent key from the staff app under **Settings → API keys**; the dialog then shows the MCP setup to copy.
 
 ## Setting up on a new machine
 
@@ -230,7 +232,7 @@ The staff app in action (the agenda is at the top of this page): the floor plan,
   <img src="docs/assets/waitlist.webp" alt="Waitlist: two parties waiting for a table, each with a Seat button" width="700">
 </p>
 <p align="center">
-  <img src="docs/assets/online-booking.webp" alt="Setup, Online booking card: rules for online bookings, theme controls with a live preview, and the waitlist switch" width="560">
+  <img src="docs/assets/online-booking.webp" alt="Settings, Online booking card: rules for online bookings, theme controls with a live preview, and the waitlist switch" width="560">
 </p>
 <p align="center">
   <img src="docs/assets/team.webp" alt="Team screen: members with their roles, invitations and the audit log" width="700">
