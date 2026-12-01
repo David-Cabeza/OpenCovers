@@ -90,8 +90,9 @@ export function NewReservationDialog({
       : intoNight > DAY_MINUTES - HELD_MINUTES
         ? shiftIso(timeNight, 1)
         : null;
-  const agenda = useAgenda(venueId, timeNight).data;
-  const beside = useAgenda(neighbour ? venueId : null, neighbour ?? timeNight).data;
+  // Closed, the dialog reads nothing.
+  const agenda = useAgenda(open ? venueId : null, timeNight).data;
+  const beside = useAgenda(open && neighbour ? venueId : null, neighbour ?? timeNight).data;
   const [tableError, setTableError] = useState<string | null>(null);
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();

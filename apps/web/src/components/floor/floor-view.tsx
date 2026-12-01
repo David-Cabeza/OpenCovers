@@ -57,8 +57,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const queryClient = useQueryClient();
   const following = picked === null && date === tonight;
   // The last time followed, which another day shows while none is picked.
-  const [openedAt] = useState(() => readNow().time);
-  const lastNow = useRef(openedAt);
+  const lastNow = useRef(readNow().time);
   const floor = useFloor(venueId, date, following ? null : (picked ?? lastNow.current), readNow);
   const { data, isPending, isError, error, isRefetching, refetch } = floor;
   if (following && data) lastNow.current = data.time;
