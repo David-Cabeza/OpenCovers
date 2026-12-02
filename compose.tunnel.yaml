@@ -1,0 +1,56 @@
+# An own instance behind a Cloudflare Tunnel with one host name (ADR-0034). It builds on compose.prod.yaml and
+# changes what the tunnel needs: its own project name and volumes, no published port, and cloudflared as the way in.
+# Run: docker compose --env-file .env.tunnel -f compose.tunnel.yaml up -d --build --wait
+# Do not add -f compose.prod.yaml: after this file it publishes 80 and 443 again. See docs/deploy.md#behind-a-cloudflare-tunnel.
+name: opencovers-tunnel
+
+services:
+  db:
+    extends:
+      file: compose.prod.yaml
+      service: db
+
+  api:
+    extends:
+      file: compose.prod.yaml
+      service: api
+    environment:
+      # The address people type. The tunnel's edge serves it over HTTPS, and Caddy behind it speaks plain HTTP.
+      BETTER_AUTH_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env.tunnel to the https address of the tunnel}
+      TRUSTED_ORIGINS: ${PUBLIC_URL}
+      WIDGET_ADDRESS: ""
+      # Health data (ADR-0027). The tunnel's operator reads traffic in clear, so the env file cannot turn it on.
+      DIETARY: "off"
+
+  web:
+    extends:
+      file: compose.prod.yaml
+      service: web
+    # compose.prod.yaml publishes 80 and 443. Nothing here does.
+    ports: !reset []
+    environment:
+      # Plain HTTP for any host name. A domain here would make Caddy ask for a certificate it cannot get.
+      SITE_ADDRESS: ":80"
+      # No widget host. A value here also makes the staff host answer 404 to the guest API under /v1/public.
+      WIDGET_ADDRESS: http://widget.invalid
+    networks: [default, edge]
+
+  # Connects out to Cloudflare. In the dashboard, the tunnel's one published application points to http://web:80.
+  # It shares a network with web only, so no route set in the dashboard can reach the API or the database.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env.tunnel to the token of the tunnel}
+    networks: [edge]
+
+networks:
+  edge:
+
+volumes:
+  pgdata:
+  caddy_data:

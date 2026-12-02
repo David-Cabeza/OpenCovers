@@ -76,7 +76,7 @@ Caddy is the only proxy in front of the API. Its `reverse_proxy` directive repla
 
 - Keep `TRUST_PROXY=true` with the stack as shipped. With it off, every client shares Caddy's address, so one abuser can refuse everyone's sign-in until the window ends. The API logs a warning when it sees the header in that state.
 - If the API is ever reachable without Caddy, `TRUST_PROXY=true` lets a client pick its own address. It can dodge its limit, or spend another address's budget. Do not publish the `api` port.
-- A proxy or CDN in front of Caddy is not supported. Caddy then sees the proxy's address, so all clients behind one edge share a budget. Limit at the edge instead.
+- A proxy or CDN in front of Caddy loses per-client limits. Caddy then sees the proxy's address, so all clients behind it share a budget, and one stranger can spend it for everyone. One such setup is documented, for instances that hold invented data only: the [Cloudflare Tunnel stack](deploy.md#behind-a-cloudflare-tunnel) (`compose.tunnel.yaml`, [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)). It does not bring per-client limits back, this guide and its checklist do not cover it, and it is not a place for real guests. Any other proxy or CDN in front of Caddy is not supported. Limit at the edge there.
 
 ## Authentication and access
 
