@@ -1,6 +1,6 @@
 # ADR-0034: An own demo instance runs behind a Cloudflare Tunnel, with one host name
 
-- Status: Accepted (owner, 2026-12-02: an instance of its own for demos, on the current server behind a Cloudflare Tunnel; these details by merging the pull request that adds this record). Nothing is deployed.
+- Status: Accepted (owner, 2026-12-02: an instance of its own for demos, on the current server behind a Cloudflare Tunnel; these details by merging the pull request that adds this record). Decision 6 amended on 2026-12-02 to bring back per-visitor rate limits. Nothing is deployed.
 - Date: 2026-12-02
 - Deciders: David Cabeza (owner)
 
@@ -19,12 +19,18 @@ The [hardening guide](../hardening.md) said that a proxy in front of Caddy is no
 3. `cloudflared` shares a network with `web` only. A route set in the Cloudflare dashboard cannot reach the API or the database, so Caddy stays the only door to the API, as ADR-0007 assumes.
 4. There is one host name, for the staff app and the API. There is no widget host: `/w/*`, `/r` and `/v1/public/*` answer `404`. The proposed name is `restaurante.opencovers.dev`. It does not exist yet.
 5. `PUBLIC_URL` is required and sets `BETTER_AUTH_URL` and `TRUSTED_ORIGINS`. The file fixes `SITE_ADDRESS`, `WIDGET_ADDRESS` and `DIETARY=off`, so the env file cannot change them. `DEMO_MODE` is not set.
-6. `apps/web/Caddyfile`, `compose.prod.yaml` and the API do not change. `TRUST_PROXY` stays `true`, and we accept that every visitor shares one rate-limit budget.
+6. `apps/web/Caddyfile`, `compose.prod.yaml` and the API do not change. Each visitor keeps a rate-limit budget of its own (amended, see [Per-visitor limits](#per-visitor-limits)):
+   - `cloudflared` has a fixed address on the `edge` network, `10.213.34.2`. Docker hands other containers addresses from `10.213.34.8/29` only, so none can get it.
+   - Caddy runs `compose.tunnel.Caddyfile`, which imports the image's `apps/web/Caddyfile` unchanged and adds one thing: on a request from that address only, the visitor's address is the one in `Cf-Connecting-Ip`. From any other address, the header is ignored and the visitor is the connection's own address.
+   - `API_UPSTREAM` in `compose.tunnel.yaml` holds Caddyfile tokens that Caddy pastes after each `reverse_proxy` to the API, so each one sends that address as `X-Forwarded-For`. `TRUST_PROXY` stays `true`, and the API counts each visitor apart.
+   - `scripts/check-tunnel-caddy.mjs`, run in CI by `pnpm check:docs`, fails when `apps/web/Caddyfile` changes in a way this no longer covers.
 7. The instance holds invented data only.
 
 The setup steps are in [deploy.md](../deploy.md#behind-a-cloudflare-tunnel).
 
 ## What was measured
+
+These rows were measured before decision 6 was amended. The limits rows describe the stack without `compose.tunnel.Caddyfile`. [Per-visitor limits](#per-visitor-limits) has the measurements after it.
 
 On 2026-12-02, on a development machine, with an HTTPS proxy (Caddy with its internal certificate) on `cloudflared`'s network standing in for Cloudflare. **No real tunnel and no Cloudflare account was used.** The stand-in kept the `Host` header and set `X-Forwarded-For` and `Cf-Connecting-Ip` to each visitor's address.
 
@@ -42,14 +48,41 @@ On 2026-12-02, on a development machine, with an HTTPS proxy (Caddy with its int
 | What can a container in `cloudflared`'s place reach? | `web:80`. The API and the database did not resolve by name and did not answer by address. |
 | Do the guest routes answer? | `/w/*`, `/r` and `/v1/public/*` gave `404`. |
 
+## Per-visitor limits
+
+Added on 2026-12-02, after the table above showed that every visitor shared one budget.
+
+**What Cloudflare documents** ([HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/), read on 2026-12-02, not tested). `CF-Connecting-IP` "provides the client IP address connecting to Cloudflare to the origin web server" and contains "only one IP address". "When no Worker subrequest is triggered, `cf-connecting-ip` reflects the client's IP address". A Worker on the zone can change it. The page does not say in so many words what happens to a value the client sends, and no Cloudflare page says that `cloudflared` passes the header on. The managed transform "Remove visitor IP headers" removes it. Pseudo IPv4 in "Overwrite Headers" mode replaces it with an address hashed from the IPv6 address.
+
+**Who can reach `web:80`, and what Caddy does with each.** Caddy trusts `Cf-Connecting-Ip` from `10.213.34.2/32` only, and with `trusted_proxies_strict` it reads a list in the header from the right.
+
+| Sender | Address Caddy uses |
+| --- | --- |
+| `cloudflared`, with the header | The header's address. Without it, or with a value that is not an address, `cloudflared`'s own, so those visitors share one budget as before. |
+| Any other container on the `edge` network | Its own. Docker gives them addresses from `10.213.34.8/29`, never `10.213.34.2`. |
+| `api` and `db`, on the default network | Their own. |
+| The host, and so any process on it | The gateway of the network it comes in on. The `edge` gateway is `10.213.34.8`, outside the trusted address. Trusting the whole subnet would have trusted the host. |
+
+**Measured** on 2026-12-02 with Caddy 2.11.9, Docker Compose 2.40.3 and the stand-in described above, now running as the `cloudflared` service so that it held `10.213.34.2`. Like the real edge as documented, it set `Cf-Connecting-Ip` to the address that connected to it, replacing the client's. The driver and its log are outside the repository. **No real tunnel and no Cloudflare account was used.**
+
+| Question | Result |
+| --- | --- |
+| Caddy's running config | One server on `:80`, `trusted_proxies` `10.213.34.2/32`, `client_ip_headers` `Cf-Connecting-Ip`, strict. All 8 `reverse_proxy` handlers dial `api:3000` and set `X-Forwarded-For` to the client address. |
+| Can the env file change it? | No. With `TUNNEL_HOP`, `API_UPSTREAM` and `SITE_ADDRESS` set in the environment, the container had the file's values. |
+| What address does the API see? | The visitor's. The session opened through the hop stored the address the stand-in saw for that visitor. |
+| Two visitors through the hop | After visitor A made 30 wrong sign-ins, the 31st got `429`. Visitor B's first got `401`. Sign-up: A got five `403` (closed) and a `429`, and B's first got `403`. |
+| Forged headers through the hop | Visitor B rotating `Cf-Connecting-Ip`, `X-Forwarded-For`, `X-Real-IP` and `True-Client-IP` got 30 and then `429`. Visitor D naming visitor C's address got 30 and then `429`, and C's next sign-in got `401`. |
+| Straight to `web:80`, skipping the hop, with forged headers | A container on `edge`, a container on the default network, the `api` container and the host each got 30 and then `429`, rotating the header or naming visitor C or `10.213.34.2`. C's next sign-in through the hop got `401`. |
+| Sign-up, session and integrator | Sign-up in Chrome, a reload, sign-out and sign-in worked. `scripts/smoke.mjs` exited `0` in read-only and write mode. The API logged no `X-Forwarded-For` warning. |
+
 ## Consequences
 
 **Easier.** The instance opens no port and needs no certificate of its own. It runs next to another stack that holds 80 and 443. Nothing redeploys it, so it changes only when someone updates it by hand.
 
 **What is lost.**
 
-- **Per-client rate limits.** Each per-address rule of ADR-0007 is one budget for the whole internet: sign-in and other writes under `/api/auth` (30 per 15 minutes), sign-up (5 per hour), invitation redemption (10 per 15 minutes) and venue creation (10 per hour). A stranger who knows the name can spend them and keep the owner and the staff from signing in, joining or creating a venue until the window ends, and can do it again. Restarting the API clears the counters. The same sharing caps password guessing at 30 per 15 minutes in total, and raising a budget raises that cap. The venue routes an integrator calls with a key are not rate limited, here or elsewhere.
-- **The visitor's address.** The API and its session records see the connector's address only.
+- **Per-client rate limits depend on Cloudflare.** They hold while Cloudflare puts the visitor's address in `Cf-Connecting-Ip`. With "Remove visitor IP headers" on, every visitor shares `cloudflared`'s budget again: sign-in and other writes under `/api/auth` (30 per 15 minutes), sign-up (5 per hour), invitation redemption (10 per 15 minutes) and venue creation (10 per hour), so a stranger can keep the owner out until the window ends. With Pseudo IPv4 overwriting headers, the API counts each IPv6 address, not each `/48`, so one IPv6 client gets many budgets. A Worker on the name can set the header to anything. The venue routes an integrator calls with a key are not rate limited, here or elsewhere.
+- **A fixed subnet.** The `edge` network is `10.213.34.0/28`. If another network on the machine uses it, `up` fails and the numbers in `compose.tunnel.yaml` have to change.
 - **Privacy from the tunnel's operator.** HTTPS ends at Cloudflare, which can read passwords, session cookies, API keys and guest data. This is why the instance holds invented data only. An instance for a real restaurant needs a decision of its own.
 - **HTTPS rules at the origin.** Caddy sends no `Strict-Transport-Security` and redirects nothing to HTTPS. Cloudflare has to. Browsers already insist on HTTPS under `.dev`, but an API client given an `http://` address does not.
 - **The guest channel.** No booking widget, no self-service page and no public API.
@@ -57,11 +90,16 @@ On 2026-12-02, on a development machine, with an HTTPS proxy (Caddy with its int
 
 **Accepted.** The instance shares a machine with the hosted demo, so a build or a runaway process affects both. It has no automatic deploy and no backups. A change to `db`, `api` or `web` in `compose.prod.yaml` reaches this stack at its next update, and a new service there would not until `compose.tunnel.yaml` names it. The file uses the `!reset` tag, checked with Docker Compose 2.40.3.
 
-**Not verified.** A real tunnel, the headers `cloudflared` sends, the dashboard steps, DNS, the redirect to HTTPS at Cloudflare, and the memory and time a build needs on the server.
+**Not verified.** A real tunnel, what Cloudflare and `cloudflared` do with a `Cf-Connecting-Ip` the client sends, the headers `cloudflared` sends, the dashboard steps, DNS, the redirect to HTTPS at Cloudflare, and the memory and time a build needs on the server.
 
 ## Alternatives considered
 
-- **Have Caddy trust `Cf-Connecting-Ip` from the connector.** It could bring back per-client limits. It needs a change to `apps/web/Caddyfile`, which the hosted demo also builds from and redeploys on, or a second Caddyfile for this stack that would drift. Not built or tested. Revisit it before real users.
+- **Accept one shared budget.** The first version of decision 6. Replaced after the measurement above showed that one stranger could keep everyone out.
+- **Add `header_up` to `apps/web/Caddyfile`.** Rejected. The hosted demo builds from that file and redeploys on a change to it.
+- **A full copy of `apps/web/Caddyfile` for this stack.** Rejected. About 170 lines would drift, and a check would make every change to the shipped file a change to two.
+- **Rewrite the shipped file with `sed` when the container starts.** Rejected. It does the same as `API_UPSTREAM` with a less readable edit.
+- **Trust the whole `edge` subnet instead of one address.** Rejected. The host reaches `web` from the network's gateway, inside that subnet, so any process on the host could have named any address.
+- **Trust `X-Forwarded-For` from the connector.** Rejected. Cloudflare appends to the value the client sends, and its documentation recommends `CF-Connecting-IP`.
 - **Point the tunnel at the API for `/api` and `/v1`.** Rejected. It skips Caddy's headers and body limit, and with `TRUST_PROXY=true` it trusts a header from a path ADR-0007 does not cover.
 - **Serve the new name from the hosted demo's Caddy.** Rejected. It couples the two stacks, and a demo deploy would restart both.
 - **Publish other ports with `HTTP_PORT` and `HTTPS_PORT`.** Rejected. Caddy's automatic certificate needs 80 or 443, and visitors would type a port.
