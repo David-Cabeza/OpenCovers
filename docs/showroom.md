@@ -128,7 +128,7 @@ Nothing redeploys this stack. Do not update it in the 24 hours before a visit. C
    ```sh
    git fetch origin
    git checkout --detach COMMIT
-   git diff HEAD@{1} HEAD -- compose.tunnel.yaml compose.prod.yaml .env.prod.example docs/deploy.md docs/showroom.md
+   git diff HEAD@{1} HEAD -- compose.tunnel.yaml compose.tunnel.Caddyfile compose.prod.yaml .env.prod.example docs/deploy.md docs/showroom.md
    $dc up -d --build --wait
    $dc ps
    ```
@@ -209,7 +209,7 @@ If the instance cannot be fixed in time, say so before the visit. The hosted dem
 
 ## Rehearse it on your own machine
 
-The same stack and the same scripts, with a Caddy container that serves `https://localhost` in the place of Cloudflare and `cloudflared`. You need Docker with Compose, Node.js 22.9 or newer, `curl`, `openssl` and `bash`. Run it all in one shell. It uses its own project name, so it can sit next to other stacks.
+The same stack and the same scripts, with a Caddy that serves `https://localhost` in the place of Cloudflare and `cloudflared`. It runs as the `cloudflared` service, so it holds `cloudflared`'s fixed address and Caddy behind it takes each visitor's address from it. You need Docker with Compose, Node.js 22.9 or newer, `curl`, `openssl` and `bash`. Run it all in one shell. It uses its own project name, but the stack's subnet is fixed, so a machine runs one copy of this stack at a time.
 
 ```sh
 git clone https://github.com/David-Cabeza/OpenCovers.git opencovers-rehearsal
@@ -239,12 +239,9 @@ localhost:443 {
 EOF
 cat > "$R/standin.yaml" <<EOF
 services:
-  standin:
+  cloudflared:
     image: caddy:2-alpine
-    networks: [edge]
-    depends_on:
-      web:
-        condition: service_healthy
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports: ["127.0.0.1:$HOP_PORT:443"]
     volumes:
       - $R/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -257,9 +254,8 @@ export SHOWROOM_PROJECT=opencovers-rehearsal SHOWROOM_ENV_FILE=.env.tunnel
 export SHOWROOM_COMPOSE_FILES="compose.tunnel.yaml:$R/standin.yaml" SHOWROOM_BACKUP="$R/start.dump"
 dc="docker compose -p $SHOWROOM_PROJECT --env-file .env.tunnel -f compose.tunnel.yaml -f $R/standin.yaml"
 
-# Name the services: this leaves cloudflared out.
-$dc up -d --build --wait db api web standin
-until $dc cp standin:/data/caddy/pki/authorities/local/root.crt "$R/ca.crt" 2>/dev/null; do sleep 1; done
+$dc up -d --build --wait
+until $dc cp cloudflared:/data/caddy/pki/authorities/local/root.crt "$R/ca.crt" 2>/dev/null; do sleep 1; done
 export NODE_EXTRA_CA_CERTS="$R/ca.crt"
 curl --cacert "$R/ca.crt" -fsS --retry 10 --retry-delay 1 --retry-all-errors "$URL/health"
 ```
@@ -290,7 +286,7 @@ node scripts/smoke.mjs --solo-lectura
 
 Both smoke runs end with `smoke: passed`.
 
-To try the procedures above here, use your variables, `"$R/..."` for the files under `~/.local/share`, and name the services in every `$dc up`: `$dc up -d --build --wait db api web standin`. Without the names, `cloudflared` starts and keeps restarting. `standin` is the one line of `$dc ps` that shows a published port. A reset signs you out; to sign in again with `curl`:
+To try the procedures above here, use your variables and `"$R/..."` for the files under `~/.local/share`. Here `cloudflared`, the stand-in, is the one line of `$dc ps` that shows a published port. A reset signs you out; to sign in again with `curl`:
 
 ```sh
 printf '{"email":"%s","password":"%s"}' "$SHOWROOM_EMAIL" "$SHOWROOM_PASSWORD" |
