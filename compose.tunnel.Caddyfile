@@ -1,0 +1,14 @@
+# Caddy's config in compose.tunnel.yaml (ADR-0034). It is apps/web/Caddyfile, imported unchanged from the image,
+# plus where the visitor's address comes from. Only cloudflared, at TUNNEL_HOP, may name it in Cf-Connecting-Ip.
+# From any other address the header is ignored and the visitor is the connection's own address.
+# compose.tunnel.yaml sets API_UPSTREAM so that every reverse_proxy to the API sends that address as X-Forwarded-For.
+# scripts/check-tunnel-caddy.mjs fails when apps/web/Caddyfile changes in a way this file no longer covers.
+{
+	servers {
+		trusted_proxies static {$TUNNEL_HOP}/32
+		client_ip_headers Cf-Connecting-Ip
+		trusted_proxies_strict
+	}
+}
+
+import /etc/caddy/Caddyfile
