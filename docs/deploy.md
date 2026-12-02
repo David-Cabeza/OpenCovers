@@ -34,7 +34,7 @@ docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
 
 Set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env.prod`. The stack refuses to start without them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
 
-To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https://app.example.com`. Caddy then gets a certificate on its own. Ports 80 and 443 must reach the machine. Use `HTTP_PORT` and `HTTPS_PORT` to publish other ports.
+To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https://app.example.com`. Caddy then gets a certificate on its own. Ports 80 and 443 must reach the machine. Use `HTTP_PORT` and `HTTPS_PORT` to publish other ports. Where those ports are taken or closed, and the data is invented, see [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel).
 
 The API image applies migrations on boot. PostgreSQL is not published to the host.
 
@@ -176,7 +176,7 @@ A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value sto
 
 - The compose stack sets `TRUST_PROXY=true`. Caddy replaces any client `X-Forwarded-For` with the address it sees, so a client cannot pick its own address. Do not publish the `api` port.
 - With `TRUST_PROXY=false` behind a proxy, every client shares the proxy's address, so one abuser refuses everyone. The API logs a warning when it sees the header in that state.
-- A CDN or second proxy in front of Caddy is not supported. All clients behind one edge address share a budget. Limit at the CDN, or accept that.
+- Behind a CDN or a second proxy in front of Caddy, all clients behind one proxy address share a budget. The one documented setup of that kind is [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel). Others are not supported. Limit at the CDN, or accept the shared budget.
 - Counters live in the API process. A restart clears them, and two API instances count separately.
 - Each rule tracks at most 10,000 clients. When one is full, new clients of that rule get `429` until the oldest window ends, and the API logs a warning naming the rule. Spent budgets are never dropped to make room.
 - An IPv6 client is counted by its `/48`, so clients that share one, such as some mobile carriers, share a budget.
@@ -347,6 +347,77 @@ Run through these steps before you publish your demo. The project's own status i
 ### Monitoring
 
 `.github/workflows/uptime.yml` runs every 15 minutes and on demand. It requests `https://demo.opencovers.dev/health` (expects `"ok":true`), `/api/demo/status` (expects `"enabled":true`) and `https://opencovers.dev/`, three tries each, 20 seconds apart. A probe that still fails fails the run, and GitHub emails the repository owner about the failed run. GitHub documents that scheduled runs can be delayed under load, so expect alerts several minutes late, and that scheduled workflows in a public repository are disabled after 60 days without repository activity. It reports up or down only. It keeps no metrics and no logs, and it does not look inside the API. A fork probes nothing, because the job runs only in the project's repository.
+
+## Behind a Cloudflare Tunnel
+
+`compose.tunnel.yaml` runs an instance of your own on a machine whose ports 80 and 443 are taken or closed, behind a Cloudflare Tunnel with one host name. Use it for invented data only. Read what you lose in [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md) first. In short:
+
+- All visitors share one rate-limit budget, so a stranger can keep you from signing in for up to 15 minutes at a time.
+- Cloudflare reads all traffic in clear, passwords and API keys included.
+- There is no guest widget, self-service page or public API.
+
+It builds on `compose.prod.yaml` and changes this:
+
+| | |
+| --- | --- |
+| Project | `opencovers-tunnel`, with its own containers, networks, volumes and images. |
+| Ports | None published. `cloudflared` connects out. |
+| Path of a request | Cloudflare (HTTPS), `cloudflared`, `web` (Caddy, plain HTTP on port 80), `api`. `cloudflared` shares a network with `web` only. |
+| Fixed settings | `SITE_ADDRESS=:80`, no widget host, `DIETARY=off`, no demo mode. |
+| Required in `.env.tunnel` | `PUBLIC_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `HTTP_PORT` and `HTTPS_PORT`. |
+
+The stack was rehearsed on a development machine with an HTTPS proxy standing in for Cloudflare. It has not run behind a real tunnel. The dashboard names below come from Cloudflare's documentation on 2026-12-02 and were not tried. You need Docker with a Compose plugin that knows the `!reset` tag (checked with 2.40.3) and a domain whose zone is on Cloudflare.
+
+1. Clone into a directory of its own, never one that another stack deploys from, and check out the commit you want to run. Write the env file:
+
+   ```sh
+   git clone https://github.com/David-Cabeza/OpenCovers.git opencovers-tunnel
+   cd opencovers-tunnel
+   git checkout --detach COMMIT
+   (umask 077 && cat > .env.tunnel <<EOF
+   PUBLIC_URL=https://app.example.com
+   POSTGRES_PASSWORD=$(openssl rand -hex 16)
+   BETTER_AUTH_SECRET=$(openssl rand -base64 32)
+   BLOCKLIST_KEY=$(openssl rand -base64 32)
+   TUNNEL_TOKEN=
+   EOF
+   )
+   ```
+
+   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path.
+
+2. In the Cloudflare dashboard, open Networking, Tunnels, and create a tunnel. It shows a command that installs `cloudflared`. Do not run it. Copy only the token in it, the long string that starts with `eyJ`, into `TUNNEL_TOKEN` with an editor. Treat it as a secret.
+
+3. Start the stack, and check that no line of the list shows a port published on the host (an address followed by `->`):
+
+   ```sh
+   dc="docker compose --env-file .env.tunnel -f compose.tunnel.yaml"
+   $dc up -d --build --wait
+   $dc ps
+   ```
+
+   Use `compose.tunnel.yaml` alone. With `-f compose.prod.yaml` after it, ports 80 and 443 are published again.
+
+4. Make Cloudflare redirect `http://` to `https://` for the name, because Caddy no longer does. Add no cache rule for it, and leave off features that inject scripts into pages, which Caddy's `Content-Security-Policy` blocks.
+
+5. Add one route to the tunnel: Routes, Add route, Published application. Choose the host name of `PUBLIC_URL` and set the service URL to `http://web:80`. Cloudflare creates the DNS record.
+
+6. Open the address and sign up at once. The name is public now, and the first account owns the instance ([Sign-up control](#sign-up-control)). If sign-up is refused as closed before you made your account, someone else made one. Run `$dc down -v`, then start again.
+
+7. Create the venue with its time zone, tables and services, and a `write` key. Then check from another machine, with Node.js 22.9 or newer and this repository. The script books and cancels one reservation and leaves a guest record. It expects `Europe/Madrid` unless `OPENCOVERS_TIMEZONE` says otherwise.
+
+   ```sh
+   curl -fsS https://app.example.com/health
+   read -rs OPENCOVERS_API_KEY && export OPENCOVERS_API_KEY   # paste the key, it is not echoed
+   OPENCOVERS_BASE_URL=https://app.example.com node scripts/smoke.mjs
+   ```
+
+Day to day, with `dc` as above:
+
+- **Update.** Nothing redeploys this stack. Back up first, then `git fetch origin`, `git checkout --detach COMMIT` and `$dc up -d --build --wait`.
+- **Sign-in or sign-up answers `429`, shown as "Too many attempts" in the staff app.** The shared budget is spent. Wait for the window to end, 15 minutes for sign-in and an hour for sign-up, or run `$dc restart api`, which clears every counter. `RATE_LIMIT_AUTH` and the other budgets in `.env.tunnel` raise the limit for everyone, attackers included.
+- **Backups.** None are built in. The commands in the [hardening guide](hardening.md#backups) work with `$dc` in place of `oc`.
+- **Take it down.** Delete the route and the tunnel in Cloudflare. `$dc down` keeps the data, and `$dc down -v` deletes it.
 
 ## Public site
 
