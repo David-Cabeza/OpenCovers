@@ -8,7 +8,7 @@
 //   OPENCOVERS_BASE_URL   default http://localhost:3000
 //   OPENCOVERS_VENUE_ID   optional. Fails when the key's venue is another one.
 //   OPENCOVERS_TIMEZONE   expected venue time zone, default Europe/Madrid
-//   OPENCOVERS_SMOKE_PHONE  fictional phone to book with, in E.164, default +12025550123
+//   OPENCOVERS_SMOKE_PHONE  fictional phone to book with, in E.164, default +12025550199
 //
 // --solo-lectura sends only GET requests: key, venue, time zone and availability.
 // Without it the run writes. It cancels its booking, but the cancelled reservation and its guest record stay
@@ -48,7 +48,7 @@ const base = (process.env.OPENCOVERS_BASE_URL || "http://localhost:3000").replac
 if (!/^https?:\/\//.test(base) || !URL.canParse(base)) usage("OPENCOVERS_BASE_URL is not an http(s) URL");
 const expectedVenue = process.env.OPENCOVERS_VENUE_ID || null;
 const expectedZone = process.env.OPENCOVERS_TIMEZONE || "Europe/Madrid";
-const phone = process.env.OPENCOVERS_SMOKE_PHONE || "+12025550123";
+const phone = process.env.OPENCOVERS_SMOKE_PHONE || "+12025550199";
 if (!FICTIONAL_PHONE.test(phone)) usage("OPENCOVERS_SMOKE_PHONE is not an E.164 number of a range reserved for fiction");
 
 // No message below carries a URL, a header or a response body: they can hold the key or a contact.
