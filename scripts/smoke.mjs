@@ -8,17 +8,22 @@
 //   OPENCOVERS_BASE_URL   default http://localhost:3000
 //   OPENCOVERS_VENUE_ID   optional. Fails when the key's venue is another one.
 //   OPENCOVERS_TIMEZONE   expected venue time zone, default Europe/Madrid
+//   OPENCOVERS_SMOKE_PHONE  fictional phone to book with, in E.164, default +12025550123
 //
 // --solo-lectura sends only GET requests: key, venue, time zone and availability.
 // Without it the run writes. It cancels its booking, but the cancelled reservation and its guest record stay
 // until an admin erases them or retention removes them, and they count against the caps of the hosted demo.
+// A phone with no record yet gets one named "Smoke Test", and a later booking does not rename it.
 // A venue with a notice address gets its usual notices.
 //
 // Exit status: 0 when every step passes, 1 when one fails, 2 on bad usage.
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 const USAGE = "usage: OPENCOVERS_API_KEY=... node scripts/smoke.mjs [--solo-lectura]";
 const PARTY_SIZE = 2;
+// Ranges reserved for fiction: +1 NPA 555 0100 to 0199, and Ofcom's +44 20 7946 0xxx and +44 7700 900xxx. The
+// engine's phone validation rejects the last one, so a run with it fails at the guest record.
+const FICTIONAL_PHONE = /^(\+1[2-9]\d{2}55501\d{2}|\+442079460\d{3}|\+447700900\d{3})$/;
 const SEARCH_DAYS = 30;
 
 class Failure extends Error {}
@@ -43,6 +48,8 @@ const base = (process.env.OPENCOVERS_BASE_URL || "http://localhost:3000").replac
 if (!/^https?:\/\//.test(base) || !URL.canParse(base)) usage("OPENCOVERS_BASE_URL is not an http(s) URL");
 const expectedVenue = process.env.OPENCOVERS_VENUE_ID || null;
 const expectedZone = process.env.OPENCOVERS_TIMEZONE || "Europe/Madrid";
+const phone = process.env.OPENCOVERS_SMOKE_PHONE || "+12025550123";
+if (!FICTIONAL_PHONE.test(phone)) usage("OPENCOVERS_SMOKE_PHONE is not an E.164 number of a range reserved for fiction");
 
 // No message below carries a URL, a header or a response body: they can hold the key or a contact.
 async function call(method, path, { body, idempotencyKey } = {}) {
@@ -124,9 +131,6 @@ function checkReservation(reservation, expected) {
 }
 
 async function writeRun(venuePath, { queryDate, slot }) {
-  // Ofcom reserves +44 20 7946 0000 to 0999 for drama. The Ofcom mobile range, +44 7700 900000 to 900999, does
-  // not pass the engine's phone validation, so a booking with it gets no guest record.
-  const phone = `+442079460${String(randomInt(1000)).padStart(3, "0")}`;
   const createKey = randomUUID();
   const create = {
     date: slot.date,
