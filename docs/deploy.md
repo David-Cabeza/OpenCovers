@@ -176,7 +176,7 @@ A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value sto
 
 - The compose stack sets `TRUST_PROXY=true`. Caddy replaces any client `X-Forwarded-For` with the address it sees, so a client cannot pick its own address. Do not publish the `api` port.
 - With `TRUST_PROXY=false` behind a proxy, every client shares the proxy's address, so one abuser refuses everyone. The API logs a warning when it sees the header in that state.
-- Behind a CDN or a second proxy in front of Caddy, all clients behind one proxy address share a budget. The one documented setup of that kind is [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel). Others are not supported. Limit at the CDN, or accept the shared budget.
+- Behind a CDN or a second proxy in front of Caddy, all clients behind one proxy address share a budget. The one documented setup of that kind, [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel), gives each visitor its own budget again by trusting `Cf-Connecting-Ip` from `cloudflared`'s address only. Others are not supported. Limit at the CDN, or accept the shared budget.
 - Counters live in the API process. A restart clears them, and two API instances count separately.
 - Each rule tracks at most 10,000 clients. When one is full, new clients of that rule get `429` until the oldest window ends, and the API logs a warning naming the rule. Spent budgets are never dropped to make room.
 - An IPv6 client is counted by its `/48`, so clients that share one, such as some mobile carriers, share a budget.
@@ -352,7 +352,7 @@ Run through these steps before you publish your demo. The project's own status i
 
 `compose.tunnel.yaml` runs an instance of your own on a machine whose ports 80 and 443 are taken or closed, behind a Cloudflare Tunnel with one host name. Use it for invented data only. Read what you lose in [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md) first. In short:
 
-- All visitors share one rate-limit budget, so a stranger can keep you from signing in for up to 15 minutes at a time.
+- Each visitor has its own rate-limit budget only while Cloudflare names the visitor in `Cf-Connecting-Ip`. Step 4 lists the settings that would break it.
 - Cloudflare reads all traffic in clear, passwords and API keys included.
 - There is no guest widget, self-service page or public API.
 
@@ -363,7 +363,8 @@ It builds on `compose.prod.yaml` and changes this:
 | Project | `opencovers-tunnel`, with its own containers, networks, volumes and images. |
 | Ports | None published. `cloudflared` connects out. |
 | Path of a request | Cloudflare (HTTPS), `cloudflared`, `web` (Caddy, plain HTTP on port 80), `api`. `cloudflared` shares a network with `web` only. |
-| Fixed settings | `SITE_ADDRESS=:80`, no widget host, `DIETARY=off`, no demo mode. |
+| Visitor address | Caddy runs `compose.tunnel.Caddyfile`: the shipped `apps/web/Caddyfile` plus `Cf-Connecting-Ip` trusted from `cloudflared`'s fixed address, `10.213.34.2`, and from no other. The API gets that address in `X-Forwarded-For` and counts rate limits per visitor. |
+| Fixed settings | `SITE_ADDRESS=:80`, no widget host, `DIETARY=off`, no demo mode, `API_UPSTREAM` and `TUNNEL_HOP`. |
 | Required in `.env.tunnel` | `PUBLIC_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `HTTP_PORT` and `HTTPS_PORT`. |
 
 The stack was rehearsed on a development machine with an HTTPS proxy standing in for Cloudflare. It has not run behind a real tunnel. The dashboard names below come from Cloudflare's documentation on 2026-12-02 and were not tried. You need Docker with a Compose plugin that knows the `!reset` tag (checked with 2.40.3) and a domain whose zone is on Cloudflare.
@@ -398,7 +399,7 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
 
    Use `compose.tunnel.yaml` alone. With `-f compose.prod.yaml` after it, ports 80 and 443 are published again.
 
-4. Make Cloudflare redirect `http://` to `https://` for the name, because Caddy no longer does. Add no cache rule for it, and leave off features that inject scripts into pages, which Caddy's `Content-Security-Policy` blocks.
+4. Make Cloudflare redirect `http://` to `https://` for the name, because Caddy no longer does. Add no cache rule for it, and leave off features that inject scripts into pages, which Caddy's `Content-Security-Policy` blocks. Keep the visitor's address in `Cf-Connecting-Ip`: leave the managed transform "Remove visitor IP headers" off, keep Pseudo IPv4 off, and route no Worker on the name. The first makes every visitor share `cloudflared`'s budget. The second gives each IPv6 address a budget, not each `/48`. A Worker can set the header to any value.
 
 5. Add one route to the tunnel: Routes, Add route, Published application. Choose the host name of `PUBLIC_URL` and set the service URL to `http://web:80`. Cloudflare creates the DNS record.
 
@@ -415,7 +416,8 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
 Day to day, with `dc` as above:
 
 - **Update.** Nothing redeploys this stack. Back up first, then `git fetch origin`, `git checkout --detach COMMIT` and `$dc up -d --build --wait`.
-- **Sign-in or sign-up answers `429`, shown as "Too many attempts" in the staff app.** The shared budget is spent. Wait for the window to end, 15 minutes for sign-in and an hour for sign-up, or run `$dc restart api`, which clears every counter. `RATE_LIMIT_AUTH` and the other budgets in `.env.tunnel` raise the limit for everyone, attackers included.
+- **Sign-in or sign-up answers `429`, shown as "Too many attempts" in the staff app.** The budget of your address is spent. Wait for the window to end, 15 minutes for sign-in and an hour for sign-up, or run `$dc restart api`, which clears every counter. If visitors from different places get `429` together, Cloudflare stopped sending `Cf-Connecting-Ip` (step 4). `RATE_LIMIT_AUTH` and the other budgets in `.env.tunnel` raise the limit for every address, attackers included.
+- **`up` says the pool overlaps with another network.** Another network on the machine uses `10.213.34.0/28`. Change the subnet, the `ip_range` and `x-tunnel-hop` in `compose.tunnel.yaml` together, keeping the hop inside the subnet and outside the range.
 - **Backups.** None are built in. The commands in the [hardening guide](hardening.md#backups) work with `$dc` in place of `oc`.
 - **Take it down.** Delete the route and the tunnel in Cloudflare. `$dc down` keeps the data, and `$dc down -v` deletes it.
 

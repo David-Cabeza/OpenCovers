@@ -4,6 +4,10 @@
 # Do not add -f compose.prod.yaml: after this file it publishes 80 and 443 again. See docs/deploy.md#behind-a-cloudflare-tunnel.
 name: opencovers-tunnel
 
+# cloudflared's fixed address on the edge network. Caddy takes the visitor's address from Cf-Connecting-Ip only on
+# requests from here (compose.tunnel.Caddyfile). If `up` says the pool overlaps, change it and the subnet below.
+x-tunnel-hop: &tunnel_hop 10.213.34.2
+
 services:
   db:
     extends:
@@ -33,6 +37,17 @@ services:
       SITE_ADDRESS: ":80"
       # No widget host. A value here also makes the staff host answer 404 to the guest API under /v1/public.
       WIDGET_ADDRESS: http://widget.invalid
+      # The visitor's address per request, for the API's rate limits. Caddy pastes these tokens after each
+      # `reverse_proxy` to the API in apps/web/Caddyfile, so each one sends X-Forwarded-For as Caddy decided it.
+      API_UPSTREAM: |-
+        api:3000 {
+          header_up X-Forwarded-For {client_ip}
+        }
+      TUNNEL_HOP: *tunnel_hop
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/tunnel.Caddyfile
+    command: caddy run --config /etc/caddy/tunnel.Caddyfile --adapter caddyfile
     networks: [default, edge]
 
   # Connects out to Cloudflare. In the dashboard, the tunnel's one published application points to http://web:80.
@@ -46,10 +61,21 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env.tunnel to the token of the tunnel}
-    networks: [edge]
+    networks:
+      edge:
+        ipv4_address: *tunnel_hop
 
 networks:
   edge:
+    ipam:
+      config:
+        # Docker gives web and any other container an address from ip_range only, never cloudflared's.
+        - subnet: 10.213.34.0/28
+          ip_range: 10.213.34.8/29
+
+configs:
+  caddyfile:
+    file: compose.tunnel.Caddyfile
 
 volumes:
   pgdata:
