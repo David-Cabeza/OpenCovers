@@ -14,21 +14,21 @@
     "demo:cleanup": "tsx --env-file-if-exists=../../.env src/demo/cleanup-cli.ts"
   },
   "dependencies": {
-    "@better-auth/cimd": "1.7.27",
-    "@better-auth/oauth-provider": "1.7.27",
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
     "@hono/node-server": "^2.1.11",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.19",
+    "hono": "^4.13.23",
     "libphonenumber-js": "^1.13.17",
     "pg": "^8.23.1",
     "tsx": "^4.23.15"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
