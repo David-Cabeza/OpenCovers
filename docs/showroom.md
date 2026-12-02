@@ -203,6 +203,7 @@ After the visit, reset. It removes anything real that someone typed.
 | Sign-in or sign-up answers `429`, "Too many attempts" in the staff app | A rate limit. | See the day-to-day list in [Behind a Cloudflare Tunnel](deploy.md#behind-a-cloudflare-tunnel). |
 | `smoke.mjs` prints `answered 401 unauthorized` | The key is wrong or revoked. | Check which key you pasted. Setup, Developers, API keys lists the keys by principal. To register a new one, [change the starting point](#change-the-starting-point). |
 | `smoke.mjs` prints `got no answer`, or `/health` fails from outside | The stack, the tunnel or the route. | On the server, `$dc ps`, `$dc logs --tail 50 api` and `$dc logs --tail 50 cloudflared`. If `cloudflared` is `Restarting`, check `TUNNEL_TOKEN`. If the services are fine, look at the tunnel and its route in the Cloudflare dashboard. |
+| `up` fails with `Pool overlaps with other one on this address space` | Another network on the machine uses the stack's fixed subnet, such as a second copy of this stack. | See the day-to-day list in [Behind a Cloudflare Tunnel](deploy.md#behind-a-cloudflare-tunnel). |
 | The build fails or the disk fills | The shared server is short of space. | See [Before you start](#before-you-start). The containers that were running keep running until `up` replaces them. |
 
 If the instance cannot be fixed in time, say so before the visit. The hosted demo is a different restaurant with its own keys, so Widdot would have to be pointed back at it.
