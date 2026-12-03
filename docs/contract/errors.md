@@ -18,7 +18,7 @@ Every error response is `{"code": "...", "message": "...", "retryable": true|fal
 
 ## Online booking and the self-service link
 
-The guest-facing routes under `/v1/public/` and the `online-booking` settings. See [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). An unknown, rotated or disabled booking key answers `venue_not_found`, as an unknown venue does.
+The guest-facing routes under `/v1/public/` and the `online-booking` settings. See [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). An unknown, rotated or disabled booking key answers `venue_not_found`, as an unknown venue does, and so does the key of a venue whose `enabled` is false (C108).
 
 - `online_booking_incomplete`: online booking cannot be turned on without a venue name and at least one service bookable online, meaning a service named in `services` (any service when it is null) that opens on at least one of the online `weekdays`. `409`. Nothing changed. Not retryable.
 - `online_booking_limit`: the contact already holds the venue's `maxOpenBookingsPerContact` future `booked` bookings made online. Public create only. `409`. Nothing is booked. Not retryable.
@@ -39,6 +39,7 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 
 ## Availability and allocation
 
+- `venue_not_accepting`: the venue's `enabled` is false, so it takes no new booking from a key: a create, a walk-in or a seat from the waitlist. `409`. Nothing was written and no idempotency key is stored. Tell the guest the restaurant is not taking bookings here. Do not retry until the venue turns it on, and then the same key books. A repeat of a write that had succeeded answers its result, and a staff session is never refused. The public routes answer `venue_not_found` instead (C108). Not retryable.
 - `slot_taken`: the requested time is no longer available and no other eligible table remains. A public create gets it whenever no free table combination fits the party at that time, because the public channel never uses the overbooking ceiling. Not retryable.
 - `party_size_too_large`: the party exceeds the venue's capacity, or the maximum of the service that covers the time. Not retryable.
 - `party_size_too_small`: the party is below the minimum of the service that covers the time. Not retryable.
@@ -51,7 +52,7 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 - `guest_booking_limit`: the guest already holds the venue's `maxActivePerGuestPerDay` active bookings on that night (C103). A create and a move to another night (C84) get it. Availability does not know the guest, so it applies it only when it names a `reservationId`, for a night other than that reservation's own (C92). Not retryable.
 - `booking_declined`: the venue does not accept bookings for this contact. Show the guest a neutral message and send them to the venue directly. `409`. The body has no details: no reason, no date, no actor, and nothing about other entries. Create and the public waitlist join only (C72), because availability does not know the guest. A walk-in, a staff waitlist add and a seat from the waitlist are never declined. Not retryable.
 
-`GET /availability/explain` returns `outside_hours`, `lead_time_violation`, `beyond_booking_horizon`, `date_blocked`, `party_size_too_small`, `party_size_too_large`, and `no_suitable_table` as reason codes in a `200` answer, with the same meaning.
+`GET /availability/explain` returns `venue_not_accepting` (to a key, C108), `outside_hours`, `lead_time_violation`, `beyond_booking_horizon`, `date_blocked`, `party_size_too_small`, `party_size_too_large`, and `no_suitable_table` as reason codes in a `200` answer, with the same meaning.
 
 A modify that moves a booking answers the codes of a staff create for the new slot, in the create's order, and adds no new code ([ADR-0028](../adr/0028-move-a-reservation.md), C84). Named tables outside the booking's zone answer `invalid_request` on a change of date, time or zone, and on a change of party size for tables the booking does not hold yet; a change of tables alone takes any table of the venue (C85). With `reservationId` (C92), the explanation can also return `guest_booking_limit` as a reason, and both availability reads answer `reservation_not_found` for a reservation the venue does not hold.
 
@@ -89,7 +90,7 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 - `idempotency_in_flight`: a write with this key is already running. Retryable. Send it again with the same key after a short wait. The engine does not return it today: a duplicate sent while the first request runs waits for it and then replays its result (`apps/api/src/lib/idempotency.ts`, concurrent cases in `apps/api/test/idempotent-writes.test.ts`). A client still handles it, because the code is part of the contract.
 - `unknown_outcome`: the engine cannot tell whether the write landed. The client must retry with the same key or read back. Retryable. The engine does not return it today either.
 - `transient`: a downstream dependency failed temporarily. Retryable.
-- `venue_busy`: a create, walk-in, modify, cancel, status change or seat from the waitlist, on any channel, or a config save that changes `overbookingCeiling` (C24), waited 5 seconds for another write of the venue and gave up, or the database aborted it to break a deadlock. `503`. Nothing was written and no idempotency key is stored, so send the same request, with the same key where it takes one, after a short wait. It is not `slot_taken`: the engine has not decided whether the table is free. Retryable.
+- `venue_busy`: a create, walk-in, modify, cancel, status change or seat from the waitlist, on any channel, or a config save that changes `overbookingCeiling` (C24) or turns `enabled` off (C108), waited 5 seconds for another write of the venue and gave up, or the database aborted it to break a deadlock. `503`. Nothing was written and no idempotency key is stored, so send the same request, with the same key where it takes one, after a short wait. It is not `slot_taken`: the engine has not decided whether the table is free. Retryable.
 
 ## Notices and erasure
 

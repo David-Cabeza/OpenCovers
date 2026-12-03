@@ -42,7 +42,7 @@ let count = 0;
 async function makeVenue(venue: Partial<typeof venues.$inferInsert> = {}, settings: Record<string, unknown> = {}): Promise<Venue> {
   count += 1;
   const id = `pan-${count}`;
-  await db.insert(venues).values({ id, name: `Casa ${count}`, timezone: "Europe/Madrid", noticeAddress: NOTICE, ...venue });
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${count}`, timezone: "Europe/Madrid", noticeAddress: NOTICE, ...venue });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   const v = { id, admin: `${id}-admin`, writer: `${id}-writer`, reader: `${id}-reader` };
   await addKey(db, v.admin, `admin-${id}`, [id], "admin");
@@ -129,7 +129,7 @@ describe("C64 privacy notice URL setting", () => {
     const v = await makeVenue();
     expect(await stored(v)).toBeNull();
     expect((await config(v.key)).privacyNoticeUrl).toBeNull();
-    const bare = await db.insert(venues).values({ id: "pan-bare", name: "Bare" }).returning();
+    const bare = await db.insert(venues).values({ enabled: true, id: "pan-bare", name: "Bare" }).returning();
     await addKey(db, "pan-bare-admin", "a", [bare[0]!.id], "admin");
     expect((await (await get("pan-bare", "pan-bare-admin")).json()).privacyNoticeUrl).toBeNull();
   });

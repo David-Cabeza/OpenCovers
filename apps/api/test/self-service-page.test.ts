@@ -136,7 +136,7 @@ describe("GET /r/waitlist, the page of a waitlist leave link (ADR-0021, C74)", (
 
 describe("create, view, change and cancel through the widget's client", () => {
   async function venue() {
-    await db.insert(venues).values({ id: "rflow", name: "Casa Flujo", timezone: "Europe/Madrid" });
+    await db.insert(venues).values({ enabled: true, id: "rflow", name: "Casa Flujo", timezone: "Europe/Madrid" });
     await db.insert(services).values({ venueId: "rflow", name: "dinner", openStart: "20:00", openEnd: "23:00" });
     await db.insert(tables).values([
       { id: "rflow-t0", venueId: "rflow", name: "T0", seats: 2 },

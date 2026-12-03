@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { guestBlocklist, membershipAudit, services, tables } from "../src/db/schema";
+import { guestBlocklist, membershipAudit, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { BLOCKLIST_MAX_ENTRIES, blocklistKeys } from "../src/lib/blocklist";
@@ -61,6 +61,7 @@ let idem = 0;
 
 async function seedVenue(venueId: string, owner: Account) {
   await createVenue(db, owner.id, { id: venueId, name: venueId, timezone: "Europe/Madrid" });
+  await db.update(venues).set({ enabled: true }).where(eq(venues.id, venueId));
   await db.insert(services).values({ venueId, name: "all", openStart: "00:00", openEnd: "24:00" });
   await db
     .insert(tables)

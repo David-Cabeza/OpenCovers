@@ -30,7 +30,7 @@ async function seedVenue(timezone = "Europe/Madrid", hours: Hours[] = [LATE], da
   // One-minute slots, so 04:59 is a time a create takes.
   await db
     .insert(venues)
-    .values({ id: venueId, timezone, dayChangeTime, slotIntervalMinutes: 1, turnTimes: [{ upTo: 20, minutes: 90 }] });
+    .values({ enabled: true, id: venueId, timezone, dayChangeTime, slotIntervalMinutes: 1, turnTimes: [{ upTo: 20, minutes: 90 }] });
   await db.insert(services).values(hours.map((h) => ({ venueId, ...h })));
   await db.insert(tables).values(
     Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), venueId, name: `T${i + 1}`, seats: 4 })),

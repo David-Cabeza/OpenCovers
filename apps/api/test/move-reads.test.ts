@@ -26,6 +26,7 @@ async function reset() {
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guests, guest_blocklist, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
   );
   await db.insert(venues).values({
+    enabled: true,
     id: VENUE,
     name: "Casa Reads",
     timezone: "Europe/Madrid",
@@ -34,7 +35,7 @@ async function reset() {
       { upTo: 8, minutes: 150 },
     ],
   });
-  await db.insert(venues).values({ id: OTHER, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: OTHER, timezone: "Europe/Madrid" });
   await db.insert(services).values([
     { venueId: VENUE, name: "lunch", openStart: "13:00", openEnd: "17:00" },
     { venueId: VENUE, name: "dinner", openStart: "19:00", openEnd: "23:30" },

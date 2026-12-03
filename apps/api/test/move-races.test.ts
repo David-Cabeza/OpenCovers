@@ -28,7 +28,7 @@ let venueCount = 0;
 
 async function seedVenue(set: Partial<typeof venues.$inferInsert> = {}, tableIds = ["1", "2", "3"]) {
   const venueId = `move-race-${++venueCount}`;
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", ...set });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid", ...set });
   await db.insert(services).values({ venueId, name: "dinner", openStart: "18:00", openEnd: "23:30" });
   await db.insert(tables).values(tableIds.map((id) => ({ id, venueId, name: `T${id}`, seats: 2 })));
   return venueId;

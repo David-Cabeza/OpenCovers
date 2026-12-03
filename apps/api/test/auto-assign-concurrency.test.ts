@@ -28,7 +28,7 @@ beforeAll(async () => {
 let venueCount = 0;
 async function makeVenue(tableCount: number) {
   const id = `aac-${++venueCount}`;
-  await db.insert(venues).values({ id, name: `Casa ${id}`, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${id}`, timezone: "Europe/Madrid" });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values(
     Array.from({ length: tableCount }, (_, i) => ({ id: `${id}-t${i}`, venueId: id, name: `T${i}`, seats: 4 })),

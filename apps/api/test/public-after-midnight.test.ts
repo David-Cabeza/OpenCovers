@@ -56,6 +56,7 @@ async function makeVenue(
   const id = `night-${venueCount}`;
   const admin = `${id}-admin`;
   await db.insert(venues).values({
+    enabled: true,
     id,
     name: `Casa ${venueCount}`,
     timezone: ZONE,

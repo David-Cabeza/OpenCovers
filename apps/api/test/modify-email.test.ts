@@ -26,7 +26,7 @@ beforeAll(async () => {
   await db.execute(
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
-  await db.insert(venues).values({ id: VENUE, timezone: "Europe/Madrid", notificationsEnabled: true });
+  await db.insert(venues).values({ enabled: true, id: VENUE, timezone: "Europe/Madrid", notificationsEnabled: true });
   await db.insert(services).values({ venueId: VENUE, name: "dinner", openStart: "19:00", openEnd: "23:00" });
   await db
     .insert(tables)

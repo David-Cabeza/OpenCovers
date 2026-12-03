@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -10,6 +10,15 @@ info:
     so a retry returns the first result instead of writing twice, and every
     reservation write produces a monotonic version. See
     docs/contract/errors.md for the error vocabulary.
+
+    `enabled` in the venue configuration is whether the venue takes new
+    bookings from outside (C108). While it is false a key books nothing, with
+    409 and the code `venue_not_accepting`, and the public booking routes
+    answer as with online booking off. A staff session keeps every ability,
+    and bookings already made are read, changed and cancelled as before. An
+    instance that holds to this says `capabilities.enforcesEnabled` in
+    `venue.getConfig` (C97). One without the field books whatever `enabled`
+    says.
 
     A reservation write that waits 5 seconds for another write of the venue
     gives up with 503 and the code `venue_busy`. Nothing was written, so
@@ -111,7 +120,9 @@ paths:
                         id: { type: string }
                         name: { type: string }
                         timezone: { type: string }
-                        enabled: { type: boolean }
+                        enabled:
+                          type: boolean
+                          description: Whether the venue takes new bookings from keys and guests (C108).
                         role: { type: string, enum: [read, write, admin] }
         default:
           $ref: "#/components/responses/Error"
@@ -184,6 +195,13 @@ paths:
     get:
       operationId: reservation.availability
       summary: List bookable slots for a venue, date, and party size, grouped by service
+      description: |
+        While the venue's `enabled` is false, a key reads every slot with
+        `available: false`, as on a blocked date, because it can book none
+        (C108). A staff session reads the slots as ever, and so does a read
+        with `reservationId`, because the modify it asks about still works.
+        An empty grid or one with nothing free does not say why: ask
+        `explain`, or read `enabled` in `venue.list` or `venue.getConfig`.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - name: date
@@ -272,6 +290,11 @@ paths:
         of the party size, as a create holds them. The answer holds no
         personal data and no table ids. Readable by any key or session that
         can read the venue.
+
+        For a key, while the venue's `enabled` is false and the request names
+        no `reservationId`, `available` is false, the first reason is
+        `venue_not_accepting`, the code its create fails with, any other rule
+        the time breaks follows it, and `nearest` is empty (C108).
 
         With `reservationId` (C92) the question is about moving that
         reservation. It answers as if the reservation did not exist, uses its
@@ -461,6 +484,12 @@ paths:
       operationId: reservation.create
       summary: Create a reservation
       description: |
+        While the venue's `enabled` is false a key's create fails with
+        `venue_not_accepting` (409) before any other rule of the slot, writes
+        nothing and stores no idempotency key, so the same key books once the
+        venue takes bookings again. A repeat of a create that succeeded
+        returns that booking. A staff session books as ever (C108).
+
         The reservation holds its tables for the venue's turn time for the
         party size, or 120 minutes when the venue has none. A party outside
         the limits of the service that covers the time fails with
@@ -512,6 +541,10 @@ paths:
       operationId: reservation.walk_in
       summary: Seat a guest who has no booking
       description: |
+        While the venue's `enabled` is false a key's walk-in fails with
+        `venue_not_accepting` (409), as its create does. A staff session
+        seats as ever (C108).
+
         Creates a reservation that is `seated` from the start, at version 1.
         `date` and `time` default to now in the venue's time zone. The
         service is the one that covers that date and time, so a time outside
@@ -881,6 +914,11 @@ paths:
         of another kind of write, fails with `invalid_request`. An entry that
         is no longer waiting fails with `invalid_transition`.
 
+        While the venue's `enabled` is false a key's seat fails with
+        `venue_not_accepting` (409) and the entry stays `waiting`. A repeat
+        of a seat that succeeded returns that reservation, and a staff
+        session seats as ever (C108).
+
         Only an entry whose `date` is null or the current night (C100, C105)
         can be seated, so an entry for Friday seats at 00:30 on Saturday
         before the venue's `dayChangeTime`, as a walk-in stored with
@@ -961,7 +999,8 @@ paths:
       description: |
         Enabling the venue without a notice address fails with
         `notice_address_required`. Clearing the notice address while the
-        venue is enabled fails the same way. A `phoneCountry` that is not a
+        venue is enabled fails the same way. A venue already enabled without
+        one stays enabled, and saves its other settings (C6). A `phoneCountry` that is not a
         supported ISO 3166 alpha-2 code in upper case fails with
         `invalid_request`. Null clears it. Malformed `turnTimes` fail with
         `invalid_request`, and an empty array clears them. An
@@ -977,9 +1016,12 @@ paths:
         so a repeat with the same body sets the same configuration.
 
         A save that changes `overbookingCeiling` waits for the bookings
-        that already counted against the old value, so they commit first.
-        After 5 seconds it fails with 503 and the code `venue_busy`, and
-        saves none of its fields. Send it again (C24).
+        that already counted against the old value, so they commit first
+        (C24). A save that turns `enabled` off waits for the bookings from
+        keys and guests that already read it as on, so none of them commits
+        after the answer (C108). After 5 seconds of either wait it fails with
+        503 and the code `venue_busy`, and saves none of its fields. Send it
+        again.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -2838,9 +2880,11 @@ paths:
         creates `bookingKey`. Turning online booking off keeps the key, and
         turning it on again uses the same key. While it is off every route
         under `/public/{bookingKey}` and the widget page answer as for an
-        unknown key. Self-service links do not depend on the key or on the
-        flag, so a guest keeps reading, changing and cancelling a booking
-        already made.
+        unknown key. They answer the same while the venue's `enabled` is
+        false, whatever this setting says (C108), and saving this setting
+        does not change `enabled`. Self-service links do not depend on the
+        key, this flag or `enabled`, so a guest keeps reading, changing and
+        cancelling a booking already made.
 
         A save whose `theme` text color has a contrast below 4.5:1 against
         its background color succeeds and returns a `low_contrast` warning.
@@ -2953,7 +2997,8 @@ paths:
         docs/adr/0021-widget-day-status-zones-waitlist.md, section 5.
 
         An unknown key, a rotated key, a key that does not match the key
-        format, and a venue with online booking off all give the same `404`
+        format, a venue with online booking off and a venue whose `enabled`
+        is false (C108) all give the same `404`
         with `venue_not_found`, the same body and the same headers. Every
         answer sends `Cache-Control: no-store`, because the challenge is new
         each time. Limited by `public_read`. Not exposed through MCP.
@@ -3178,7 +3223,10 @@ paths:
       operationId: public.createReservation
       summary: Book online as a guest
       description: |
-        Public, with no credentials. It calls the same create as the staff
+        Public, with no credentials. While the venue's `enabled` is false it
+        fails with `venue_not_found`, as with online booking off, except a
+        repeat of the key of a create that succeeded, which answers as
+        before (C108). It calls the same create as the staff
         route, in one transaction, with three differences. The channel turns
         the overbooking ceiling off, the online limits apply, and the engine
         sets `bookedVia: "widget"`, `ownerPrincipal: "widget"` and
@@ -3291,7 +3339,8 @@ paths:
         back to the venue's `locale` and then `es`; the request's own
         language is never used (ADR-0024, C67). A body without one
         email address fails with `invalid_request`. An unknown or disabled
-        key gives `venue_not_found`. Limited by `public_booking` and
+        key, and a venue whose `enabled` is false (C108), give
+        `venue_not_found`. Limited by `public_booking` and
         `public_venue`. The config's `linkResend` says whether the resend
         can send. Not exposed through MCP.
       security: []
@@ -3328,7 +3377,10 @@ paths:
       operationId: public.joinWaitlist
       summary: Join the venue's waitlist for a date as a guest
       description: |
-        Public, with no credentials. ADR-0021, section 3. It adds one entry
+        Public, with no credentials. While the venue's `enabled` is false it
+        fails with `venue_not_found`, as with online booking off, except a
+        repeat of the key of a join that succeeded (C108). ADR-0021, section
+        3. It adds one entry
         to the venue's staff waitlist with `source` `widget`, the `date`, an
         optional time window, the party size, the name and the email, and
         returns the entry as the guest sees it with a waitlist token. A
@@ -3746,7 +3798,8 @@ paths:
         `<meta name="robots" content="noindex">`. The page never emits
         JSON-LD.
 
-        An unknown key, a rotated key and a venue with online booking off get
+        An unknown key, a rotated key, a venue with online booking off and a
+        venue whose `enabled` is false (C108) get
         the same `404` HTML page and headers, with `frame-ancestors 'none'`,
         and so does a request for a host other than `WIDGET_ADDRESS`.
         Not exposed through MCP.
@@ -4010,9 +4063,9 @@ components:
   responses:
     PublicVenueNotFound:
       description: |
-        Unknown, rotated or malformed booking key, or online booking is off.
-        The same body and headers for every cause. The code is
-        `venue_not_found`.
+        Unknown, rotated or malformed booking key, online booking is off, or
+        the venue's `enabled` is false (C108). The same body and headers for
+        every cause. The code is `venue_not_found`.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -4104,7 +4157,8 @@ components:
       type: object
       description: |
         One rule that blocks the time. Reasons come in this fixed order:
-        `outside_hours` with rule `hours` or `weekday`, then rule `slot_grid`, then rule
+        `venue_not_accepting` (a key's read while the venue's `enabled` is
+        false, without `reservationId`, C108), then `outside_hours` with rule `hours` or `weekday`, then rule `slot_grid`, then rule
         `last_seating`, then `lead_time_violation`, then
         `beyond_booking_horizon`, then `date_blocked`, then the service limit
         as `party_size_too_small` or `party_size_too_large` with rule
@@ -4117,7 +4171,7 @@ components:
       properties:
         code:
           type: string
-          enum: [outside_hours, lead_time_violation, beyond_booking_horizon, date_blocked, party_size_too_small, party_size_too_large, guest_booking_limit, no_suitable_table]
+          enum: [venue_not_accepting, outside_hours, lead_time_violation, beyond_booking_horizon, date_blocked, party_size_too_small, party_size_too_large, guest_booking_limit, no_suitable_table]
         message:
           type: string
           description: Human-readable. May change.
@@ -4135,6 +4189,7 @@ components:
             - $ref: "#/components/schemas/ExplainGuestLimit"
             - $ref: "#/components/schemas/ExplainPartySize"
             - $ref: "#/components/schemas/ExplainTables"
+            - $ref: "#/components/schemas/ExplainNotAccepting"
 
     ExplainGuestLimit:
       type: object
@@ -4280,6 +4335,11 @@ components:
         seatsFree: { type: integer }
         largestFreeTable: { type: integer }
         zone: { type: string }
+
+    ExplainNotAccepting:
+      type: object
+      description: Details of `venue_not_accepting`. Empty.
+      additionalProperties: false
 
     Guest:
       type: object
@@ -5265,9 +5325,36 @@ components:
       properties:
         enabled:
           type: boolean
+          description: |
+            Whether the venue takes new bookings from keys and guests (C108).
+            False for a new venue. A venue that existed when the instance
+            upgraded to enforce it was set to true.
         noticeAddress:
           type: string
           description: Required to enable the venue and cannot be cleared while enabled.
+        contractVersion:
+          type: string
+          readOnly: true
+          example: "0.2.0"
+          description: |
+            The `info.version` of this document that the instance serves
+            (ADR-0029, C97). A `PUT` ignores it. An instance older than
+            `0.2.0` does not send it.
+        capabilities:
+          type: object
+          readOnly: true
+          description: |
+            What the instance supports, for what a client must know before it
+            asks, or where the failure would be silent (ADR-0029, C97). A
+            `PUT` ignores it. A client ignores the names it does not know and
+            reads a missing name, or a missing object, as false.
+          properties:
+            enforcesEnabled:
+              type: boolean
+              description: |
+                `enabled: false` refuses new bookings from keys and guests
+                (C108). The same for every venue of the instance. It says
+                nothing about this venue, whose state is `enabled`.
         dietaryEnabled:
           type: boolean
           readOnly: true
@@ -6757,6 +6844,7 @@ components:
         - unknown_outcome
         - transient
         - venue_busy
+        - venue_not_accepting
         - notice_address_required
         - public_profile_incomplete
         - stale_second_factor

@@ -80,7 +80,7 @@ afterAll(async () => {
 let venueCount = 0;
 async function makeVenue(columns: Partial<typeof venues.$inferInsert> = {}) {
   const id = `diet-${++venueCount}`;
-  await db.insert(venues).values({ id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...columns });
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...columns });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "19:00", openEnd: "23:00" });
   await db
     .insert(tables)

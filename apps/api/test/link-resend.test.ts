@@ -54,7 +54,7 @@ let venueCount = 0;
 async function makeVenue(venue: Partial<typeof venues.$inferInsert> = mailing): Promise<Venue> {
   venueCount += 1;
   const id = `lr-${venueCount}`;
-  await db.insert(venues).values({ id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...venue });
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...venue });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values([0, 1, 2, 3, 4, 5, 6].map((i) => ({ id: `${id}-t${i}`, venueId: id, name: `T${i}`, seats: 4 })));
   const admin = `${id}-admin`;

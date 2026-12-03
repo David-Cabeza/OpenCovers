@@ -49,7 +49,7 @@ async function makeVenue(settings: Record<string, unknown> = {}, name?: string):
   venueCount += 1;
   const id = `wpage-${venueCount}`;
   const admin = `${id}-admin`;
-  await db.insert(venues).values({ id, name: name ?? `Casa ${venueCount}`, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id, name: name ?? `Casa ${venueCount}`, timezone: "Europe/Madrid" });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values({ id: `${id}-t0`, venueId: id, name: "T0", seats: 4 });
   await addKey(db, admin, `admin-${id}`, [id], "admin");

@@ -93,6 +93,7 @@ beforeAll(async () => {
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guests, guest_blocklist, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
   );
   await db.insert(venues).values({
+    enabled: true,
     id: VENUE,
     name: "Casa Reloj",
     timezone: ZONE,

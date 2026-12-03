@@ -19,6 +19,11 @@ export function keyOrigin(keyId: string, header: string | undefined): Origin {
   return { channel: header === "mcp" ? "mcp" : "api", actor: keyId };
 }
 
+/** Whether an API key made the request, over HTTP or MCP: a booking from outside the restaurant (C108). */
+export function isKeyOrigin(origin: Origin | null | undefined): boolean {
+  return origin?.channel === "api" || origin?.channel === "mcp";
+}
+
 export function sessionOrigin(userId: string): Origin {
   return { channel: "staff", actor: userId };
 }

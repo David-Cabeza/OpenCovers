@@ -45,6 +45,7 @@ let count = 0;
 async function makeVenue({ hours = [DINNER], settings = {}, ...venue }: Shape = {}) {
   const id = `${RUN}-${++count}`;
   await db.insert(venues).values({
+    enabled: true,
     id,
     name: "Casa",
     timezone: MADRID,

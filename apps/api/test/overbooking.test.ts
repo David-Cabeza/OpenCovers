@@ -12,7 +12,7 @@ let venueCounter = 0;
 
 async function seedVenue(ceiling = 0) {
   const venueId = `ob-${++venueCounter}`;
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", overbookingCeiling: ceiling });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid", overbookingCeiling: ceiling });
   await db.insert(services).values([{ venueId, name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
   await db.insert(tables).values([
     { id: "1", venueId, name: "T1", seats: 4 },

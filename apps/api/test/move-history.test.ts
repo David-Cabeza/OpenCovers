@@ -31,7 +31,7 @@ beforeEach(async () => {
   await db.execute(
     sql`TRUNCATE TABLE webhook_endpoints, sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guests, guest_blocklist, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
   );
-  await db.insert(venues).values({ id: VENUE, name: "Casa Historia", timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: VENUE, name: "Casa Historia", timezone: "Europe/Madrid" });
   await db.insert(services).values([
     { venueId: VENUE, name: "lunch", openStart: "13:00", openEnd: "17:00" },
     { venueId: VENUE, name: "dinner", openStart: "19:00", openEnd: "23:30" },
@@ -204,7 +204,7 @@ describe("C91 what changed", () => {
   it("keeps another venue's trace closed", async () => {
     const r = await booked();
     await modify(r.id, { time: "21:00" });
-    await db.insert(venues).values({ id: "elsewhere", timezone: "Europe/Madrid" });
+    await db.insert(venues).values({ enabled: true, id: "elsewhere", timezone: "Europe/Madrid" });
     await addKey(db, "elsewhere-key", "elsewhere", ["elsewhere"], "admin");
     const res = await app.request(`/v1/venues/elsewhere/reservations/${r.id}/trace`, {
       headers: { apikey: "elsewhere-key" },

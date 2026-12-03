@@ -18,7 +18,7 @@ async function occupiedAt(time: string): Promise<boolean> {
 beforeAll(async () => {
   await migrateDb();
   await db.execute(sql`TRUNCATE TABLE events, idempotency_keys, table_allocations, reservations, api_keys, services, tables, venues RESTART IDENTITY CASCADE`);
-  await db.insert(venues).values({ id: VENUE, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: VENUE, timezone: "Europe/Madrid" });
   await db.insert(services).values([{ venueId: VENUE, name: "dinner", openStart: "19:00", openEnd: "23:59" }]);
   await db.insert(tables).values([{ id: "1", venueId: VENUE, name: "T1", seats: 4 }]);
   await addKey(db, KEY, "floor-moment", [VENUE], "write");

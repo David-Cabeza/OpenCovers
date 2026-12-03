@@ -23,7 +23,7 @@ const ALL_DAY: Hours = { name: "all-day", openStart: "00:00", openEnd: "00:00" }
 async function seedVenue(timezone = "Europe/Madrid", hours: Hours[] = [LATE]) {
   const venueId = `${RUN}-${++venueCounter}`;
   // One-minute slots, so 04:59 is a time a create takes.
-  await db.insert(venues).values({ id: venueId, timezone, slotIntervalMinutes: 1 });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone, slotIntervalMinutes: 1 });
   if (hours.length > 0) await db.insert(services).values(hours.map((h) => ({ venueId, ...h })));
   await db.insert(tables).values(
     Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), venueId, name: `T${i + 1}`, seats: 4 })),

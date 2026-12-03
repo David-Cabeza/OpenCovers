@@ -84,7 +84,7 @@ async function seedVenue(
   const admin = await signUp();
   const id = `blc-${++venueCounter}`;
   await createVenue(db, admin.id, { id, name: id, timezone: "Europe/Madrid" });
-  if (opts.config) await db.update(venues).set(opts.config).where(eq(venues.id, id));
+  await db.update(venues).set({ enabled: true, ...opts.config }).where(eq(venues.id, id));
   const [openStart, openEnd] = opts.hours ?? ["00:00", "24:00"];
   await db.insert(services).values({ venueId: id, name: "all", openStart, openEnd });
   await db

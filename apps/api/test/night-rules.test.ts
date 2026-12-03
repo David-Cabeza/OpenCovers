@@ -43,6 +43,7 @@ interface Options extends Partial<typeof venues.$inferInsert> {
 async function seedVenue({ hours = [LATE], tableCount = 12, ...venue }: Options = {}) {
   const venueId = `${RUN}-${++venueCounter}`;
   await db.insert(venues).values({
+    enabled: true,
     id: venueId,
     name: "Casa",
     timezone: MADRID,

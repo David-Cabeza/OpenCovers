@@ -10,7 +10,7 @@ const ROUNDS = 15;
 let requestCounter = 0;
 
 async function seedVenue(venueId: string) {
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid" });
   await db.insert(services).values([{ venueId, name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
   await db.insert(tables).values([{ id: "1", venueId, name: "T1", seats: 4 }]);
   await addKey(db, `admin-${venueId}`, "boss", [venueId], "admin");

@@ -27,7 +27,7 @@ import {
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { getReservationTrace } from "./lib/reservation-trace";
 import { staffOriginGuard } from "./lib/staff-origin";
-import { CHANNEL_HEADER, keyOrigin, sessionOrigin, WIDGET, type Origin } from "./lib/origin";
+import { CHANNEL_HEADER, isKeyOrigin, keyOrigin, sessionOrigin, WIDGET, type Origin } from "./lib/origin";
 import {
   addToBlocklist,
   BLOCKLIST_DEFAULT_LIMIT,
@@ -69,6 +69,7 @@ import { challengeConfigFromEnv, createChallengeVerifier, issueChallenge } from 
 import { findLink, reissueLink, type Link } from "./lib/self-service";
 import {
   findWaitlistLink,
+  JOIN_KIND,
   joinableDate,
   joinWaitlist,
   leaveWaitlist,
@@ -466,9 +467,9 @@ app.get("/v1/public/:bookingKey/days", async (c) => {
 
 app.post("/v1/public/:bookingKey/reservations", async (c) => {
   const bookingKey = c.req.param("bookingKey");
-  const target = await resolveBookingKey(db, bookingKey);
-  if (!target) return error(c, "venue_not_found");
   const key = c.req.header("Idempotency-Key");
+  const target = await resolveBookingKey(db, bookingKey, { key, kind: "create" });
+  if (!target) return error(c, "venue_not_found");
   if (!isPublicIdempotencyKey(key)) return error(c, "invalid_request");
   const input = parsePublicCreate(await c.req.json().catch(() => null), target);
   if (!input) return error(c, "invalid_request");
@@ -519,9 +520,9 @@ app.post("/v1/public/:bookingKey/reservations", async (c) => {
 // the blocklist run inside the write. The email goes after the commit and never changes the answer.
 app.post("/v1/public/:bookingKey/waitlist", async (c) => {
   const bookingKey = c.req.param("bookingKey");
-  const target = await resolveBookingKey(db, bookingKey);
-  if (!target) return error(c, "venue_not_found");
   const key = c.req.header("Idempotency-Key");
+  const target = await resolveBookingKey(db, bookingKey, { key, kind: JOIN_KIND });
+  if (!target) return error(c, "venue_not_found");
   if (!isPublicIdempotencyKey(key)) return error(c, "invalid_request");
   const input = parseWaitlistJoin(await c.req.json().catch(() => null), target);
   if (!input) return error(c, "invalid_request");
@@ -1192,6 +1193,7 @@ app.get("/v1/venues/:venueId/availability", async (c) => {
     partySize,
     c.req.query("reservationId"),
     c.req.query("zone"),
+    isKeyOrigin(c.get("origin")),
   );
   if (typeof availability === "string") return error(c, availability);
   return c.json({ availability });
@@ -1206,13 +1208,12 @@ app.get("/v1/venues/:venueId/availability/explain", async (c) => {
   if (!isDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !/^[1-9]\d*$/.test(partySizeRaw)) {
     return error(c, "invalid_request");
   }
-  const explanation = await explainSlot(db, venueId, {
-    date,
-    time,
-    partySize: Number(partySizeRaw),
-    zone,
-    reservationId: c.req.query("reservationId"),
-  });
+  const explanation = await explainSlot(
+    db,
+    venueId,
+    { date, time, partySize: Number(partySizeRaw), zone, reservationId: c.req.query("reservationId") },
+    isKeyOrigin(c.get("origin")),
+  );
   if (!explanation) return error(c, "venue_not_found");
   if (typeof explanation === "string") return error(c, explanation);
   return c.json(explanation);

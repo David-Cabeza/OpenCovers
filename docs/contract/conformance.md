@@ -482,6 +482,10 @@ The error names what is wrong in `details.fields`, one `{ path, problem }` per f
 
 A `date`, `time` or `zone` of a modify that is the exact value a read of the reservation returns changes nothing and needs no `version`. A body holding only such values answers `200` with the same version, writes no event, sends no email and stores no key, on the statuses that accept a modify (C4). One that differs moves the booking (C83), and a `date` or `time` in another format fails with `invalid_request` and the problem `invalid`. The comparison is made inside the write transaction, under the reservation's row lock. A repeat of a key that already wrote is answered as a repeat, whatever `date`, `time` or `zone` it carries.
 
+## C97. What the instance supports
+
+`GET /v1/venues/{venueId}/config`, and the answer of its `PUT`, read the string `contractVersion`, the `info.version` of `openapi.yaml`, and the object `capabilities`. Any role and a session read them. `capabilities.enforcesEnabled` is `true` on an instance that holds to C108, whatever the venue's `enabled` says. A `PUT` that sends either field ignores it. A client ignores the names it does not know and reads a missing name or a missing object as false: an engine without them books whatever `enabled` says. This is the first part of rule (d) of [ADR-0029](../adr/0029-contract-rules-for-writes.md).
+
 ## C98. Booking online after midnight
 
 ADR-0021, amendment of 2026-11-30. It extends C42, C63 and C66 and changes nothing a client that knows only those reads.
@@ -564,3 +568,19 @@ Specified in ADR-0033.
 Specified in ADR-0033.
 
 `GET /v1/venues/{venueId}/tables` and `GET /v1/venues/{venueId}/floor` answer a key of any role granted the venue, `read` included, and fail with `venue_not_found` for a key granted another venue. The MCP tool `venue.floor` sends `venueId`, and `date` or `night` and `time` when given, to `GET /v1/venues/{venueId}/floor` as those query parameters, and returns for each table only `id`, `name`, `seats`, `zone` and `occupied`, plus `reservationId` and `partySize` when it is occupied. It never returns `guestName`, `shape`, `posX`, `posY` or `rotation`. A table is occupied at the moment asked when a `booked` or `seated` reservation holds it, starting at or before that moment and ending after it (C101 for `night`), and free otherwise. The tool's description says that free is not bookable and names `reservation.availability`. Every MCP tool that takes a `venueId` says in its argument to take the id from `venue.list` and not to guess it.
+
+## C108. A venue that does not accept bookings
+
+Specified in [ADR-0035](../adr/0035-a-venue-that-does-not-accept-bookings.md). A venue's `enabled` is false when it is created, and `PUT /config` of an `admin` sets it (C6).
+
+While it is false, a key's create, walk-in and seat from the waitlist fail with `venue_not_accepting` (`409`, not retryable), whatever the key's role among `write` and `admin`, and whether or not the slot breaks another rule. Nothing is written: no reservation, guest record, event, email or idempotency key, and the waitlist entry stays `waiting`. The same key books once the venue is enabled. A repeat of a create, walk-in or seat that succeeded returns its reservation.
+
+A staff session creates, walks in and seats as with the venue enabled. A reservation that exists is read, modified, moved, cancelled and given a status as before by a key and by a session, and its self-service link and a waitlist leave link keep working. A key still reads, adds to and cancels from the waitlist.
+
+For a key, `GET /availability` without `reservationId` returns the same services and slots with every `available` false, and `GET /availability/explain` without `reservationId` answers `available: false`, `venue_not_accepting` as its first reason with empty `details`, and no `nearest`. With `reservationId` (C92), and for a session, both answer as with the venue enabled.
+
+Every route under `/v1/public/{bookingKey}` fails with `venue_not_found`, with the body and headers of an unknown key, and `/w/{bookingKey}` is its `404` page, while online booking stays configured. A repeat of the `Idempotency-Key` of a public create or public waitlist join that succeeded answers as it would with the venue enabled.
+
+The check of a create runs inside its transaction. Once the `PUT` that sets `enabled` to false has answered, no create, walk-in or seat by a key and no public create commits that read it as true. The `PUT` waits for those in flight, and after 5 seconds fails with `venue_busy` and saves nothing.
+
+Upgrading from an engine without this case sets `enabled` to true on every venue that exists, with or without a notice address. A venue enabled without one saves its other settings (C6). A venue created after the upgrade starts false. The rule holds in one venue without touching another.
