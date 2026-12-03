@@ -9,7 +9,8 @@ import { solveInBackground } from "./pow";
 import { bookableSlots, slotKey, type BookableSlot } from "./slots";
 import { dateAfterPartyChange, nextFreeDay, pageBounds, shownDay, startFor, STRIP_DAYS, visibleDays } from "./strip";
 import { createSubmitter, createTicketSource } from "./submit";
-import { noticeHref, watchTheme } from "./theme";
+import { PrivacyLayer } from "./PrivacyLayer";
+import { watchTheme } from "./theme";
 import { Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
 import { groupSlots, hasZoneChoice, zonesToShow } from "./zones";
 import { WaitlistJoin, WaitlistJoined, WaitlistOffer } from "./WaitlistJoin";
@@ -500,7 +501,6 @@ function BookingForm(props: {
     );
   }
 
-  const privacyHref = noticeHref(config.privacyNoticeUrl);
   const progress = Math.min(99, Math.floor((tries / 2 ** config.challenge.difficulty) * 100));
   return (
     <Section title={t("step.details")} focus>
@@ -528,12 +528,7 @@ function BookingForm(props: {
             className={inputClass}
           />
         </Field>
-        <Field
-          id={`${ids}-contact`}
-          label={t("field.contact")}
-          hint={t("field.contactHint")}
-          error={errors.contact && t(errors.contact)}
-        >
+        <Field id={`${ids}-contact`} label={t("field.contact")} error={errors.contact && t(errors.contact)}>
           <input
             ref={contactRef}
             id={`${ids}-contact`}
@@ -547,7 +542,7 @@ function BookingForm(props: {
               setErrors((current) => withoutError(current, "contact"));
             }}
             aria-invalid={errors.contact ? true : undefined}
-            aria-describedby={`${ids}-contact-hint${errors.contact ? ` ${ids}-contact-error` : ""}`}
+            aria-describedby={errors.contact ? `${ids}-contact-error` : undefined}
             className={inputClass}
           />
         </Field>
@@ -575,6 +570,8 @@ function BookingForm(props: {
           />
         </div>
 
+        <PrivacyLayer t={t} config={config} purpose="privacy.purposeBooking" />
+
         <p role="status" aria-live="polite" className="min-h-6 text-muted">
           {sending?.kind === "checking" && t("progress.checking", { percent: progress })}
           {sending?.kind === "sending" && t("progress.sending")}
@@ -596,13 +593,6 @@ function BookingForm(props: {
             {t("action.book")}
           </button>
         </div>
-        {privacyHref && (
-          <p>
-            <a href={privacyHref} target="_blank" rel="noopener noreferrer" className="inline-block min-h-11 py-2 underline [overflow-wrap:anywhere]">
-              {t("notice.privacy")}
-            </a>
-          </p>
-        )}
       </form>
     </Section>
   );

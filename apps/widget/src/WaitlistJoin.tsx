@@ -4,7 +4,7 @@ import { formatDate } from "./dates";
 import { explainWaitlist, type Explanation } from "./errors";
 import type { Translate } from "./messages";
 import { createSubmitter, type Ticket } from "./submit";
-import { noticeHref } from "./theme";
+import { PrivacyLayer } from "./PrivacyLayer";
 import { Field, inputClass, primaryButton, secondaryButton, Section } from "./ui";
 import { checkWaitlist, withoutError, type WaitlistErrors } from "./validate";
 
@@ -95,7 +95,6 @@ export function WaitlistJoin(props: {
     setNotice(explainWaitlist(result.failure));
   }
 
-  const privacyHref = noticeHref(config.privacyNoticeUrl);
   const progress = Math.min(99, Math.floor((props.tries / 2 ** config.challenge.difficulty) * 100));
   const partyLabel = party === 1 ? t("field.partyOptionOne") : t("field.partyOption", { n: party });
   const noticeText = (e: Explanation) =>
@@ -204,6 +203,7 @@ export function WaitlistJoin(props: {
             onChange={(e) => setHoneypot(e.target.value)}
           />
         </div>
+        <PrivacyLayer t={t} config={config} purpose="privacy.purposeWaitlist" />
         <label className="flex items-start gap-3">
           <input
             type="checkbox"
@@ -213,13 +213,6 @@ export function WaitlistJoin(props: {
           />
           <span>{t("waitlist.consent", { venue: config.venue.name })}</span>
         </label>
-        {privacyHref && (
-          <p>
-            <a href={privacyHref} target="_blank" rel="noopener noreferrer" className="inline-block min-h-11 py-2 underline [overflow-wrap:anywhere]">
-              {t("notice.privacy")}
-            </a>
-          </p>
-        )}
         <p role="status" aria-live="polite" className="min-h-6 text-muted">
           {phase === "checking" && t("waitlist.checking", { percent: progress })}
           {phase === "sending" && t("waitlist.sending")}

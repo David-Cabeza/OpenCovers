@@ -29,6 +29,8 @@ export interface PublicConfig {
   askConsent: boolean;
   /** The venue's own privacy notice, an `https` URL or null (C64). Read through `noticeHref`, never rendered raw. */
   privacyNoticeUrl?: string | null;
+  /** Who is the controller of the guest's data and how to reach them, as plain text (C110). Absent from an older API. */
+  controller?: { name: string; contact: string | null };
   /** The public zone names, in the venue's order, or `[]` (C66). Absent from an older API. Two or more offer a choice. */
   zones?: string[];
   /** Whether a guest can join the public waitlist (ADR-0021, C68). Absent from an older API, read as false. */

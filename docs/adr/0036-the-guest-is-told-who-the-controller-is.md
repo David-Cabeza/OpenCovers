@@ -42,3 +42,12 @@ Sources, read on 2026-12-03:
 - Putting the controller fields in the public profile: the profile is a published listing with its own switch (ADR-0012), and the controller of a booking is needed with that switch off.
 - Adding `controller` to `PublicVenue`: it would also reach the guest view of a booking already made, which nobody asked for.
 - Putting a name or contact fallback in the widget: every other client of the public routes would have to repeat the rule.
+
+## Amendment 2026-12-03: the widget's first layer
+
+The widget shows a first layer on the booking details form and on the waitlist join, before the button that sends the data: the controller, the contact when there is one, the purpose, the rights of GDPR articles 15 to 22 and the venue's privacy notice link when there is one. It replaces the hint under the contact field, which said the contact was used for this booking only. The engine also keeps a guest record across bookings and checks the contact against the booking limits and the blocklist ([ADR-0018](0018-guest-blocklist.md)), so the purpose now says so.
+
+- The widget names no legal basis and no recipients. Both depend on the venue, and OpenCovers writes no notice (ADR-0021, section 5). The AEPD's [guide on the duty to inform](https://www.aepd.es/guias/guia-modelo-clausula-informativa.pdf), read on 2026-12-03 and marked as under review, recommends both in a first layer. [LOPDGDD, article 11.2](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673) lists neither in its minimum.
+- With `privacyNoticeUrl` null there is no way to the rest of the information, which article 11.1 asks for. With no `controller`, from an older engine, no controller is named.
+- The layer is catalog text and is not a claim that a venue meets its duty to inform.
+
