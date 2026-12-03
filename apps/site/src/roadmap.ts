@@ -1,5 +1,5 @@
 /** Quién tiene que moverse para que algo ocurra. "nada" = solo trabajo propio. */
-export type Gate = "nada" | "propietario" | "revisión legal" | "un local" | "un tercero";
+export type Gate = "nada" | "propietario" | "un local" | "un tercero";
 
 export type CommitmentState =
   | "sin empezar"
@@ -55,7 +55,7 @@ export type Quarter = {
 export type Today = { area: string; works: string; preview: string; missing: string };
 
 /** Se cambia en cada actualización mensual del cuadro. */
-export const updatedAt = "2026-11-23";
+export const updatedAt = "2026-12-03";
 
 export const northStar =
   "Que un restaurante dé un servicio completo con un software que puede leer, alojar y abandonar, y que cualquiera pueda comprobar que funciona.";
@@ -80,10 +80,10 @@ export const countersNote =
   "Los tres están a cero y así los publicamos. El primer número es el objetivo para el 15 de diciembre de 2027; el segundo, el suelo por debajo del cual diremos que el año no se cumplió. Un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
 
 export const boardRule =
-  "Un compromiso fallado se queda en el cuadro, con su causa. Puede recibir una sola fecha nueva. Si falla dos veces, se recorta o se retira aquí, a la vista. \"Cumplido\" exige un enlace a la prueba. Lo que depende de un abogado, de un local o de otra persona lo dice, y su fecha se mueve en público el día en que esa condición falla.";
+  "Un compromiso fallado se queda en el cuadro, con su causa. Puede recibir una sola fecha nueva. Si falla dos veces, se recorta o se retira aquí, a la vista. \"Cumplido\" exige un enlace a la prueba. Lo que depende de un local o de otra persona lo dice, y su fecha se mueve en público el día en que esa condición falla.";
 
 export const boardWarning =
-  "Pendiente incómodo: la demo está abierta con unas condiciones y un aviso de privacidad que no ha revisado un abogado. Seguirá así hasta que C2 se cierre.";
+  "Pendiente incómodo: la demo está abierta con unas condiciones y un aviso de privacidad que no ha revisado un abogado. El 3 de diciembre de 2026 decidimos no encargar esa revisión.";
 
 const ADR_0014 = "https://github.com/David-Cabeza/OpenCovers/blob/main/docs/adr/0014-remote-mcp-oauth.md";
 
@@ -99,7 +99,7 @@ export const commitments: Commitment[] = [
     ifMissed: "No se abre ningún piloto y se congela toda función nueva.",
     state: "sin empezar",
     evidence: [],
-    amendments: [],
+    amendments: [{ date: "2026-12-03", text: "La tormenta nocturna, los tres navegadores y la marcha atrás dejan de cerrar la Puerta del Sábado y pasan a objetivos del piloto. El compromiso y su fecha no cambian." }],
   },
   {
     id: "C2",
@@ -108,12 +108,12 @@ export const commitments: Commitment[] = [
     title: "La revisión legal deja de ser una pregunta",
     measure:
       "15 ene: encargada, o escrito aquí que no se encarga y qué queda apagado. 31 mar: textos revisados aplicados.",
-    gates: ["propietario", "revisión legal"],
+    gates: ["propietario"],
     ifMissed:
       "La demo sigue diciendo \"textos sin revisar\", ningún local entra con datos reales y el Primer Servicio mueve su fecha ese día.",
-    state: "sin empezar",
+    state: "recortado",
     evidence: [],
-    amendments: [],
+    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: datos de salud con clientes reales, peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }],
   },
   {
     id: "C3",
@@ -148,12 +148,12 @@ export const commitments: Commitment[] = [
     title: "Primer Servicio",
     measure:
       "Un restaurante, cuatro semanas en solitario tras dos en paralelo, cero dobles reservas e informe público de incidencias.",
-    gates: ["revisión legal", "un local"],
+    gates: ["un local"],
     ifMissed:
       "Desde julio, el tiempo de producto va a conseguir el piloto. Sin acuerdo firmado a 30 jun, el objetivo de diez locales baja a tres.",
     state: "condicionado",
     evidence: [],
-    amendments: [],
+    amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal. Sigue haciendo falta cumplir la Puerta del Sábado." }],
   },
   {
     id: "C6",
@@ -162,11 +162,11 @@ export const commitments: Commitment[] = [
     title: "Contrato 1.0 y kit de conformidad",
     measure:
       "Contrato con versión, registro de cambios y política de cambios incompatibles; un comando que examina cualquier instalación. A 30 sep, un tercero lo pasa sin ayuda.",
-    gates: ["revisión legal", "un tercero"],
+    gates: ["un tercero"],
     ifMissed: "El contrato sigue en 0.x y no pedimos a nadie que integre contra él.",
     state: "sin empezar",
     evidence: [],
-    amendments: [],
+    amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal. Los casos a medias que la esperaban necesitan una decisión del propietario." }],
   },
   {
     id: "C7",
@@ -188,12 +188,12 @@ export const commitments: Commitment[] = [
     title: "Tres locales y Sin el Autor",
     measure:
       "Tres locales en servicio, uno operado un mes por otra persona. Decisión escrita sobre la nube gestionada, con los costes reales.",
-    gates: ["un local", "un tercero", "revisión legal"],
+    gates: ["un local", "un tercero"],
     ifMissed:
       "No entra ningún local más hasta publicar por qué. La decisión se publica ese día con los datos que haya.",
     state: "sin empezar",
     evidence: [],
-    amendments: [],
+    amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal." }],
   },
   {
     id: "C9",
@@ -215,11 +215,11 @@ export const commitments: Commitment[] = [
     title: "Diez locales y beta",
     measure:
       "Objetivo de diez locales, tres operados por otros. Beta solo si todos sus criterios se cumplen a la vez.",
-    gates: ["un local", "un tercero", "revisión legal", "propietario"],
+    gates: ["un local", "un tercero", "propietario"],
     ifMissed: "Seguimos diciendo pre-alpha y publicamos qué faltó, criterio por criterio.",
     state: "sin empezar",
     evidence: [],
-    amendments: [],
+    amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal." }],
   },
 ];
 
@@ -239,9 +239,9 @@ export const milestones: Milestone[] = [
     when: "Objetivo: junio de 2027",
     commitment: "C5",
     story:
-      "La primera noche en que un restaurante trabaja solo con OpenCovers, sin libro paralelo. Antes: una semana de ensayo, un simulacro de caída con el personal y dos semanas con dos libros. Esa noche hay una hoja de servicio impresa en la barra.",
+      "La primera noche en que un restaurante trabaja solo con OpenCovers, sin libro paralelo. Antes, dos semanas con dos libros. La meta es llegar además con una semana de ensayo, un simulacro de caída con el personal y una hoja de servicio impresa en la barra.",
     headline: "Publicaremos el informe completo, incidencias incluidas. El nombre del local, solo si quiere.",
-    gates: ["revisión legal", "un local"],
+    gates: ["un local"],
   },
   {
     name: "Sin el Autor",
@@ -263,7 +263,7 @@ export const quarters: Quarter[] = [
     motto: "Decidir y abrir la cocina",
     goal: "Tomar las decisiones de las que cuelga el año y dejar tareas reales para quien llegue.",
     items: [
-      { text: "El paquete para la revisión legal", done: "Un profesional tiene las preguntas cerradas y hay tres presupuestos pedidos.", gates: ["propietario"] },
+      { text: "Avisos escritos desde la norma", done: "Cada aviso que lee un comensal sigue la tabla por capas de la AEPD y cita su fuente.", gates: ["nada"] },
       { text: "Un servidor para la instancia estable", done: "Hay una máquina aparte de la demo lista para versiones etiquetadas.", gates: ["propietario"] },
       { text: "Fallar con seguridad", done: "Una operación atascada no puede bloquear las reservas de un local sin límite de tiempo.", gates: ["nada"] },
       { text: "MCP remoto: permisos y pantalla de consentimiento", done: "Un agente pide permiso y el local lo concede o lo revoca.", gates: ["nada"] },
@@ -279,7 +279,7 @@ export const quarters: Quarter[] = [
     items: [
       { text: "La Puerta del Sábado, parte técnica", done: "Todo lo de la lista de más abajo está en verde, y se ve cada semana.", gates: ["propietario"] },
       { text: "MCP remoto completo", done: "Un agente alojado reserva con permiso, y ninguna vía deja leer otro local.", gates: ["nada"] },
-      { text: "Textos revisados, aplicados", done: "El enlace para cambiar o cancelar llega en el email y el widget pregunta por el consentimiento.", gates: ["revisión legal"] },
+      { text: "El comensal, informado", done: "El widget dice quién es el responsable, cómo contactarle y dónde está su aviso.", gates: ["nada"] },
       { text: "Centro de confianza", done: "Cada afirmación sobre datos y seguridad lleva al lado su prueba, o dice \"sin revisar\".", gates: ["nada"] },
       { text: "Mover una reserva a otro día", done: "La sala cambia fecha y hora sin cancelar y volver a crear.", gates: ["nada"] },
       { text: "Ficha de cliente en la app de sala", done: "La sala ve quién viene y su historial.", gates: ["nada"] },
@@ -294,14 +294,14 @@ export const quarters: Quarter[] = [
     motto: "Úsalo de verdad",
     goal: "Un local real en servicio y un contrato que se puede versionar.",
     items: [
-      { text: "Acuerdo con el primer local", done: "Firmado: quién responde de los datos, horario de soporte y cómo se sale.", gates: ["revisión legal", "un local"] },
+      { text: "Acuerdo con el primer local", done: "Firmado, con las cláusulas tipo de la Comisión Europea: quién responde de los datos, horario de soporte y cómo se sale.", gates: ["un local"] },
       { text: "Primer Servicio", done: "Cuatro semanas seguidas en solitario, sin una doble reserva.", gates: ["un local"] },
       { text: "Importador", done: "El fichero de reservas del local entra, y repetir la carga no duplica.", gates: ["un local"] },
       { text: "Contrato 1.0 y kit de conformidad", done: "Un comando examina cualquier instalación y dice qué casos pasa.", gates: ["nada"] },
       { text: "Disponibilidad medida", done: "La instancia estable publica su objetivo del 99,5 % mensual y sus incidentes.", gates: ["nada"] },
-      { text: "Recordatorio y reconfirmación", done: "Construidos y apagados, con el consentimiento comprobado antes de cada envío.", gates: ["revisión legal"] },
+      { text: "Recordatorio y reconfirmación", done: "Construidos y apagados, con el consentimiento comprobado antes de cada envío. Por ahora no se construyen.", gates: ["propietario"] },
       { text: "Informes", done: "Cubiertos, no presentados, cancelaciones, origen y antelación, con exportación.", gates: ["nada"] },
-      { text: "Lista de espera pública", done: "El local la enciende en Ajustes y avisa cuando hay mesa.", gates: ["revisión legal"] },
+      { text: "Lista de espera pública", done: "El local la enciende en Ajustes; el comensal se apunta informado, sin casilla obligatoria, y recibe aviso cuando hay mesa.", gates: ["nada"] },
       { text: "Instálalo sin nosotros", done: "Alguien de fuera instala de cero y otra persona restaura una copia, con sus informes.", gates: ["un tercero"] },
     ],
     note: "Desde el 1 de julio de 2027 no empezamos ninguna función nueva que no haya pedido un local o un integrador. La fiabilidad, la seguridad y el contrato no esperan a nadie.",
@@ -318,8 +318,8 @@ export const quarters: Quarter[] = [
       { text: "Sin el Autor", done: "Un mes de servicio en una instancia que opera otra persona.", gates: ["un tercero"] },
       { text: "Revisión de seguridad externa", done: "Informe público, y sus hallazgos como tareas abiertas.", gates: ["un tercero"] },
       { text: "Decisión sobre la nube gestionada", done: "Publicada el 30 de septiembre: sí, no o todavía no, con los costes reales.", gates: ["propietario"] },
-      { text: "Los cinco catálogos pendientes del widget", done: "Catalán, francés, alemán, italiano y portugués, cada uno con su revisor nativo.", gates: ["un tercero"] },
-      { text: "Depósito con la cuenta del propio local", done: "Solo si un local en servicio lo pide: cobra y devuelve un depósito sin que guardemos una tarjeta.", gates: ["propietario", "revisión legal", "un local"] },
+      { text: "Los cinco catálogos pendientes del widget", done: "Catalán, francés, alemán, italiano y portugués, revisados por un nativo. Es una mejora: para mostrar un idioma basta una traducción fiel.", gates: ["un tercero"] },
+      { text: "Depósito con la cuenta del propio local", done: "Solo si un local en servicio lo pide: cobra y devuelve un depósito sin que guardemos una tarjeta.", gates: ["propietario", "un local"] },
     ],
   },
   {
@@ -338,21 +338,22 @@ export const quarters: Quarter[] = [
 ];
 
 export const saturdayGateIntro =
-  "Ningún dato real de un comensal entra en ninguna instancia hasta que todo esto sea verdad a la vez. Es una puerta, no una fecha: si falta una línea, el piloto espera y aquí lo decimos.";
+  "Ningún dato real de un comensal entra en ninguna instancia hasta que todo esto sea verdad a la vez. Es una puerta, no una fecha: si falta una línea, el piloto espera y aquí lo decimos. El 3 de diciembre de 2026 la estrechamos a lo que pide la ley, lo que necesita la seguridad y la exportación del local; el resto son objetivos del piloto.";
 
 export const saturdayGate: { group: string; items: string[] }[] = [
   {
     group: "Que no se pierda el libro",
     items: [
       "Copia cifrada fuera de la máquina y una restauración automática cada semana, con su duración publicada.",
-      "Versiones etiquetadas que se pueden deshacer, sin restaurar un volcado.",
+      "Una instancia para el piloto, aparte de la demo, con imágenes etiquetadas que no corren como administrador.",
     ],
   },
   {
     group: "Que la regla aguante",
     items: [
-      "Pruebas que enfrentan altas, cambios y cancelaciones sobre la misma mesa, y una tormenta aleatoria cada noche.",
-      "El widget y el enlace del comensal, recorridos en Chromium, Safari y Firefox en cada cambio.",
+      "Pruebas que enfrentan altas, cambios y cancelaciones sobre la misma mesa y sobre el tope de sobreventa.",
+      "Límites de tiempo, parada ordenada, comprobación de salud contra la base de datos y límite de peticiones a las escrituras con clave.",
+      "La lista de comprobación previa al primer local, completa.",
     ],
   },
   {
@@ -363,17 +364,28 @@ export const saturdayGate: { group: string; items: string[] }[] = [
     ],
   },
   {
-    group: "Que el local pueda seguir sirviendo",
+    group: "Que los datos estén en regla",
     items: [
-      "Hoja de servicio impresa antes de cada turno y un simulacro de caída hecho con el personal.",
-      "Ningún despliegue de jueves a domingo. Horario de soporte por escrito.",
+      "El comensal sabe quién es el responsable, cómo contactarle y dónde está su aviso (art. 13 del RGPD).",
+      "Si alojamos los datos de un local, contrato de encargo firmado con las cláusulas tipo de la Comisión Europea (art. 28.3).",
+      "Procedimiento de brechas por escrito (art. 33).",
+      "Al borrar, los datos quedan bloqueados como pide la ley española (art. 32 de la LOPDGDD). Está por diseñar.",
+      "Sin datos de salud.",
+      "Ningún profesional ha revisado esto, y lo decimos.",
     ],
   },
   {
-    group: "Que los datos estén en regla",
+    group: "Que el local pueda irse con su libro",
+    items: ["El local puede exportar todo lo que guarda."],
+  },
+  {
+    group: "Objetivos del piloto, a 30 de junio de 2027 (no cierran la puerta)",
     items: [
-      "Textos revisados por un profesional y aplicados.",
-      "Acuerdo firmado con el local: quién es responsable de los datos y cómo se sale.",
+      "El widget y el enlace del comensal, recorridos en Chromium, Safari y Firefox en cada cambio.",
+      "Una tormenta aleatoria de escrituras cada noche y versiones que se pueden deshacer sin restaurar un volcado.",
+      "Hoja de servicio impresa antes de cada turno, un simulacro de caída con el personal y el procedimiento de brechas ensayado.",
+      "Ningún despliegue de jueves a domingo y horario de soporte por escrito.",
+      "Mover una reserva a otro día desde todas las puertas: faltan las herramientas MCP.",
     ],
   },
 ];
@@ -382,14 +394,14 @@ export const today: Today[] = [
   { area: "Reservas y disponibilidad", works: "Crear, modificar, cancelar y sentar. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.", preview: "", missing: "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)." },
   { area: "Mesas y sala", works: "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio.", preview: "", missing: "Hoja de servicio para imprimir." },
   { area: "Clientes", works: "Una ficha por local emparejada por email o teléfono, fusión y lista de bloqueados, por API.", preview: "", missing: "Pantalla en la app de sala." },
-  { area: "Lista de espera y sin reserva", works: "En la app de sala.", preview: "La lista pública: construida, apagada por defecto y con textos provisionales.", missing: "Aviso de mesa lista; revisión legal de sus textos." },
-  { area: "Cara al comensal", works: "", preview: "Widget de reservas y enlace para ver, cambiar o cancelar. Siete idiomas, de los que español e inglés están revisados.", missing: "El enlace dentro del email y la pregunta de consentimiento, que esperan a la revisión legal; revisión nativa de los otros catálogos; pruebas en navegadores reales." },
+  { area: "Lista de espera y sin reserva", works: "En la app de sala.", preview: "La lista pública: construida, apagada por defecto y con textos provisionales.", missing: "Aviso de mesa lista; cambiar la casilla obligatoria por información." },
+  { area: "Cara al comensal", works: "", preview: "Widget de reservas y enlace para ver, cambiar o cancelar. Siete idiomas, de los que español e inglés están revisados.", missing: "El enlace dentro del email, sin decidir; mostrar quién es el responsable; revisión nativa de los otros catálogos; pruebas en navegadores reales." },
   { area: "Mensajes", works: "", preview: "Emails de confirmación, cambio, cancelación y reenvío del enlace: solo en español, apagados por defecto, texto provisional.", missing: "Recordatorio, baja por STOP, SMS y WhatsApp." },
   { area: "No presentados y pagos", works: "Estados de la reserva y estado de reconfirmación, puestos a mano.", preview: "", missing: "Reconfirmación por el comensal, depósitos y garantía con tarjeta." },
   { area: "Agentes e integraciones", works: "API documentada, webhooks firmados, feed de eventos y servidor MCP con 20 herramientas, publicado en npm.", preview: "MCP remoto: la primera de sus tres partes, apagada.", missing: "El punto de entrada /mcp, contrato con versión, kit de conformidad, instancia estable para integradores." },
   { area: "Informes", works: "Una vista de ritmo.", preview: "", missing: "Cubiertos, no presentados, origen y exportaciones." },
   { area: "Varios locales", works: "Locales aislados entre sí. Equipo con invitaciones, roles y registro de auditoría.", preview: "", missing: "Panel de grupo." },
-  { area: "Privacidad", works: "Borrado con recuento, retención automática, consentimiento por reserva.", preview: "", missing: "Revisión legal de plazos y textos; centro de confianza." },
+  { area: "Privacidad", works: "Borrado con recuento, retención automática, consentimiento por reserva.", preview: "", missing: "Plazo de conservación ajustable por local; bloqueo al borrar; centro de confianza." },
   { area: "Operación", works: "Despliegue con Docker Compose en una orden y demo pública con datos inventados.", preview: "", missing: "Copias automáticas con restauración ensayada, alertas, imagen sin root, marcha atrás." },
   { area: "Comunidad", works: "Guía de contribución, gobernanza, política de seguridad.", preview: "", missing: "Ninguna contribución externa acreditada todavía." },
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
@@ -402,11 +414,10 @@ export const notPlanned: string[] = [
   "Lanzar o anunciar una nube gestionada. En 2027 hay una instancia gratuita para un máximo de diez locales fundadores y una decisión escrita en septiembre. Lo que un local necesita para operar seguirá abierto y gratuito.",
   "Decir que hay pagos. 2027 trae la decisión de diseño y, como mucho, un depósito con un local voluntario y su propia cuenta.",
   "Marketing a clientes. Segmentos, campañas, recuperación, cumpleaños, encuestas que derivan a reseñas y tarjetas regalo chocan con la regla de guardar el dato mínimo.",
-  "Alergias y dieta con clientes reales. El campo se construye por seguridad, tras la decisión del 26 de noviembre de 2026, con un interruptor apagado por defecto. Es dato de salud, así que su uso con clientes reales espera a un dictamen propio.",
+  "Alergias y dieta con clientes reales. El campo se construye por seguridad, tras la decisión del 26 de noviembre de 2026, con un interruptor apagado por defecto. Es dato de salud y no vamos a pedir un dictamen, así que sigue apagado con clientes reales.",
   "Clientes compartidos entre locales, comedor privado y eventos con entrada.",
   "Pases de Wallet, registro de temas, modo PWA y plugins que ejecutan código.",
   "IA propia. Ni voz, ni predicción de no presentados. La puerta para agentes deja entrar la de otros.",
-  "Un idioma ante comensales reales sin un revisor nativo con nombre.",
   "Un marketplace para consumidores. Necesita una gran audiencia y acuerdos comerciales.",
   "Enriquecer fichas con datos de consumo de terceros. Es un dato que un motor abierto no debería poseer.",
   "Sacar reservas de otras plataformas con el acceso del local. Rompe sus condiciones de uso.",
