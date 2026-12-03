@@ -122,8 +122,8 @@ export function parseWaitlistJoin(body: unknown, target: PublicVenue): WaitlistJ
 }
 
 /** Whether a guest can join now (`PublicConfig.waitlistEnabled`, C68): the setting on and the venue able to mail a link. */
-export function waitlistOpen(target: PublicVenue, origin: string | null): boolean {
-  return target.settings.waitlistEnabled && canResend(target.venue, origin);
+export async function waitlistOpen(db: Db, target: PublicVenue, origin: string | null): Promise<boolean> {
+  return target.settings.waitlistEnabled && (await canResend(db, target.venue, origin));
 }
 
 /** Whether `/days` gives the date `available` or `full` for the party (C69). `closed` and `outside_window` do not join. */
@@ -348,7 +348,7 @@ export async function sendJoinEmail(
   origin: string | null,
 ): Promise<void> {
   try {
-    if (origin === null || !canResend(venue, origin)) return;
+    if (origin === null || !(await canResend(db, venue, origin))) return;
     if (!(await mayEmail(db, venue.id, input.contact))) return;
     const { subject, text, html } = buildWaitlistJoinEmail(
       { date: input.date, window: input.window, partySize: input.partySize, url: leaveUrl(origin, token, input.locale ?? settings.locale) },

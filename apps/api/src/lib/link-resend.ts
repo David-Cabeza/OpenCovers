@@ -4,11 +4,11 @@ import { mailIdentity, mayEmail } from "../demo/limits";
 import { resolveEmailLocale } from "./email-messages";
 import { normalizeContact } from "./contact";
 import { emailVenue } from "./email-venue";
-import { buildLinkEmail, canSendEmail, sendEmail, type LinkLine } from "./mailer";
+import { buildLinkEmail, sendEmail, type LinkLine } from "./mailer";
 import type { PublicVenue } from "./public-booking";
 import { rotateLink } from "./self-service";
 import { formatTime } from "./time";
-import type { Db } from "./venue";
+import { venueSender, type Db } from "./venue";
 
 /**
  * The lost-link resend (ADR-0017 stage 12, amendment of 2026-11-17). Anyone can name an address, so the route
@@ -33,8 +33,8 @@ export function parseResendEmail(body: unknown): string | null {
 type Venue = typeof venues.$inferSelect;
 
 /** Whether a resend could send anything for this venue: email on, a way to send it, and a widget to link to. */
-export function canResend(venue: Venue, origin: string | null): origin is string {
-  return venue.notificationsEnabled && origin !== null && canSendEmail(venue.resendApiKey, venue.fromEmail);
+export async function canResend(db: Db, venue: Venue, origin: string | null): Promise<boolean> {
+  return origin !== null && (await venueSender(db, venue.id, venue)) !== null;
 }
 
 function linkUrl(origin: string, token: string, lang: string): string {
@@ -49,8 +49,8 @@ function linkUrl(origin: string, token: string, lang: string): string {
  * links to the address stored on the booking. Runs after the answer, so it never throws and logs no token.
  */
 export async function resendLinks(db: Db, { venue, settings }: PublicVenue, email: string, origin: string | null) {
-  if (!canResend(venue, origin)) return;
   try {
+    if (origin === null || !(await canResend(db, venue, origin))) return;
     const mail = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`link-resend:${venue.id}:${email}`}, 0))`);
       const ledger = and(

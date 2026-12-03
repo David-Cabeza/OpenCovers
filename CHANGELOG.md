@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Fixed
 
+- The public config offers the lost-link resend and the public waitlist only when their email would be sent. A demo sandbox that had stored its own Resend key and sender address, on a demo instance with none of its own, read `linkResend: true`, and a resend then replaced the guest's link and sent nothing. A demo instance in production refuses to start without those settings, so it was not affected (C51, C68).
 - Retention no longer stops when one prune has more events of a venue to delete than a function call takes arguments, which a shortened retention period can cause. The run failed there, for that venue and every venue after it.
 - A hosted demo sandbox is deleted after 14 days without use, not 14 days after the owner's last sign-in: a visitor who came back on the same session, or an integrator calling with the sandbox's API key, lost it on day 14. A request authenticated by the owner's session or by a key of the sandbox restarts the count, written at most once an hour, and `expiresAt` of `GET /api/demo/status` moves with it. Guests on the widget do not count. Instances without `DEMO_MODE=1` do not change ([ADR-0022](docs/adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-03).
 - On a tablet held upright the agenda gives the guest's name and contact more room, and a page header whose buttons do not fit beside the title puts them on their own line instead of breaking the date.
