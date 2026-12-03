@@ -38,6 +38,8 @@ To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https
 
 The API image applies migrations on boot. PostgreSQL is not published to the host.
 
+A new venue takes no booking from an API key or from the widget until an admin turns on **Accepting reservations** in Settings, which needs a notice address. Staff can book either way. Upgrading an instance from a version in which that setting blocked nothing turns it on for every venue that exists, so nothing that books today stops ([ADR-0035](adr/0035-a-venue-that-does-not-accept-bookings.md)). Turn it off again for a venue that should not take bookings.
+
 The API image installs production dependencies only (`pnpm install --prod`), so the test runner, the bundler, `drizzle-kit` and `typescript` are not in it. The image still runs the API from source with `tsx`, which is why `tsx` is a production dependency of `apps/api`. We chose that over compiling the API to JavaScript because it is a smaller change and the one remaining `esbuild` is `tsx`'s own. Compiling would also drop `tsx` and `esbuild`, at the cost of a build stage and a compiled migrate script. `.pnpmfile.cjs` removes `drizzle-kit` and `vitest` from `better-auth`'s optional peer dependencies, because pnpm otherwise links them into the image through `better-auth`.
 
 Before you serve real guests, read the [hardening guide](hardening.md). It covers secrets, backups, key rotation, updates and the known gaps.
@@ -48,7 +50,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Booking widget
 
-Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
+Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
 
 The widget must live on a host name of its own, never the staff app's, so the staff session cookie stays out of its reach.
 
@@ -244,6 +246,7 @@ pnpm demo:cleanup             # needs DEMO_MODE=1 and passes the startup guard; 
 The hosted demo is meant for people trying the product. A partner can test a client against it, with these limits in mind:
 
 - **A sandbox expires 14 days after its owner last signed in to the staff app.** Using an API key does not count. A partner that only calls the API loses the venue and its keys unless the owner signs in at least every two weeks.
+- **A sandbox takes bookings from its keys** while **Accepting reservations** is on, as it is when the sandbox is built. With it off a key's create answers `409 venue_not_accepting`.
 - **No webhooks.** A sandbox venue refuses them (`apps/api/src/demo/limits.ts`). Poll the agenda or the reservation events instead.
 - **No remote MCP.** The API refuses to start with `MCP_REMOTE=on` and `DEMO_MODE=1`. The stdio package `@opencovers/mcp` works against the demo.
 - **Keys.** The owner creates `read` or `write` keys in Setup, Developers. A key cannot be `admin`. The header is `apikey`. The sandbox caps above apply, including 10 API keys.
@@ -405,7 +408,7 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
 
 6. Open the address and sign up at once. The name is public now, and the first account owns the instance ([Sign-up control](#sign-up-control)). If sign-up is refused as closed before you made your account, someone else made one. Run `$dc down -v`, then start again.
 
-7. Create the venue with its time zone, tables and services, and a `write` key. Then check from another machine, with Node.js 22.9 or newer and this repository. The script books and cancels one reservation and leaves a guest record. It expects `Europe/Madrid` unless `OPENCOVERS_TIMEZONE` says otherwise.
+7. Create the venue with its time zone, tables and services, turn on **Accepting reservations** in Settings (it needs a notice address), and create a `write` key. Then check from another machine, with Node.js 22.9 or newer and this repository. The script books and cancels one reservation and leaves a guest record. It expects `Europe/Madrid` unless `OPENCOVERS_TIMEZONE` says otherwise.
 
    ```sh
    curl -fsS https://app.example.com/health

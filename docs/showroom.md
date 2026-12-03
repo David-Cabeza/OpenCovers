@@ -47,7 +47,7 @@ On the machine you check from, which is not the server: a checkout of this repos
    scripts/showroom-reset.sh setup
    ```
 
-   It asks for the owner's e-mail and password, creates "El Patio de la Encina" in `Europe/Madrid` with its tables and services, and prints the venue id.
+   It asks for the owner's e-mail and password, creates "El Patio de la Encina" in `Europe/Madrid` with its tables and services, turns on **Accepting reservations** with the invented notice address `avisos@example.invalid` and no email, and prints the venue id.
 
 4. In the staff app, open Setup, Developers, API keys, and create two keys with the role **Write**. The app shows each key once.
 
@@ -201,6 +201,7 @@ After the visit, reset. It removes anything real that someone typed.
 | `restored, but the seed failed` | The starting point is back, with no bookings or only some. | Read the `seed: failed:` line above it and run the reset again. If it says `night +1 at 21:00 is not full`, the starting point holds a table the seed does not own: run `reset --no-seed`, delete the table, then `snapshot --replace`. |
 | `refused: …` naming demo mode, sandboxes, another venue or another database | The script is pointed at something that is not the showroom. | Stop. Check the clone, the project and `.env.tunnel`. |
 | Sign-in or sign-up answers `429`, "Too many attempts" in the staff app | A rate limit. | See the day-to-day list in [Behind a Cloudflare Tunnel](deploy.md#behind-a-cloudflare-tunnel). |
+| `smoke.mjs` says the venue is not accepting reservations | **Accepting reservations** is off in Settings, so no key can book. | The seed turns it on: [reset](#reset). To keep it on after `reset --no-seed`, [change the starting point](#change-the-starting-point). |
 | `smoke.mjs` prints `answered 401 unauthorized` | The key is wrong or revoked. | Check which key you pasted. Setup, Developers, API keys lists the keys by principal. To register a new one, [change the starting point](#change-the-starting-point). |
 | `smoke.mjs` prints `got no answer`, or `/health` fails from outside | The stack, the tunnel or the route. | On the server, `$dc ps`, `$dc logs --tail 50 api` and `$dc logs --tail 50 cloudflared`. If `cloudflared` is `Restarting`, check `TUNNEL_TOKEN`. If the services are fine, look at the tunnel and its route in the Cloudflare dashboard. |
 | `up` fails with `Pool overlaps with other one on this address space` | Another network on the machine uses the stack's fixed subnet, such as a second copy of this stack. | See the day-to-day list in [Behind a Cloudflare Tunnel](deploy.md#behind-a-cloudflare-tunnel). |
