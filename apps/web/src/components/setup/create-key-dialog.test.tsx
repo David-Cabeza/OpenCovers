@@ -87,7 +87,7 @@ describe("CreateKeyDialog, after the key is created", () => {
     await createKey({
       "GET /api/demo/status": { body: { enabled: true, venueId: "v1", expiresAt: "2026-12-15T12:00:00Z" } },
     });
-    expect(await screen.findByText(/deleted with the sandbox on December 15, 2026 unless you sign in again/)).toBeInTheDocument();
+    expect(await screen.findByText(/deleted with the sandbox on December 15, 2026 unless the sandbox is used again/)).toBeInTheDocument();
   });
 
   it("says nothing about a sandbox outside the demo", async () => {
