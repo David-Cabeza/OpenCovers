@@ -1,4 +1,4 @@
-// Sandbox lifecycle (ADR-0022, decision 9). A sandbox expires `SANDBOX_TTL_DAYS` after its owner's last sign-in.
+// Sandbox lifecycle (ADR-0022, decision 9). A sandbox expires `SANDBOX_TTL_DAYS` after its last use.
 // Cleanup deletes the sandbox venue and the account in one transaction, deletes the accounts whose sandbox never got
 // built.
 //
@@ -36,13 +36,20 @@ export async function cleanupExpiredSandboxes(
   const expired = await db
     .select({ userId: demoSandboxes.userId, venueId: demoSandboxes.venueId })
     .from(demoSandboxes)
-    .where(lt(demoSandboxes.lastSignInAt, cutoff));
+    .where(lt(demoSandboxes.lastUsedAt, cutoff));
   let sandboxes = 0;
   let accounts = 0;
   for (const { userId, venueId } of expired) {
     // One transaction per sandbox: a failure halfway leaves both venue and account, and the next run retries them.
     await db.transaction(async (tx) => {
       const t = tx as unknown as Db;
+      // The list above can be stale by now: lock the row and keep a sandbox that was used in between.
+      const [still] = await t
+        .select({ venueId: demoSandboxes.venueId })
+        .from(demoSandboxes)
+        .where(and(eq(demoSandboxes.venueId, venueId), lt(demoSandboxes.lastUsedAt, cutoff)))
+        .for("update");
+      if (!still) return;
       await purgeVenue(t, venueId);
       sandboxes += 1;
       // Sessions, linked accounts and the sandbox row go with the user (ON DELETE CASCADE).

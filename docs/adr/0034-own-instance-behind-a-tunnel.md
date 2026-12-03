@@ -6,7 +6,7 @@
 
 ## Context
 
-The project needs an instance of its own to show the engine with an integration. The [hosted demo](0022-hosted-demo-sandbox.md) does not serve for that. It deletes a sandbox and its keys 14 days after the owner last signed in. It caps the reservations of a sandbox, and a merge to `main` that touches the engine redeploys it.
+The project needs an instance of its own to show the engine with an integration. The [hosted demo](0022-hosted-demo-sandbox.md) does not serve for that. It deletes a sandbox and its keys 14 days after the owner last signed in (since 2026-12-03, after 14 days without use: [ADR-0022](0022-hosted-demo-sandbox.md), amendment of that date). It caps the reservations of a sandbox, and a merge to `main` that touches the engine redeploys it.
 
 The machine available for it also runs the hosted demo, whose Caddy holds ports 80 and 443. `compose.prod.yaml` publishes both and has Caddy get a certificate on them. The new stack must not touch the demo stack.
 

@@ -237,7 +237,7 @@ Housekeeping, run from the repository root with the API's `DATABASE_URL`:
 pnpm demo:cleanup             # needs DEMO_MODE=1 and passes the startup guard; see below
 ```
 
-`demo:cleanup` deletes sandboxes whose owner last signed in over 14 days ago, with their accounts, one transaction per sandbox, so a failure is retried by the next run. It also deletes accounts with no sandbox that are older than 14 days with no recent session (a refused or failed first sign-in). It never deletes a venue that has no `demo_sandbox` row, nor an account that is a member of such a venue, and it refuses to run unless `DEMO_MODE=1` and the database passes the startup guard. Schedule it daily; `compose.demo.yaml` does (see the runbook below). It also runs inside the API container with `pnpm --filter @opencovers/api demo:cleanup`.
+`demo:cleanup` deletes sandboxes unused for over 14 days, with their accounts, one transaction per sandbox, so a failure is retried by the next run. It also deletes accounts with no sandbox that are older than 14 days with no recent session (a refused or failed first sign-in). It never deletes a venue that has no `demo_sandbox` row, nor an account that is a member of such a venue, and it refuses to run unless `DEMO_MODE=1` and the database passes the startup guard. Schedule it daily; `compose.demo.yaml` does (see the runbook below). It also runs inside the API container with `pnpm --filter @opencovers/api demo:cleanup`.
 
 **Search engines.** `compose.demo.yaml` sets `NOINDEX=on` on the `web` service, so Caddy adds `X-Robots-Tag: noindex, nofollow` to every answer of the staff and widget hosts and serves `/robots.txt` as `Disallow: /` on both; with `NOINDEX` unset, as in `compose.prod.yaml`, the Caddyfile behaves as before.
 
@@ -245,7 +245,7 @@ pnpm demo:cleanup             # needs DEMO_MODE=1 and passes the startup guard; 
 
 The hosted demo is meant for people trying the product. A partner can test a client against it, with these limits in mind:
 
-- **A sandbox expires 14 days after its owner last signed in to the staff app.** Using an API key does not count. A partner that only calls the API loses the venue and its keys unless the owner signs in at least every two weeks.
+- **A sandbox expires after 14 days without use.** Use is a request authenticated by the owner's session or by an API key of the sandbox venue, so a partner that calls the API at least every two weeks keeps the venue and its keys. Guests on the widget and requests that fail authentication do not count ([ADR-0022](adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-03). `GET /api/demo/status` gives the owner the current date as `expiresAt`.
 - **A sandbox takes bookings from its keys** while **Accepting reservations** is on, as it is when the sandbox is built. With it off a key's create answers `409 venue_not_accepting`.
 - **No webhooks.** A sandbox venue refuses them (`apps/api/src/demo/limits.ts`). Poll the agenda or the reservation events instead.
 - **No remote MCP.** The API refuses to start with `MCP_REMOTE=on` and `DEMO_MODE=1`. The stdio package `@opencovers/mcp` works against the demo.

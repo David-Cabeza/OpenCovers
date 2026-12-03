@@ -96,6 +96,7 @@ import {
 } from "./lib/widget-page";
 import { canResend, parseResendEmail, resendLinks } from "./lib/link-resend";
 import { getMembership, listVenuesForUser } from "./lib/memberships";
+import { recordSandboxUse } from "./demo/activity";
 import { demoMode } from "./demo/settings";
 import { demoStatus } from "./demo/status";
 import { magicLinkChallenges } from "./demo/magic-link-challenge";
@@ -235,9 +236,9 @@ if (mcpRemote) {
 // The staff app asks this before it shows a sign-in form (ADR-0022). Demo off: `enabled: false` and nothing else.
 // Signed in with a sandbox: that session's own sandbox, and no one else's.
 app.get("/api/demo/status", async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const user = await sessionUser(c);
   c.header("Cache-Control", "no-store");
-  return c.json(await demoStatus(db, session?.user.id ?? null));
+  return c.json(await demoStatus(db, user?.id ?? null));
 });
 
 // The hosted demo's own routes (ADR-0022, decision 11), outside docs/contract. They answer 404 unless DEMO_MODE=1.
@@ -638,6 +639,7 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
         ? error(c, "unauthorized")
         : error(c, "venue_not_found");
     }
+    await recordSandboxUse(db, { apiKey: key });
     principal = result.principal;
     role = result.role;
     origin = keyOrigin(result.keyId, c.req.header(CHANNEL_HEADER));
@@ -671,7 +673,9 @@ app.get("/v1/venues", async (c) => {
   const key = c.req.header("apikey");
   if (key) {
     const venues = await listKeyVenues(db, key);
-    return venues ? c.json({ venues }) : error(c, "unauthorized");
+    if (!venues) return error(c, "unauthorized");
+    await recordSandboxUse(db, { apiKey: key });
+    return c.json({ venues });
   }
   const user = await sessionUser(c);
   if (!user) return error(c, "unauthorized");
@@ -1620,8 +1624,9 @@ app.post("/v1/venues/:venueId/erasure", adminOnly, async (c) => {
 
 async function sessionUser(c: any) {
   const result = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!result) return null;
-  return result.user ?? null;
+  if (!result?.user) return null;
+  await recordSandboxUse(db, { userId: result.user.id });
+  return result.user;
 }
 
 // The staff member behind a request, or null when a key made it. Only a

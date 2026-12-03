@@ -711,12 +711,12 @@ describe("lifecycle", () => {
 
     await db
       .update(demoSandboxes)
-      .set({ lastSignInAt: new Date(Date.now() - 15 * 864e5) })
+      .set({ lastUsedAt: new Date(Date.now() - 15 * 864e5) })
       .where(eq(demoSandboxes.userId, old.account.id));
     const justInside = await signInWithMagicLink(freshEmail());
     await db
       .update(demoSandboxes)
-      .set({ lastSignInAt: new Date(Date.now() - 13 * 864e5) })
+      .set({ lastUsedAt: new Date(Date.now() - 13 * 864e5) })
       .where(eq(demoSandboxes.userId, justInside.account.id));
 
     const result = await cleanupExpiredSandboxes(db);

@@ -33,7 +33,7 @@ export async function demoStatus(db: Db, userId: string | null): Promise<DemoSta
   const [row] = await db
     .select({
       venueId: demoSandboxes.venueId,
-      lastSignInAt: demoSandboxes.lastSignInAt,
+      lastUsedAt: demoSandboxes.lastUsedAt,
       bookingKey: venueOnlineBooking.bookingKey,
     })
     .from(demoSandboxes)
@@ -48,6 +48,6 @@ export async function demoStatus(db: Db, userId: string | null): Promise<DemoSta
     ...(origin ? { widgetOrigin: origin } : {}),
     venueId: row.venueId,
     bookingKey: row.bookingKey,
-    expiresAt: new Date(row.lastSignInAt.getTime() + SANDBOX_TTL_DAYS * 24 * 3_600_000).toISOString(),
+    expiresAt: new Date(row.lastUsedAt.getTime() + SANDBOX_TTL_DAYS * 24 * 3_600_000).toISOString(),
   };
 }

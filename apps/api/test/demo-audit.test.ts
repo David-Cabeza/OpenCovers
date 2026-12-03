@@ -194,7 +194,7 @@ describe("F5 and F10: atomic provisioning and cleanup", () => {
     await db.update(user).set({ createdAt: new Date(Date.now() - 30 * 864e5) }).where(eq(user.id, owner.id));
     // The same account also holds an expired sandbox.
     await provisionSandbox(db, owner.id);
-    await db.update(demoSandboxes).set({ lastSignInAt: new Date(Date.now() - 30 * 864e5) });
+    await db.update(demoSandboxes).set({ lastUsedAt: new Date(Date.now() - 30 * 864e5) });
     const result = await cleanupExpiredSandboxes(db);
     expect(result.accounts).toBe(0);
     expect((await db.select().from(user).where(eq(user.id, owner.id))).length).toBe(1);
@@ -204,7 +204,7 @@ describe("F5 and F10: atomic provisioning and cleanup", () => {
   it("a cleanup that fails midway is retried: venue and account go together", async () => {
     const a = await makeUser();
     await provisionSandbox(db, a.id);
-    await db.update(demoSandboxes).set({ lastSignInAt: new Date(Date.now() - 30 * 864e5) });
+    await db.update(demoSandboxes).set({ lastUsedAt: new Date(Date.now() - 30 * 864e5) });
     // Make the account delete fail once: the whole sandbox must survive, then the next run removes both.
     await db.execute(sql`CREATE OR REPLACE FUNCTION fail_user_delete() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql`);
     await db.execute(sql`CREATE TRIGGER fail_user_delete BEFORE DELETE ON "user" FOR EACH ROW EXECUTE FUNCTION fail_user_delete()`);
