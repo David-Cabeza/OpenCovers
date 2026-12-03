@@ -38,6 +38,9 @@ interface Venue {
   key: string;
 }
 
+/** What a venue here turns online booking on with, since it needs a notice (C109). */
+const FIRST_URL = "https://casa.example.com/first";
+
 let count = 0;
 async function makeVenue(venue: Partial<typeof venues.$inferInsert> = {}, settings: Record<string, unknown> = {}): Promise<Venue> {
   count += 1;
@@ -48,7 +51,7 @@ async function makeVenue(venue: Partial<typeof venues.$inferInsert> = {}, settin
   await addKey(db, v.admin, `admin-${id}`, [id], "admin");
   await addKey(db, v.writer, `writer-${id}`, [id], "write");
   await addKey(db, v.reader, `reader-${id}`, [id], "read");
-  const res = await put(id, v.admin, { enabled: true, ...settings });
+  const res = await put(id, v.admin, { enabled: true, privacyNoticeUrl: FIRST_URL, ...settings });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
   return { ...v, key: (await res.json()).bookingKey };
 }
@@ -125,10 +128,7 @@ describe("C64 public address", () => {
 });
 
 describe("C64 privacy notice URL setting", () => {
-  it("reads null for a venue that never set it, and the public config returns null", async () => {
-    const v = await makeVenue();
-    expect(await stored(v)).toBeNull();
-    expect((await config(v.key)).privacyNoticeUrl).toBeNull();
+  it("reads null for a venue that never set it", async () => {
     const bare = await db.insert(venues).values({ enabled: true, id: "pan-bare", name: "Bare" }).returning();
     await addKey(db, "pan-bare-admin", "a", [bare[0]!.id], "admin");
     expect((await (await get("pan-bare", "pan-bare-admin")).json()).privacyNoticeUrl).toBeNull();
@@ -155,16 +155,16 @@ describe("C64 privacy notice URL setting", () => {
     expect(await stored(v)).toBe("HTTPS://Example.com/Privacy");
   });
 
-  it("null clears it, and a PUT without the field keeps it", async () => {
+  it("null clears it while online booking is off, and a PUT without the field keeps it", async () => {
     const v = await makeVenue({}, { privacyNoticeUrl: URL_A });
     expect(await stored(v)).toBe(URL_A);
     expect((await put(v.id, v.admin, { locale: "en" })).status).toBe(200);
     expect(await stored(v)).toBe(URL_A);
+    expect((await put(v.id, v.admin, { enabled: false })).status).toBe(200);
     const cleared = await put(v.id, v.admin, { privacyNoticeUrl: null });
     expect(cleared.status).toBe(200);
     expect((await cleared.json()).privacyNoticeUrl).toBeNull();
     expect(await stored(v)).toBeNull();
-    expect((await config(v.key)).privacyNoticeUrl).toBeNull();
   });
 
   it("rejects every bad value with invalid_request and changes nothing", async () => {
@@ -264,9 +264,9 @@ describe("C64 privacy notice URL setting", () => {
     const c = await makeVenue();
     expect((await config(a.key)).privacyNoticeUrl).toBe(URL_A);
     expect((await config(b.key)).privacyNoticeUrl).toBe("https://casa-b.example.com/privacy");
-    expect((await config(c.key)).privacyNoticeUrl).toBeNull();
+    expect((await config(c.key)).privacyNoticeUrl).toBe(FIRST_URL);
     expect(JSON.stringify(await config(a.key))).not.toContain("casa-b");
-    await put(a.id, a.admin, { privacyNoticeUrl: null });
+    expect((await put(a.id, a.admin, { privacyNoticeUrl: "https://casa-a.example.com/privacy" })).status).toBe(200);
     expect(await stored(b)).toBe("https://casa-b.example.com/privacy");
   });
 
@@ -281,11 +281,11 @@ describe("C64 privacy notice URL setting", () => {
     expect(await stored(v)).toBe("HTTPS://example.com/ok");
   });
 
-  it("adds only address and privacyNoticeUrl to the public answers, which still hold no secret", async () => {
+  it("adds only address, privacyNoticeUrl and controller to the public answers, which still hold no secret", async () => {
     const v = await makeVenue({ ...PROFILE, publicProfileEnabled: true, publicPhone: "+34 600 123 456", resendApiKey: "re_secret_key" }, { privacyNoticeUrl: URL_A });
     const answer = await config(v.key);
     expect(Object.keys(answer).sort()).toEqual(
-      ["askConsent", "captcha", "challenge", "confirmationMode", "currentNight", "leadTimeMinutes", "linkResend", "maxAdvanceDays", "maxPartySize", "minPartySize", "privacyNoticeUrl", "venue", "waitlistEnabled", "weekdays", "zones"],
+      ["askConsent", "captcha", "challenge", "confirmationMode", "controller", "currentNight", "leadTimeMinutes", "linkResend", "maxAdvanceDays", "maxPartySize", "minPartySize", "privacyNoticeUrl", "venue", "waitlistEnabled", "weekdays", "zones"],
     );
     expect(Object.keys(answer.venue).sort()).toEqual(["address", "locale", "name", "phone", "theme"]);
     const text = JSON.stringify(answer);

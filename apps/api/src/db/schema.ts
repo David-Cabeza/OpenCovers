@@ -608,6 +608,9 @@ export const venueOnlineBooking = pgTable(
     locale: text("locale").notNull().default("es"),
     theme: jsonb("theme").$type<Record<string, unknown>>().notNull().default({}),
     privacyNoticeUrl: text("privacy_notice_url"),
+    // C110: the controller of the guest's data, when the venue's name is not it, and how to reach them.
+    controllerName: text("controller_name"),
+    controllerContact: text("controller_contact"),
     // ADR-0021, section 2: the table zones the widget lets a guest pick, and whether it names the service of a time.
     publicZones: jsonb("public_zones").$type<string[]>().notNull().default([]),
     showServiceNames: boolean("show_service_names").notNull().default(false),
@@ -641,6 +644,14 @@ export const venueOnlineBooking = pgTable(
       sql`jsonb_array_length(${t.publicZones}) = 0 OR jsonb_array_length(${t.publicZones}) BETWEEN 2 AND 10`,
     ),
     check("venue_online_booking_origins", sql`jsonb_array_length(${t.allowedOrigins}) <= 10`),
+    check(
+      "venue_online_booking_controller_name",
+      sql`${t.controllerName} IS NULL OR char_length(${t.controllerName}) BETWEEN 1 AND 200`,
+    ),
+    check(
+      "venue_online_booking_controller_contact",
+      sql`${t.controllerContact} IS NULL OR char_length(${t.controllerContact}) BETWEEN 1 AND 300`,
+    ),
     check(
       "venue_online_booking_privacy_url",
       sql`${t.privacyNoticeUrl} IS NULL OR (${t.privacyNoticeUrl} ~* '^https://[^/?#@[:space:][:cntrl:]]' AND ${t.privacyNoticeUrl} !~ '[[:space:][:cntrl:]]' AND char_length(${t.privacyNoticeUrl}) <= 2048)`,

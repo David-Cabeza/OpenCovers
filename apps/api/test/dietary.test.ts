@@ -545,7 +545,7 @@ describe("where the value never goes", () => {
 
   it("is not taken or shown by the public channel, whatever the switch says", async () => {
     const v = await makeVenue({ name: "Public" });
-    const settings = await v.call("PUT", "/online-booking", { enabled: true }, { key: v.keys.admin });
+    const settings = await v.call("PUT", "/online-booking", { enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" }, { key: v.keys.admin });
     const bookingKey = (await settings.json()).bookingKey as string;
     const publicCreate = async (extra: Record<string, unknown>) => {
       const issued = issueChallenge(challenge, bookingKey, Date.now() - 10_000);

@@ -531,7 +531,7 @@ describe("C92 who and what can be asked about", () => {
     const enabled = await app.request(`/v1/venues/${VENUE}/online-booking`, {
       method: "PUT",
       headers: { apikey: ADMIN, "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" }),
     });
     expect(enabled.status).toBe(200);
     const { bookingKey } = (await enabled.json()) as { bookingKey: string };

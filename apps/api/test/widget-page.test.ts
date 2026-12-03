@@ -53,7 +53,7 @@ async function makeVenue(settings: Record<string, unknown> = {}, name?: string):
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values({ id: `${id}-t0`, venueId: id, name: "T0", seats: 4 });
   await addKey(db, admin, `admin-${id}`, [id], "admin");
-  const res = await putSettings({ id, admin, key: "" }, { enabled: true, ...settings });
+  const res = await putSettings({ id, admin, key: "" }, { enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", ...settings });
   return { id, admin, key: (await res.json()).bookingKey };
 }
 

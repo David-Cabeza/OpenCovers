@@ -1,0 +1,4 @@
+ALTER TABLE "venue_online_booking" ADD COLUMN "controller_name" text;--> statement-breakpoint
+ALTER TABLE "venue_online_booking" ADD COLUMN "controller_contact" text;--> statement-breakpoint
+ALTER TABLE "venue_online_booking" ADD CONSTRAINT "venue_online_booking_controller_name" CHECK ("venue_online_booking"."controller_name" IS NULL OR char_length("venue_online_booking"."controller_name") BETWEEN 1 AND 200);--> statement-breakpoint
+ALTER TABLE "venue_online_booking" ADD CONSTRAINT "venue_online_booking_controller_contact" CHECK ("venue_online_booking"."controller_contact" IS NULL OR char_length("venue_online_booking"."controller_contact") BETWEEN 1 AND 300);

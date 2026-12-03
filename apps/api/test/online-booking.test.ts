@@ -10,6 +10,7 @@ import { addKey } from "../src/lib/api-keys";
 import { DEFAULT_BACKGROUND, DEFAULT_DARK_BACKGROUND, DEFAULT_DARK_TEXT, DEFAULT_TEXT } from "../src/lib/online-booking";
 
 const KEY = /^pk_[A-Za-z0-9_-]{22}$/;
+const NOTICE_URL = "https://www.example.com/privacy";
 
 beforeAll(async () => {
   await migrateDb();
@@ -76,6 +77,8 @@ describe("online booking settings", () => {
         locale: "es",
         theme: {},
         privacyNoticeUrl: null,
+        controllerName: null,
+        controllerContact: null,
         publicZones: [],
         showServiceNames: false,
         waitlistEnabled: false,
@@ -116,6 +119,8 @@ describe("online booking settings", () => {
       askConsent: true,
       locale: "en",
       privacyNoticeUrl: "https://www.example.com/privacy",
+      controllerName: "Casa Alba, S.L.",
+      controllerContact: "privacidad@example.com",
       publicZones: [] as string[],
       showServiceNames: true,
       // `true` needs the venue's email on (C68), covered in public-waitlist.test.ts.
@@ -142,6 +147,8 @@ describe("online booking settings", () => {
       maxAdvanceDays: null,
       maxOpenBookingsPerContact: null,
       privacyNoticeUrl: null,
+      controllerName: null,
+      controllerContact: null,
       theme: null,
     });
     expect(res.status).toBe(200);
@@ -152,6 +159,8 @@ describe("online booking settings", () => {
       maxAdvanceDays: null,
       maxOpenBookingsPerContact: null,
       privacyNoticeUrl: null,
+      controllerName: null,
+      controllerContact: null,
       theme: {},
     });
     await put("oa", "oa-admin", { maxOpenBookingsPerContact: 2, maxPartySize: 8, minPartySize: 1 });
@@ -435,7 +444,7 @@ describe("enabling and the booking key", () => {
   });
 
   it("creates the key on the first enable, keeps it across off and on, and never shares it", async () => {
-    const on = await put("oa", "oa-admin", { enabled: true, services: ["dinner"], weekdays: [5] });
+    const on = await put("oa", "oa-admin", { enabled: true, privacyNoticeUrl: NOTICE_URL, services: ["dinner"], weekdays: [5] });
     expect(on.status).toBe(200);
     const key = (await on.json()).bookingKey;
     expect(key).toMatch(KEY);
@@ -443,7 +452,7 @@ describe("enabling and the booking key", () => {
     expect((await off.json()).bookingKey).toBe(key);
     const again = await put("oa", "oa-admin", { enabled: true });
     expect((await again.json()).bookingKey).toBe(key);
-    const other = await put("ob", "ob-admin", { enabled: true });
+    const other = await put("ob", "ob-admin", { enabled: true, privacyNoticeUrl: NOTICE_URL });
     const otherKey = (await other.json()).bookingKey;
     expect(otherKey).toMatch(KEY);
     expect(otherKey).not.toBe(key);

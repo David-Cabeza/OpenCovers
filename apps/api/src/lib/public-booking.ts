@@ -39,6 +39,8 @@ export interface PublicVenue {
     | "locale"
     | "theme"
     | "privacyNoticeUrl"
+    | "controllerName"
+    | "controllerContact"
     | "publicZones"
     | "showServiceNames"
     | "waitlistEnabled"
@@ -125,6 +127,17 @@ export function venueView({ venue, settings }: PublicVenue) {
 }
 
 /**
+ * Who is the controller of the guest's data and how to reach them (C110): what the venue wrote for online booking,
+ * else its name and what the public answers already show. Never the notice address or an account's email.
+ */
+function controllerOf({ venue, settings }: PublicVenue) {
+  return {
+    name: settings.controllerName ?? venue.name,
+    contact: settings.controllerContact ?? publicAddress(venue) ?? venue.publicPhone,
+  };
+}
+
+/**
  * `linkResend` is whether the venue can mail a guest a link now (C51). The waitlist is open on top of that only
  * while its own setting is on (C68), since the join mails the leave link.
  */
@@ -150,6 +163,7 @@ export async function publicConfig(db: Db, target: PublicVenue, challenge: FormC
     captcha: null,
     linkResend,
     privacyNoticeUrl: settings.privacyNoticeUrl,
+    controller: controllerOf(target),
     zones: await effectivePublicZones(db, venue.id, settings.publicZones),
     waitlistEnabled: linkResend && settings.waitlistEnabled,
   };

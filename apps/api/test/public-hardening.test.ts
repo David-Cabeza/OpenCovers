@@ -79,7 +79,7 @@ async function makeVenue(
   const res = await app.request(`/v1/venues/${id}/online-booking`, {
     method: "PUT",
     headers: { apikey: admin, "content-type": "application/json" },
-    body: JSON.stringify({ enabled: true, ...opts.settings }),
+    body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
   return { id, admin, key: (await res.json()).bookingKey };

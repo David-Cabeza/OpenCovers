@@ -174,7 +174,7 @@ describe("event channel and actor", () => {
 describe("the public channel", () => {
   let bookingKey: string;
   beforeAll(async () => {
-    const res = await send({ apikey: "origin-admin" }, "PUT", "/online-booking", { enabled: true });
+    const res = await send({ apikey: "origin-admin" }, "PUT", "/online-booking", { enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" });
     expect(res.status).toBe(200);
     bookingKey = (await res.json()).bookingKey;
   });

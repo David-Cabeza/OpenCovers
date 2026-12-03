@@ -126,7 +126,7 @@ describe("C65 reservation trace", () => {
     const enable = await app.request(`/v1/venues/${venueId}/online-booking`, {
       method: "PUT",
       headers: { Cookie: cookie, "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" }),
     });
     const { bookingKey } = await enable.json();
     const widgetKey = crypto.randomUUID();

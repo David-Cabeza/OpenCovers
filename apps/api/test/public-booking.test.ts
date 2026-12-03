@@ -63,7 +63,7 @@ async function makeVenue(
   const res = await app.request(`/v1/venues/${id}/online-booking`, {
     method: "PUT",
     headers: { apikey: admin, "content-type": "application/json" },
-    body: JSON.stringify({ enabled: true, ...opts.settings }),
+    body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", ...opts.settings }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
   return { id, admin, key: (await res.json()).bookingKey };
@@ -151,7 +151,8 @@ describe("C40 public surface and venue isolation", () => {
       challenge: { nonce: expect.any(String), issuedAt: expect.any(String), difficulty: 4, signature: expect.any(String) },
       captcha: null,
       linkResend: false,
-      privacyNoticeUrl: null,
+      privacyNoticeUrl: "https://casa.example.com/privacy",
+      controller: { name: `Casa ${venueCount}`, contact: "+34 600 123 456" },
       zones: [],
       waitlistEnabled: false,
     });
