@@ -51,3 +51,18 @@ The widget shows a first layer on the booking details form and on the waitlist j
 - With `privacyNoticeUrl` null there is no way to the rest of the information, which article 11.1 asks for. With no `controller`, from an older engine, no controller is named.
 - The layer is catalog text and is not a claim that a venue meets its duty to inform.
 
+### The right to object, apart
+
+[GDPR, article 21](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) (BOE copy), read on 2026-12-03:
+
+- 21.1: "El interesado tendrá derecho a oponerse en cualquier momento, por motivos relacionados con su situación particular, a que datos personales que le conciernan sean objeto de un tratamiento basado en lo dispuesto en el artículo 6, apartado 1, letras e) o f), incluida la elaboración de perfiles sobre la base de dichas disposiciones. El responsable del tratamiento dejará de tratar los datos personales, salvo que acredite motivos legítimos imperiosos para el tratamiento que prevalezcan sobre los intereses, los derechos y las libertades del interesado, o para la formulación, el ejercicio o la defensa de reclamaciones."
+- 21.4: "A más tardar en el momento de la primera comunicación con el interesado, el derecho indicado en los apartados 1 y 2 será mencionado explícitamente al interesado y será presentado claramente y al margen de cualquier otra información."
+
+The first layer named objection only inside the sentence on rights. Both forms now also state it in a box of its own, with its own heading and border, after the layer and before the send button. The sentence on rights keeps naming it ([LOPDGDD, article 11.2.c](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673)).
+
+- The text is conditional, because the engine does not know the legal basis a venue relies on. [ADR-0018](0018-guest-blocklist.md) gives legitimate interest for the blocklist.
+- It says "public interest or a legitimate interest" for article 6.1.e and 6.1.f, in plain words, and leaves out the exercise of official authority that 6.1.e also covers.
+- It says nothing about direct marketing (21.2). In the code read on 2026-12-03, the guest emails are about a booking or a waitlist entry, the widget renders no marketing opt-in, and no route sends promotions. A venue or an integration that markets to guests, for example from the stored `consent` of a reservation, has to tell them itself. A feature that markets to guests has to add 21.2 here.
+- It covers the two widget forms only. Bookings that staff or a key create, and the lost-link resend form, do not show it.
+- It is not a claim that a venue meets article 21.4 or any other duty.
+
