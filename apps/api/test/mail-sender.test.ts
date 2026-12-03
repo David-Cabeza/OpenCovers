@@ -118,6 +118,8 @@ async function online(venueId: string) {
   return bookingKey;
 }
 
+const ledgerOf = (venueId: string) => db.select().from(sentEmails).where(eq(sentEmails.venueId, venueId));
+
 const BOTH = INSTANCE;
 const NO_KEY = { key: "", from: INSTANCE.from };
 const NO_FROM = { key: INSTANCE.key, from: "" };
@@ -156,6 +158,7 @@ describe("the mail account a venue sends from (C112)", () => {
     const posted = captureResend();
     await engine.notifyReservation(db, v.id, v.reservationId, 1, "confirmation");
     expect(posted).toEqual(sent ? [sent] : []);
+    expect(await ledgerOf(v.id)).toHaveLength(sent ? 1 : 0);
   });
 
   it.each(ROWS)("offers public mail only if it is sent: %s", async (_name, env, setup, _expected, sent) => {
@@ -174,7 +177,7 @@ describe("the mail account a venue sends from (C112)", () => {
     expect(posted).toEqual(offered ? [sent] : []);
     // A resend that cannot send must not replace the guest's link or spend one of its three resends.
     const links = await db.select().from(selfServiceLinks).where(eq(selfServiceLinks.venueId, v.id));
-    const ledger = await db.select().from(sentEmails).where(eq(sentEmails.venueId, v.id));
+    const ledger = await ledgerOf(v.id);
     expect([links.length, ledger.length]).toEqual(offered ? [1, 1] : [0, 0]);
 
     posted.length = 0;
@@ -196,6 +199,41 @@ describe("the mail account a venue sends from (C112)", () => {
     if (!offered) expect(await res.json()).toMatchObject({ code: "waitlist_unavailable" });
     if (offered) await vi.waitFor(() => expect(posted).toEqual([sent]));
     expect(await db.select().from(waitlist).where(eq(waitlist.venueId, v.id))).toHaveLength(offered ? 1 : 0);
+  });
+
+  it.each([
+    ["a confirmation", "confirmation", false],
+    ["a cancellation", "cancellation", false],
+    ["a notice", "notice", false],
+    ["a guest's own change", "confirmation", true],
+  ] as const)("sends %s that found no account once there is one", async (_name, kind, guestModify) => {
+    const engine = await instance(NOTHING);
+    const v = await makeVenue({});
+    const posted = captureResend();
+    const send = () => engine.notifyReservation(db, v.id, v.reservationId, 2, kind, { guestModify });
+
+    await send();
+    expect([posted, await ledgerOf(v.id)]).toEqual([[], []]);
+
+    await db.update(venues).set({ resendApiKey: VENUE.key, fromEmail: VENUE.from }).where(eq(venues.id, v.id));
+    await send();
+    expect(posted).toEqual([VENUE]);
+    expect(await ledgerOf(v.id)).toHaveLength(1);
+  });
+
+  it("keeps the link and the resend of a sandbox booking whose address is not the owner's", async () => {
+    await db.execute(sql`TRUNCATE TABLE demo_sandbox, "user" CASCADE`);
+    const engine = await instance(BOTH);
+    const v = await makeVenue({ sandbox: true });
+    const other = "diner@example.invalid";
+    await db.update(reservations).set({ guestContact: other }).where(eq(reservations.id, v.reservationId));
+    const target = (await engine.resolveBookingKey(db, await online(v.id)))!;
+    const posted = captureResend();
+
+    await engine.resendLinks(db, target, other, "https://book.example.invalid");
+
+    const links = await db.select().from(selfServiceLinks).where(eq(selfServiceLinks.venueId, v.id));
+    expect([posted, links, await ledgerOf(v.id)]).toEqual([[], [], []]);
   });
 
   it("answers the save that changes it with the new value", async () => {
