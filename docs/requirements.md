@@ -346,7 +346,7 @@ A guest books, and later reads, changes or cancels that booking, on the venue's 
 
 A venue turns online booking on and shapes it with its own settings, kept apart from the venue config and the public profile: the sites allowed to frame the widget, the services and weekdays bookable online, the online party limits, lead time and horizon, the self-service cutoff, the open bookings one contact may hold online, the confirmation mode, the consent question, the widget locale and a theme of validated tokens. Any role reads them, and only an admin changes them. Turning it on creates a public booking key, `pk_` and 16 random bytes, that names the venue and authenticates nothing. An admin replaces it with a rotation, and the old key stops at once. The confirmation mode is an open set of values. Only `auto` is accepted now, and a client treats any other value as not automatic confirmation. An online limit never relaxes a rule of the venue.
 
-Acceptance: conformance case C39. Every invalid setting fails with `invalid_request` and changes nothing, `approval` included. Turning online booking on without a venue name or a bookable service fails with `online_booking_incomplete`.
+Acceptance: conformance cases C39 and C109 (REQ-P9 adds the privacy notice). Every invalid setting fails with `invalid_request` and changes nothing, `approval` included. Turning online booking on without a venue name or a bookable service fails with `online_booking_incomplete`.
 
 Status: partial. The settings, the key and its rotation are built and tested. That the old key stops resolving needs the public routes (C40, stage 3).
 
@@ -391,6 +391,14 @@ Acceptance: conformance cases C48, C49 and C50.
 The public channel collects the minimum of REQ-G1: a name, one contact that normalizes, the party size, date and time, an optional note that is not for health data, and consent only when the venue asks, never recorded as a refusal. It never collects or shows allergies or diets (REQ-N8). It shows the guest's contact masked and never another guest's data, a table, a zone, an internal id or attribution. The guest blocklist applies to a public create as to any create.
 
 Acceptance: conformance cases C48, C54 and C55.
+
+### REQ-P9 The guest is told who the controller is
+
+Before a guest sends their data, the booking channel can show who is the controller, how to reach them and where the venue's privacy notice is ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). Online booking cannot be turned on without the notice URL. A venue may name the controller and write a contact; without them the public config names the venue and falls back to the address or phone it already publishes. OpenCovers writes no notice.
+
+Acceptance: conformance cases C109 and C110. Turning online booking on without a URL fails with `privacy_notice_required`. A venue already on without one stays on and saves its other settings. The public config never carries the notice address or an account's email.
+
+Status: partial. The engine, the contract and the settings are built and tested. The widget does not show the controller yet, and the staff app has no fields for it.
 
 ## Conformance cases
 
