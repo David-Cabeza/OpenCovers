@@ -6,6 +6,10 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+### Fixed
+
+- On a tablet held upright the agenda gives the guest's name and contact more room, and a page header whose buttons do not fit beside the title puts them on their own line instead of breaking the date.
+
 ### Breaking
 
 - The waitlist goes by service night ([ADR-0031](docs/adr/0031-service-night.md), C105). With the day change at `05:00`, between 00:00 and 05:00 on Saturday the list without `date` holds Friday's entries and `waitlist/{entryId}/seat` seats them, while an entry for Saturday fails with `invalid_transition` until 05:00. A public entry's leave link now ends at the day change after its date, not at midnight, links already sent included, and retention deletes the entry after that. The caps of the public join count the current night's entries. The MCP descriptions of `waitlist.list` and `waitlist.seat` say so from MCP 0.4.0.

@@ -434,7 +434,7 @@ function ReservationRow({
     <li
       data-slot="reservation-row"
       className={cn(
-        "grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 md:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_2.25rem] md:gap-x-4",
+        "grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 md:grid-cols-[4rem_minmax(0,1fr)_3rem_6rem_8rem_2.25rem] md:gap-x-3 xl:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_2.25rem] xl:gap-x-4",
         finished && "text-muted-foreground",
       )}
     >
