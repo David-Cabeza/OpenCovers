@@ -1,10 +1,8 @@
 # ADR-0039: The MCP server explains why a time is or is not bookable
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-03: the tool; C113)
 - Date: 2026-12-03
 - Deciders: David Cabeza (owner)
-
-The owner approved adding this tool on 2026-12-03.
 
 ## Context
 
