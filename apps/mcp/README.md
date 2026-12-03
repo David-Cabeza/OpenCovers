@@ -91,9 +91,9 @@ Or from a clone of the repository:
 
 ## Tools
 
-The server has 20 tools. See [docs/contract/mcp.md](../../docs/contract/mcp.md) for the full catalog, with the API route, hints and arguments of each.
+The server has 21 tools. See [docs/contract/mcp.md](../../docs/contract/mcp.md) for the full catalog, with the API route, hints and arguments of each.
 
-- Reservations (12): `reservation.availability`, `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.create`, `reservation.walk_in`, `reservation.modify`, `reservation.cancel`, `reservation.status`, `reservation.events` and `reservation.erasure` (admin key only).
+- Reservations (13): `reservation.availability`, `reservation.availability_explain` (why a time is or is not bookable), `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.create`, `reservation.walk_in`, `reservation.modify`, `reservation.cancel`, `reservation.status`, `reservation.events` and `reservation.erasure` (admin key only).
 - Waitlist (4): `waitlist.list`, `waitlist.add`, `waitlist.seat` and `waitlist.cancel`.
 - Venue (4): `venue.list` (the venues the key may act on, call it first), `venue.floor` (every table and whether it is free at a moment, without guest names), `venue.getConfig` and `venue.setConfig`.
 

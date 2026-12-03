@@ -21,7 +21,7 @@ const bands = [
   },
   {
     s: "Tu agente de IA puede reservar.",
-    c: "El servidor MCP expone 20 herramientas (reservation.*, waitlist.* y venue.*) a Claude, Cursor y otros hosts. Se instala con npx.",
+    c: "El servidor MCP expone 21 herramientas (reservation.*, waitlist.* y venue.*) a Claude, Cursor y otros hosts. Se instala con npx.",
     on: "var(--f4)",
     start: true,
   },
@@ -134,7 +134,7 @@ export const faqs = [
   {
     t: "Agentes",
     q: "¿Cómo lo opera un agente de IA?",
-    a: "Con el servidor MCP incluido: el mismo catálogo de 20 herramientas que la API, expuesto por stdio. Está publicado en npm y en el registro oficial de MCP: npx -y @opencovers/mcp.",
+    a: "Con el servidor MCP incluido: el mismo catálogo de 21 herramientas que la API, expuesto por stdio. Está publicado en npm y en el registro oficial de MCP: npx -y @opencovers/mcp.",
   },
   {
     t: "Pagos",
@@ -230,7 +230,7 @@ function Hero() {
             La demo te da un restaurante de prueba con datos inventados. Entras con tu correo o con Google y se borra a los 14 días sin uso.
           </p>
         )}
-        <p className="status rv" style={d(260)}>Pre-alfa · Apache-2.0 · 20 herramientas MCP</p>
+        <p className="status rv" style={d(260)}>Pre-alfa · Apache-2.0 · 21 herramientas MCP</p>
       </div>
     </section>
   );

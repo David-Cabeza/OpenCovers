@@ -202,6 +202,40 @@ export function createServer(): McpServer {
   );
 
   server.registerTool(
+    "reservation.availability_explain",
+    {
+      title: "Why a time is or is not bookable",
+      description:
+        "Say why one date, time and party size is or is not bookable. Use it when a time the person asked for is missing or not free, before telling them why. The answer has available, the reasons that block the time, each with a code and details, and up to 3 nearest bookable times of the same date. It is a read: it books nothing and holds nothing, so the time can be taken before you create the reservation. It does not depend on who the guest is, so reservation.create with a guest can still fail; act on the error it returns.",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      inputSchema: z.object({
+        venueId: venueIdSchema,
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+          .describe("Calendar date of the time, as YYYY-MM-DD. For a slot of reservation.availability, that slot's date."),
+        time: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "time must be HH:MM")
+          .describe("Time as HH:MM in the venue's time zone."),
+        partySize: z.number().int().positive().describe("Number of guests."),
+        zone: z.string().optional().describe("Count only the tables of this zone, as a create with zone does."),
+      }).strict(),
+    },
+    async ({ venueId, date, time, partySize, zone }) => {
+      try {
+        return ok(
+          await request(`/v1/venues/${venueId}/availability/explain`, {
+            query: { date, time, partySize, zone },
+          }),
+        );
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "reservation.agenda",
     {
       title: "Agenda",
