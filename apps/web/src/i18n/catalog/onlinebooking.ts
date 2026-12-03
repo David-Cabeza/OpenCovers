@@ -21,6 +21,41 @@ export default defineMessages({
     "onlinebooking.enabled.label": "Accept online bookings",
     "onlinebooking.live": "Live",
     "onlinebooking.off": "Off",
+    "onlinebooking.on": "On",
+    "onlinebooking.notLive": "Not live",
+    "onlinebooking.venueLoadWhat": "the venue settings",
+    "onlinebooking.venueOff.on":
+      "Guests cannot book: Accepting reservations is off for this venue, so the booking page answers as if it did not exist. Turn it on under General. It needs a notice address.",
+    "onlinebooking.venueOff.off":
+      "Accepting reservations is off for this venue. Turning online booking on is not enough: turn that on too, under General. It needs a notice address.",
+    "onlinebooking.venueOff.action": "Go to Accepting reservations",
+    "onlinebooking.enabled.helpNotice":
+      "Needs the venue name, at least one service bookable online and your privacy notice address. While it is off, the booking address answers as if it did not exist. Bookings already made keep their links.",
+    "onlinebooking.privacy.ask": "To turn online booking on, add the address of your privacy notice.",
+    "onlinebooking.privacy.onWithout":
+      "Online booking is on without a privacy notice address, so guests get no link to your notice. Add it and save. Once online booking is turned off, it cannot be turned on again without it.",
+    "onlinebooking.privacy.action": "Add the privacy notice address",
+    "onlinebooking.privacy.neededToTurnOn":
+      "Online booking is still off and nothing was saved. Enter your privacy notice address, turn online booking on and save.",
+    "onlinebooking.privacy.neededWhileOn":
+      "Nothing was saved. Online booking needs this address while it is on: enter it, or turn online booking off.",
+    "onlinebooking.privacy.helpNeeded":
+      "Needed to turn online booking on. Your own privacy notice: an https address with no spaces. You write and host it. OpenCovers writes no legal text.",
+    "onlinebooking.controller.title": "Who guests are told holds their data",
+    "onlinebooking.controller.description":
+      "Before sending their details, guests see who is responsible for them and how to reach them.",
+    "onlinebooking.controller.name": "Name of the data controller",
+    "onlinebooking.controller.nameHelp":
+      "Optional. Fill it in if it is not the venue, for example a company with another name. Empty: guests see “{venue}”.",
+    "onlinebooking.controller.nameHelpNoVenue":
+      "Optional. Fill it in if it is not the venue, for example a company with another name. Empty: guests see the venue name.",
+    "onlinebooking.controller.contact": "Contact for guests",
+    "onlinebooking.controller.contactHelp":
+      "Optional, one line, for example an email address. Empty: guests see the address of your published public profile, or else its phone.",
+    "onlinebooking.controller.contactNow": "Right now that is “{contact}”.",
+    "onlinebooking.controller.noContact":
+      "Guests would see no way to contact you. Fill in this field, or save a phone or a published address in the public profile above.",
+    "onlinebooking.error.controllerLine": "One line of plain text, up to {max} characters.",
     "onlinebooking.enabled.help":
       "Needs the venue name and at least one service bookable online. While it is off, the booking address answers as if it did not exist. Bookings already made keep their links.",
     "onlinebooking.incomplete": "Online booking cannot be turned on yet. Nothing was saved.",
@@ -168,6 +203,41 @@ export default defineMessages({
     "onlinebooking.enabled.label": "Aceptar reservas en línea",
     "onlinebooking.live": "Activa",
     "onlinebooking.off": "Desactivada",
+    "onlinebooking.on": "Activada",
+    "onlinebooking.notLive": "No está activa",
+    "onlinebooking.venueLoadWhat": "los ajustes del local",
+    "onlinebooking.venueOff.on":
+      "Los clientes no pueden reservar: «Aceptar reservas» está desactivado en este local, así que la página de reservas responde como si no existiera. Actívalo en General. Necesita una dirección de avisos.",
+    "onlinebooking.venueOff.off":
+      "«Aceptar reservas» está desactivado en este local. No basta con activar la reserva en línea: activa también eso, en General. Necesita una dirección de avisos.",
+    "onlinebooking.venueOff.action": "Ir a «Aceptar reservas»",
+    "onlinebooking.enabled.helpNotice":
+      "Necesita el nombre del local, al menos un servicio reservable en línea y la dirección de tu aviso de privacidad. Mientras está desactivada, la dirección de reservas responde como si no existiera. Las reservas ya hechas conservan sus enlaces.",
+    "onlinebooking.privacy.ask": "Para activar la reserva en línea, añade la dirección de tu aviso de privacidad.",
+    "onlinebooking.privacy.onWithout":
+      "La reserva en línea está activada sin dirección de aviso de privacidad, así que el cliente no recibe ningún enlace a tu aviso. Añádela y guarda. Si desactivas la reserva en línea, no podrás volver a activarla sin ella.",
+    "onlinebooking.privacy.action": "Añadir la dirección del aviso",
+    "onlinebooking.privacy.neededToTurnOn":
+      "La reserva en línea sigue desactivada y no se ha guardado nada. Escribe la dirección de tu aviso de privacidad, activa la reserva en línea y guarda.",
+    "onlinebooking.privacy.neededWhileOn":
+      "No se ha guardado nada. La reserva en línea necesita esta dirección mientras está activada: escríbela o desactiva la reserva en línea.",
+    "onlinebooking.privacy.helpNeeded":
+      "Necesaria para activar la reserva en línea. Tu propio aviso de privacidad: una dirección https sin espacios. Lo redactas y lo alojas tú. OpenCovers no escribe textos legales.",
+    "onlinebooking.controller.title": "Responsable de los datos que ve el cliente",
+    "onlinebooking.controller.description":
+      "Antes de enviar sus datos, el cliente ve quién es el responsable y cómo contactar con él.",
+    "onlinebooking.controller.name": "Nombre del responsable",
+    "onlinebooking.controller.nameHelp":
+      "Opcional. Rellénalo si no es el local, por ejemplo una sociedad con otro nombre. Vacío: el cliente ve «{venue}».",
+    "onlinebooking.controller.nameHelpNoVenue":
+      "Opcional. Rellénalo si no es el local, por ejemplo una sociedad con otro nombre. Vacío: el cliente ve el nombre del local.",
+    "onlinebooking.controller.contact": "Contacto para el cliente",
+    "onlinebooking.controller.contactHelp":
+      "Opcional, una sola línea, por ejemplo un email. Vacío: el cliente ve la dirección de tu perfil público publicado o, si no, su teléfono.",
+    "onlinebooking.controller.contactNow": "Ahora mismo es «{contact}».",
+    "onlinebooking.controller.noContact":
+      "El cliente no vería ninguna forma de contactar contigo. Rellena este campo, o guarda en el perfil público de arriba un teléfono o una dirección publicada.",
+    "onlinebooking.error.controllerLine": "Una sola línea de texto, de hasta {max} caracteres.",
     "onlinebooking.enabled.help":
       "Necesita el nombre del local y al menos un servicio reservable en línea. Mientras está desactivada, la dirección de reservas responde como si no existiera. Las reservas ya hechas conservan sus enlaces.",
     "onlinebooking.incomplete": "Todavía no se puede activar la reserva en línea. No se ha guardado nada.",

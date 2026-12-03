@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
-import { Pill } from "@/components/pill";
+import { Pill, type PillTone } from "@/components/pill";
 import { Group, SaveBar } from "./form-parts";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,8 +29,10 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useT, type MessageKey } from "@/i18n";
 import { useOnlineBooking } from "@/hooks/use-online-booking";
+import { usePublicProfile } from "@/hooks/use-public-profile";
 import { useServices } from "@/hooks/use-services";
 import { useTables } from "@/hooks/use-tables";
+import { useVenueConfig } from "@/hooks/use-venue-config";
 import { useVenues } from "@/hooks/use-venues";
 import { api } from "@/lib/api";
 import { useDemoStatus } from "@/lib/demo";
@@ -44,6 +46,7 @@ import {
   DEFAULT_DARK_COLORS,
   defaultThemeForm,
   embedSnippet,
+  guestContact,
   isLogoUrl,
   parseForm,
   scriptSnippet,
@@ -55,6 +58,8 @@ import {
   type OnlineBookingForm,
   type ThemeForm,
 } from "@/lib/online-booking";
+import { setSectionParam } from "@/lib/settings-section";
+import { refusesOutsideBookings } from "@/lib/venue-config";
 import { WEEKDAYS } from "@/lib/weekdays";
 
 type NumberKey =
@@ -87,6 +92,47 @@ function withCode(text: string, parts: Record<string, string>) {
     const name = /^\{(\w+)\}$/.exec(piece)?.[1];
     return name && name in parts ? <code key={i} className="[overflow-wrap:anywhere]">{parts[name]}</code> : piece;
   });
+}
+
+/**
+ * What guests get from the saved settings. `venueOff`: online booking is on and the venue refuses it. `unchecked`: it is
+ * on, and the venue's settings, which could close it, have not been read.
+ */
+type Presence = "off" | "unchecked" | "venueOff" | "live";
+
+const PRESENCE: Record<Presence, { tone: PillTone; label: MessageKey }> = {
+  off: { tone: "muted", label: "onlinebooking.off" },
+  unchecked: { tone: "muted", label: "onlinebooking.on" },
+  venueOff: { tone: "warning", label: "onlinebooking.notLive" },
+  live: { tone: "success", label: "onlinebooking.live" },
+};
+
+/** Something the admin has to do, with a button that takes them to where it is done. */
+function Todo({ text, action, onAction }: { text: string; action: string; onAction: () => void }) {
+  return (
+    <div role="status" className="space-y-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
+      <p>{text}</p>
+      <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 coarse:min-h-11 max-w-full whitespace-normal py-1" onClick={onAction}>
+        {action}
+      </Button>
+    </div>
+  );
+}
+
+function focusPrivacyUrl() {
+  const field = document.getElementById("ob-privacy-url");
+  field?.scrollIntoView?.({ block: "center" });
+  field?.focus({ preventScroll: true });
+}
+
+function openAcceptingSwitch() {
+  setSectionParam("venue", "push");
+  // The switch is on the page once the section has been drawn.
+  setTimeout(() => {
+    const field = document.getElementById("enabled");
+    field?.scrollIntoView?.({ block: "center" });
+    field?.focus({ preventScroll: true });
+  }, 50);
 }
 
 /**
@@ -192,6 +238,11 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const { data: serviceData } = useServices(venueId);
   const { data: venueData } = useVenues();
   const { data: tableData } = useTables(venueId);
+  const config = useVenueConfig(venueId);
+  const profile = usePublicProfile(venueId).data;
+  // What an instance does not say it does is not asked for: an older one needs no notice and drops the controller fields.
+  const noticeNeeded = config.data?.capabilities?.enforcesPrivacyNotice === true;
+  const venueOff = refusesOutsideBookings(config.data);
   const services = serviceData?.services ?? [];
   const serviceNames = services.map((s) => s.name);
   const venueName = venueData?.venues.find((v) => v.id === venueId)?.name;
@@ -230,6 +281,15 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
       setLowContrastDark(lowDark ? (lowDark.ratio ?? 0) : null);
     },
     onError: (err) => {
+      if (isApiError(err, "privacy_notice_required")) {
+        // Nothing was saved: put the switch back and point to the missing address, keeping the other edits.
+        setForm((f) => (f && data ? { ...f, enabled: data.enabled } : f));
+        setErrors({
+          privacyNoticeUrl: t(data?.enabled ? "onlinebooking.privacy.neededWhileOn" : "onlinebooking.privacy.neededToTurnOn"),
+        });
+        focusPrivacyUrl();
+        return;
+      }
       if (isApiError(err, "online_booking_incomplete")) {
         // The server kept online booking off: show that, and keep the other edits.
         setForm((f) => (f && data ? { ...f, enabled: data.enabled } : f));
@@ -342,6 +402,8 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   else if (!bookable)
     missing.push(t("onlinebooking.missing.bookable"));
   if (missing.length === 0) missing.push(t("onlinebooking.missing.generic"));
+  const presence: Presence = !data?.enabled ? "off" : venueOff ? "venueOff" : config.data ? "live" : "unchecked";
+  const contact = form && profile ? guestContact(form.controllerContact, profile) : undefined;
   const key = data?.bookingKey ?? null;
   const hostOk = widgetOrigin(host) !== null;
   const snippet = key ? embedSnippet(host, key, followDark) : "";
@@ -363,18 +425,18 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
             <div
               className={cn(
                 "flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors",
-                form.enabled && "border-transparent bg-success-soft",
+                form.enabled && !venueOff && config.data && "border-transparent bg-success-soft",
               )}
             >
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Label htmlFor="ob-enabled">{t("onlinebooking.enabled.label")}</Label>
-                  <Pill tone={data.enabled ? "success" : "muted"} dot>
-                    {data.enabled ? t("onlinebooking.live") : t("onlinebooking.off")}
+                  <Pill tone={PRESENCE[presence].tone} dot>
+                    {t(PRESENCE[presence].label)}
                   </Pill>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {t("onlinebooking.enabled.help")}
+                  {t(noticeNeeded ? "onlinebooking.enabled.helpNotice" : "onlinebooking.enabled.help")}
                 </p>
               </div>
               <Switch
@@ -383,6 +445,34 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                 onCheckedChange={(v) => setForm({ ...form, enabled: v })}
               />
             </div>
+
+            {config.isError && !config.data && (
+              <LoadError compact what={t("onlinebooking.venueLoadWhat")} error={config.error} retrying={config.isRefetching} onRetry={() => void config.refetch()} />
+            )}
+
+            {venueOff && (
+              <Todo
+                text={t(data.enabled ? "onlinebooking.venueOff.on" : "onlinebooking.venueOff.off")}
+                action={t("onlinebooking.venueOff.action")}
+                onAction={openAcceptingSwitch}
+              />
+            )}
+
+            {noticeNeeded && data.enabled && !data.privacyNoticeUrl && (
+              <Todo
+                text={t("onlinebooking.privacy.onWithout")}
+                action={t("onlinebooking.privacy.action")}
+                onAction={focusPrivacyUrl}
+              />
+            )}
+
+            {noticeNeeded && !data.enabled && form.enabled && form.privacyNoticeUrl.trim() === "" && (
+              <Todo
+                text={t("onlinebooking.privacy.ask")}
+                action={t("onlinebooking.privacy.action")}
+                onAction={focusPrivacyUrl}
+              />
+            )}
 
             {incomplete && (
               <div
@@ -569,10 +659,53 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                 />
                 {error("privacyNoticeUrl")}
                 <p id="ob-privacy-url-help" className="text-sm text-muted-foreground">
-                  {t("onlinebooking.privacy.help")}
+                  {t(noticeNeeded ? "onlinebooking.privacy.helpNeeded" : "onlinebooking.privacy.help")}
                 </p>
               </div>
             </Group>
+
+            {noticeNeeded && (
+              <Group title={t("onlinebooking.controller.title")} description={t("onlinebooking.controller.description")}>
+                <div className="space-y-2">
+                  <Label htmlFor="ob-controller-name">{t("onlinebooking.controller.name")}</Label>
+                  <Input
+                    id="ob-controller-name"
+                    value={form.controllerName}
+                    aria-invalid={errors.controllerName ? true : undefined}
+                    aria-describedby={`ob-controller-name-help${errors.controllerName ? " ob-controllerName-error" : ""}`}
+                    onChange={(e) => setForm({ ...form, controllerName: e.target.value })}
+                  />
+                  {error("controllerName")}
+                  <p id="ob-controller-name-help" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    {venueName
+                      ? t("onlinebooking.controller.nameHelp", { venue: venueName })
+                      : t("onlinebooking.controller.nameHelpNoVenue")}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ob-controller-contact">{t("onlinebooking.controller.contact")}</Label>
+                  <Input
+                    id="ob-controller-contact"
+                    value={form.controllerContact}
+                    aria-invalid={errors.controllerContact ? true : undefined}
+                    aria-describedby={`ob-controller-contact-help${errors.controllerContact ? " ob-controllerContact-error" : ""}`}
+                    onChange={(e) => setForm({ ...form, controllerContact: e.target.value })}
+                  />
+                  {error("controllerContact")}
+                  <p id="ob-controller-contact-help" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    {t("onlinebooking.controller.contactHelp")}
+                    {contact && form.controllerContact.trim() === "" && (
+                      <> {t("onlinebooking.controller.contactNow", { contact })}</>
+                    )}
+                  </p>
+                  {contact === null && (
+                    <p role="status" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
+                      {t("onlinebooking.controller.noContact")}
+                    </p>
+                  )}
+                </div>
+              </Group>
+            )}
 
             <Group title={t("onlinebooking.embedding.title")} description={t("onlinebooking.embedding.description")}>
               <div className="space-y-2">

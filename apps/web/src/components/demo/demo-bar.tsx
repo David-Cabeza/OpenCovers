@@ -4,9 +4,11 @@ import { CheckCircle2Icon, ChevronDownIcon, CircleIcon, ExternalLinkIcon } from 
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useVenueClock } from "@/hooks/use-venue-clock";
+import { useVenueConfig } from "@/hooks/use-venue-config";
 import { shiftIso } from "@/lib/date";
 import { nightOfReservation } from "@/lib/night";
 import { useDayParam } from "@/lib/day-param";
+import { refusesOutsideBookings } from "@/lib/venue-config";
 import { useT } from "@/i18n";
 import { DEPLOY_YOURSELF_URL, dinerLink, formatExpiry, type DemoStatus } from "@/lib/demo";
 import { cn } from "cn";
@@ -36,14 +38,16 @@ export function DemoBar({ status }: { status: DemoStatus }) {
             </a>
           </p>
         }
-        switcher={<ViewSwitch bookingKey={bookingKey ?? null} widgetOrigin={widgetOrigin ?? null} />}
+        switcher={<ViewSwitch venueId={venueId} bookingKey={bookingKey ?? null} widgetOrigin={widgetOrigin ?? null} />}
       />
     </div>
   );
 }
 
-function ViewSwitch({ bookingKey, widgetOrigin }: { bookingKey: string | null; widgetOrigin: string | null }) {
+function ViewSwitch({ venueId, bookingKey, widgetOrigin }: { venueId: string; bookingKey: string | null; widgetOrigin: string | null }) {
   const t = useT();
+  // With the venue closed to guests the booking page answers as an unknown address, so the link would lead nowhere.
+  const closed = refusesOutsideBookings(useVenueConfig(venueId).data);
   const { resolvedTheme } = useTheme();
   const base = "inline-flex h-7 coarse:h-11 items-center gap-1.5 px-3 text-sm font-medium";
   return (
@@ -51,7 +55,7 @@ function ViewSwitch({ bookingKey, widgetOrigin }: { bookingKey: string | null; w
       <span aria-current="true" className={cn(base, "bg-primary text-primary-foreground")}>
         {t("demo.bar.restaurant")}
       </span>
-      {bookingKey ? (
+      {bookingKey && !closed ? (
         <a
           href={dinerLink(bookingKey, widgetOrigin, resolvedTheme)}
           target="_blank"
@@ -66,6 +70,23 @@ function ViewSwitch({ bookingKey, widgetOrigin }: { bookingKey: string | null; w
         <span className={cn(base, "opacity-50")}>{t("demo.bar.diner")}</span>
       )}
     </div>
+  );
+}
+
+function DinerClosed({ venueId }: { venueId: string }) {
+  const t = useT();
+  const nav = useNavigation();
+  const { data } = useVenueConfig(venueId);
+  if (!refusesOutsideBookings(data)) return null;
+  return (
+    <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-warning/40 bg-warning-soft px-4 py-1.5 sm:px-6">
+      {t("demo.bar.dinerClosed")}
+      {nav && (
+        <Button type="button" size="xs" variant="outline" className="max-sm:h-9 max-sm:px-3 coarse:h-11" onClick={() => nav.goTo("setup", "venue")}>
+          {t("demo.bar.dinerClosedAction")}
+        </Button>
+      )}
+    </p>
   );
 }
 
@@ -242,6 +263,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
           </button>
         </div>
       </div>
+      <DinerClosed venueId={venueId} />
       {open && (
         <ol id="demo-checklist" className="space-y-1.5 border-t border-primary/20 px-4 pb-2 pt-1.5 sm:px-6">
           {steps.map((step) => (
