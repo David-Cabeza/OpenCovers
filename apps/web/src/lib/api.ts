@@ -87,11 +87,15 @@ export interface Service {
   days: number[];
 }
 
+export type MailSender = "venue" | "instance" | "none";
+
 export interface VenueConfig {
   enabled: boolean;
   noticeAddress: string;
   notificationsEnabled: boolean;
   resendConfigured: boolean;
+  /** Read only: whose Resend account this venue's mail leaves through, or `none` (C112). */
+  mailSender?: MailSender;
   fromEmail: string;
   slotIntervalMinutes: number;
   leadTimeMinutes: number;
@@ -112,6 +116,8 @@ export interface VenueConfig {
     enforcesEnabled?: boolean;
     /** Online booking needs a privacy notice, and the settings take the controller fields (C109, C110). */
     enforcesPrivacyNotice?: boolean;
+    /** The config reads `mailSender` (C112). */
+    reportsMailSender?: boolean;
   };
 }
 
