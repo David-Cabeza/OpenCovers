@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -19,6 +19,16 @@ info:
     instance that holds to this says `capabilities.enforcesEnabled` in
     `venue.getConfig` (C97). One without the field books whatever `enabled`
     says.
+
+    A guest who books online is told who answers for their data. Online
+    booking cannot be turned on without the venue's `privacyNoticeUrl`
+    (409, `privacy_notice_required`, C109), and the public config names the
+    controller and, when it can, how to reach them (`PublicConfig.controller`,
+    C110). A venue that was already on without a URL stays on. An instance
+    that holds to this says `capabilities.enforcesPrivacyNotice` in
+    `venue.getConfig` (C97). One without the field turns online booking on
+    with no notice, drops `controllerName` and `controllerContact` from a
+    save, and sends no `controller`.
 
     A reservation write that waits 5 seconds for another write of the venue
     gives up with 503 and the code `venue_busy`. Nothing was written, so
@@ -2876,8 +2886,13 @@ paths:
         Setting `enabled` to true needs a venue name and at least one
         service bookable online, a service named in `services` (any service
         when null) that opens on at least one of the online `weekdays`. Without
-        them it fails with `online_booking_incomplete`. The first enable
-        creates `bookingKey`. Turning online booking off keeps the key, and
+        them it fails with `online_booking_incomplete`. It also needs the
+        venue's `privacyNoticeUrl`, in the stored settings or in the same
+        body. A save that would turn online booking on without one, or clear
+        the URL of a venue that is on with one, fails with
+        `privacy_notice_required` and changes nothing (C109). A venue that is
+        already on without a URL stays on and saves its other settings. The
+        first enable creates `bookingKey`. Turning online booking off keeps the key, and
         turning it on again uses the same key. While it is off every route
         under `/public/{bookingKey}` and the widget page answer as for an
         unknown key. They answer the same while the venue's `enabled` is
@@ -5335,7 +5350,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.2.0"
+          example: "0.3.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
@@ -5355,6 +5370,15 @@ components:
                 `enabled: false` refuses new bookings from keys and guests
                 (C108). The same for every venue of the instance. It says
                 nothing about this venue, whose state is `enabled`.
+            enforcesPrivacyNotice:
+              type: boolean
+              description: |
+                Turning online booking on needs the venue's
+                `privacyNoticeUrl` (C109), the online booking settings take
+                `controllerName` and `controllerContact`, and the public
+                config sends `controller` (C110). The same for every venue of
+                the instance. It does not say that this venue has a notice: a
+                venue that was on before the upgrade can be on without one.
         dietaryEnabled:
           type: boolean
           readOnly: true
@@ -5942,6 +5966,8 @@ components:
         - locale
         - theme
         - privacyNoticeUrl
+        - controllerName
+        - controllerContact
         - publicZones
         - showServiceNames
         - waitlistEnabled
@@ -6067,10 +6093,42 @@ components:
             The venue's own privacy notice. https only, with a host, no
             credentials and no whitespace or control characters, at most
             2048 characters. Any other value fails with `invalid_request` and
-            changes nothing. `null` clears it. The public config returns it,
-            and the widget then shows a link to it next to the submit button.
-            The scheme may be written in any case, and the value is stored
-            as sent. OpenCovers writes no legal text (ADR-0021, section 5).
+            changes nothing. Online booking cannot be turned on without it,
+            and `null` clears it only while online booking is off, or on a
+            venue that holds none (`privacy_notice_required`, C109). The
+            public config returns it, and the widget then shows a link to it
+            next to the submit button. The scheme may be written in any case,
+            and the value is stored as sent. OpenCovers writes no legal text
+            (ADR-0021, section 5).
+        controllerName:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 200
+          default: null
+          example: "Casa Alba Hosteleria, S.L."
+          description: |
+            Who is the controller of the guest's data, when the venue's name
+            is not it, such as the company behind the restaurant. One line of
+            plain text, trimmed. An empty string clears it, as `null` does.
+            More than 200 characters after trimming, a line break or another
+            control character inside it, or a value that is not a string or
+            null fails with `invalid_request` and changes nothing. Null makes
+            the public config name the venue (C110).
+        controllerContact:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 300
+          default: null
+          example: "privacidad@example.com"
+          description: |
+            How a guest reaches the controller about their data: an email, a
+            postal address or another line the venue writes. The engine does
+            not check its form. Same rules as `controllerName`, with at most
+            300 characters. The venue publishes this value. Null makes the
+            public config fall back to what the venue already publishes
+            (C110).
         publicZones:
           type: array
           maxItems: 10
@@ -6146,6 +6204,8 @@ components:
             - $ref: "#/components/schemas/Theme"
           nullable: true
         privacyNoticeUrl: { type: string, format: uri, nullable: true, maxLength: 2048 }
+        controllerName: { type: string, nullable: true, maxLength: 200 }
+        controllerContact: { type: string, nullable: true, maxLength: 300 }
         publicZones: { type: array, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1 } }
         showServiceNames: { type: boolean }
         waitlistEnabled: { type: boolean }
@@ -6251,6 +6311,7 @@ components:
         - captcha
         - linkResend
         - privacyNoticeUrl
+        - controller
         - zones
         - waitlistEnabled
       properties:
@@ -6314,6 +6375,32 @@ components:
             The online booking setting `privacyNoticeUrl` as stored, or null
             when the venue set none. When set, the widget links to it next to
             the submit button. When null, it shows no notice link (C64).
+            Online booking cannot be turned on without it (C109), so null is
+            a venue that was on before the instance asked for it.
+        controller:
+          type: object
+          required: [name, contact]
+          description: |
+            Who is the controller of the guest's data and how to reach them,
+            to show before the guest sends their data (C110). An engine
+            without `capabilities.enforcesPrivacyNotice` does not send it.
+          properties:
+            name:
+              type: string
+              description: |
+                The online booking setting `controllerName`, else the venue's
+                name.
+            contact:
+              type: string
+              nullable: true
+              description: |
+                The online booking setting `controllerContact`, else
+                `venue.address`, which is set only while the public profile is
+                enabled, else `venue.phone`, else null. Never
+                `noticeAddress`, the sender address or an account's email. A
+                contact that fell back can be a phone or a postal address,
+                and one the venue wrote can be anything it chose, so a client
+                shows it as text.
         zones:
           type: array
           items: { type: string }
@@ -6865,6 +6952,7 @@ components:
         - member_not_found
         - last_admin
         - online_booking_incomplete
+        - privacy_notice_required
         - online_booking_limit
         - self_service_link_invalid
         - self_service_closed

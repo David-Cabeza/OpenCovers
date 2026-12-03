@@ -614,7 +614,7 @@ describe("C89 the self-service link follows the booking", () => {
     await app.request(`/v1/venues/${VENUE}/online-booking`, {
       method: "PUT",
       headers: { apikey: ADMIN, "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true, selfServiceCutoffMinutes: 60 }),
+      body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", selfServiceCutoffMinutes: 60 }),
     });
     const r = await booked(extra);
     const res = await post(`/reservations/${r.id}/self-service-link`, {});

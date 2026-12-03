@@ -60,6 +60,7 @@ export async function makeVenue(options: VenueOptions = {}): Promise<Venue> {
   const email = (options.venue?.notificationsEnabled ?? MAILING.notificationsEnabled) === true;
   const res = await putOnline(id, keys.admin, {
     enabled: true,
+    privacyNoticeUrl: "https://casa.example.com/privacy",
     maxOpenBookingsPerContact: null,
     ...(email ? { waitlistEnabled: true } : {}),
     ...options.settings,

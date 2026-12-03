@@ -379,6 +379,13 @@
       "when": 1796290529301,
       "tag": "0053_venues_accept_on_upgrade",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796302335942,
+      "tag": "0054_online_booking_controller",
+      "breakpoints": true
     }
   ]
 }

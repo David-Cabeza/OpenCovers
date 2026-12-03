@@ -73,7 +73,7 @@ async function makeVenue(): Promise<Venue> {
     await addKey(db, `${role}-${id}`, `${role}-${id}`, [id], role);
     keys[role] = { apikey: `${role}-${id}` };
   }
-  const online = await send(keys.admin, "PUT", `/v1/venues/${id}/online-booking`, { enabled: true, waitlistEnabled: true });
+  const online = await send(keys.admin, "PUT", `/v1/venues/${id}/online-booking`, { enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", waitlistEnabled: true });
   expect(online.status).toBe(200);
   return {
     id,
@@ -422,7 +422,7 @@ describe("venues that are new, upgraded or demo sandboxes (C108, C6)", () => {
 describe("what the instance supports (C97)", () => {
   const contract = readFileSync(path.resolve(import.meta.dirname, "../../../docs/contract/openapi.yaml"), "utf8");
   const version = /^info:\n(?: {2}.*\n)*? {2}version: (\S+)$/m.exec(contract)![1];
-  const support = { contractVersion: version, capabilities: { enforcesEnabled: true } };
+  const support = { contractVersion: version, capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true } };
 
   it("says it to every role and a session, accepting or not, and ignores it in a PUT", async () => {
     const v = await makeVenue();
@@ -432,7 +432,7 @@ describe("what the instance supports (C97)", () => {
         expect(await ok(app.request(url(v, "/config"), { headers: who }))).toMatchObject({ enabled, ...support });
       }
     }
-    const saved = await ok(send(v.admin, "PUT", url(v, "/config"), { contractVersion: "9.9.9", capabilities: { enforcesEnabled: false } }));
+    const saved = await ok(send(v.admin, "PUT", url(v, "/config"), { contractVersion: "9.9.9", capabilities: { enforcesEnabled: false, enforcesPrivacyNotice: false } }));
     expect(saved).toMatchObject(support);
   });
 });

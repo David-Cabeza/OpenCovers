@@ -62,7 +62,7 @@ async function makeVenue({ hours = [DINNER], settings = {}, ...venue }: Shape = 
   const res = await app.request(`/v1/venues/${id}/online-booking`, {
     method: "PUT",
     headers: { apikey: `admin-${id}`, "content-type": "application/json" },
-    body: JSON.stringify({ enabled: true, ...settings }),
+    body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", ...settings }),
   });
   expect(res.status).toBe(200);
   return (await res.json()).bookingKey as string;

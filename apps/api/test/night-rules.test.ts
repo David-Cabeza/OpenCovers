@@ -109,7 +109,7 @@ const available = async (venueId: string, date: string, time: string, reservatio
   (await grid(venueId, date, reservationId)).find((s) => s.time === time)?.available;
 
 async function online(venueId: string, settings: Record<string, unknown> = {}): Promise<string> {
-  const res = await call(venueId, "/online-booking", { method: "PUT", role: "admin", body: { enabled: true, ...settings } });
+  const res = await call(venueId, "/online-booking", { method: "PUT", role: "admin", body: { enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", ...settings } });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return res.body.bookingKey;
 }

@@ -49,7 +49,7 @@ beforeAll(async () => {
     const res = await app.request(`/v1/venues/${id}/online-booking`, {
       method: "PUT",
       headers: { apikey: `${id}-admin`, "content-type": "application/json", "x-forwarded-for": "198.51.100.1" },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" }),
     });
     keys[id] = (await res.json()).bookingKey;
   }

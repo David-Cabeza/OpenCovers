@@ -147,7 +147,7 @@ describe("create, view, change and cancel through the widget's client", () => {
     const res = await app.request("/v1/venues/rflow/online-booking", {
       method: "PUT",
       headers: { apikey: "rflow-admin", "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" }),
     });
     return (await res.json()).bookingKey as string;
   }

@@ -62,7 +62,7 @@ async function makeVenue(venue: Partial<typeof venues.$inferInsert> = mailing): 
   const res = await app.request(`/v1/venues/${id}/online-booking`, {
     method: "PUT",
     headers: { apikey: admin, "content-type": "application/json" },
-    body: JSON.stringify({ enabled: true, maxOpenBookingsPerContact: null }),
+    body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", maxOpenBookingsPerContact: null }),
   });
   if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
   return { id, admin, key: (await res.json()).bookingKey };

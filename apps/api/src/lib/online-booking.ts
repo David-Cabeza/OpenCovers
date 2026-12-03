@@ -19,6 +19,12 @@ export const COLOR_KEYS = ["primary", "onPrimary", "background", "surface", "tex
 export const MAX_ORIGINS = 10;
 const MAX_LOGO_URL = 2048;
 const MAX_PUBLIC_ZONES = 10;
+/** One line of plain text each (C110). The database checks the same lengths. */
+const CONTROLLER_FIELDS = [
+  ["controllerName", 200],
+  ["controllerContact", 300],
+] as const;
+const LINE_BREAK_OR_CONTROL = /[\p{Cc}\u2028\u2029]/u;
 /** The widget's built-in text and background colors (`apps/widget/src/styles.css`), used for a key a theme leaves out. */
 export const DEFAULT_TEXT = "#1c1b19";
 export const DEFAULT_BACKGROUND = "#ffffff";
@@ -58,6 +64,9 @@ export interface OnlineBooking {
   theme: Theme;
   /** The venue's own privacy notice, as stored, or null. OpenCovers writes no legal text (ADR-0021, section 5). */
   privacyNoticeUrl: string | null;
+  /** Who is the controller of the guest's data, when the venue's name is not it, and how to reach them (C110). */
+  controllerName: string | null;
+  controllerContact: string | null;
   /** The table zones a guest may pick, as stored: none, or 2 to 10 names (ADR-0021, C66). See `effectivePublicZones`. */
   publicZones: string[];
   /** Whether availability names the service of each time (ADR-0021, C66). */
@@ -78,7 +87,7 @@ export type OnlineBookingInput = Partial<Omit<OnlineBooking, "bookingKey" | "the
 
 export type OnlineBookingResult =
   | { ok: true; settings: OnlineBooking; warnings: Warning[] }
-  | { ok: false; code: "venue_not_found" | "online_booking_incomplete" | "invalid_request" };
+  | { ok: false; code: "venue_not_found" | "online_booking_incomplete" | "privacy_notice_required" | "invalid_request" };
 
 type Row = typeof venueOnlineBooking.$inferSelect;
 
@@ -100,6 +109,8 @@ function defaults(): OnlineBooking {
     locale: "es",
     theme: {},
     privacyNoticeUrl: null,
+    controllerName: null,
+    controllerContact: null,
     publicZones: [],
     showServiceNames: false,
     waitlistEnabled: false,
@@ -125,6 +136,8 @@ function viewOf(r: Row | undefined): OnlineBooking {
     locale: r.locale,
     theme: r.theme as Theme,
     privacyNoticeUrl: r.privacyNoticeUrl,
+    controllerName: r.controllerName,
+    controllerContact: r.controllerContact,
     publicZones: r.publicZones,
     showServiceNames: r.showServiceNames,
     waitlistEnabled: r.waitlistEnabled,
@@ -283,6 +296,18 @@ export function parseOnlineBookingInput(body: unknown): OnlineBookingInput | nul
     else if (isPrivacyNoticeUrl(body.privacyNoticeUrl)) out.privacyNoticeUrl = body.privacyNoticeUrl;
     else return null;
   }
+  for (const [key, max] of CONTROLLER_FIELDS) {
+    const v = body[key];
+    if (v === undefined) continue;
+    if (v === null) {
+      out[key] = null;
+      continue;
+    }
+    if (typeof v !== "string") return null;
+    const line = v.trim();
+    if (line.length > max || LINE_BREAK_OR_CONTROL.test(line)) return null;
+    out[key] = line || null;
+  }
   if (body.publicZones !== undefined) {
     const z = body.publicZones;
     if (!Array.isArray(z) || z.length > MAX_PUBLIC_ZONES || z.length === 1) return null;
@@ -390,6 +415,11 @@ export async function setOnlineBooking(
           (merged.weekdays === null || r.days.some((d) => merged.weekdays!.includes(d))),
       );
       if (venue.name.trim() === "" || !bookable) return { ok: false, code: "online_booking_incomplete" };
+      // C109: turning online booking on needs a privacy notice, and so does keeping one that has it. A venue already
+      // on without one, as an upgrade can leave it, saves its other settings.
+      if (merged.privacyNoticeUrl === null && !(before.enabled && before.privacyNoticeUrl === null)) {
+        return { ok: false, code: "privacy_notice_required" };
+      }
       merged.bookingKey ??= newBookingKey();
     }
     await store(tx, venueId, merged);

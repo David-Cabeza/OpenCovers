@@ -50,7 +50,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Booking widget
 
-Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
+Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. Turning it on needs `privacyNoticeUrl`, the `https` address of the venue's own privacy notice ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
 
 The widget must live on a host name of its own, never the staff app's, so the staff session cookie stays out of its reach.
 

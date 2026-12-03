@@ -1,0 +1,44 @@
+# ADR-0036: The guest is told who the controller is
+
+- Status: Proposed
+- Date: 2026-12-03
+- Deciders: David Cabeza (owner)
+
+The owner approved that online booking cannot be switched on without the venue's privacy notice URL, and that the public config names the controller. The rules below those two are defaults chosen while building it. The owner can overrule any of them. No lawyer will be consulted (owner decision).
+
+## Context
+
+A guest booking through the widget types a name and a contact for the venue. The public config named the venue, and linked a privacy notice only when the venue had set `privacyNoticeUrl`, which was optional ([ADR-0021](0021-widget-day-status-zones-waitlist.md), section 5). It never said who the controller is or how to reach them.
+
+Sources, read on 2026-12-03:
+
+- [GDPR, article 13.1.a](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) (BOE copy), for data collected from the person, requires "la identidad y los datos de contacto del responsable".
+- [LOPDGDD, article 11](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673) lets a first layer give the identity of the controller, the purpose and the possibility of exercising rights, with a way to reach the rest.
+
+## Decision
+
+1. **Online booking cannot be turned on without `privacyNoticeUrl`** (C109), and a venue that is on with one cannot clear it. Both fail with `privacy_notice_required`, `409`, not retryable, like the other codes about a setting the venue still lacks.
+2. **A venue already on without a URL stays on** and saves its other settings. No migration turns a venue off or writes a URL. Once turned off, it needs the URL to be turned on again.
+3. **Two optional settings**, `controllerName` (200 characters) and `controllerContact` (300), one line of plain text each. A venue fills them when the controller is a company with another name, or when guests should write somewhere in particular.
+4. **The public config names the controller** (C110): `controller.name` is `controllerName` or the venue's name. `controller.contact` is `controllerContact`, else the public address while the public profile is enabled, else the public phone, else null.
+5. **A fallback publishes nothing new.** The address keeps the rule of C64. The public config already returns the phone whenever the profile holds one (ADR-0021, section 5). The notice address, the sender address and account emails are never used.
+6. **A contact is not required.** The owner approved requiring the notice URL only. A venue with no `controllerContact`, no enabled profile address and no public phone reads `contact` null.
+7. **The instance says so.** `capabilities.enforcesPrivacyNotice` in `venue.getConfig` (C97, [ADR-0029](0029-contract-rules-for-writes.md) rule (d)). An older engine turns online booking on with no notice and drops the two new fields from a save without saying so. `contractVersion` is `0.3.0`. ADR-0029 gives no numbering rule beyond `info.version` of the contract, so this follows ADR-0035, which raised the minor version for a new refusal and capability.
+
+## Consequences
+
+- An integrator that turns online booking on has to send `privacyNoticeUrl`. The staff app already has the field.
+- **`contact` can be null.** There the venue's name and the link are all the first layer can show, which gives the identity and no contact details of article 13.1.a. The venue's own notice may hold them. The engine does not read it.
+- A venue that was on without a notice keeps taking bookings with no link until someone sets it. Its `privacyNoticeUrl` reads null.
+- The engine supplies the identity, the contact and the link. It does not state the purpose or the rights, and OpenCovers writes no notice (ADR-0021). What the widget says in its first layer is its own catalog text and is not built by this record.
+- The engine checks the form of the URL, not what is behind it, and does not check `controllerContact` at all.
+- The hosted demo template fills both fields with invented values. Sandboxes built before the upgrade keep them null and read the template venue's name and public address.
+
+## Alternatives considered
+
+- Requiring a contact to turn online booking on: not approved, and the engine cannot tell whether a line of text reaches anyone.
+- Turning off venues that are on without a URL: it stops bookings of a running venue on upgrade.
+- Falling back to `noticeAddress` or the admin's email: both are private, and publishing them is the venue's choice to make.
+- Putting the controller fields in the public profile: the profile is a published listing with its own switch (ADR-0012), and the controller of a booking is needed with that switch off.
+- Adding `controller` to `PublicVenue`: it would also reach the guest view of a booking already made, which nobody asked for.
+- Putting a name or contact fallback in the widget: every other client of the public routes would have to repeat the rule.

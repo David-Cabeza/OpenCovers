@@ -43,7 +43,7 @@ beforeAll(async () => {
   const res = await app.request("/v1/venues/whost/online-booking", {
     method: "PUT",
     headers: { apikey: "whost-admin", "content-type": "application/json" },
-    body: JSON.stringify({ enabled: true, allowedOrigins: ["https://casa.example"] }),
+    body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy", allowedOrigins: ["https://casa.example"] }),
   });
   bookingKey = (await res.json()).bookingKey;
 });
