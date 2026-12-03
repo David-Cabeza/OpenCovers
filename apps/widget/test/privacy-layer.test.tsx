@@ -78,6 +78,19 @@ describe.each(["booking", "waitlist"] as const)("the first layer on the %s form"
     }
   });
 
+  it("states the right to object in a box of its own, after the layer and before the send button, in every locale", async () => {
+    for (const locale of Object.keys(CATALOGS)) {
+      // The least an engine can send: the box does not depend on a controller or a notice.
+      const { t, layer } = await open(form, { controller: undefined, privacyNoticeUrl: null }, locale);
+      const box = screen.getByRole("region", { name: t("privacy.objectionTitle") });
+      expect(within(box).getByText(t("privacy.objectionBody"))).toBeTruthy();
+      expect(layer.contains(box)).toBe(false);
+      expect(precedes(layer, box)).toBe(true);
+      expect(precedes(box, screen.getByRole("button", { name: t(send[form]) }))).toBe(true);
+      cleanup();
+    }
+  });
+
   it("leaves out a contact and a notice the venue does not have", async () => {
     const { t, layer } = await open(form, { controller: { name: "Casa Test", contact: null }, privacyNoticeUrl: null });
     expect(terms(layer)).toEqual((["privacy.controller", "privacy.purpose", "privacy.rights"] as const).map((id) => t(id)));
