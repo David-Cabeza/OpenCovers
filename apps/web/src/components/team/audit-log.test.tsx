@@ -67,6 +67,19 @@ describe("AuditLog", () => {
     expect(within(card).queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
+  it("shows a change of the guest data period with the old and new days", async () => {
+    setup({
+      body: {
+        entries: [entry({ action: "retention_changed", invitationId: null, role: null, retentionDaysFrom: 400, retentionDaysTo: 90 })],
+        nextCursor: null,
+      },
+    });
+    const card = await auditCard();
+    const row = (await within(card).findByText("Guest data period changed")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("From 400 to 90 days")).toBeInTheDocument();
+    expect(within(card).getByText(/changes to how long guest data is kept/)).toBeInTheDocument();
+  });
+
   it("loads the next page with the cursor", async () => {
     const { api, user } = setup((req) =>
       req.path.includes("cursor=c1")

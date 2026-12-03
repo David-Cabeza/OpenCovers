@@ -79,7 +79,7 @@ export default defineMessages({
 
     "team.audit.title": "Audit log",
     "team.audit.description":
-      "Who invited, who joined, who was removed, role changes, creator transfers and blocklist changes, newest first. The log keeps ids only, so people who have left show as a shortened id.",
+      "Who invited, who joined, who was removed, role changes, creator transfers, blocklist changes and changes to how long guest data is kept, newest first. The log keeps ids only, so people who have left show as a shortened id.",
     "team.audit.loadFailed": "Could not load the audit log.",
     "team.audit.loadMoreFailed": "Could not load more entries.",
     "team.audit.empty": "No changes recorded yet.",
@@ -100,6 +100,8 @@ export default defineMessages({
     "team.audit.action.creator_transferred": "Venue creator transferred",
     "team.audit.action.guest_blocked": "Guest blocked",
     "team.audit.action.guest_unblocked": "Guest unblocked",
+    "team.audit.action.retention_changed": "Guest data period changed",
+    "team.audit.retentionDays": "From {from} to {to} days",
   },
   es: {
     "team.title": "Equipo",
@@ -179,7 +181,7 @@ export default defineMessages({
 
     "team.audit.title": "Registro de auditoría",
     "team.audit.description":
-      "Quién invitó, quién se unió, a quién se quitó, cambios de rol, traspasos de creador y cambios en la lista de bloqueos, de lo más reciente a lo más antiguo. El registro solo guarda identificadores, así que las personas que se han ido aparecen con un identificador abreviado.",
+      "Quién invitó, quién se unió, a quién se quitó, cambios de rol, traspasos de creador, cambios en la lista de bloqueos y cambios del plazo de conservación de los datos de clientes, de lo más reciente a lo más antiguo. El registro solo guarda identificadores, así que las personas que se han ido aparecen con un identificador abreviado.",
     "team.audit.loadFailed": "No se pudo cargar el registro de auditoría.",
     "team.audit.loadMoreFailed": "No se pudieron cargar más entradas.",
     "team.audit.empty": "Aún no se ha registrado ningún cambio.",
@@ -200,5 +202,7 @@ export default defineMessages({
     "team.audit.action.creator_transferred": "Creador de locales traspasado",
     "team.audit.action.guest_blocked": "Cliente bloqueado",
     "team.audit.action.guest_unblocked": "Cliente desbloqueado",
+    "team.audit.action.retention_changed": "Plazo de conservación cambiado",
+    "team.audit.retentionDays": "De {from} a {to} días",
   },
 });

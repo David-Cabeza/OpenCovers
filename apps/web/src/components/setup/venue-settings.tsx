@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
 import { MailAccountNotice, mailAccountOf } from "./mail-account";
+import { parseRetentionDays, RETENTION_MAX, RETENTION_MIN, RetentionField, ShortenRetentionDialog } from "./retention";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Card,
@@ -20,7 +21,7 @@ import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import { api, type ConfigWarning, type Role } from "@/lib/api";
+import { api, type ConfigWarning, type Role, type VenueConfig } from "@/lib/api";
 import { useDemoStatus } from "@/lib/demo";
 
 export const OVERBOOKING_MAX = 1000;
@@ -31,6 +32,13 @@ function parseCeiling(value: string): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
   const n = Number(value);
   return n <= OVERBOOKING_MAX ? n : null;
+}
+
+/** The form as it was when Save was pressed, so that what is sent is what was confirmed. */
+interface Draft {
+  venueId: string;
+  body: Parameters<typeof api.setConfig>[1];
+  dayChanged: boolean;
 }
 
 export function VenueSettings({ venueId, role }: { venueId: string; role?: Role }) {
@@ -47,6 +55,9 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const [lastSeatingOffsetMinutes, setLastSeatingOffsetMinutes] = useState("0");
   const [overbookingCeiling, setOverbookingCeiling] = useState("0");
   const [dayChangeTime, setDayChangeTime] = useState("");
+  const [retentionDays, setRetentionDays] = useState("");
+  const [shortening, setShortening] = useState<{ draft: Draft; now: VenueConfig; from: number; to: number } | null>(null);
+  const retentionInput = useRef<HTMLInputElement>(null);
   const [warnings, setWarnings] = useState<ConfigWarning[]>([]);
   const isAdmin = role === undefined || role === "admin";
   const demo = useDemoStatus();
@@ -68,6 +79,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       data.lastSeatingOffsetMinutes,
       data.overbookingCeiling,
       data.dayChangeTime,
+      data.retentionDays,
     ]);
 
   useEffect(() => {
@@ -82,20 +94,77 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       setLastSeatingOffsetMinutes(String(data.lastSeatingOffsetMinutes));
       setOverbookingCeiling(String(data.overbookingCeiling ?? 0));
       setDayChangeTime(data.dayChangeTime ?? "");
+      setRetentionDays(String(data.retentionDays ?? ""));
     }
   }, [stored]);
 
   // A warning speaks of the time as saved, so it goes with the venue it was about.
-  useEffect(() => setWarnings([]), [venueId]);
+  useEffect(() => {
+    setWarnings([]);
+    setShortening(null);
+  }, [venueId]);
+
+  const storedRetention = isAdmin && data?.capabilities?.acceptsRetentionDays ? data.retentionDays : undefined;
 
   const save = useMutation({
-    mutationFn: async () => {
-      const ceiling = parseCeiling(overbookingCeiling);
-      if (ceiling === null) throw new Error("overbooking_ceiling_invalid");
-      // Sent only when changed: only an admin may set it.
-      const dayChanged = isAdmin && data?.dayChangeTime !== undefined && dayChangeTime !== data.dayChangeTime;
-      if (dayChanged && !DAY_CHANGE.test(dayChangeTime)) throw new Error("day_change_invalid");
-      const answer = await api.setConfig(venueId, {
+    mutationFn: ({ venueId, body }: Draft) => api.setConfig(venueId, body),
+    onSuccess: ({ warnings: said, ...config }, { venueId, body, dayChanged }) => {
+      queryClient.setQueryData(["config", venueId], config);
+      setWarnings(said ?? []);
+      // Bookings read another night now, so every list kept by night is out of date.
+      if (dayChanged) {
+        refreshBookings(queryClient, venueId);
+        void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
+      }
+      if (body.retentionDays !== undefined) void queryClient.invalidateQueries({ queryKey: ["audit", venueId] });
+      setResendApiKey("");
+      toast.success(t("setup.venue.saved"));
+    },
+    onError: (err, { body }) => {
+      const retention = body.retentionDays !== undefined;
+      const message =
+        retention && isApiError(err, "invalid_request")
+          ? t("setup.retention.refused", { min: RETENTION_MIN, max: RETENTION_MAX })
+          : retention && isApiError(err, "forbidden")
+            ? t("setup.retention.forbidden")
+            : isApiError(err, "forbidden")
+              ? t("setup.venue.forbidden")
+              : errorMessage(err, t("setup.venue.saveFailed"));
+      toast.error(message);
+    },
+    onSettled: () => setShortening(null),
+  });
+
+  // Whether a new period is shorter is judged against what is stored now: this screen may have been open since before
+  // someone else raised it.
+  const compare = useMutation({
+    mutationFn: (draft: Draft) => api.getConfig(draft.venueId),
+    onSuccess: (now, draft) => {
+      const to = draft.body.retentionDays as number;
+      const from = now.retentionDays as number;
+      if (to < from) setShortening({ draft, now, from, to });
+      else save.mutate(draft);
+    },
+    onError: (err) => toast.error(errorMessage(err, t("setup.venue.saveFailed"))),
+  });
+  const saving = save.isPending || compare.isPending;
+
+  function submit() {
+    const ceiling = parseCeiling(overbookingCeiling);
+    if (ceiling === null) return void toast.error(t("setup.venue.ceilingInvalid", { max: OVERBOOKING_MAX }));
+    // Sent only when changed: only an admin may set it.
+    const dayChanged = isAdmin && data?.dayChangeTime !== undefined && dayChangeTime !== data.dayChangeTime;
+    if (dayChanged && !DAY_CHANGE.test(dayChangeTime)) return void toast.error(t("setup.venue.dayChangeInvalid"));
+    // Sent only when changed: a stored value outside the range stays unless the admin replaces it (C111).
+    const retentionChanged = storedRetention !== undefined && retentionDays !== String(storedRetention);
+    const days = retentionChanged ? parseRetentionDays(retentionDays) : null;
+    if (retentionChanged && days === null) {
+      return void toast.error(t("setup.retention.invalid", { min: RETENTION_MIN, max: RETENTION_MAX }));
+    }
+    const draft: Draft = {
+      venueId,
+      dayChanged,
+      body: {
         enabled,
         noticeAddress,
         notificationsEnabled,
@@ -106,32 +175,12 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
         lastSeatingOffsetMinutes: Number(lastSeatingOffsetMinutes) || 0,
         overbookingCeiling: ceiling,
         dayChangeTime: dayChanged ? dayChangeTime : undefined,
-      });
-      return { ...answer, dayChanged };
-    },
-    onSuccess: ({ warnings: said, dayChanged, ...config }) => {
-      queryClient.setQueryData(["config", venueId], config);
-      setWarnings(said ?? []);
-      // Bookings read another night now, so every list kept by night is out of date.
-      if (dayChanged) {
-        refreshBookings(queryClient, venueId);
-        void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
-      }
-      setResendApiKey("");
-      toast.success(t("setup.venue.saved"));
-    },
-    onError: (err) => {
-      const message =
-        err instanceof Error && err.message === "overbooking_ceiling_invalid"
-          ? t("setup.venue.ceilingInvalid", { max: OVERBOOKING_MAX })
-          : err instanceof Error && err.message === "day_change_invalid"
-          ? t("setup.venue.dayChangeInvalid")
-          : isApiError(err, "forbidden")
-            ? t("setup.venue.forbidden")
-            : errorMessage(err, t("setup.venue.saveFailed"));
-      toast.error(message);
-    },
-  });
+        retentionDays: days ?? undefined,
+      },
+    };
+    if (days === null) save.mutate(draft);
+    else compare.mutate(draft);
+  }
 
   const removeKey = useMutation({
     // The key alone: nothing typed in the form and not saved goes with it.
@@ -242,7 +291,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={save.isPending || removeKey.isPending}
+                      disabled={saving || removeKey.isPending}
                       onClick={() => setRemovingKey(true)}
                     >
                       {t("setup.mail.removeKey")}
@@ -342,14 +391,41 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
               </div>
             </Group>
 
+            {storedRetention !== undefined && (
+              <RetentionField
+                value={retentionDays}
+                stored={storedRetention}
+                onChange={setRetentionDays}
+                inputRef={retentionInput}
+              />
+            )}
+
             <SaveBar>
-              <Button onClick={() => save.mutate()} disabled={save.isPending || removeKey.isPending}>
-                {save.isPending ? t("common.saving") : t("setup.venue.save")}
+              <Button onClick={submit} disabled={saving || removeKey.isPending}>
+                {saving ? t("common.saving") : t("setup.venue.save")}
               </Button>
             </SaveBar>
           </>
         )}
       </CardContent>
+      <ShortenRetentionDialog
+        change={shortening}
+        pending={save.isPending}
+        onConfirm={() => shortening && save.mutate(shortening.draft)}
+        onClose={() => {
+          // A save already sent cannot be called back.
+          if (save.isPending || !shortening) return;
+          // What was just read replaces what the screen held, and the field goes back to the stored period.
+          queryClient.setQueryData(["config", shortening.draft.venueId], shortening.now);
+          setRetentionDays(String(shortening.from));
+          setShortening(null);
+        }}
+        onCloseAutoFocus={(event) => {
+          // The Save button was disabled while the dialog opened, so it kept no focus to give back.
+          event.preventDefault();
+          retentionInput.current?.focus();
+        }}
+      />
       <ConfirmDialog
         open={removingKey}
         title={t("setup.mail.removeTitle")}
