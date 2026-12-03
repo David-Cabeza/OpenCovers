@@ -468,7 +468,7 @@ describe("modify", () => {
 
 describe("where the value never goes", () => {
   it("is not in list, search, events, trace, guest reads, webhooks, emails or logs", async () => {
-    const v = await makeVenue({ notificationsEnabled: true, noticeAddress: "notice@example.com" });
+    const v = await makeVenue({ notificationsEnabled: true, noticeAddress: "notice@example.com", resendApiKey: "re_test", fromEmail: "venue@example.invalid" });
     const registered = await v.call("POST", "/webhooks", { url: `http://127.0.0.1:${hookPort}/hook` });
     expect(registered.status).toBe(201);
     mail.length = 0;

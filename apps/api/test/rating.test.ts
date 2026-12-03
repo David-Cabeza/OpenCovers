@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
@@ -257,9 +257,11 @@ describe("modify after the visit", () => {
 
 describe("modify emails", () => {
   beforeAll(async () => {
-    await db.update(venues).set({ notificationsEnabled: true }).where(eq(venues.id, VENUE));
+    vi.stubGlobal("fetch", async () => new Response("{}"));
+    await db.update(venues).set({ notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.invalid" }).where(eq(venues.id, VENUE));
   });
   afterAll(async () => {
+    vi.unstubAllGlobals();
     await db.update(venues).set({ notificationsEnabled: false }).where(eq(venues.id, VENUE));
   });
 

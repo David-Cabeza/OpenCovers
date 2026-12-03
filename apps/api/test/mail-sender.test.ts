@@ -236,6 +236,31 @@ describe("the mail account a venue sends from (C112)", () => {
     expect([posted, links, await ledgerOf(v.id)]).toEqual([[], [], []]);
   });
 
+  it.each([
+    ["refuses it", async () => new Response("no", { status: 500 })],
+    ["cannot be reached", async () => Promise.reject(new TypeError("fetch failed"))],
+  ])("records no confirmation when the provider %s, and counts the attempts that are limited", async (_name, answer) => {
+    await db.execute(sql`TRUNCATE TABLE demo_sandbox, "user" CASCADE`);
+    const engine = await instance(BOTH);
+    const v = await makeVenue({});
+    const target = (await engine.resolveBookingKey(db, await online(v.id)))!;
+    vi.stubGlobal("fetch", answer);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const recorded = async () => (await ledgerOf(v.id)).map((r) => `${r.kind}@${r.version}`).sort();
+
+    await engine.notifyReservation(db, v.id, v.reservationId, 1, "confirmation");
+    expect(await recorded()).toEqual([]);
+    await engine.notifyReservation(db, v.id, v.reservationId, 2, "confirmation", { guestModify: true });
+    await engine.resendLinks(db, target, GUEST, "https://book.example.invalid");
+    expect(await recorded()).toEqual(["confirmation@2", "self_service_link_resend@1"]);
+
+    const posted = captureResend();
+    await engine.notifyReservation(db, v.id, v.reservationId, 1, "confirmation");
+    await engine.notifyReservation(db, v.id, v.reservationId, 3, "confirmation", { guestModify: true });
+    await engine.resendLinks(db, target, GUEST, "https://book.example.invalid");
+    expect(posted).toEqual([INSTANCE]);
+  });
+
   it("answers the save that changes it with the new value", async () => {
     const engine = await instance(BOTH);
     const v = await makeVenue({ on: false });

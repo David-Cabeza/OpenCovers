@@ -155,7 +155,8 @@ beforeEach(async () => {
 
 describe("the check on create", () => {
   it("refuses a blocked contact with booking_declined and leaves nothing behind", async () => {
-    const v = await seedVenue({ config: { notificationsEnabled: true, noticeAddress: "venue@example.com" } });
+    vi.stubGlobal("fetch", async () => new Response("{}"));
+    const v = await seedVenue({ config: { notificationsEnabled: true, noticeAddress: "venue@example.com", resendApiKey: "re_test", fromEmail: "venue@example.invalid" } });
     await block(v, BLOCKED);
     const before = await footprint(v.id);
 
@@ -180,6 +181,7 @@ describe("the check on create", () => {
     expect(emailed.every((e) => e.reservationId === ok.body.id)).toBe(true);
     const stored = await db.select().from(guests).where(eq(guests.venueId, v.id));
     expect(stored.map((g) => g.email)).toEqual(["eva@example.com"]);
+    vi.unstubAllGlobals();
   });
 
   it("refuses a phone entry for any spelling of the number", async () => {

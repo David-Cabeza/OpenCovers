@@ -3376,7 +3376,9 @@ paths:
         address stored on the booking. Otherwise it does nothing. At most
         one email per address and venue every 15 minutes, a reservation in
         at most 3 of them, and at most 5 bookings in one, the earliest
-        first; a booking left out keeps its link (C51). The email's text is
+        first; a booking left out keeps its link (C51). A booking the
+        venue may not mail (a hosted demo sandbox mails only its owner)
+        keeps its link and spends none of its 3 (C112). The email's text is
         in the stored `guestLocale` of the earliest booking it names, and
         each link carries its own booking's stored locale, each falling
         back to the venue's `locale` and then `es`; the request's own
@@ -5443,7 +5445,8 @@ components:
             venue without one shares, and which a hosted demo sandbox uses
             whatever it stored. `none`: nothing is sent, because
             `notificationsEnabled` is off, or no key or no sender address is
-            available. It names the account, not the sender address, which
+            available, so the mail is not recorded as sent and counts against
+            no limit. It names the account, not the sender address, which
             falls back to the instance's on its own. It does not promise that
             a given message is sent or accepted: a contact that is not an
             email address gets none, a hosted demo sandbox mails only its
