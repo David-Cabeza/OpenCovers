@@ -712,8 +712,7 @@ export const waitlistLinks = pgTable(
   ],
 );
 
-// Hosted demo (ADR-0022). One sandbox venue per account. `last_sign_in_at` starts the 14-day expiry. The rows
-// vanish with the account or the venue.
+// Hosted demo (ADR-0022). One sandbox venue per account. The rows vanish with the account or the venue.
 export const demoSandboxes = pgTable("demo_sandbox", {
   userId: text("user_id")
     .primaryKey()
@@ -723,7 +722,9 @@ export const demoSandboxes = pgTable("demo_sandbox", {
     .unique()
     .references(() => venues.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }).notNull().defaultNow(),
+  // The last use, which starts the 14-day expiry: a sign-in, or a later request authenticated by the owner's session or
+  // by a key of the venue (demo/activity.ts). The column keeps its first name, from when only a sign-in counted.
+  lastUsedAt: timestamp("last_sign_in_at", { withTimezone: true }).notNull().defaultNow(),
   // The visitor's address with Gmail dots and +tags removed (demo/normalize.ts). One sandbox per value (audit F4).
   normalizedEmail: text("normalized_email").notNull().unique(),
 });

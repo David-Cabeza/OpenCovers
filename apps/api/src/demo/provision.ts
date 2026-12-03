@@ -81,13 +81,13 @@ async function inSlot<T>(run: () => Promise<T>): Promise<T> {
 async function existingSandbox(db: Db, userId: string): Promise<Sandbox | null> {
   const existing = (await db.select().from(demoSandboxes).where(eq(demoSandboxes.userId, userId)).limit(1))[0];
   if (!existing) return null;
-  await db.update(demoSandboxes).set({ lastSignInAt: new Date() }).where(eq(demoSandboxes.userId, userId));
+  await db.update(demoSandboxes).set({ lastUsedAt: new Date() }).where(eq(demoSandboxes.userId, userId));
   const settings = await getOnlineBooking(db, existing.venueId);
   return { venueId: existing.venueId, bookingKey: settings?.bookingKey ?? null, created: false };
 }
 
 /**
- * Gives `userId` a sandbox, or returns the one they have and extends its life by touching `last_sign_in_at`.
+ * Gives `userId` a sandbox, or returns the one they have and restarts its expiry.
  *
  * The whole build (venue, admin membership, template, and the `demo_sandbox` row that marks it) runs on ONE
  * transaction, so it holds one pool connection and never waits for a second (audit F1), and an interrupted build

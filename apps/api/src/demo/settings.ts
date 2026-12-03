@@ -2,7 +2,7 @@
 
 type Env = Record<string, string | undefined>;
 
-/** Days a sandbox lives after its owner's last sign-in. */
+/** Days a sandbox lives after its last use (demo/activity.ts). */
 export const SANDBOX_TTL_DAYS = 14;
 
 /**

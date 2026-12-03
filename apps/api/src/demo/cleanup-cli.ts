@@ -1,4 +1,4 @@
-// pnpm demo:cleanup. Deletes sandboxes whose owner last signed in more than 14 days ago, and their accounts.
+// pnpm demo:cleanup. Deletes sandboxes unused for more than 14 days, and their accounts.
 // Refuses to run unless DEMO_MODE=1 and the database passes the demo guard, so it can
 // never touch a real instance. Safe to run daily from cron.
 import { db } from "../db/client";

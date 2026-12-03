@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Fixed
 
+- A hosted demo sandbox is deleted after 14 days without use, not 14 days after the owner's last sign-in: a visitor who came back on the same session, or an integrator calling with the sandbox's API key, lost it on day 14. A request authenticated by the owner's session or by a key of the sandbox restarts the count, written at most once an hour, and `expiresAt` of `GET /api/demo/status` moves with it. Guests on the widget do not count. Instances without `DEMO_MODE=1` do not change ([ADR-0022](docs/adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-03).
 - On a tablet held upright the agenda gives the guest's name and contact more room, and a page header whose buttons do not fit beside the title puts them on their own line instead of breaking the date.
 
 ### Breaking

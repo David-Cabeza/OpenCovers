@@ -72,7 +72,7 @@ describe("GET /api/demo/status", () => {
     const email = freshEmail();
     const cookie = await signIn(email);
     const [sandbox] = await db
-      .select({ venueId: demoSandboxes.venueId, lastSignInAt: demoSandboxes.lastSignInAt })
+      .select({ venueId: demoSandboxes.venueId, lastUsedAt: demoSandboxes.lastUsedAt })
       .from(demoSandboxes)
       .innerJoin(user, eq(user.id, demoSandboxes.userId))
       .where(eq(user.email, email));
@@ -84,7 +84,7 @@ describe("GET /api/demo/status", () => {
       googleEnabled: false,
       venueId: sandbox!.venueId,
       bookingKey: online!.bookingKey,
-      expiresAt: new Date(sandbox!.lastSignInAt.getTime() + SANDBOX_TTL_DAYS * 86_400_000).toISOString(),
+      expiresAt: new Date(sandbox!.lastUsedAt.getTime() + SANDBOX_TTL_DAYS * 86_400_000).toISOString(),
     });
     expect(body.bookingKey).toMatch(/^pk_/);
   });

@@ -146,7 +146,7 @@ describe("caps (decision 8c)", () => {
     expect(after).toHaveLength(1);
     expect(after[0]!.venueId).toBe(before!.venueId);
 
-    await db.update(demoSandboxes).set({ lastSignInAt: new Date(Date.now() - 30 * 864e5) });
+    await db.update(demoSandboxes).set({ lastUsedAt: new Date(Date.now() - 30 * 864e5) });
     await cleanupExpiredSandboxes(db);
     await signIn(freshEmail());
     expect(await count_(demoSandboxes)).toBe(1);
