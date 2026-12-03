@@ -5,6 +5,7 @@ The MCP server implements this catalog. It wraps the HTTP API and is scoped per 
 | Tool id | HTTP operation | Kind | Idempotency key |
 | --- | --- | --- | --- |
 | `reservation.availability` | GET /venues/{venueId}/availability | read | none |
+| `reservation.availability_explain` | GET /venues/{venueId}/availability/explain | read | none |
 | `reservation.agenda` | GET /venues/{venueId}/agenda | read | none |
 | `reservation.list` | GET /venues/{venueId}/reservations | read | none |
 | `reservation.search` | GET /venues/{venueId}/reservations/search | read | none |
@@ -33,7 +34,7 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 
 | Tool id | readOnly | destructive | idempotent | Reason |
 | --- | --- | --- | --- | --- |
-| `reservation.availability`, `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.events`, `waitlist.list`, `venue.getConfig`, `venue.list`, `venue.floor` | true | false | true | Reads. |
+| `reservation.availability`, `reservation.availability_explain`, `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.events`, `waitlist.list`, `venue.getConfig`, `venue.list`, `venue.floor` | true | false | true | Reads. |
 | `reservation.create`, `reservation.walk_in` | false | false | true | Adds a booking and removes nothing. A repeat with the same key returns the same booking. |
 | `reservation.modify` | false | true | true | Overwrites fields and may release tables. A repeat with the same key changes nothing more. |
 | `reservation.cancel` | false | true | true | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
@@ -59,6 +60,8 @@ Every reservation the tools return carries `serviceDate`, its night, passed thro
 `reservation.agenda` takes `date` or `night`, and `reservation.search` takes `dateStart` and `dateEnd` or `nightStart` and `nightEnd`, sent as those query parameters (C101). `date`, `dateStart` and `dateEnd` are calendar dates, and `night`, `nightStart` and `nightEnd` are service nights, the `serviceDate` of the reservations. All of them are optional in the tool schemas, and the HTTP API refuses a call that sends neither one or both with `invalid_request`. The night arguments reach users with version 0.4.0: version 0.3.0 requires `date`, `dateStart` and `dateEnd`.
 
 While a venue's `enabled` is false, `reservation.create`, `reservation.walk_in` and `waitlist.seat` fail with `venue_not_accepting` (409, not retryable) and `reservation.availability` reads nothing free, because every tool acts with a key (C108). Tell the person the venue is not accepting bookings, and do not retry until it is turned on. `venue.list` says it in `enabled`, and `venue.getConfig` adds `capabilities.enforcesEnabled` from an engine that holds to it (C97). The same object reads `enforcesPrivacyNotice` from an engine where online booking needs a privacy notice (C109). Online booking settings have no MCP tool, so no tool can get `privacy_notice_required`. Reading, modifying, cancelling and changing the status of existing reservations work as before, and so does the waitlist. `venue.setConfig` with `enabled` turns it on or off with an `admin` key.
+
+`reservation.availability_explain` takes `venueId`, `date` (the calendar date of the time, which for a slot of `reservation.availability` is that slot's `date`), `time`, `partySize` and an optional `zone`, sends them to `GET /venues/{venueId}/availability/explain` and returns the answer unchanged: `available`, `reasons` with a code, a message and details, and up to 3 `nearest` times ([ADR-0039](../adr/0039-the-mcp-server-explains-a-time.md), C113). It rejects any argument it does not list, `reservationId` included, because no tool moves a booking yet. The answer is a snapshot and holds nothing (C3). It does not depend on who the guest is, so a create with a guest can still fail, and the create's error is the one to act on. The tool reaches users with the next package release; version 0.5.0 does not have it.
 
 `reservation.list` returns only the reservations that belong to the key's principal, as `GET /venues/{venueId}/reservations` does, not every booking of the venue. `reservation.agenda` and `reservation.search` are not limited by principal. The description of `reservation.list` says so and points to them, from version 0.4.0.
 
