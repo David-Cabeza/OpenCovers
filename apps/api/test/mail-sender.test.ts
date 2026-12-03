@@ -1,12 +1,26 @@
 // C112: `mailSender` says what the send path does. Each row reads the field, then sends a real confirmation with
-// `fetch` stubbed and checks which key reached Resend, if any.
+// `fetch` stubbed and checks which key reached Resend, if any. The same rows check that the public offers of mail,
+// `linkResend` (C51) and `waitlistEnabled` (C68), are made only when that mail reaches Resend.
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { demoSandboxes, reservations, services, tables, user, venues } from "../src/db/schema";
+import {
+  demoSandboxes,
+  reservations,
+  selfServiceLinks,
+  sentEmails,
+  services,
+  tables,
+  user,
+  venueOnlineBooking,
+  venues,
+  waitlist,
+} from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
+import { newBookingKey } from "../src/lib/online-booking";
 import { createReservation } from "../src/lib/reservations";
 import { addDays, localDateTime } from "../src/lib/time";
 
@@ -36,7 +50,26 @@ async function instance(env: { key: string; from: string }) {
   vi.resetModules();
   vi.stubEnv("RESEND_API_KEY", env.key);
   vi.stubEnv("RESEND_FROM_EMAIL", env.from);
-  return { ...(await import("../src/lib/venue")), ...(await import("../src/lib/notifications")) };
+  vi.stubEnv("PUBLIC_CHALLENGE_SECRET", "test-secret-for-the-public-mail-offers");
+  vi.stubEnv("PUBLIC_POW_DIFFICULTY", "0");
+  return {
+    ...(await import("../src/lib/venue")),
+    ...(await import("../src/lib/notifications")),
+    ...(await import("../src/lib/link-resend")),
+    ...(await import("../src/lib/public-booking")),
+    app: (await import("../src/app")).default,
+  };
+}
+
+/** Stubs `fetch` and returns the list it fills with the account of each mail that reaches Resend. */
+function captureResend() {
+  const posted: Sent[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: { headers: Record<string, string>; body: string }) => {
+    posted.push({ key: init.headers.Authorization!.replace("Bearer ", ""), from: JSON.parse(init.body).from });
+    return new Response("{}", { status: 200 });
+  });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  return posted;
 }
 
 let count = 0;
@@ -75,7 +108,14 @@ async function makeVenue({ on = true, venueKey = "", venueFrom = "", sandbox = f
   );
   if (!made.ok) throw new Error(`create failed: ${made.code}`);
   const [row] = await db.select({ id: reservations.id }).from(reservations).where(eq(reservations.venueId, id));
-  return { id, reservationId: row!.id };
+  return { id, reservationId: row!.id, date };
+}
+
+/** Turns online booking and the stored waitlist setting on, and returns the booking key. */
+async function online(venueId: string) {
+  const bookingKey = newBookingKey();
+  await db.insert(venueOnlineBooking).values({ venueId, bookingKey, enabled: true, waitlistEnabled: true });
+  return bookingKey;
 }
 
 const BOTH = INSTANCE;
@@ -113,14 +153,49 @@ describe("the mail account a venue sends from (C112)", () => {
     const saved = await engine.setConfig(db, v.id, {});
     expect(saved.ok && saved.config.mailSender).toBe(expected);
 
-    const posted: Sent[] = [];
-    vi.stubGlobal("fetch", async (_url: string, init: { headers: Record<string, string>; body: string }) => {
-      posted.push({ key: init.headers.Authorization!.replace("Bearer ", ""), from: JSON.parse(init.body).from });
-      return new Response("{}", { status: 200 });
-    });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const posted = captureResend();
     await engine.notifyReservation(db, v.id, v.reservationId, 1, "confirmation");
     expect(posted).toEqual(sent ? [sent] : []);
+  });
+
+  it.each(ROWS)("offers public mail only if it is sent: %s", async (_name, env, setup, _expected, sent) => {
+    await db.execute(sql`TRUNCATE TABLE demo_sandbox, "user" CASCADE`);
+    const engine = await instance(env);
+    const v = await makeVenue(setup);
+    const bookingKey = await online(v.id);
+    const posted = captureResend();
+    const offered = sent !== null;
+
+    const config = await (await engine.app.request(`/v1/public/${bookingKey}`)).json();
+    expect(config).toMatchObject({ linkResend: offered, waitlistEnabled: offered });
+
+    const target = (await engine.resolveBookingKey(db, bookingKey))!;
+    await engine.resendLinks(db, target, GUEST, "https://book.example.invalid");
+    expect(posted).toEqual(offered ? [sent] : []);
+    // A resend that cannot send must not replace the guest's link or spend one of its three resends.
+    const links = await db.select().from(selfServiceLinks).where(eq(selfServiceLinks.venueId, v.id));
+    const ledger = await db.select().from(sentEmails).where(eq(sentEmails.venueId, v.id));
+    expect([links.length, ledger.length]).toEqual(offered ? [1, 1] : [0, 0]);
+
+    posted.length = 0;
+    // Old enough for the form's minimum age, which a challenge from the config just read is not.
+    const challenge = issueChallenge(challengeConfigFromEnv(), bookingKey, Date.now() - 10_000);
+    const res = await engine.app.request(`/v1/public/${bookingKey}/waitlist`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({
+        date: v.date,
+        partySize: 2,
+        guest: { name: "Ana", contact: GUEST },
+        emailConsent: true,
+        challenge,
+        solution: solve(challenge),
+      }),
+    });
+    expect(res.status).toBe(offered ? 200 : 409);
+    if (!offered) expect(await res.json()).toMatchObject({ code: "waitlist_unavailable" });
+    if (offered) await vi.waitFor(() => expect(posted).toEqual([sent]));
+    expect(await db.select().from(waitlist).where(eq(waitlist.venueId, v.id))).toHaveLength(offered ? 1 : 0);
   });
 
   it("answers the save that changes it with the new value", async () => {
