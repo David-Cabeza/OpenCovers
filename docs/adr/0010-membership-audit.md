@@ -25,7 +25,7 @@ Each row also carries `invitation_id` and `role` where they apply, and `occurred
 
 **Atomicity.** Create, revoke, remove and redemption by a signed-in account write the row in the same transaction as the change. Redemption by sign-up is two steps by design (ADR-0006): the claim runs before the account exists, the grant after. The `redeemed` row is written in the grant transaction, so it exists exactly when the membership does, and a claimed invitation whose account is never created has no row and no membership. The grant is guarded by `redeemed_by IS NULL`, so concurrent redemptions write one row.
 
-**Retention.** `runRetention` deletes a venue's rows older than its `retentionDays`, in bounded batches like the other steps.
+**Retention.** `runRetention` deletes a venue's rows older than its `retentionDays`, in bounded batches like the other steps. Since [ADR-0037](0037-a-venue-sets-how-long-it-keeps-guest-data.md) they are kept for at least 400 days, whatever the venue sets.
 
 **Scope.** No read route yet, so the contract's `openapi.yaml` does not change. Role changes do not exist and so are not logged.
 

@@ -76,6 +76,8 @@ Reads return `guest.guestId` when the reservation is linked to a guest record of
 
 `venue.setConfig` also accepts the booking policy, all off by default. `maxAdvanceDays` is an integer from 0 to 1000 or null, the furthest night ahead of the current night that a booking may fall on. `maxActivePerGuestPerDay` is an integer from 1 to 100 or null, the most active bookings one guest, found by contact, may hold on a night. `blockedDates` is a list of at most 366 dates (`YYYY-MM-DD`) or `{ from, to }` ranges, in the venue time zone, that replaces the stored list, and an empty list clears it. A create that breaks one fails with `beyond_booking_horizon`, `date_blocked` or `guest_booking_limit`, and `reservation.availability` shows those times as unavailable. All three count service nights (C100, C103): with a day change at `05:00`, 00:30 on a Saturday belongs to Friday. The tool descriptions say so, from version 0.4.0. A change never alters a booking that already exists.
 
+`venue.getConfig` returns `retentionDays`, how many days the venue keeps guest data. `venue.setConfig` does not take it: only a staff session of a venue admin changes it, and over HTTP a key that sends another value gets `forbidden` (C111).
+
 `reservation.status` with `seated` needs the reservation to hold at least one table. A booking without tables fails with `table_required`, and the tool returns `API error 409: table_required`. Assign a table with `reservation.modify` first. A table that another booking holds fails with `slot_taken`.
 
 `reservation.create`, `reservation.walk_in`, and `reservation.modify` accept an optional `consent` of `unknown`, `granted`, or `denied`. Reads return it as `guest.consent`, with `guest.consentRecordedAt` once a guest has answered.

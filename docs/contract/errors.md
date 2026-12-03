@@ -31,7 +31,7 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 ## Auth
 
 - `unauthorized`: the caller is not authenticated. Not retryable.
-- `forbidden`: the caller is authenticated but lacks the role for the operation, or made a write with a session cookie from an `Origin` the instance does not trust (`BETTER_AUTH_URL`, `TRUSTED_ORIGINS`). Not retryable.
+- `forbidden`: the caller is authenticated but lacks the role for the operation, or made a write with a session cookie from an `Origin` the instance does not trust (`BETTER_AUTH_URL`, `TRUSTED_ORIGINS`). An API key that sends `venue.setConfig` a `retentionDays` other than the stored one gets it too, whatever its role (C111). Not retryable.
 - `venue_creation_closed`: the instance does not let this account create a venue. Under `SIGNUP=first-user` and `SIGNUP=closed` only the owner may, so any other account, an invited one included, gets it with `403`. It is not `forbidden`, which is about a role in an existing venue. Nothing is created. Not retryable.
 
 ## Rate limiting

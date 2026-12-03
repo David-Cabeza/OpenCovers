@@ -1,6 +1,6 @@
 # ADR-0029: Contract rules for writes
 
-- Status: Accepted (rule (a) built for staff reservation and waitlist writes; rule (d) built with two capabilities, [ADR-0035](0035-a-venue-that-does-not-accept-bookings.md) and [ADR-0036](0036-the-guest-is-told-who-the-controller-is.md); rules (b) and (c) not built)
+- Status: Accepted (rule (a) built for staff reservation and waitlist writes; rule (d) built with three capabilities, [ADR-0035](0035-a-venue-that-does-not-accept-bookings.md), [ADR-0036](0036-the-guest-is-told-who-the-controller-is.md) and [ADR-0037](0037-a-venue-sets-how-long-it-keeps-guest-data.md); rules (b) and (c) not built)
 - Date: 2026-11-26
 - Deciders: David Cabeza (owner)
 
@@ -49,6 +49,7 @@ Not built: the same rule for `PUT /config` (a read-only field is accepted only w
 - `GET /v1/venues/{venueId}/config` reads `contractVersion` and a short `capabilities` object, read-only, each tied to a conformance case. `dietaryEnabled` keeps its name.
 - The first capability is `enforcesEnabled` (C108, [ADR-0035](0035-a-venue-that-does-not-accept-bookings.md)). It was added where an older engine fails silently: it books with `enabled` false.
 - The second is `enforcesPrivacyNotice` (C109 and C110, [ADR-0036](0036-the-guest-is-told-who-the-controller-is.md)). An older engine turns online booking on with no notice and drops the controller fields without saying so.
+- The third is `acceptsRetentionDays` (C111, [ADR-0037](0037-a-venue-sets-how-long-it-keeps-guest-data.md)). An older engine drops `retentionDays` from a save without saying so.
 - Each value says what the instance supports and the venue has turned on. What a role may do stays `forbidden`.
 - A capability exists only where a client must know before it asks, or where the failure would be silent.
 
