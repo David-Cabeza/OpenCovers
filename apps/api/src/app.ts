@@ -405,7 +405,7 @@ app.get("/v1/public/:bookingKey", async (c) => {
   const target = await resolveBookingKey(db, bookingKey);
   if (!target) return error(c, "venue_not_found");
   const challenge = issueChallenge(challengeConfig, bookingKey);
-  return c.json(await publicConfig(db, target, challenge, canResend(target.venue, linkOrigin)));
+  return c.json(await publicConfig(db, target, challenge, await canResend(db, target.venue, linkOrigin)));
 });
 
 // A lost link (ADR-0017 stage 12). The answer is the same whatever the address matches, and it is sent before
@@ -531,7 +531,7 @@ app.post("/v1/public/:bookingKey/waitlist", async (c) => {
   const replay = await findKey(db, venueId, storedKey(key));
   if (!replay) {
     if (!challenges.verify(bookingKey, input.challenge, input.solution, key)) return error(c, "invalid_request");
-    if (!waitlistOpen(target, linkOrigin) || !(await joinableDate(db, target, input.date, input.partySize))) {
+    if (!(await waitlistOpen(db, target, linkOrigin)) || !(await joinableDate(db, target, input.date, input.partySize))) {
       return error(c, "waitlist_unavailable");
     }
   }

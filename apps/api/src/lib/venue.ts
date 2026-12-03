@@ -55,15 +55,20 @@ const MAX_RETENTION_DAYS = 1095;
 
 export type MailSender = "venue" | "instance" | "none";
 
-/** The email switch, then the identity and the fallback every send of a venue's mail goes through. */
-async function mailSender(
-  db: Db,
-  venueId: string,
-  venue: { notificationsEnabled: boolean; resendApiKey: string | null; fromEmail: string },
-): Promise<MailSender> {
-  if (!venue.notificationsEnabled) return "none";
+type MailSettings = { notificationsEnabled: boolean; resendApiKey: string | null; fromEmail: string };
+
+/**
+ * What a send of the venue's mail would go out with now, or null when nothing would be sent: the email switch, then
+ * the identity and the fallback every send goes through. Anything that offers or reports mail asks here.
+ */
+export async function venueSender(db: Db, venueId: string, venue: MailSettings) {
+  if (!venue.notificationsEnabled) return null;
   const identity = await mailIdentity(db, venueId, venue);
-  return resolveSender(identity.apiKey, identity.from)?.account ?? "none";
+  return resolveSender(identity.apiKey, identity.from);
+}
+
+async function mailSender(db: Db, venueId: string, venue: MailSettings): Promise<MailSender> {
+  return (await venueSender(db, venueId, venue))?.account ?? "none";
 }
 
 export interface VenueConfig {

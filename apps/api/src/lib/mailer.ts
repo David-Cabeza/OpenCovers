@@ -80,11 +80,6 @@ export function resolveSender(
   return { account: apiKey ? "venue" : "instance", key, from: fromAddress };
 }
 
-/** Whether `sendEmail` would reach Resend for a venue, rather than skip with a warning. */
-export function canSendEmail(apiKey: string | null, from: string): boolean {
-  return resolveSender(apiKey, from) !== null;
-}
-
 export async function sendEmail(
   apiKey: string,
   from: string,
