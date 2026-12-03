@@ -6,7 +6,7 @@ OpenCovers is pre-alpha. No restaurant runs on it yet.
 
 What exists: the booking engine and its HTTP API, a staff app, a guest booking widget, an MCP server with 20 tools on npm, signed webhooks, a production Docker Compose stack, and a hosted demo with invented data. The database, not the application, refuses a double booking. 94 of the 103 conformance cases pass and 9 are partial. The API moves a booking to another date or time, checks a move before it is sent and keeps where the booking was ([ADR-0028](docs/adr/0028-move-a-reservation.md)), and the staff app moves one from its agenda. One of the partial ones is allergies and diets (C82): built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools.
 
-What is missing before a real venue can use it: a legal review of the texts a guest sees, automatic backups with a rehearsed restore, alerts, tests in a real browser, and someone to call when something breaks. The demo's terms and privacy notice were written without a lawyer's review.
+What is missing before a real venue can use it: notices to the guest written from the law and the data protection agency's guidance, deletion that blocks data as Spanish law asks, automatic backups with a rehearsed restore, alerts, and someone to call when something breaks. The demo's terms and privacy notice were written without a lawyer's review, and none will be commissioned (decided 2026-12-03).
 
 This page is the plan. It does not list what is done.
 
@@ -29,12 +29,12 @@ Three numbers measure the year. All three are zero today.
 
 A venue is "in service" when a real restaurant has taken all its bookings on OpenCovers for four weeks in a row, under a signed agreement, on an instance whose restore has been rehearsed. The demo does not count.
 
-One maintainer runs the project, and AI agents write most of the code under review. Code is rarely what holds an item back. A lawyer, a venue, a server and people from outside are, so every item below says which.
+One maintainer runs the project, and AI agents write most of the code under review. Code is rarely what holds an item back. A venue, a server and people from outside are, so every item below says which.
 
 ### Three milestones with a name
 
 - **The Double-Booking Trial** (goal: 1 March to 30 April). For two months anyone may try to book the same table twice on a public instance with invented data. We publish the rules, the method and the result. If someone breaks it, we publish that too, with credit, and fix it.
-- **First Service** (goal: June; depends on the legal review and on a venue). The first night a restaurant works on OpenCovers alone, with no parallel book.
+- **First Service** (goal: June; depends on a venue). The first night a restaurant works on OpenCovers alone, with no parallel book.
 - **Without the Author** (goal: third quarter; depends on a third party). A venue runs for a month on an instance that someone other than the maintainer installed, upgraded and restored.
 
 ### Commitments
@@ -45,14 +45,14 @@ States: not started, in progress, waiting on someone, at risk, met, missed, cut.
 
 | # | By | Commitment | Depends on | State | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| C1 | 31 Mar | **The base holds real data.** A restore rehearsed every week, a nightly storm of 10,000 random writes with no overlap, three browsers in CI, releases that roll back, a non-root image, a stable instance deployed by tag | agents; owner (a server) | not started | |
-| C2 | 15 Jan, then 31 Mar | **The legal review stops being an open question.** By 15 January it is commissioned, or this page says it will not be and what stays off. By 31 March the reviewed texts are applied | owner; legal | not started | |
+| C1 | 31 Mar | **The base holds real data.** A restore rehearsed every week, a nightly storm of 10,000 random writes with no overlap, three browsers in CI, releases that roll back, a non-root image, a stable instance deployed by tag. Amended 2026-12-03: the nightly storm, the three browsers and the rollback no longer keep real data out; they are [pilot goals](#pilot-goals). The commitment and its date do not change | agents; owner (a server) | not started | |
+| C2 | 15 Jan, then 31 Mar | **The legal review stops being an open question.** By 15 January it is commissioned, or this page says it will not be and what stays off. By 31 March the reviewed texts are applied. Amended 2026-12-03: no professional review will be commissioned, so there are no reviewed texts to apply. Notices are written from the law and the data protection agency's guidance. Off: health data with real guests, reminders and review requests, marketing capture, the consent question and the link in the confirmation email | owner | cut | |
 | C3 | 1 Mar to 30 Apr | **The Double-Booking Trial**, with results and a load measurement published by 15 May | C1; owner (rules) | not started | |
 | C4 | 31 Mar, then 30 Jun | **Remote MCP, complete** (#370, #371, #67), with venue isolation tested over `/mcp`. By 30 June a client we do not own completes a booking | agents; a third party | in progress | part 1 is merged, off by default |
-| C5 | 30 Jun | **First Service.** One restaurant, four weeks alone after two in parallel, no double booking, and a public incident report | legal; a venue | waiting on someone | |
-| C6 | 30 Jun, then 30 Sep | **Contract 1.0 and the conformance kit.** A versioned contract with a changelog and a written policy on breaking changes, and one command that runs the cases against any URL. By 30 September a third party passes it without help | agents; legal; a third party | not started | |
+| C5 | 30 Jun | **First Service.** One restaurant, four weeks alone after two in parallel, no double booking, and a public incident report | a venue | waiting on someone | |
+| C6 | 30 Jun, then 30 Sep | **Contract 1.0 and the conformance kit.** A versioned contract with a changelog and a written policy on breaking changes, and one command that runs the cases against any URL. By 30 September a third party passes it without help | agents; a third party | not started | |
 | C7 | 30 Jun and 15 Dec | **Outside people.** 10 credited by 30 June, 25 by 15 December, and a second regular reviewer. All year: a first answer from a person within 48 hours, measured and published | contributors; owner | not started | |
-| C8 | 30 Sep | **Three venues, and Without the Author.** Also a written decision on a managed cloud, with the real costs of the pilots | venues; a third party; legal | not started | |
+| C8 | 30 Sep | **Three venues, and Without the Author.** Also a written decision on a managed cloud, with the real costs of the pilots | venues; a third party | not started | |
 | C9 | 30 Sep | **An outside security review** with a public report. Paid if there is budget, an open peer review if not. We will say which | a third party; owner | not started | |
 | C10 | 15 Dec | **Ten venues, and beta** only if every beta criterion below is true at once | all of the above | not started | |
 
@@ -62,7 +62,7 @@ The board is updated on the first Monday of each month, and ten days after each 
 
 Until the end of 2026. Goal: take the decisions the year hangs on, and open the kitchen to contributors.
 
-- **The legal review package.** Done when a reviewer has one package with closed questions and three fixed-price quotes are requested. Blocked on: owner.
+- **Guest notices written from the law.** Done when each notice a guest reads follows the Spanish agency's layered table and cites its source. Blocked on: nothing.
 - **A server for the stable instance.** Done when a host apart from the demo is ready to run tagged releases. Blocked on: owner.
 - **Timeouts and errors that fail safely.** Done when a stuck transaction cannot hold a venue's writes without limit, and an unexpected error answers in the contract's error format. Blocked on: nothing.
 - **Remote MCP, part 2: grants and the consent screen** (#370). Blocked on: nothing.
@@ -75,7 +75,7 @@ Until the end of 2026. Goal: take the decisions the year hangs on, and open the 
 
 - **The Saturday Gate, technical part** (C1). See [the gate](#the-saturday-gate). Blocked on: owner, for a server.
 - **Remote MCP, part 3** (#371, #67). Blocked on: nothing.
-- **Reviewed texts applied** (C2): the link in the confirmation email and the consent question (ADR-0017 stages 8 and 11), so that C43, C44, C50, C51, C55 and C70 pass. Blocked on: legal.
+- **The guest is informed.** Done when the widget shows who the controller is, how to reach them and their privacy notice. The link in the confirmation email (ADR-0017 stage 8) is undecided and the consent question (stage 11) is not being built, so C43, C44, C50, C51, C55 and C70 stay partial. Blocked on: nothing.
 - **A trust page.** The guest data model, retention, erasure, processors, known gaps and the legal status of each text, each with a link to its test or its date. Blocked on: nothing.
 - **Move a booking to another date.** Done when staff and integrators change a booking's date and time without cancelling it, and C83 to C92 pass. The API moves a booking, checks a move before it is sent and keeps its history, and C83 to C92 pass ([ADR-0028](docs/adr/0028-move-a-reservation.md)). The staff app moves a booking from its agenda. Left: the MCP tools. Blocked on: nothing.
 - **A guest screen in the staff app** (#374). Blocked on: nothing.
@@ -84,14 +84,13 @@ Until the end of 2026. Goal: take the decisions the year hangs on, and open the 
 
 ### Second quarter of 2027: use it for real
 
-- **The pilot agreement, the rehearsal, and First Service** (C5). Blocked on: legal, a venue.
+- **The pilot agreement, the rehearsal, and First Service** (C5). Blocked on: a venue.
 - **A CSV importer**, built from the pilot's real file. Blocked on: a venue.
-- **Contract 1.0 and the conformance kit** (C6). Blocked on: nothing for the kit; legal for the last partial cases.
+- **Contract 1.0 and the conformance kit** (C6). Blocked on: nothing for the kit; an owner decision for the last partial cases.
 - **An availability target for the stable instance:** 99.5% a month, measured from outside, with a public status page. Blocked on: nothing.
-- **Reminder and reconfirmation, built and off** (#375), with consent checks and STOP handling. Blocked on: legal, to turn it on.
 - **Reports, first version:** covers, no-shows, cancellations, source and lead time, with CSV export. Blocked on: nothing.
-- **The public waitlist, ready to turn on.** It is built and off by default; the table-ready notice is #376. Blocked on: legal.
-- **A decision record on payments.** Blocked on: owner, legal.
+- **The public waitlist, ready to turn on.** It is built and off by default. It gets turned on in the demo, and its required consent box becomes information next to the button; the table-ready notice is #376. Blocked on: nothing.
+- **A decision record on payments.** Blocked on: owner.
 - **An install and a restore done by someone else,** with their reports. Blocked on: a third party.
 
 From 1 July 2027 we start no new feature unless an identified venue or integrator asked for it. Reliability, security, tests, the contract and documentation are exempt.
@@ -105,9 +104,9 @@ From 1 July 2027 we start no new feature unless an identified venue or integrato
 - **A third party passes the conformance kit without help.** Blocked on: a third party.
 - **The outside security review** (C9). Blocked on: a third party.
 - **The managed cloud decision,** published on 30 September whatever it says. Blocked on: owner.
-- **Native review of the five machine-assisted widget catalogs** (ca, fr, de, it, pt) and an English email catalog. Blocked on: native reviewers, legal.
+- **Native review of the five machine-assisted widget catalogs** (ca, fr, de, it, pt) and an English email catalog. A faithful translation is enough to show a language; native review improves it. Catalan consumer law is an open risk. Blocked on: native reviewers for the review.
 - **Continuous archiving of the database.** Blocked on: nothing.
-- **A deposit taken with the venue's own payment account,** only if a venue in service asks for it. Blocked on: owner, legal, a venue.
+- **A deposit taken with the venue's own payment account,** only if a venue in service asks for it. Blocked on: owner, a venue.
 
 ### Fourth quarter of 2027: ten tables set
 
@@ -118,18 +117,20 @@ From 1 July 2027 we start no new feature unless an identified venue or integrato
 
 ## The Saturday Gate
 
-No real guest data enters any instance until all of this is true at once. It is a gate, not a date.
+No real guest data enters any instance until all of this is true at once. It is a gate, not a date. It was narrowed on 2026-12-03 to what the law asks, what security needs and the venue's export; the rest became [pilot goals](#pilot-goals).
 
-- **Technical.** An encrypted off-site backup and a weekly automated restore; adversarial race tests for the no-overlap rule and the overbooking ceiling; Chromium, WebKit and Firefox in CI; tagged, non-root images with a migration step of its own and a graceful shutdown; lock and statement timeouts; a readiness check that reaches the database; logs with no personal data, and an alert; a rate limit on writes made with a key; the [checklist before the first real venue](docs/hardening.md).
-- **Operational.** A pilot instance apart from the demo; no deploys from Thursday to Sunday; a printed service sheet before each shift; an outage drill run once with the staff; written support hours.
-- **Legal.** The review delivered and applied; a signed agreement that says who the controller and the processor are; the venue's privacy notice linked from the widget; a breach procedure, rehearsed.
-- **Product.** A booking can move to another date, and a venue can export everything it holds.
+- **Security.** An encrypted off-site backup and a weekly automated restore; adversarial race tests for the no-overlap rule and the overbooking ceiling; tagged, non-root images with a migration step of its own and a graceful shutdown; lock and statement timeouts; a readiness check that reaches the database; logs with no personal data, and an alert; a rate limit on writes made with a key; a pilot instance apart from the demo; the [checklist before the first real venue](docs/hardening.md).
+- **Legal.** The guest is told who the controller is, how to reach them and where the privacy notice is ([GDPR art. 13](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807)); when we host a venue's data, a signed processor agreement (art. 28.3) on the European Commission's [standard clauses](https://www.boe.es/doue/2021/199/L00018-00030.pdf); a written breach procedure (art. 33); deletion that blocks the data, as [Spanish law](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673) asks (LOPDGDD art. 32), still to be designed; no health data. No professional has reviewed any of this, and we say so.
+- **Product.** A venue can export everything it holds. The law asks a processor to return or delete the data when the service ends (art. 28.3.g); making it a feature is our choice.
 
-Everything guest-facing is built off and turned on only with the review that covers it.
+A guest-facing feature ships with its notice, written from the law and the agency's guidance, with the source.
+
+### Pilot goals
+
+Goals for First Service, by 30 June 2027. They do not close the gate: Chromium, WebKit and Firefox in CI; a nightly storm of random writes; releases that roll back without restoring a dump; a printed service sheet before each shift; an outage drill run once with the staff; the breach procedure rehearsed; no deploys from Thursday to Sunday; written support hours; moving a booking to another date from every door (the MCP tools are left).
 
 ## Blocked on someone outside the code
 
-- **A legal review.** It unblocks six of the nine partial conformance cases, the public waitlist, reminders and any pilot. The briefs are written: [demo](docs/legal-review-demo.md), [waitlist](docs/legal-review-waitlist.md).
 - **A first venue.** Independent, one room, a paper book or a spreadsheet today, willing to keep two books for two weeks. The [founding-venues page](https://opencovers.dev/hoja-de-ruta/#locales-fundadores) explains how.
 - **Native reviewers** for Catalan, French, German, Italian and Portuguese.
 - **Someone to install it and restore it without us,** and to tell us where the guides fail.
@@ -145,11 +146,11 @@ For 2027:
 - **Launching or announcing a managed cloud.** [ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md) names it as the first paid offer and does not schedule it. In 2027 there is a free instance for up to ten founding venues and a written decision in September. What a venue needs to run a service stays free and open.
 - **"Payments available."** 2027 brings a decision record and, at most, one deposit with one willing venue.
 - **Guest marketing:** segments, campaigns, win-back, birthdays, surveys that route to reviews, gift cards. It conflicts with the rule of storing the minimum.
-- **Allergies and diet with real guests.** The owner decided on 2026-11-26 to build the field as a safety matter, behind a switch that is off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)). It is health data, so use with real guests waits for a legal opinion of its own.
+- **Allergies and diet with real guests.** The owner decided on 2026-11-26 to build the field as a safety matter, behind a switch that is off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)). It is health data, and since no legal opinion will be sought (2026-12-03) it stays off with real guests.
+- **Reminders and review requests.** Decided on 2026-12-03.
 - **Shared guests across venues, private dining, ticketed events.**
-- **Wallet passes, a theme registry, a PWA, plugins that run code, editable email templates.**
+- **Wallet passes, a theme registry, a PWA, plugins that run code, free-form email templates.** A venue fills its own footer and notice fields.
 - **Our own AI:** voice, no-show prediction, notes. The MCP door lets someone else's agent in.
-- **A language shown to real guests without a named native reviewer.**
 - **Redis, queues, Kubernetes, a high-availability database, an availability guarantee in a contract.**
 
 Not at all, because an open-source engine cannot or should not own them:
