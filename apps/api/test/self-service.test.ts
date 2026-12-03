@@ -816,7 +816,7 @@ describe("C49 and C50 email on guest writes", () => {
   it("sends a confirmation for a party change only, and a cancellation, none carrying the link", async () => {
     const v = await makeVenue({
       seats: [4, 4],
-      venue: { notificationsEnabled: true, noticeAddress: "venue@example.com", fromEmail: "venue@example.com" },
+      venue: { notificationsEnabled: true, noticeAddress: "venue@example.com", fromEmail: "venue@example.com", resendApiKey: "re_test" },
     });
     const a = await book(v);
     await modify(a.token, { version: 1, commentary: "note only" });

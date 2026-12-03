@@ -291,7 +291,7 @@ describe("the date rules apply to the night of the time, as on a create (C98, C1
 
 describe("the emails of a booking after midnight (C98)", () => {
   it("name the calendar date, and the calendar file starts on it", async () => {
-    const v = await makeVenue({ venue: { notificationsEnabled: true } });
+    const v = await makeVenue({ venue: { notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.invalid" } });
     mail.length = 0;
     expect((await book(v, SUNDAY, "00:30", "night@example.com")).status).toBe(200);
     await vi.waitFor(() => expect(mail.some((m) => m[2] === "night@example.com")).toBe(true));

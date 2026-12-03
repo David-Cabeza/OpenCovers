@@ -21,7 +21,7 @@ import { createReservation } from "../src/lib/reservations";
 async function seedVenue(venueId: string, notificationsEnabled = false) {
   await db
     .insert(venues)
-    .values({ id: venueId, timezone: "Europe/Madrid", notificationsEnabled })
+    .values({ id: venueId, timezone: "Europe/Madrid", notificationsEnabled, resendApiKey: "re_test", fromEmail: "venue@example.invalid" })
     .onConflictDoNothing();
   await db
     .insert(services)

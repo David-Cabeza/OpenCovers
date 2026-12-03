@@ -552,7 +552,7 @@ describe("C86 only a booked reservation moves", () => {
   });
 
   it("moves a reservation whose guest data was erased, and sends no email", async () => {
-    await config({ notificationsEnabled: true });
+    await config({ notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.invalid" });
     const r = await booked({ guest: { name: "Eva", contact: "eva@example.com" } });
     await settled();
     const erased = await post("/erasure", { guestId: r.guest.guestId }, undefined, ADMIN);
@@ -701,7 +701,7 @@ describe("C90 the email after a change", () => {
   }
 
   it("is sent once for a change of date, time or party size, with the version as SEQUENCE", async () => {
-    await config({ notificationsEnabled: true });
+    await config({ notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.invalid" });
     const r = await booked({ guest, tables: ["c"] });
     await settled();
     const calendar = (m: unknown[]) =>
@@ -719,7 +719,7 @@ describe("C90 the email after a change", () => {
   });
 
   it("is not sent for tables, zone, other fields or a refusal", async () => {
-    await config({ notificationsEnabled: true });
+    await config({ notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.invalid" });
     const r = await booked({ guest, tables: ["a"] });
     expect(await mailed(r.id, { tables: ["b"] })).toEqual({ status: 200, version: 2, emails: 0 });
     expect(await mailed(r.id, { zone: "terrace" })).toEqual({ status: 200, version: 3, emails: 0 });

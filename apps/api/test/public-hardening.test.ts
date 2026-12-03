@@ -150,7 +150,7 @@ async function confirmations(id: string) {
     .where(and(eq(sentEmails.reservationId, id), eq(sentEmails.kind, "confirmation"), gt(sentEmails.version, 1)));
 }
 
-const mailing = { notificationsEnabled: true, noticeAddress: "venue@example.com", fromEmail: "venue@example.com" };
+const mailing = { notificationsEnabled: true, noticeAddress: "venue@example.com", fromEmail: "venue@example.com", resendApiKey: "re_test" };
 
 describe("guest modify emails are capped per reservation", () => {
   it("sends one confirmation for ten party toggles inside the window, and every modify succeeds", async () => {

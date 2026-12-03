@@ -30,3 +30,12 @@ A venue's mail leaves through its own Resend key or, without one, through the in
 - Returning the sender address in use: for a venue on the instance's account it would publish the instance's address to every key of the venue.
 - A separate route: the mail settings are part of the configuration.
 - Letting the client derive it from `resendConfigured`: it cannot see the instance's settings, and a demo sandbox ignores the stored key.
+
+## Amendment 2026-12-03: what `sent_emails` records
+
+`sent_emails` is read only by the engine: one send per reservation, kind and version, the limit on a guest's own changes (C61) and the limits of the lost-link resend (C51). No route returns it. It got a row for a mail that found no account, and a demo sandbox's resend to an address it may not mail rotated the link and spent a resend.
+
+1. **No account or no permitted recipient, no row.** Both are checked before anything is claimed or rotated (C112).
+2. **A claim stays when the provider fails.** The two limited sends are claimed before the request. A timeout or a lost answer does not prove that nothing left, so releasing the claim could pass a limit and send twice. Their rows mean an attempt, not a delivery.
+
+Not done: a status column (claimed, sent, failed). It needs a migration, the limits would count every status, and nothing reads it. Rows written before this amendment stay, since a false one cannot be told from a true one.

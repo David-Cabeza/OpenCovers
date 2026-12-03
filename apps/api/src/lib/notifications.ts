@@ -10,6 +10,7 @@ import { loggable } from "./loggable";
 import { getOnlineBooking } from "./online-booking";
 import { buildEmail, sendEmail, type EmailKind } from "./mailer";
 import { formatTime } from "./time";
+import { venueSender } from "./venue";
 
 export type Db = NodePgDatabase<typeof schema>;
 
@@ -71,6 +72,11 @@ export async function notifyReservation(
         .limit(1)
     )[0];
     if (already) return;
+    // Before the claim and the row below: a mail with no account to leave from is not recorded and uses up no limit.
+    if (!(await venueSender(db, venueId, venue))) {
+      console.warn(`notification ${kind} not sent: missing Resend API key or from address`);
+      return;
+    }
     if (guestModify && !(await claimGuestModify(db, venueId, reservationId, version))) return;
 
     const online = await getOnlineBooking(db, venueId);

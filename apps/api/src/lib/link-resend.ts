@@ -87,6 +87,8 @@ export async function resendLinks(db: Db, { venue, settings }: PublicVenue, emai
       let to = "";
       let textLocale: string | null = null;
       for (const row of matched.filter((r) => r.sent < LINK_RESEND.perReservation).slice(0, LINK_RESEND.perEmail)) {
+        // A sandbox mails only its owner (ADR-0022). A booking it may not mail keeps its link and its resends.
+        if (!(await mayEmail(tx, venue.id, row.contact.trim()))) continue;
         const link = await rotateLink(tx, venue.id, row.id);
         if (!link) continue;
         await tx
@@ -106,7 +108,6 @@ export async function resendLinks(db: Db, { venue, settings }: PublicVenue, emai
       return lines.length > 0 ? { to, lines, textLocale } : null;
     });
     if (!mail) return;
-    if (!(await mayEmail(db, venue.id, mail.to))) return;
     const { subject, text, html } = buildLinkEmail(mail.lines, resolveEmailLocale(mail.textLocale, settings.locale), emailVenue(venue, settings.theme));
     const identity = await mailIdentity(db, venue.id, venue);
     await sendEmail(identity.apiKey, identity.from, mail.to, subject, text, html);
