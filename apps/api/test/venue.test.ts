@@ -51,6 +51,7 @@ describe("venue config and erasure", () => {
         noticeAddress: "owner@example.com",
         notificationsEnabled: false,
         resendConfigured: false,
+        mailSender: "none",
         fromEmail: "",
         slotIntervalMinutes: 15,
         leadTimeMinutes: 0,
@@ -64,8 +65,8 @@ describe("venue config and erasure", () => {
         retentionDays: 400,
         dietaryEnabled: false,
         dietaryValuesHidden: false,
-        contractVersion: "0.4.0",
-        capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true },
+        contractVersion: "0.5.0",
+        capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true },
       },
     });
 
@@ -121,6 +122,7 @@ describe("venue config and erasure", () => {
       noticeAddress: "",
       notificationsEnabled: false,
       resendConfigured: false,
+      mailSender: "none",
       fromEmail: "",
       slotIntervalMinutes: 15,
       leadTimeMinutes: 0,
@@ -134,8 +136,8 @@ describe("venue config and erasure", () => {
       retentionDays: 400,
       dietaryEnabled: false,
       dietaryValuesHidden: false,
-      contractVersion: "0.4.0",
-      capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true },
+      contractVersion: "0.5.0",
+      capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true },
     });
 
     const again = await erase(db, "erase", "carlos@example.com");

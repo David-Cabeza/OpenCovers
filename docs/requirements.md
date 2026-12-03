@@ -206,6 +206,14 @@ Built in the engine and HTTP API, not yet in the MCP tools or the staff app ([AD
 
 Acceptance: conformance case C82.
 
+### REQ-N9 The venue knows which account sends its mail
+
+A guest email is sent for the venue, so the venue can read whose mail account sends it: its own, the instance's, or none because nothing would be sent. The answer follows the same rules as the send and shows no key and no account address ([ADR-0038](adr/0038-the-config-says-which-mail-account-sends.md)).
+
+Acceptance: conformance case C112.
+
+Status: partial. The engine and the contract are built and tested. The staff app does not show it yet.
+
 ## Erasure
 
 ### REQ-E1 Erasure by id or principal
@@ -429,3 +437,4 @@ The conformance cases are the acceptance tests for the contract. The first set:
 - C58: every reservation and waitlist write sent twice, or concurrently, with one `Idempotency-Key` returns the same answer and writes once, keys are scoped to the venue, a key reused for another write fails, a failed write keeps no key, and every MCP write tool sends the caller's `idempotencyKey` unchanged.
 - C59: seat requests for one waitlist entry sent concurrently with different keys seat it once, the others fail with `invalid_transition`, and the entry and the walk-in change together.
 - C111: a venue admin's staff session sets `retentionDays` from 30 to 1095, a key that sends another value gets `forbidden` and changes nothing, each change leaves an audit row, the audit log is never kept for less than 400 days, and a save made during a retention run binds every step after its answer.
+- C112: the config reads which mail account the venue's mail leaves through, the venue's, the instance's or none, as a send would resolve it, without a key or an address.

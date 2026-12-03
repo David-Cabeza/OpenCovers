@@ -66,9 +66,23 @@ export interface LinkLine {
   url: string;
 }
 
+/**
+ * What `sendEmail` sends with, and whose Resend account that is: the one of `apiKey`, else the instance's. The key and
+ * the sender address fall back to the environment each on its own. Null when either is missing and nothing is sent.
+ */
+export function resolveSender(
+  apiKey: string | null,
+  from: string,
+): { account: "venue" | "instance"; key: string; from: string } | null {
+  const key = apiKey || RESEND_API_KEY;
+  const fromAddress = from || RESEND_FROM_EMAIL;
+  if (!key || !fromAddress) return null;
+  return { account: apiKey ? "venue" : "instance", key, from: fromAddress };
+}
+
 /** Whether `sendEmail` would reach Resend for a venue, rather than skip with a warning. */
 export function canSendEmail(apiKey: string | null, from: string): boolean {
-  return Boolean((apiKey || RESEND_API_KEY) && (from || RESEND_FROM_EMAIL));
+  return resolveSender(apiKey, from) !== null;
 }
 
 export async function sendEmail(
@@ -80,9 +94,8 @@ export async function sendEmail(
   html?: string,
   attachments: readonly EmailAttachment[] = [],
 ): Promise<void> {
-  const key = apiKey || RESEND_API_KEY;
-  const fromAddress = from || RESEND_FROM_EMAIL;
-  if (!key || !fromAddress) {
+  const sender = resolveSender(apiKey, from);
+  if (!sender) {
     console.warn("email not sent: missing Resend API key or from address");
     return;
   }
@@ -91,10 +104,10 @@ export async function sendEmail(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
+        Authorization: `Bearer ${sender.key}`,
       },
       body: JSON.stringify({
-        from: fromAddress,
+        from: sender.from,
         to: [to],
         subject,
         text,
