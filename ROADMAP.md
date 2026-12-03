@@ -46,7 +46,7 @@ States: not started, in progress, waiting on someone, at risk, met, missed, cut.
 | # | By | Commitment | Depends on | State | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | C1 | 31 Mar | **The base holds real data.** A restore rehearsed every week, a nightly storm of 10,000 random writes with no overlap, three browsers in CI, releases that roll back, a non-root image, a stable instance deployed by tag. Amended 2026-12-03: the nightly storm, the three browsers and the rollback no longer keep real data out; they are [pilot goals](#pilot-goals). The commitment and its date do not change | agents; owner (a server) | not started | |
-| C2 | 15 Jan, then 31 Mar | **The legal review stops being an open question.** By 15 January it is commissioned, or this page says it will not be and what stays off. By 31 March the reviewed texts are applied. Amended 2026-12-03: no professional review will be commissioned, so there are no reviewed texts to apply. Notices are written from the law and the data protection agency's guidance. Off: health data with real guests, reminders and review requests, marketing capture, the consent question and the link in the confirmation email | owner | cut | |
+| C2 | 15 Jan, then 31 Mar | **The legal review stops being an open question.** By 15 January it is commissioned, or this page says it will not be and what stays off. By 31 March the reviewed texts are applied. Amended 2026-12-03: no professional review will be commissioned, so there are no reviewed texts to apply. Notices are written from the law and the data protection agency's guidance. Off: health data with real guests, review requests, marketing capture, the consent question, the link in the confirmation email and, for now, reminders | owner | cut | |
 | C3 | 1 Mar to 30 Apr | **The Double-Booking Trial**, with results and a load measurement published by 15 May | C1; owner (rules) | not started | |
 | C4 | 31 Mar, then 30 Jun | **Remote MCP, complete** (#370, #371, #67), with venue isolation tested over `/mcp`. By 30 June a client we do not own completes a booking | agents; a third party | in progress | part 1 is merged, off by default |
 | C5 | 30 Jun | **First Service.** One restaurant, four weeks alone after two in parallel, no double booking, and a public incident report | a venue | waiting on someone | |
@@ -88,6 +88,7 @@ Until the end of 2026. Goal: take the decisions the year hangs on, and open the 
 - **A CSV importer**, built from the pilot's real file. Blocked on: a venue.
 - **Contract 1.0 and the conformance kit** (C6). Blocked on: nothing for the kit; an owner decision for the last partial cases.
 - **An availability target for the stable instance:** 99.5% a month, measured from outside, with a public status page. Blocked on: nothing.
+- **Reminder and reconfirmation, built and off** (#375), with consent checks and STOP handling. Not being built now (2026-12-03). Blocked on: owner.
 - **Reports, first version:** covers, no-shows, cancellations, source and lead time, with CSV export. Blocked on: nothing.
 - **The public waitlist, ready to turn on.** It is built and off by default. It gets turned on in the demo, and its required consent box becomes information next to the button; the table-ready notice is #376. Blocked on: nothing.
 - **A decision record on payments.** Blocked on: owner.
@@ -147,7 +148,6 @@ For 2027:
 - **"Payments available."** 2027 brings a decision record and, at most, one deposit with one willing venue.
 - **Guest marketing:** segments, campaigns, win-back, birthdays, surveys that route to reviews, gift cards. It conflicts with the rule of storing the minimum.
 - **Allergies and diet with real guests.** The owner decided on 2026-11-26 to build the field as a safety matter, behind a switch that is off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)). It is health data, and since no legal opinion will be sought (2026-12-03) it stays off with real guests.
-- **Reminders and review requests.** Decided on 2026-12-03.
 - **Shared guests across venues, private dining, ticketed events.**
 - **Wallet passes, a theme registry, a PWA, plugins that run code, free-form email templates.** A venue fills its own footer and notice fields.
 - **Our own AI:** voice, no-show prediction, notes. The MCP door lets someone else's agent in.
