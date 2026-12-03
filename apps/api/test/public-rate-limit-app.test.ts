@@ -42,7 +42,7 @@ beforeAll(async () => {
     sql`TRUNCATE TABLE events, tombstones, idempotency_keys, table_allocations, reservations, guests, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
   );
   for (const id of ["rl-a", "rl-b", "rl-c", "rl-d"]) {
-    await db.insert(venues).values({ id, name: id, timezone: "Europe/Madrid" });
+    await db.insert(venues).values({ enabled: true, id, name: id, timezone: "Europe/Madrid" });
     await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
     await db.insert(tables).values([1, 2, 3, 4].map((i) => ({ id: `${id}-t${i}`, venueId: id, name: `T${i}`, seats: 4 })));
     await addKey(db, `${id}-admin`, `admin-${id}`, [id], "admin");

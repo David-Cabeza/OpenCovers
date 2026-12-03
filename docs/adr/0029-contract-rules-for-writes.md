@@ -1,6 +1,6 @@
 # ADR-0029: Contract rules for writes
 
-- Status: Accepted (rule (a) built for staff reservation and waitlist writes; rules (b), (c) and (d) not built)
+- Status: Accepted (rule (a) built for staff reservation and waitlist writes; rule (d) built with its first capability, [ADR-0035](0035-a-venue-that-does-not-accept-bookings.md); rules (b) and (c) not built)
 - Date: 2026-11-26
 - Deciders: David Cabeza (owner)
 
@@ -44,9 +44,10 @@ Not built: the same rule for `PUT /config` (a read-only field is accepted only w
 - A waitlist add also returns the new `entry`, next to `entries`.
 - Erasure, the link resend and the link reissue keep their own answers.
 
-### (d) The venue's configuration declares what it supports. Not built
+### (d) The venue's configuration declares what it supports. Built as C97, with one capability
 
 - `GET /v1/venues/{venueId}/config` reads `contractVersion` and a short `capabilities` object, read-only, each tied to a conformance case. `dietaryEnabled` keeps its name.
+- The first capability is `enforcesEnabled` (C108, [ADR-0035](0035-a-venue-that-does-not-accept-bookings.md)). It was added where an older engine fails silently: it books with `enabled` false.
 - Each value says what the instance supports and the venue has turned on. What a role may do stays `forbidden`.
 - A capability exists only where a client must know before it asks, or where the failure would be silent.
 

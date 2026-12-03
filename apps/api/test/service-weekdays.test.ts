@@ -19,7 +19,7 @@ let counter = 0;
 type Reason = { code: string; message: string; details: Record<string, unknown> };
 
 async function seedVenue(id: string, timezone: string, svc: Record<string, unknown>[], seats = [4]) {
-  await db.insert(venues).values({ id, timezone, name: `Venue ${id}` });
+  await db.insert(venues).values({ enabled: true, id, timezone, name: `Venue ${id}` });
   if (svc.length > 0) {
     await db.insert(services).values(svc.map((s) => ({ venueId: id, ...s })) as (typeof services.$inferInsert)[]);
   }

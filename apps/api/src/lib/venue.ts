@@ -23,13 +23,23 @@ import { normalizeContact, venueCountry } from "./contact";
 import { forgetMergeState, lockReservations, movedAtMerge } from "./guests";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
-import { boundLockWaits, isLockFailure, lockOverbooking, sha256Hex } from "./reservations";
+import { boundLockWaits, isLockFailure, lockAcceptingOff, lockOverbooking, sha256Hex } from "./reservations";
 import { deleteLinks } from "./self-service";
 import { nightOf, normalizeMinute, serviceWindow, toMinutes } from "./time";
 import type { TurnTime } from "./turn-times";
 
 export type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
+const SUPPORT = {
+  /** The `info.version` of docs/contract/openapi.yaml. */
+  contractVersion: "0.2.0",
+  capabilities: {
+    /** `enabled: false` refuses new bookings from keys and guests (C108). */
+    enforcesEnabled: true,
+  },
+} as const;
 
 export interface VenueConfig {
   enabled: boolean;
@@ -51,6 +61,8 @@ export interface VenueConfig {
   dietaryEnabled: boolean;
   /** Read only: values of this venue's current and upcoming bookings exist and no read returns them (C82). */
   dietaryValuesHidden: boolean;
+  contractVersion: (typeof SUPPORT)["contractVersion"];
+  capabilities: (typeof SUPPORT)["capabilities"];
 }
 
 /** Advice in the answer of a config save. It never stops the save (C99). */
@@ -114,6 +126,7 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     dayChangeTime: venue.dayChangeTime,
     dietaryEnabled: dietaryEnabled(),
     dietaryValuesHidden: await dietaryValuesHidden(db, venueId, venue),
+    ...SUPPORT,
   };
 }
 
@@ -152,7 +165,9 @@ export async function setConfig(
     const enabled = input.enabled ?? venue.enabled;
     const noticeAddress =
       input.noticeAddress !== undefined ? input.noticeAddress : venue.noticeAddress;
-    if (enabled && noticeAddress === "") {
+    // C6: turning the venue on needs a notice address, and so does keeping one that is on. A venue already on without
+    // one, as an upgrade can leave it (C108), saves its other settings.
+    if (enabled && noticeAddress === "" && !(venue.enabled && venue.noticeAddress === "")) {
       return { ok: false, code: "notice_address_required" };
     }
     const slotIntervalMinutes = input.slotIntervalMinutes ?? venue.slotIntervalMinutes;
@@ -175,6 +190,11 @@ export async function setConfig(
           ? null
           : input.resendApiKey
         : venue.resendApiKey;
+    // C108: the bookings from outside that read the switch as on commit before the save that turns it off.
+    if (venue.enabled && !enabled) {
+      await boundLockWaits(tx);
+      await lockAcceptingOff(tx, venueId);
+    }
     // C24: a write that counted under the old ceiling commits before the new one does. The wait is bounded, so a
     // change that gives up lets the bookings queued behind it go on.
     if (overbookingCeiling !== venue.overbookingCeiling) {
@@ -226,6 +246,7 @@ export async function setConfig(
         dayChangeTime,
         dietaryEnabled: dietaryEnabled(),
         dietaryValuesHidden: await dietaryValuesHidden(tx, venueId, { timezone: venue.timezone, dayChangeTime }),
+        ...SUPPORT,
       },
     };
   });

@@ -50,7 +50,7 @@ async function makeVenue(
 ): Promise<Venue> {
   venueCount += 1;
   const id = `zn-${venueCount}`;
-  await db.insert(venues).values({ id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", slotIntervalMinutes: 60,
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", slotIntervalMinutes: 60,
     // Every booking lasts one slot, so a hold at one time never touches the next.
     turnTimes: [{ upTo: 1000, minutes: 60 }],
   });

@@ -110,6 +110,12 @@ Built in the HTTP API ([ADR-0028](adr/0028-move-a-reservation.md)). Staff and in
 
 Acceptance: conformance cases C83 to C92.
 
+### REQ-B10 A venue that is not accepting
+
+While a venue is not accepting reservations, no new reservation reaches it from an API key or a guest, and the venue's staff keep booking. Reservations already made stay manageable. The transaction that books decides it.
+
+Acceptance: conformance cases C97 and C108.
+
 ## Guest and client
 
 ### REQ-G1 Minimum data
@@ -152,7 +158,7 @@ Acceptance: conformance cases C56 and C57. No stored entry, audit row or respons
 
 The venue's notice address is required to turn the engine on and cannot be cleared while the engine is on.
 
-Acceptance: turning on without an address fails, clearing the address while on fails, and a venue already on without one stays on.
+Acceptance: turning on without an address fails, clearing the address while on fails, and a venue already on without one stays on and saves its other settings.
 
 ### REQ-N2 Confirmation and reminder
 

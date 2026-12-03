@@ -45,7 +45,7 @@ export async function makeVenue(options: VenueOptions = {}): Promise<Venue> {
   venueCount += 1;
   const id = `${options.prefix ?? "wl"}-${venueCount}`;
   const name = `Casa Espera ${venueCount}`;
-  await db.insert(venues).values({ id, name, timezone: TZ, ...MAILING, ...options.venue });
+  await db.insert(venues).values({ enabled: true, id, name, timezone: TZ, ...MAILING, ...options.venue });
   for (const s of options.services ?? [{ name: "dinner", openStart: "20:00", openEnd: "23:00" }]) {
     await db.insert(services).values({ venueId: id, ...s });
   }

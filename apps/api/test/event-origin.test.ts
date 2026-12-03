@@ -27,7 +27,7 @@ beforeAll(async () => {
   await db.execute(
     sql`TRUNCATE TABLE events, tombstones, idempotency_keys, table_allocations, reservations, guests, guest_blocklist, grants, api_keys, services, tables, venue_online_booking, venue_memberships, session, account, verification, "user", venues RESTART IDENTITY CASCADE`,
   );
-  await db.insert(venues).values({ id: VENUE, name: "Casa", timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: VENUE, name: "Casa", timezone: "Europe/Madrid" });
   await db.insert(services).values({ venueId: VENUE, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values(
     Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, venueId: VENUE, name: `T${i}`, seats: 4 })),

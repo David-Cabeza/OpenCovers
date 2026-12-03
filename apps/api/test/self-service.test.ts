@@ -57,7 +57,7 @@ async function makeVenue(
 ): Promise<Venue> {
   venueCount += 1;
   const id = `ss-${venueCount}`;
-  await db.insert(venues).values({ id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...opts.venue });
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...opts.venue });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   const seats = opts.seats ?? [4];
   await db.insert(tables).values(seats.map((s, i) => ({ id: `${id}-t${i}`, venueId: id, name: `T${i}`, seats: s })));

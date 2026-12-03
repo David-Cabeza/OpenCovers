@@ -42,6 +42,7 @@ beforeEach(async () => {
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guests, guest_blocklist, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
   );
   await db.insert(venues).values({
+    enabled: true,
     id: VENUE,
     name: "Casa Move",
     timezone: TZ,
@@ -565,7 +566,7 @@ describe("C86 only a booked reservation moves", () => {
   it("refuses a read key and does not find another venue's reservation", async () => {
     const r = await booked();
     expect((await post(`/reservations/${r.id}/modify`, { date: SUN, version: 1 }, undefined, READER)).body.code).toBe("forbidden");
-    await db.insert(venues).values({ id: "other", timezone: TZ });
+    await db.insert(venues).values({ enabled: true, id: "other", timezone: TZ });
     await addKey(db, "other-writer", "other", ["other"], "write");
     const res = await post(`/reservations/${r.id}/modify`, { date: SUN, version: 1 }, undefined, "other-writer", "other");
     expect(res.body.code).toBe("reservation_not_found");

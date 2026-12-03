@@ -38,7 +38,7 @@ let keyCount = 0;
 /** Dinner for parties of up to 6, one table for 4 in the room and one for 2 on the terrace. */
 async function seedVenue(settings: Partial<typeof venues.$inferInsert> = {}) {
   const venueId = `placement-${++venueCount}`;
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", ...settings });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid", ...settings });
   await db.insert(services).values({ venueId, name: "dinner", openStart: "19:00", openEnd: "23:00", maxPartySize: 6 });
   await db.insert(tables).values([
     { id: "1", venueId, name: "T1", seats: 4, zone: "Room" },

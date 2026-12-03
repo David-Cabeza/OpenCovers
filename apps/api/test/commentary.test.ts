@@ -45,7 +45,7 @@ beforeAll(async () => {
   await db.execute(
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
-  await db.insert(venues).values({ id: VENUE, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: VENUE, timezone: "Europe/Madrid" });
   await db
     .insert(services)
     .values([{ venueId: VENUE, name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
@@ -248,7 +248,7 @@ describe("booking note by status", () => {
 
 describe("booking note retention", () => {
   it("anonymises an old reservation that holds only a note", async () => {
-    await db.insert(venues).values({ id: "commentary-old", timezone: "Europe/Madrid" });
+    await db.insert(venues).values({ enabled: true, id: "commentary-old", timezone: "Europe/Madrid" });
     await db
       .insert(services)
       .values([{ venueId: "commentary-old", name: "all", openStart: "00:00", openEnd: "24:00" }]);

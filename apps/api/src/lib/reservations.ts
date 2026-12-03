@@ -23,7 +23,7 @@ import { sandboxGuestsFull, sandboxReservationsFull } from "../demo/limits";
 import { demoMode } from "../demo/settings";
 import { appendEvents, changedFields, type Placement } from "./events";
 import { claimKey } from "./idempotency";
-import type { Origin } from "./origin";
+import { isKeyOrigin, type Origin } from "./origin";
 import { ratingColumns, type Rating } from "./rating";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
@@ -260,6 +260,11 @@ export type Reason =
       details: { maxActivePerGuestPerDay: number };
     }
   | {
+      code: "venue_not_accepting";
+      message: string;
+      details: Record<string, never>;
+    }
+  | {
       code: "party_size_too_large";
       message: string;
       details: { partySize: number; largestParty: number; zone?: string };
@@ -307,6 +312,7 @@ export type WriteErrorCode =
   | "online_booking_limit"
   | "booking_declined"
   | "venue_not_found"
+  | "venue_not_accepting"
   | "self_service_link_invalid"
   | "self_service_closed"
   | "reservation_changed"
@@ -384,6 +390,37 @@ async function lockPlanner(tx: DbTx, venueId: string) {
  */
 export async function lockOverbooking(tx: DbTx, venueId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`overbooking:${venueId}`}, 0))`);
+}
+
+const acceptingLock = (venueId: string) => sql`hashtextextended(${`accepting:${venueId}`}, 0)`;
+
+/**
+ * For the config write that turns `venues.enabled` off (C108). It waits for the bookings that already read the switch
+ * as on, so none of them commits after the save answers. Held until the transaction ends.
+ * Lock order: after the venue row, before the overbooking lock.
+ */
+export async function lockAcceptingOff(tx: DbTx, venueId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(${acceptingLock(venueId)})`);
+}
+
+/**
+ * Reads `venues.enabled` under a shared lock held to commit, so the booking this transaction writes and the answer
+ * cannot disagree. Bookings share the lock and do not wait for each other.
+ * Lock order: after the idempotency key and a waitlist entry's row, before guest-day, the planner and overbooking.
+ */
+async function acceptsNewBookings(tx: DbTx, venueId: string): Promise<boolean> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(${acceptingLock(venueId)})`);
+  const [venue] = await tx.select({ enabled: venues.enabled }).from(venues).where(eq(venues.id, venueId));
+  return venue?.enabled === true;
+}
+
+/**
+ * What a new booking answers when the venue does not accept bookings (C108), or null for a writer the switch does not
+ * bind: a staff session, and the engine's own seeds. A guest reads what an unknown booking key reads.
+ */
+function notAcceptingCode(channel: Channel, origin: Origin | null | undefined) {
+  if (channel.kind === "public") return "venue_not_found";
+  return isKeyOrigin(origin) ? "venue_not_accepting" : null;
 }
 
 /**
@@ -1079,6 +1116,10 @@ export async function createReservation(
         const link = channel.kind === "public" ? await rotateLink(tx, venueId, existing.reservationId) : undefined;
         return { id: existing.reservationId, version: existing.version, selfServiceToken: link && link.token };
       }
+      // After the replay, so a key whose create succeeded answers it still. Before the slot's rules, so a venue that
+      // does not accept bookings says only that.
+      const closed = notAcceptingCode(channel, input.origin);
+      if (closed && !(await acceptsNewBookings(tx, venueId))) throw new ReservationError(closed);
       if (refusal || !service) throw new ReservationError(refusal ?? "outside_hours");
       // A demo sandbox has lower caps (ADR-0022), counted here under a per-venue lock so concurrent bookings cannot
       // pass the last free place. A replayed key replayed above. Skipped, with no query, unless DEMO_MODE=1: the API
@@ -2015,6 +2056,19 @@ function moveZone(moving: Moving, requested: string | undefined): string {
   return requested ?? moving.current.zone;
 }
 
+/**
+ * Whether a key's availability read must offer nothing, as its create would book nothing (C108). A read about moving a
+ * booking the venue holds answers as ever, because the modify does.
+ */
+const takesNoNewBooking = (venue: VenueRow, byKey: boolean, moving: Moving | undefined) =>
+  byKey && !venue.enabled && !moving;
+
+const NOT_ACCEPTING: Reason = {
+  code: "venue_not_accepting",
+  message: "The venue is not accepting bookings.",
+  details: {},
+};
+
 export async function getAvailability(
   db: Db,
   venueId: string,
@@ -2022,6 +2076,7 @@ export async function getAvailability(
   partySize: number,
   reservationId?: string,
   requestedZone?: string,
+  byKey = false,
 ): Promise<Record<string, AvailabilitySlot[]> | MovingError> {
   const venue = await venueOf(db, venueId);
   if (!venue) return {};
@@ -2030,9 +2085,10 @@ export async function getAvailability(
   const serviceRows = await db.select().from(services).where(eq(services.venueId, venueId));
   const zone = moving ? moveZone(moving, requestedZone) : "";
   const grid = await gridAvailability(db, venue, serviceRows, date, partySize, zone, moving);
+  const closed = takesNoNewBooking(venue, byKey, moving);
   const result: Record<string, AvailabilitySlot[]> = {};
   for (const [name, slots] of Object.entries(grid)) {
-    result[name] = slots.map((s) => ({ date: s.date, time: s.time, available: s.available, type: "free" }));
+    result[name] = slots.map((s) => ({ date: s.date, time: s.time, available: !closed && s.available, type: "free" }));
   }
   return result;
 }
@@ -2211,6 +2267,7 @@ export async function explainSlot(
   db: Db,
   venueId: string,
   query: { date: string; time: string; partySize: number; zone?: string; reservationId?: string },
+  byKey = false,
 ): Promise<Explanation | MovingError | null> {
   const venue = await venueOf(db, venueId);
   if (!venue) return null;
@@ -2219,15 +2276,17 @@ export async function explainSlot(
   if (typeof moving === "string") return moving;
   const serviceRows = await db.select().from(services).where(eq(services.venueId, venueId));
   const zone = moving ? moveZone(moving, query.zone) : (query.zone ?? "");
-  const reasons = await evaluateSlot(
+  const ruled = await evaluateSlot(
     db,
     venue,
     serviceRows,
     { date: query.date, time: query.time, partySize: query.partySize, zone },
     moving,
   );
+  const closed = takesNoNewBooking(venue, byKey, moving);
+  const reasons = closed ? [NOT_ACCEPTING, ...ruled] : ruled;
   const nearest: string[] = [];
-  if (reasons.length > 0) {
+  if (reasons.length > 0 && !closed) {
     const grid = await gridAvailability(db, venue, serviceRows, query.date, query.partySize, zone, moving);
     const asked = toMinutes(query.time);
     const times = new Set(

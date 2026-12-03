@@ -35,7 +35,7 @@ const park = { channel: "api" as const, actor: PARK };
 const jitter = { channel: "api" as const, actor: JITTER };
 
 async function seedVenue(venueId: string, tableCount = 12, extra: Partial<typeof venues.$inferInsert> = {}) {
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", ...extra });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid", ...extra });
   await db.insert(services).values([{ venueId, name: "all", openStart: "00:00", openEnd: "24:00" }]);
   await db
     .insert(tables)

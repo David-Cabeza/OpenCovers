@@ -43,7 +43,7 @@ let venueCount = 0;
 /** A venue with two-seat tables, by default "1" and "2", so a party of four needs both. */
 async function seedVenue(tableIds = ["1", "2"]): Promise<string> {
   const venueId = `overlap-race-${++venueCount}`;
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid" });
   await db.insert(services).values({ venueId, name: "dinner", openStart: "19:00", openEnd: "23:00" });
   await db.insert(tables).values(tableIds.map((id) => ({ id, venueId, name: `T${id}`, seats: 2 })));
   return venueId;

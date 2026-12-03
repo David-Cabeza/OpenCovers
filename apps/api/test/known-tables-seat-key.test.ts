@@ -34,7 +34,7 @@ beforeAll(async () => {
     sql`TRUNCATE TABLE waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
   for (const v of [A, B]) {
-    await db.insert(venues).values({ id: v, timezone: "Europe/Madrid" });
+    await db.insert(venues).values({ enabled: true, id: v, timezone: "Europe/Madrid" });
     await db.insert(services).values([{ venueId: v, name: "all", openStart: "00:00", openEnd: "24:00" }]);
     await db.insert(tables).values([
       { id: v === A ? "1" : "9", venueId: v, name: "T1", seats: 4 },

@@ -23,6 +23,8 @@ export const ERRORS = {
   no_suitable_table: { status: 409, retryable: false },
   table_required: { status: 409, retryable: false },
   invalid_transition: { status: 409, retryable: false },
+  // A new booking by a key at a venue whose `enabled` is off (C108).
+  venue_not_accepting: { status: 409, retryable: false },
   already_cancelled: { status: 409, retryable: false },
   notice_address_required: { status: 409, retryable: false },
   public_profile_incomplete: { status: 409, retryable: false },

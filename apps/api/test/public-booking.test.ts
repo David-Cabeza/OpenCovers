@@ -53,7 +53,7 @@ async function makeVenue(
   venueCount += 1;
   const id = `pub-${venueCount}`;
   const admin = `${id}-admin`;
-  await db.insert(venues).values({ id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...opts.venue });
+  await db.insert(venues).values({ enabled: true, id, name: `Casa ${venueCount}`, timezone: "Europe/Madrid", ...opts.venue });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   const seats = opts.seats ?? [4];
   if (seats.length > 0) {

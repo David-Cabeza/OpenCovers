@@ -63,6 +63,8 @@ describe("venue config and erasure", () => {
         dayChangeTime: "05:00",
         dietaryEnabled: false,
         dietaryValuesHidden: false,
+        contractVersion: "0.2.0",
+        capabilities: { enforcesEnabled: true },
       },
     });
 
@@ -130,6 +132,8 @@ describe("venue config and erasure", () => {
       dayChangeTime: "05:00",
       dietaryEnabled: false,
       dietaryValuesHidden: false,
+      contractVersion: "0.2.0",
+      capabilities: { enforcesEnabled: true },
     });
 
     const again = await erase(db, "erase", "carlos@example.com");

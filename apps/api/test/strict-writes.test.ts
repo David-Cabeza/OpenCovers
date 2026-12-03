@@ -28,7 +28,7 @@ beforeEach(async () => {
   await db.execute(
     sql`TRUNCATE TABLE events, tombstones, idempotency_keys, table_allocations, reservations, waitlist, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
-  await db.insert(venues).values({ id: VENUE, name: "Casa Strict", timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: VENUE, name: "Casa Strict", timezone: "Europe/Madrid" });
   await db.insert(services).values({ venueId: VENUE, name: "all", openStart: "00:00", openEnd: "23:59" });
   await db.insert(tables).values(["1", "2", "3"].map((id) => ({ id, venueId: VENUE, name: id, seats: 4 })));
   await addKey(db, KEY, "staff", [VENUE], "write");

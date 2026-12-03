@@ -27,6 +27,11 @@ const DAY_CHANGE = "05:00";
 const TURN_MINUTES = 90;
 
 const CONFIG = {
+  // The integrator's key and the widget book only on a venue that accepts bookings (C108), and that needs a notice
+  // address. The address is invented and no mail leaves.
+  enabled: true,
+  noticeAddress: "avisos@example.invalid",
+  notificationsEnabled: false,
   slotIntervalMinutes: 30,
   leadTimeMinutes: 0,
   lastSeatingOffsetMinutes: 0,

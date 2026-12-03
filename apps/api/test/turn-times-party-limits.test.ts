@@ -24,7 +24,7 @@ async function seedVenue(
   seats: number[],
   config: { leadTimeMinutes?: number; lastSeatingOffsetMinutes?: number } = {},
 ) {
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", ...config });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid", ...config });
   await db.insert(services).values([
     { venueId, name: "lunch", openStart: "12:00", openEnd: "16:00" },
     { venueId, name: "dinner", openStart: "19:00", openEnd: "23:00" },

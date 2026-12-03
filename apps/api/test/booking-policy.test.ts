@@ -21,7 +21,7 @@ type Policy = {
 
 async function seedVenue(policy: Policy = {}) {
   const venueId = `bp-${++venueCounter}`;
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", ...policy });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid", ...policy });
   await db.insert(services).values([{ venueId, name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
   await db.insert(tables).values(
     Array.from({ length: 8 }, (_, i) => ({ id: String(i + 1), venueId, name: `T${i + 1}`, seats: 4 })),

@@ -140,7 +140,13 @@ for (const item of DEMO_TEMPLATE.floorItems) {
   soft(await api("POST", `${V}/floor-items`, { body: item }), `floor item ${item.type}`);
 }
 
-must(await api("PUT", `${V}/config`, { body: DEMO_TEMPLATE.config }), "booking policy");
+// Enabled, so the widget and the write key printed below can book (C108). The notice address that needs is invented.
+must(
+  await api("PUT", `${V}/config`, {
+    body: { ...DEMO_TEMPLATE.config, enabled: true, noticeAddress: "avisos@example.invalid" },
+  }),
+  "booking policy",
+);
 soft(await api("PUT", `${V}/public-profile`, { body: DEMO_TEMPLATE.publicProfile }), "public profile");
 const onlineBooking = soft(
   await api("PUT", `${V}/online-booking`, {

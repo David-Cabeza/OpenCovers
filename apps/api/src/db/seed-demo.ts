@@ -33,7 +33,8 @@ if (!account) {
 
 await db
   .insert(venues)
-  .values({ id: VENUE_ID, name: "Bar La Plaza", timezone: "Europe/Madrid" })
+  // Enabled, so the agent key below can book (C108). The notice address that needs is invented.
+  .values({ id: VENUE_ID, name: "Bar La Plaza", timezone: "Europe/Madrid", enabled: true, noticeAddress: "avisos@example.invalid" })
   .onConflictDoNothing();
 await addMembership(db, account.id, VENUE_ID, "admin");
 

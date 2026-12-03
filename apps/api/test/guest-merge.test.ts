@@ -13,7 +13,7 @@ let requestCounter = 0;
 let nextTable = 0;
 
 async function seedVenue(venueId: string) {
-  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" });
+  await db.insert(venues).values({ enabled: true, id: venueId, timezone: "Europe/Madrid" });
   await db.insert(services).values([{ venueId, name: "all", openStart: "00:00", openEnd: "24:00" }]);
   await db
     .insert(tables)

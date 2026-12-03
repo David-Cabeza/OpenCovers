@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { reservations, services, venueOnlineBooking, venues } from "../db/schema";
 import { isCommentary } from "./commentary";
 import { normalizeContact, venueCountry } from "./contact";
+import { findKey } from "./idempotency";
 import { effectivePublicZones, getOnlineBooking, enabledLocales, type OnlineBooking, type Theme } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
 import { applyChannel, type OnlineRules } from "./reservations";
@@ -60,8 +61,14 @@ export interface PublicCreate {
   solution: string;
 }
 
-/** The venue a booking key names, or null for an unknown, malformed or disabled key, all alike. */
-export async function resolveBookingKey(db: Db, bookingKey: string): Promise<PublicVenue | null> {
+/** A public write that may be a repeat: its `Idempotency-Key` header and the kind of key it stores. */
+export type PublicRepeat = { key: string | undefined; kind: string };
+
+/**
+ * The venue a booking key names, or null for an unknown, malformed or disabled key, all alike. A venue that does not
+ * accept bookings reads as a disabled key (C108), except to a repeat of a write that succeeded, which answers still.
+ */
+export async function resolveBookingKey(db: Db, bookingKey: string, repeat?: PublicRepeat): Promise<PublicVenue | null> {
   if (!BOOKING_KEY.test(bookingKey)) return null;
   const row = (
     await db
@@ -72,7 +79,12 @@ export async function resolveBookingKey(db: Db, bookingKey: string): Promise<Pub
       .limit(1)
   )[0];
   if (!row) return null;
+  if (!row.venue.enabled && !(repeat && (await isRepeat(db, row.venue.id, repeat)))) return null;
   return { venue: row.venue, settings: { ...row.settings, theme: row.settings.theme as Theme } };
+}
+
+async function isRepeat(db: Db, venueId: string, { key, kind }: PublicRepeat) {
+  return isPublicIdempotencyKey(key) && (await findKey(db, venueId, storedKey(key)))?.kind === kind;
 }
 
 /** The venue a self-service link names, with its online settings whether online booking is on or off. */
