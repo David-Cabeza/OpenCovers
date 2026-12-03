@@ -12,6 +12,7 @@ import {
   waitlist,
 } from "../db/schema";
 import * as schema from "../db/schema";
+import { mailIdentity } from "../demo/limits";
 import type { CountryCode } from "libphonenumber-js";
 import type { DateRange } from "./booking-policy";
 import { consentColumns } from "./consent";
@@ -21,6 +22,7 @@ import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
 import { normalizeContact, venueCountry } from "./contact";
 import { forgetMergeState, lockReservations, movedAtMerge } from "./guests";
+import { resolveSender } from "./mailer";
 import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
@@ -35,7 +37,7 @@ export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
   /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.4.0",
+  contractVersion: "0.5.0",
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,
@@ -43,17 +45,34 @@ const SUPPORT = {
     enforcesPrivacyNotice: true,
     /** The config reads and writes `retentionDays`, and only a staff admin changes it (C111). */
     acceptsRetentionDays: true,
+    /** The config reads `mailSender` (C112). */
+    reportsMailSender: true,
   },
 } as const;
 
 const MIN_RETENTION_DAYS = 30;
 const MAX_RETENTION_DAYS = 1095;
 
+export type MailSender = "venue" | "instance" | "none";
+
+/** The email switch, then the identity and the fallback every send of a venue's mail goes through. */
+async function mailSender(
+  db: Db,
+  venueId: string,
+  venue: { notificationsEnabled: boolean; resendApiKey: string | null; fromEmail: string },
+): Promise<MailSender> {
+  if (!venue.notificationsEnabled) return "none";
+  const identity = await mailIdentity(db, venueId, venue);
+  return resolveSender(identity.apiKey, identity.from)?.account ?? "none";
+}
+
 export interface VenueConfig {
   enabled: boolean;
   noticeAddress: string;
   notificationsEnabled: boolean;
   resendConfigured: boolean;
+  /** Read only: whose mail account this venue's mail leaves through now, or `none` when nothing is sent (C112). */
+  mailSender: MailSender;
   fromEmail: string;
   slotIntervalMinutes: number;
   leadTimeMinutes: number;
@@ -122,6 +141,7 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     noticeAddress: venue.noticeAddress,
     notificationsEnabled: venue.notificationsEnabled,
     resendConfigured: venue.resendApiKey != null,
+    mailSender: await mailSender(db, venueId, venue),
     fromEmail: venue.fromEmail,
     slotIntervalMinutes: venue.slotIntervalMinutes,
     leadTimeMinutes: venue.leadTimeMinutes,
@@ -264,6 +284,7 @@ export async function setConfig(
         noticeAddress,
         notificationsEnabled,
         resendConfigured: resendApiKey != null,
+        mailSender: await mailSender(tx, venueId, { notificationsEnabled, resendApiKey, fromEmail }),
         fromEmail,
         slotIntervalMinutes,
         leadTimeMinutes,

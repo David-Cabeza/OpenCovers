@@ -2,7 +2,7 @@
 
 Moved from the roadmap. A reference to a "Phase" points to the numbered phase list the roadmap used until 2026-11-23, which stays in the file's history.
 
-A reservation product sends a guest a set of emails over the life of a booking. The table lists each one, what sends it, and where OpenCovers stands. A row that is not built is open work. Every built email is off until the venue turns email on. A reservation email goes only to a contact that is an email address: a phone number gets none.
+A reservation product sends a guest a set of emails over the life of a booking. The table lists each one, what sends it, and where OpenCovers stands. A row that is not built is open work. Every built email is off until the venue turns email on. `venue.getConfig` says in `mailSender` whose Resend account a venue's mail leaves through, or `none` (C112). A reservation email goes only to a contact that is an email address: a phone number gets none.
 
 | Email | Sent when | Status | Depends on |
 | --- | --- | --- | --- |
