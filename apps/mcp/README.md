@@ -48,7 +48,7 @@ In Claude Desktop, use the configuration under [Configure a host](#configure-a-h
 
 Ask your assistant anything about the restaurant, such as "list Friday's agenda and tell me which tables are free at 21:30". It calls `venue.list` first, which returns the venues the key may act on with their ids, so you do not need to give it one. The demo key reaches only your sandbox. Versions up to 0.4.0 lack `venue.list`: with one of them, copy the venue id the staff app shows when you create the key and give it to your assistant.
 
-Put the key only in the host's configuration, never in a chat. Use invented data: the demo is a sandbox, and it is deleted after 14 days without a sign-in.
+Put the key only in the host's configuration, never in a chat. Use invented data: the demo is a sandbox, and it is deleted after 14 days without use. A call with its key counts as use.
 
 The server runs on your computer (stdio). The claude.ai web chat cannot start it, and there is no remote `/mcp` endpoint yet.
 
