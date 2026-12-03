@@ -11,6 +11,8 @@
 //   OPENCOVERS_SMOKE_PHONE  fictional phone to book with, in E.164, default +12025550199
 //
 // --solo-lectura sends only GET requests: key, venue, time zone and availability.
+// A venue that is not accepting reservations (`enabled` false) books nothing for a key (C108). The run that writes
+// fails at availability and says so; --solo-lectura passes and says so.
 // Without it the run writes. It cancels its booking, but the cancelled reservation and its guest record stay
 // until an admin erases them or retention removes them, and they count against the caps of the hosted demo.
 // A phone with no record yet gets one named "Smoke Test", and a later booking does not rename it.
@@ -25,6 +27,8 @@ const PARTY_SIZE = 2;
 // engine's phone validation rejects the last one, so a run with it fails at the guest record.
 const FICTIONAL_PHONE = /^(\+1[2-9]\d{2}55501\d{2}|\+442079460\d{3}|\+447700900\d{3})$/;
 const SEARCH_DAYS = 30;
+const NOT_ACCEPTING =
+  "the venue is not accepting reservations (enabled is false): turn on Accepting reservations in Settings, or run with --solo-lectura";
 
 class Failure extends Error {}
 
@@ -103,7 +107,7 @@ function dayAfterToday(timeZone, days) {
   return date.toISOString().slice(0, 10);
 }
 
-async function freeSlots(venuePath, date, reservationId) {
+async function readSlots(venuePath, date, reservationId) {
   const query = new URLSearchParams({ date, partySize: String(PARTY_SIZE) });
   if (reservationId) query.set("reservationId", reservationId);
   const { availability } = await call("GET", `${venuePath}/availability?${query}`);
@@ -119,7 +123,7 @@ async function freeSlots(venuePath, date, reservationId) {
     ),
     "a slot lacks date, time, available or type",
   );
-  return slots.filter((s) => s.available);
+  return { listed: slots.length, free: slots.filter((s) => s.available) };
 }
 
 const sameSlot = (a, b) => a.date === b.date && a.time === b.time;
@@ -180,7 +184,7 @@ async function writeRun(venuePath, { queryDate, slot }) {
     });
 
     const modified = await step("modify", async () => {
-      const next = (await freeSlots(venuePath, queryDate, created.id)).find((s) => !sameSlot(s, slot));
+      const next = (await readSlots(venuePath, queryDate, created.id)).free.find((s) => !sameSlot(s, slot));
       check(next, "no other free time on that day to move to");
       const r = await call("POST", `${path}/modify`, {
         body: { date: next.date, time: next.time, partySize: PARTY_SIZE, version: created.version, notifyGuest: false },
@@ -226,15 +230,23 @@ async function main() {
 
   const found = await step("availability", async () => {
     const needed = readOnly ? 1 : 2;
+    let listed = 0;
     for (let days = 1; days <= SEARCH_DAYS; days++) {
       const queryDate = dayAfterToday(venue.timezone, days);
-      const free = await freeSlots(venuePath, queryDate);
-      if (new Set(free.map((s) => `${s.date} ${s.time}`)).size >= needed) {
-        return { queryDate, slot: free[0] };
+      const slots = await readSlots(venuePath, queryDate);
+      listed += slots.listed;
+      if (new Set(slots.free.map((s) => `${s.date} ${s.time}`)).size >= needed) {
+        return { queryDate, slot: slots.free[0] };
       }
+    }
+    if (venue.enabled === false) {
+      check(readOnly, NOT_ACCEPTING);
+      check(listed > 0, `no day in the next ${SEARCH_DAYS} lists a time for ${PARTY_SIZE}`);
+      return null;
     }
     throw new Failure(`no day in the next ${SEARCH_DAYS} has ${needed} free time(s) for ${PARTY_SIZE}`);
   });
+  if (!found) console.log("note  the venue is not accepting reservations (enabled is false), so a key reads no time free");
 
   if (!readOnly) await writeRun(venuePath, found);
 }
