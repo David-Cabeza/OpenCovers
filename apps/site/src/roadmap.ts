@@ -395,19 +395,19 @@ export const today: Today[] = [
   { area: "Mesas y sala", works: "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio.", preview: "", missing: "Hoja de servicio para imprimir." },
   { area: "Clientes", works: "Una ficha por local emparejada por email o teléfono, fusión y lista de bloqueados, por API.", preview: "", missing: "Pantalla en la app de sala." },
   { area: "Lista de espera y sin reserva", works: "En la app de sala.", preview: "La lista pública: construida, apagada por defecto y con textos provisionales.", missing: "Aviso de mesa lista; cambiar la casilla obligatoria por información." },
-  { area: "Cara al comensal", works: "", preview: "Widget de reservas y enlace para ver, cambiar o cancelar. Siete idiomas, de los que español e inglés están revisados.", missing: "El enlace dentro del email, sin decidir; mostrar quién es el responsable; revisión nativa de los otros catálogos; pruebas en navegadores reales." },
+  { area: "Cara al comensal", works: "", preview: "Widget de reservas y enlace para ver, cambiar o cancelar. Antes de enviar sus datos, el widget muestra quién es el responsable y, si el local los ha puesto, cómo contactarle y dónde está su aviso. Siete idiomas, de los que español e inglés están revisados.", missing: "El enlace dentro del email, sin decidir; revisión nativa de los otros catálogos; pruebas en navegadores reales." },
   { area: "Mensajes", works: "", preview: "Emails de confirmación, cambio, cancelación y reenvío del enlace: solo en español, apagados por defecto, texto provisional.", missing: "Recordatorio, baja por STOP, SMS y WhatsApp." },
   { area: "No presentados y pagos", works: "Estados de la reserva y estado de reconfirmación, puestos a mano.", preview: "", missing: "Reconfirmación por el comensal, depósitos y garantía con tarjeta." },
   { area: "Agentes e integraciones", works: "API documentada, webhooks firmados, feed de eventos y servidor MCP con 20 herramientas, publicado en npm.", preview: "MCP remoto: la primera de sus tres partes, apagada.", missing: "El punto de entrada /mcp, contrato con versión, kit de conformidad, instancia estable para integradores." },
   { area: "Informes", works: "Una vista de ritmo.", preview: "", missing: "Cubiertos, no presentados, origen y exportaciones." },
   { area: "Varios locales", works: "Locales aislados entre sí. Equipo con invitaciones, roles y registro de auditoría.", preview: "", missing: "Panel de grupo." },
-  { area: "Privacidad", works: "Borrado con recuento, retención automática, consentimiento por reserva.", preview: "", missing: "Plazo de conservación ajustable por local; bloqueo al borrar; centro de confianza." },
+  { area: "Privacidad", works: "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva.", preview: "", missing: "Bloqueo al borrar; centro de confianza." },
   { area: "Operación", works: "Despliegue con Docker Compose en una orden y demo pública con datos inventados.", preview: "", missing: "Copias automáticas con restauración ensayada, alertas, imagen sin root, marcha atrás." },
   { area: "Comunidad", works: "Guía de contribución, gobernanza, política de seguridad.", preview: "", missing: "Ninguna contribución externa acreditada todavía." },
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
 ];
 
-export const todayLegend = "92 de los 101 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP.";
+export const todayLegend = "100 de los 109 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",
