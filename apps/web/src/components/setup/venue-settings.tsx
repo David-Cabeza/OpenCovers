@@ -1,11 +1,13 @@
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { refreshBookings } from "@/lib/reservation-cache";
 import { currentLocale, useT } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
+import { MailAccountNotice, mailAccountOf } from "./mail-account";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Card,
   CardContent,
@@ -19,6 +21,7 @@ import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { api, type ConfigWarning, type Role } from "@/lib/api";
+import { useDemoStatus } from "@/lib/demo";
 
 export const OVERBOOKING_MAX = 1000;
 /** `00:00` to `08:00`, both included (C99). */
@@ -37,7 +40,6 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const [enabled, setEnabled] = useState(false);
   const [noticeAddress, setNoticeAddress] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [resendConfigured, setResendConfigured] = useState(false);
   const [fromEmail, setFromEmail] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
   const [slotIntervalMinutes, setSlotIntervalMinutes] = useState("15");
@@ -47,13 +49,32 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const [dayChangeTime, setDayChangeTime] = useState("");
   const [warnings, setWarnings] = useState<ConfigWarning[]>([]);
   const isAdmin = role === undefined || role === "admin";
+  const demo = useDemoStatus();
+  const [removingKey, setRemovingKey] = useState(false);
+  const resendKeyInput = useRef<HTMLInputElement>(null);
+  const removeKeyButton = useRef<HTMLButtonElement>(null);
+  // What the form is filled from. A change to anything else in the config, such as removing the key, keeps what is
+  // typed and not yet saved.
+  const stored =
+    data &&
+    JSON.stringify([
+      venueId,
+      data.enabled,
+      data.noticeAddress,
+      data.notificationsEnabled,
+      data.fromEmail,
+      data.slotIntervalMinutes,
+      data.leadTimeMinutes,
+      data.lastSeatingOffsetMinutes,
+      data.overbookingCeiling,
+      data.dayChangeTime,
+    ]);
 
   useEffect(() => {
     if (data) {
       setEnabled(data.enabled);
       setNoticeAddress(data.noticeAddress);
       setNotificationsEnabled(data.notificationsEnabled);
-      setResendConfigured(data.resendConfigured);
       setFromEmail(data.fromEmail);
       setResendApiKey("");
       setSlotIntervalMinutes(String(data.slotIntervalMinutes));
@@ -62,7 +83,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       setOverbookingCeiling(String(data.overbookingCeiling ?? 0));
       setDayChangeTime(data.dayChangeTime ?? "");
     }
-  }, [data]);
+  }, [stored]);
 
   // A warning speaks of the time as saved, so it goes with the venue it was about.
   useEffect(() => setWarnings([]), [venueId]);
@@ -96,7 +117,6 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
         refreshBookings(queryClient, venueId);
         void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
       }
-      setResendConfigured(config.resendConfigured);
       setResendApiKey("");
       toast.success(t("setup.venue.saved"));
     },
@@ -112,6 +132,21 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       toast.error(message);
     },
   });
+
+  const removeKey = useMutation({
+    // The key alone: nothing typed in the form and not saved goes with it.
+    mutationFn: () => api.setConfig(venueId, { resendApiKey: "" }),
+    onSuccess: ({ warnings: _, ...config }) => {
+      queryClient.setQueryData(["config", venueId], config);
+      toast.success(t("setup.mail.removed"));
+    },
+    onError: (err) =>
+      toast.error(
+        isApiError(err, "forbidden") ? t("setup.venue.forbidden") : errorMessage(err, t("setup.mail.removeFailed")),
+      ),
+    onSettled: () => setRemovingKey(false),
+  });
+  const mailAccount = data && demo ? mailAccountOf(data, demo.enabled) : null;
 
   /** A warning in the app's words. A code this app does not know says nothing. */
   function warningText(warning: ConfigWarning): string | null {
@@ -174,6 +209,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                 onLabel={t("setup.status.on")}
               />
 
+              {mailAccount && <MailAccountNotice account={mailAccount} />}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="from-email">{t("setup.venue.fromAddress")}</Label>
@@ -190,13 +227,27 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   <Input
                     id="resend-key"
                     type="password"
-                    placeholder={resendConfigured ? t("setup.venue.resendConfigured") : "re_..."} // i18n-ok
+                    ref={resendKeyInput}
+                    aria-describedby="resend-key-help"
+                    placeholder={data?.resendConfigured ? t("setup.venue.resendConfigured") : "re_..."} // i18n-ok
                     value={resendApiKey}
                     onChange={(e) => setResendApiKey(e.target.value)}
                   />
-                  <p className="text-sm text-muted-foreground">
-                    {t("setup.venue.resendHelp")}
+                  <p id="resend-key-help" className="text-sm text-muted-foreground">
+                    {demo && t(demo.enabled ? "setup.venue.resendHelpDemo" : "setup.venue.resendHelp")}
                   </p>
+                  {isAdmin && data?.resendConfigured && (
+                    <Button
+                      ref={removeKeyButton}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={save.isPending || removeKey.isPending}
+                      onClick={() => setRemovingKey(true)}
+                    >
+                      {t("setup.mail.removeKey")}
+                    </Button>
+                  )}
                 </div>
               </div>
             </Group>
@@ -292,13 +343,29 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
             </Group>
 
             <SaveBar>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+              <Button onClick={() => save.mutate()} disabled={save.isPending || removeKey.isPending}>
                 {save.isPending ? t("common.saving") : t("setup.venue.save")}
               </Button>
             </SaveBar>
           </>
         )}
       </CardContent>
+      <ConfirmDialog
+        open={removingKey}
+        title={t("setup.mail.removeTitle")}
+        description={t(demo?.enabled ? "setup.mail.removeDescriptionDemo" : "setup.mail.removeDescription")}
+        confirmLabel={t("setup.mail.removeConfirm")}
+        keepLabel={t("setup.mail.removeKeep")}
+        pending={removeKey.isPending}
+        onConfirm={() => removeKey.mutate()}
+        onClose={() => setRemovingKey(false)}
+        onCloseAutoFocus={(event) => {
+          // Once the key is gone so is the button the dialog would give focus back to.
+          if (removeKeyButton.current) return;
+          event.preventDefault();
+          resendKeyInput.current?.focus();
+        }}
+      />
     </Card>
   );
 }
