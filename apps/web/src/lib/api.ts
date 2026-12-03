@@ -28,7 +28,8 @@ export type AuditAction =
   | "role_changed"
   | "creator_transferred"
   | "guest_blocked"
-  | "guest_unblocked";
+  | "guest_unblocked"
+  | "retention_changed";
 
 export interface AuditEntry {
   id: string;
@@ -38,6 +39,9 @@ export interface AuditEntry {
   invitationId: string | null;
   role: string | null;
   blocklistEntryId: string | null;
+  /** Set on `retention_changed` only (C111). An older instance sends neither. */
+  retentionDaysFrom?: number | null;
+  retentionDaysTo?: number | null;
   occurredAt: string;
 }
 
@@ -106,6 +110,8 @@ export interface VenueConfig {
   blockedDates: { from: string; to: string }[];
   /** `HH:MM`. A time before it belongs to the night before (C100). */
   dayChangeTime?: string;
+  /** Days the venue keeps guest data (C111). A stored value can be outside the range a save accepts. */
+  retentionDays?: number;
   /** Read only. Anything but `true` means the instance does not take `dietary` (C82). */
   dietaryEnabled?: boolean;
   /** Read only. `true` means stored values exist that no answer returns. `false` or absent says nothing (C82). */
@@ -118,6 +124,8 @@ export interface VenueConfig {
     enforcesPrivacyNotice?: boolean;
     /** The config reads `mailSender` (C112). */
     reportsMailSender?: boolean;
+    /** The config reads and writes `retentionDays` (C111). */
+    acceptsRetentionDays?: boolean;
   };
 }
 
@@ -428,6 +436,7 @@ export const api = {
       maxActivePerGuestPerDay?: number | null;
       blockedDates?: { from: string; to: string }[];
       dayChangeTime?: string;
+      retentionDays?: number;
     },
   ) =>
     request<VenueConfig & { warnings?: ConfigWarning[] }>(`/v1/venues/${venueId}/config`, {
