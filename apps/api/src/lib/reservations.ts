@@ -1,4 +1,4 @@
-import { and, count, eq, gt, gte, inArray, lt, lte, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, lt, lte, max, ne, notExists, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   events,
@@ -1827,16 +1827,12 @@ export async function getEventsWatermark(db: Db, venueId: string): Promise<numbe
   return venue?.eventsWatermark ?? 0;
 }
 
-export async function pruneEvents(db: Db, venueId: string, cutoff: Date): Promise<void> {
-  const pruned = await db
-    .select({ id: events.id })
-    .from(events)
-    .where(and(eq(events.venueId, venueId), lt(events.occurredAt, cutoff)));
-  if (pruned.length === 0) return;
-  const maxId = Math.max(...pruned.map((e) => e.id));
-  await db
-    .delete(events)
-    .where(and(eq(events.venueId, venueId), lt(events.occurredAt, cutoff)));
+export async function pruneEvents(db: Pick<Db, "select" | "delete" | "update">, venueId: string, cutoff: Date): Promise<void> {
+  const old = and(eq(events.venueId, venueId), lt(events.occurredAt, cutoff));
+  // The id is aggregated here: a shortened retention period can make one prune larger than a spread into Math.max.
+  const [{ maxId }] = await db.select({ maxId: max(events.id) }).from(events).where(old);
+  if (maxId === null) return;
+  await db.delete(events).where(old);
   await db
     .update(venues)
     .set({ eventsWatermark: maxId })
