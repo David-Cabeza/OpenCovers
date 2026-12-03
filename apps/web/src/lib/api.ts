@@ -106,6 +106,13 @@ export interface VenueConfig {
   dietaryEnabled?: boolean;
   /** Read only. `true` means stored values exist that no answer returns. `false` or absent says nothing (C82). */
   dietaryValuesHidden?: boolean;
+  /** Read only. What the instance says it holds to (C97). An older one sends nothing. */
+  capabilities?: {
+    /** `enabled: false` refuses new bookings from keys and guests (C108). */
+    enforcesEnabled?: boolean;
+    /** Online booking needs a privacy notice, and the settings take the controller fields (C109, C110). */
+    enforcesPrivacyNotice?: boolean;
+  };
 }
 
 /** Advice a config save answers with. It never stops the save (C99). */

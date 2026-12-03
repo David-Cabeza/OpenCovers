@@ -77,6 +77,16 @@ describe("the demo bar", () => {
     document.documentElement.classList.remove("dark");
   });
 
+  it("closes the Diner view and says why while the venue refuses outside bookings", async () => {
+    mockApi({
+      "GET /v1/venues/v1/reservations/search": { body: { reservations: [] } },
+      "GET /v1/venues/v1/config": { body: { enabled: false, dayChangeTime: "00:00", capabilities: { enforcesEnabled: true } } },
+    });
+    renderWithApp(<DemoBar status={status} />);
+    expect(await screen.findByText(/diner view is closed because Accepting reservations is off/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Diner/ })).not.toBeInTheDocument();
+  });
+
   it("lists the tour, and ticks steps from real bookings", async () => {
     search([reservation({ id: "a" }), reservation({ id: "b", status: "cancelled" })]);
     renderWithApp(<DemoBar status={status} />);

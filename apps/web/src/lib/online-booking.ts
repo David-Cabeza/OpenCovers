@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import type { PublicProfile } from "@/lib/public-profile";
 
 export interface OnlineBooking {
   enabled: boolean;
@@ -17,6 +18,9 @@ export interface OnlineBooking {
   locale: string;
   theme: Theme;
   privacyNoticeUrl: string | null;
+  /** Who the booking page names as responsible for the guest's data, and how to reach them (C110). Absent on an older instance. */
+  controllerName?: string | null;
+  controllerContact?: string | null;
   /** Zone names guests may pick online: empty, or 2 to 10 names (ADR-0021). */
   publicZones: string[];
   /** Whether the widget groups available times by service. */
@@ -227,6 +231,11 @@ function parseTheme(form: ThemeForm, errors: FormErrors): Theme | null {
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
+const CONTROLLER_FIELDS = [
+  ["controllerName", 200],
+  ["controllerContact", 300],
+] as const;
+
 /** Editable state as the form holds it: numbers as text, origins one per line. */
 export interface OnlineBookingForm {
   enabled: boolean;
@@ -242,6 +251,8 @@ export interface OnlineBookingForm {
   allowedOrigins: string;
   locale: string;
   privacyNoticeUrl: string;
+  controllerName: string;
+  controllerContact: string;
   /** Zone names ticked, in the order ticked. */
   publicZones: string[];
   showServiceNames: boolean;
@@ -268,6 +279,8 @@ export function toForm(s: OnlineBooking): OnlineBookingForm {
     allowedOrigins: s.allowedOrigins.join("\n"),
     locale: s.locale,
     privacyNoticeUrl: s.privacyNoticeUrl ?? "",
+    controllerName: s.controllerName ?? "",
+    controllerContact: s.controllerContact ?? "",
     publicZones: s.publicZones ?? [],
     showServiceNames: s.showServiceNames ?? false,
     waitlistEnabled: s.waitlistEnabled ?? false,
@@ -362,6 +375,14 @@ export function parseForm(
     errors.privacyNoticeUrl = t("onlinebooking.error.privacyUrl");
   else if (notice !== (stored.privacyNoticeUrl ?? "")) update.privacyNoticeUrl = notice === "" ? null : notice;
 
+  for (const [key, max] of CONTROLLER_FIELDS) {
+    const line = form[key].trim();
+    // One line of plain text, counted as the API counts it (C110).
+    if (line.length > max || /[\p{Cc}\u2028\u2029]/u.test(line))
+      errors[key] = t("onlinebooking.error.controllerLine", { max });
+    else if (line !== (stored[key] ?? "")) update[key] = line === "" ? null : line;
+  }
+
   if (form.publicZones.length === 1) errors.publicZones = t("onlinebooking.error.zonesOne");
   else if (form.publicZones.length > 10) errors.publicZones = t("onlinebooking.error.zonesMax");
   else if (!sameSet(form.publicZones, stored.publicZones ?? [])) update.publicZones = [...form.publicZones];
@@ -397,4 +418,15 @@ export function widgetOrigin(input: string): string | null {
 export function scriptSnippet(origin: string, key: string, followDark = false): string {
   const base = origin.trim().replace(/\/+$/, "");
   return `<script src="${base}/w/embed.js" data-key="${key}"${followDark ? ' data-scheme="auto"' : ""} async></script>`;
+}
+
+/**
+ * The contact the booking page shows beside the controller (C110): what the venue wrote for online booking, else the
+ * public profile's address while it is published, else the public phone, else nothing. Mirrors the API's `controllerOf`.
+ */
+export function guestContact(written: string, profile: PublicProfile): string | null {
+  const street = profile.publicProfileEnabled ? profile.street?.trim() : "";
+  const city = [profile.postalCode?.trim(), profile.locality?.trim()].filter(Boolean).join(" ");
+  const address = street ? [street, city].filter(Boolean).join(", ") : "";
+  return written.trim() || address || profile.phone || null;
 }

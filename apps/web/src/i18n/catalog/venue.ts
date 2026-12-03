@@ -4,7 +4,7 @@ export default defineMessages({
   en: {
     "venue.create.trigger": "New venue",
     "venue.create.title": "Create a venue",
-    "venue.create.description": "Add your restaurant to start taking reservations.",
+    "venue.create.description": "Add your restaurant to start taking reservations. Your team can book it. For new bookings from the booking page, platforms or agents, also turn on Accepting reservations in Settings.",
     "venue.create.name": "Name",
     "venue.create.nameRequired": "Name is required.",
     "venue.create.timezone": "Timezone",
@@ -20,7 +20,7 @@ export default defineMessages({
   es: {
     "venue.create.trigger": "Nuevo local",
     "venue.create.title": "Crear un local",
-    "venue.create.description": "Añade tu restaurante para empezar a recibir reservas.",
+    "venue.create.description": "Añade tu restaurante para empezar a recibir reservas. Tu equipo puede anotarlas. Para recibir reservas nuevas desde la página de reservas, plataformas o agentes, activa además «Aceptar reservas» en Ajustes.",
     "venue.create.name": "Nombre",
     "venue.create.nameRequired": "El nombre es obligatorio.",
     "venue.create.timezone": "Zona horaria",

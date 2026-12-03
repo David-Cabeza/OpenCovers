@@ -2,8 +2,10 @@ import { useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useVenueConfig } from "@/hooks/use-venue-config";
 import { useT } from "@/i18n";
 import { formatExpiry, useDemoStatus } from "@/lib/demo";
+import { refusesOutsideBookings } from "@/lib/venue-config";
 
 export function CopyButton({ text, label, copiedMessage }: { text: string; label: string; copiedMessage: string }) {
   const t = useT();
@@ -70,6 +72,7 @@ function Snippet({
 export function McpSetup({ venueId, apiKey }: { venueId: string; apiKey: string }) {
   const t = useT();
   const demo = useDemoStatus();
+  const venueOff = refusesOutsideBookings(useVenueConfig(venueId).data);
   const { desktop, code } = mcpConfigs(apiKey, window.location.origin);
 
   return (
@@ -79,6 +82,13 @@ export function McpSetup({ venueId, apiKey }: { venueId: string; apiKey: string 
           {t("setup.mcp.title")}
         </h3>
         <p className="text-sm text-muted-foreground">{t("setup.mcp.requirements")}</p>
+        {venueOff ? (
+          <p role="status" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
+            {t("setup.mcp.acceptingOff")}
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("setup.mcp.accepting")}</p>
+        )}
         {demo?.venueId === venueId && demo.expiresAt && (
           <p className="text-sm text-muted-foreground">
             {t("setup.mcp.demo", { date: formatExpiry(demo.expiresAt) })}
