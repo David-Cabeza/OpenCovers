@@ -61,10 +61,11 @@ describe("venue config and erasure", () => {
         maxActivePerGuestPerDay: null,
         blockedDates: [],
         dayChangeTime: "05:00",
+        retentionDays: 400,
         dietaryEnabled: false,
         dietaryValuesHidden: false,
-        contractVersion: "0.3.0",
-        capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true },
+        contractVersion: "0.4.0",
+        capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true },
       },
     });
 
@@ -130,10 +131,11 @@ describe("venue config and erasure", () => {
       maxActivePerGuestPerDay: null,
       blockedDates: [],
       dayChangeTime: "05:00",
+      retentionDays: 400,
       dietaryEnabled: false,
       dietaryValuesHidden: false,
-      contractVersion: "0.3.0",
-      capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true },
+      contractVersion: "0.4.0",
+      capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true },
     });
 
     const again = await erase(db, "erase", "carlos@example.com");

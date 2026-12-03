@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -29,6 +29,14 @@ info:
     `venue.getConfig` (C97). One without the field turns online booking on
     with no notice, drops `controllerName` and `controllerContact` from a
     save, and sends no `controller`.
+
+    How long a venue keeps guest data is `retentionDays` in the venue
+    configuration, from 30 to 1095 days and 400 unless set (C111). Only the
+    staff session of a venue admin changes it, because a shorter period
+    deletes data for good on the next retention run. No number in that
+    range is stated as a legal requirement. An instance that holds to this
+    says `capabilities.acceptsRetentionDays` in `venue.getConfig` (C97). One
+    without the field drops `retentionDays` from a save without saying so.
 
     A reservation write that waits 5 seconds for another write of the venue
     gives up with 503 and the code `venue_busy`. Nothing was written, so
@@ -1021,6 +1029,19 @@ paths:
         most 366 valid dates or ranges also fail with `invalid_request`.
         Admin only. Any other role fails with `forbidden`. A policy change
         never cancels or alters a booking that already exists.
+
+        `retentionDays` is an integer from 30 to 1095, and a save without it
+        keeps the stored value. Another value fails with `invalid_request`.
+        Only a staff session changes it. An API key, an `admin` key included,
+        that sends a value other than the stored one fails with `forbidden`,
+        and none of its fields is saved. A key that sends the stored value
+        back saves its other fields, so a client may send back what it read.
+        The save itself deletes nothing. The next retention run, within an
+        hour, deletes what a shorter period no longer covers, and that cannot
+        be undone. A save waits for a retention step of the venue that is
+        running, so once it has answered nothing is deleted by the period it
+        replaced. Each change writes one `retention_changed` row to the audit
+        log (C111).
 
         Takes no `Idempotency-Key`. The body replaces the fields it names,
         so a repeat with the same body sets the same configuration.
@@ -2544,8 +2565,10 @@ paths:
         the venue fails with `venue_not_found`. Entries are newest first. The
         log records invitations created, revoked, and redeemed, and member
         removals (ADR-0010), role changes, and creator transfers (ADR-0016),
-        and guest blocklist entries added and removed (ADR-0018). It holds ids
-        and a role only, never an email, a name, an invitation token, a key,
+        guest blocklist entries added and removed (ADR-0018), and changes of
+        the venue's retention period (C111). It is kept for the venue's
+        `retentionDays` or 400 days, whichever is longer. It holds ids,
+        a role and day counts only, never an email, a name, an invitation token, a key,
         a contact, a blocklist hash, or a blocklist reason. Pass `nextCursor` back as
         `cursor` for the next page. It is null on the last page. A cursor from
         another venue or a malformed one, and a bad `limit`, fail with
@@ -5065,7 +5088,7 @@ components:
 
     MembershipAuditEntry:
       type: object
-      required: [id, action, actorUserId, targetUserId, invitationId, role, blocklistEntryId, occurredAt]
+      required: [id, action, actorUserId, targetUserId, invitationId, role, blocklistEntryId, retentionDaysFrom, retentionDaysTo, occurredAt]
       properties:
         id: { type: string }
         action:
@@ -5080,6 +5103,7 @@ components:
               creator_transferred,
               guest_blocked,
               guest_unblocked,
+              retention_changed,
             ]
         actorUserId: { type: string, nullable: true }
         targetUserId:
@@ -5099,6 +5123,18 @@ components:
           description: |
             The entry added or removed, for `guest_blocked` and
             `guest_unblocked`. Null for every other action.
+        retentionDaysFrom:
+          type: integer
+          nullable: true
+          description: |
+            The venue's `retentionDays` before a `retention_changed`. Null for
+            every other action.
+        retentionDaysTo:
+          type: integer
+          nullable: true
+          description: |
+            The venue's `retentionDays` after a `retention_changed`. Null for
+            every other action.
         occurredAt: { type: string, format: date-time }
 
     BlocklistReason:
@@ -5350,7 +5386,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.3.0"
+          example: "0.4.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
@@ -5379,6 +5415,13 @@ components:
                 config sends `controller` (C110). The same for every venue of
                 the instance. It does not say that this venue has a notice: a
                 venue that was on before the upgrade can be on without one.
+            acceptsRetentionDays:
+              type: boolean
+              description: |
+                The configuration reads and writes `retentionDays`, and only
+                a staff session changes it (C111). The same for every venue
+                of the instance. It does not say that this caller may change
+                it.
         dietaryEnabled:
           type: boolean
           readOnly: true
@@ -5511,6 +5554,27 @@ components:
             start (C100). `00:00` makes every night its calendar date. Admin
             only. A `PUT` without it keeps the stored value, and another
             value, `null` included, fails with `invalid_request` (C99).
+        retentionDays:
+          type: integer
+          minimum: 30
+          maximum: 1095
+          example: 400
+          description: |
+            How many days the venue keeps guest data (C111), 400 for a venue
+            that never set it. It carries no `default` on purpose: a client
+            that filled one into a save would shorten a longer period. A guest record
+            and its reservations are cleared that long after the latest visit,
+            a reservation with no guest record that long after it ends,
+            waitlist entries and events that long after they were written, and
+            a blocklist entry that long after it was added. The membership
+            audit log is kept for this period or 400 days, whichever is
+            longer. Only a staff session of a venue admin changes it: a key
+            that sends another value than the stored one gets `forbidden`. A
+            `PUT` without it keeps the stored value. A venue whose operator
+            stored a value outside the range straight in the database reads
+            that value, and a `PUT` that sends it back is accepted. An engine
+            older than the field drops it from a save, so read
+            `capabilities.acceptsRetentionDays` first.
 
     ConfigWarning:
       type: object

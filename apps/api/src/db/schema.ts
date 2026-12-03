@@ -541,6 +541,7 @@ export const membershipAudit = pgTable(
         | "creator_transferred"
         | "guest_blocked"
         | "guest_unblocked"
+        | "retention_changed"
       >()
       .notNull(),
     actorUserId: text("actor_user_id"),
@@ -548,13 +549,15 @@ export const membershipAudit = pgTable(
     invitationId: text("invitation_id"),
     role: text("role"),
     blocklistEntryId: text("blocklist_entry_id"),
+    retentionDaysFrom: integer("retention_days_from"),
+    retentionDaysTo: integer("retention_days_to"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("idx_membership_audit_venue").on(t.venueId, t.occurredAt),
     check(
       "membership_audit_action",
-      sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked')`,
+      sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed')`,
     ),
   ],
 );

@@ -10,7 +10,8 @@ export type MembershipAuditEntry =
   | { action: "role_changed"; actorUserId: string; targetUserId: string; role: Role }
   | { action: "creator_transferred"; actorUserId: string; targetUserId: string }
   | { action: "guest_blocked"; actorUserId: string; blocklistEntryId: string }
-  | { action: "guest_unblocked"; actorUserId: string; blocklistEntryId: string };
+  | { action: "guest_unblocked"; actorUserId: string; blocklistEntryId: string }
+  | { action: "retention_changed"; actorUserId: string; retentionDaysFrom: number; retentionDaysTo: number };
 
 export async function recordMembershipAudit(
   tx: Pick<Db, "insert">,
@@ -25,6 +26,8 @@ export async function recordMembershipAudit(
     invitationId: "invitationId" in entry ? entry.invitationId : null,
     role: "role" in entry ? entry.role : null,
     blocklistEntryId: "blocklistEntryId" in entry ? entry.blocklistEntryId : null,
+    retentionDaysFrom: "retentionDaysFrom" in entry ? entry.retentionDaysFrom : null,
+    retentionDaysTo: "retentionDaysTo" in entry ? entry.retentionDaysTo : null,
   });
 }
 
@@ -41,6 +44,8 @@ export interface MembershipAuditView {
   invitationId: string | null;
   role: string | null;
   blocklistEntryId: string | null;
+  retentionDaysFrom: number | null;
+  retentionDaysTo: number | null;
   occurredAt: string;
 }
 
@@ -84,6 +89,8 @@ export async function listMembershipAudit(
       invitationId: r.invitationId,
       role: r.role,
       blocklistEntryId: r.blocklistEntryId,
+      retentionDaysFrom: r.retentionDaysFrom,
+      retentionDaysTo: r.retentionDaysTo,
       occurredAt: r.occurredAt.toISOString(),
     })),
     next: rows.length > opts.limit ? page[page.length - 1].id : null,

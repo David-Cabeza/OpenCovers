@@ -300,25 +300,24 @@ describe("retention", () => {
     });
   }
 
-  it("removes only rows older than the venue's period and respects per-venue periods", async () => {
+  it("keeps rows for the venue's period and never less than 400 days", async () => {
     await db.insert(venues).values([
       { id: "short", retentionDays: 30 },
-      { id: "long", retentionDays: 400 },
+      { id: "long", retentionDays: 730 },
     ]);
-    await age("short", 31, "invited");
-    await age("short", 29, "invited");
-    await age("long", 31, "invited");
-    await age("long", 401, "redeemed");
+    for (const venueId of ["short", "long"]) {
+      for (const days of [31, 399, 401, 729, 731]) await age(venueId, days, "invited");
+    }
     await runRetention(db);
-    const left = await db.select().from(membershipAudit);
-    expect(left.map((r) => `${r.venueId}`).sort()).toEqual(["long", "short"]);
-    const ages = left.map((r) => Math.round((Date.now() - r.occurredAt.getTime()) / DAY)).sort();
-    expect(ages).toEqual([29, 31]);
+    const ages = async (venueId: string) =>
+      (await rows(venueId)).map((r) => Math.round((Date.now() - r.occurredAt.getTime()) / DAY)).sort((a, b) => a - b);
+    expect(await ages("short")).toEqual([31, 399]);
+    expect(await ages("long")).toEqual([31, 399, 401, 729]);
   });
 
   it("prunes in bounded batches over several runs", async () => {
     await db.insert(venues).values({ id: "v1", retentionDays: 30 });
-    for (let i = 0; i < 5; i++) await age("v1", 60, "invited");
+    for (let i = 0; i < 5; i++) await age("v1", 500, "invited");
     await runRetention(db, new Date(), { size: 2, perRun: 2 });
     expect(await db.select().from(membershipAudit)).toHaveLength(1);
     await runRetention(db, new Date(), { size: 2, perRun: 2 });

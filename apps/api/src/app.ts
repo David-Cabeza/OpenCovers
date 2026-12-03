@@ -1522,6 +1522,8 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   if (body.maxActivePerGuestPerDay != null && !isMaxActivePerGuest(body.maxActivePerGuestPerDay)) {
     return error(c, "invalid_request");
   }
+  // The range is checked against the stored value inside the save (C111).
+  if (body.retentionDays !== undefined && !Number.isInteger(body.retentionDays)) return error(c, "invalid_request");
   const result = await setConfig(db, venueId, {
     enabled: body.enabled,
     noticeAddress: body.noticeAddress,
@@ -1540,7 +1542,8 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
     maxActivePerGuestPerDay: body.maxActivePerGuestPerDay,
     blockedDates,
     dayChangeTime: body.dayChangeTime,
-  });
+    retentionDays: body.retentionDays,
+  }, await creatorId(c));
   if (!result.ok) return error(c, result.code);
   return c.json({ ...result.config, warnings: result.warnings });
 });

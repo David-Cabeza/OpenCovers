@@ -154,7 +154,7 @@ async function build(
       enabled: true,
       noticeAddress: ownerEmail,
       notificationsEnabled: true,
-    }),
+    }, userId),
     "config",
   );
 

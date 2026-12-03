@@ -21,6 +21,7 @@ import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
 import { normalizeContact, venueCountry } from "./contact";
 import { forgetMergeState, lockReservations, movedAtMerge } from "./guests";
+import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
 import { boundLockWaits, isLockFailure, lockAcceptingOff, lockOverbooking, sha256Hex } from "./reservations";
@@ -34,14 +35,19 @@ export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
   /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.3.0",
+  contractVersion: "0.4.0",
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,
     /** Turning online booking on needs a privacy notice, and the public config names the controller (C109, C110). */
     enforcesPrivacyNotice: true,
+    /** The config reads and writes `retentionDays`, and only a staff admin changes it (C111). */
+    acceptsRetentionDays: true,
   },
 } as const;
+
+const MIN_RETENTION_DAYS = 30;
+const MAX_RETENTION_DAYS = 1095;
 
 export interface VenueConfig {
   enabled: boolean;
@@ -59,6 +65,7 @@ export interface VenueConfig {
   maxActivePerGuestPerDay: number | null;
   blockedDates: DateRange[];
   dayChangeTime: string;
+  retentionDays: number;
   /** Read only: the instance switch `DIETARY`, the same for every venue (ADR-0027). */
   dietaryEnabled: boolean;
   /** Read only: values of this venue's current and upcoming bookings exist and no read returns them (C82). */
@@ -74,7 +81,7 @@ export type ConfigWarning =
 
 export type ConfigResult =
   | { ok: true; config: VenueConfig; warnings: ConfigWarning[] }
-  | { ok: false; code: "notice_address_required" | "venue_not_found" | "venue_busy" };
+  | { ok: false; code: "notice_address_required" | "venue_not_found" | "venue_busy" | "invalid_request" | "forbidden" };
 
 export interface ErasureResult {
   erasedReservations: number;
@@ -126,6 +133,7 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     maxActivePerGuestPerDay: venue.maxActivePerGuestPerDay,
     blockedDates: venue.blockedDates,
     dayChangeTime: venue.dayChangeTime,
+    retentionDays: venue.retentionDays,
     dietaryEnabled: dietaryEnabled(),
     dietaryValuesHidden: await dietaryValuesHidden(db, venueId, venue),
     ...SUPPORT,
@@ -155,7 +163,10 @@ export async function setConfig(
     maxActivePerGuestPerDay?: number | null;
     blockedDates?: DateRange[];
     dayChangeTime?: string;
+    retentionDays?: number;
   },
+  /** The account of the staff session behind the save. Null for an API key, which cannot change `retentionDays`. */
+  staffUserId: string | null = null,
 ): Promise<ConfigResult> {
   // The merge reads every column and writes every column back, so two updates to different fields would lose one.
   // FOR NO KEY UPDATE serializes config writers and still lets bookings (plain reads, FOR KEY SHARE on inserts) through.
@@ -171,6 +182,22 @@ export async function setConfig(
     // one, as an upgrade can leave it (C108), saves its other settings.
     if (enabled && noticeAddress === "" && !(venue.enabled && venue.noticeAddress === "")) {
       return { ok: false, code: "notice_address_required" };
+    }
+    // C111: compared under the row lock, so a key that echoes a value staff has just replaced does not put it back.
+    // An equal value passes unchecked: an operator may have stored one outside the range.
+    const retentionDays = input.retentionDays ?? venue.retentionDays;
+    let retentionChange: MembershipAuditEntry | null = null;
+    if (retentionDays !== venue.retentionDays) {
+      if (retentionDays < MIN_RETENTION_DAYS || retentionDays > MAX_RETENTION_DAYS) {
+        return { ok: false, code: "invalid_request" };
+      }
+      if (staffUserId === null) return { ok: false, code: "forbidden" };
+      retentionChange = {
+        action: "retention_changed",
+        actorUserId: staffUserId,
+        retentionDaysFrom: venue.retentionDays,
+        retentionDaysTo: retentionDays,
+      };
     }
     const slotIntervalMinutes = input.slotIntervalMinutes ?? venue.slotIntervalMinutes;
     const leadTimeMinutes = input.leadTimeMinutes ?? venue.leadTimeMinutes;
@@ -221,8 +248,10 @@ export async function setConfig(
         maxActivePerGuestPerDay,
         blockedDates,
         dayChangeTime,
+        retentionDays,
       })
       .where(eq(venues.id, venueId));
+    if (retentionChange) await recordMembershipAudit(tx, venueId, retentionChange);
     const warnings = [
       ...(await serviceCrossingWarnings(tx, venueId, dayChangeTime)),
       ...(await movedNightWarnings(tx, venueId, venue.timezone, venue.dayChangeTime, dayChangeTime)),
@@ -246,6 +275,7 @@ export async function setConfig(
         maxActivePerGuestPerDay,
         blockedDates,
         dayChangeTime,
+        retentionDays,
         dietaryEnabled: dietaryEnabled(),
         dietaryValuesHidden: await dietaryValuesHidden(tx, venueId, { timezone: venue.timezone, dayChangeTime }),
         ...SUPPORT,

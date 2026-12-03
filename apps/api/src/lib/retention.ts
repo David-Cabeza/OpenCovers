@@ -6,7 +6,7 @@ import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
 import { deleteLapsedLinks } from "./self-service";
 import { nightOf } from "./time";
-import { eraseReservations, withMerged, type Db } from "./venue";
+import { eraseReservations, withMerged, type Db, type DbTx } from "./venue";
 
 export interface RetentionBatch {
   size: number;
@@ -17,6 +17,9 @@ export const RETENTION_BATCH: RetentionBatch = { size: 200, perRun: 25 };
 
 const DAY_MS = 86_400_000;
 
+/** The membership audit log is a security record: a shorter retention period never shortens it (C111). */
+const AUDIT_MIN_RETENTION_DAYS = 400;
+
 export async function runRetention(
   db: Db,
   now = new Date(),
@@ -25,24 +28,42 @@ export async function runRetention(
   await deleteLapsedInvitations(db, now);
   await deleteLapsedLinks(db, now);
   const all = await db
-    .select({
-      id: venues.id,
-      retentionDays: venues.retentionDays,
-      timezone: venues.timezone,
-      dayChangeTime: venues.dayChangeTime,
-    })
+    .select({ id: venues.id, timezone: venues.timezone, dayChangeTime: venues.dayChangeTime })
     .from(venues);
   for (const venue of all) {
-    const cutoff = new Date(now.getTime() - venue.retentionDays * DAY_MS);
-    await pruneEvents(db, venue.id, cutoff);
-    await inBatches(batch, (limit) => expireGuests(db, venue.id, cutoff, limit));
-    await inBatches(batch, (limit) => expireUnlinkedReservations(db, venue.id, cutoff, limit));
-    await inBatches(batch, (limit) => expireWaitlist(db, venue.id, cutoff, limit));
+    // The prune writes the venue row, so it locks it for that from the start: two runs upgrading a share would deadlock.
+    await db.transaction(async (tx) => pruneEvents(tx, venue.id, await lockedCutoff(tx, venue.id, now, "no key update")));
+    await inBatches(batch, (limit) => expireGuests(db, venue.id, now, limit));
+    await inBatches(batch, (limit) => expireUnlinkedReservations(db, venue.id, now, limit));
+    await inBatches(batch, (limit) => expireWaitlist(db, venue.id, now, limit));
     const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
     await inBatches(batch, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
-    await inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, cutoff, limit));
-    await inBatches(batch, (limit) => expireBlocklist(db, venue.id, cutoff, limit));
+    await inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, now, limit));
+    await inBatches(batch, (limit) => expireBlocklist(db, venue.id, now, limit));
   }
+}
+
+/**
+ * Where the venue's retention period starts, read under a lock on the venue row that lasts until the transaction ends.
+ * A config save takes the row FOR NO KEY UPDATE, so it waits for the steps in flight, and once it has answered no step
+ * deletes by the period it replaced (C111). Bookings take only FOR KEY SHARE on the row and do not wait.
+ * It must be the first lock of the step.
+ */
+async function lockedCutoff(
+  tx: DbTx,
+  venueId: string,
+  now: Date,
+  strength: "share" | "no key update" = "share",
+  atLeastDays = 0,
+): Promise<Date> {
+  const [venue] = await tx
+    .select({ retentionDays: venues.retentionDays })
+    .from(venues)
+    .where(eq(venues.id, venueId))
+    .for(strength);
+  // A venue deleted during the run has no rows left to expire.
+  if (!venue) return new Date(0);
+  return new Date(now.getTime() - Math.max(venue.retentionDays, atLeastDays) * DAY_MS);
 }
 
 async function inBatches(batch: RetentionBatch, step: (limit: number) => Promise<number>): Promise<void> {
@@ -51,8 +72,9 @@ async function inBatches(batch: RetentionBatch, step: (limit: number) => Promise
   }
 }
 
-async function expireGuests(db: Db, venueId: string, cutoff: Date, limit: number): Promise<number> {
+async function expireGuests(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
   return db.transaction(async (tx) => {
+    const cutoff = await lockedCutoff(tx, venueId, now);
     const roots = await tx
       .select()
       .from(guests)
@@ -123,10 +145,11 @@ async function expireGuests(db: Db, venueId: string, cutoff: Date, limit: number
 async function expireUnlinkedReservations(
   db: Db,
   venueId: string,
-  cutoff: Date,
+  now: Date,
   limit: number,
 ): Promise<number> {
   return db.transaction(async (tx) => {
+    const cutoff = await lockedCutoff(tx, venueId, now);
     const due = await tx
       .select({ id: reservations.id, version: reservations.version })
       .from(reservations)
@@ -152,10 +175,11 @@ async function expireUnlinkedReservations(
   });
 }
 
-async function expireWaitlist(db: Db, venueId: string, cutoff: Date, limit: number): Promise<number> {
+async function expireWaitlist(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
   // Pick the ids first and delete them by value. A `DELETE ... WHERE id IN (SELECT ... LIMIT ... FOR UPDATE)`
   // lets the planner re-run the subquery per row (an unmaterialized nested loop), so the batch limit is lost.
   return db.transaction(async (tx) => {
+    const cutoff = await lockedCutoff(tx, venueId, now);
     const due = await tx
       .select({ id: waitlist.id })
       .from(waitlist)
@@ -211,9 +235,10 @@ async function expirePublicWaitlist(db: Db, venueId: string, tonight: string, li
   });
 }
 
-async function expireBlocklist(db: Db, venueId: string, cutoff: Date, limit: number): Promise<number> {
+async function expireBlocklist(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
   // Same shape as expireWaitlist: choose the ids, then delete exactly those (see the note there).
   return db.transaction(async (tx) => {
+    const cutoff = await lockedCutoff(tx, venueId, now);
     const due = await tx
       .select({ id: guestBlocklist.id })
       .from(guestBlocklist)
@@ -235,24 +260,22 @@ async function expireBlocklist(db: Db, venueId: string, cutoff: Date, limit: num
   });
 }
 
-async function expireMembershipAudit(
-  db: Db,
-  venueId: string,
-  cutoff: Date,
-  limit: number,
-): Promise<number> {
-  const due = await db
-    .select({ id: membershipAudit.id })
-    .from(membershipAudit)
-    .where(and(eq(membershipAudit.venueId, venueId), lt(membershipAudit.occurredAt, cutoff)))
-    .orderBy(membershipAudit.occurredAt, membershipAudit.id)
-    .limit(limit);
-  if (due.length === 0) return 0;
-  await db.delete(membershipAudit).where(
-    inArray(
-      membershipAudit.id,
-      due.map((r) => r.id),
-    ),
-  );
-  return due.length;
+async function expireMembershipAudit(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const cutoff = await lockedCutoff(tx, venueId, now, "share", AUDIT_MIN_RETENTION_DAYS);
+    const due = await tx
+      .select({ id: membershipAudit.id })
+      .from(membershipAudit)
+      .where(and(eq(membershipAudit.venueId, venueId), lt(membershipAudit.occurredAt, cutoff)))
+      .orderBy(membershipAudit.occurredAt, membershipAudit.id)
+      .limit(limit);
+    if (due.length === 0) return 0;
+    await tx.delete(membershipAudit).where(
+      inArray(
+        membershipAudit.id,
+        due.map((r) => r.id),
+      ),
+    );
+    return due.length;
+  });
 }
