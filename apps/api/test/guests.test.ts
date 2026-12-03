@@ -53,7 +53,7 @@ async function book(venueId: string, guest?: { name?: string; contact?: unknown 
 }
 
 async function guestsOf(venueId: string) {
-  return db.select().from(guests).where(eq(guests.venueId, venueId));
+  return db.select().from(guests).where(eq(guests.venueId, venueId)).orderBy(guests.id);
 }
 
 async function reservationRow(id: string) {
