@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const CONTRACT_TOOLS = [
   "reservation.availability",
+  "reservation.availability_explain",
   "reservation.agenda",
   "reservation.list",
   "reservation.search",
@@ -36,6 +37,14 @@ const FLOOR = {
     { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", shape: "round", posX: 10, posY: 20, rotation: 0, occupied: true, reservationId: "r1", partySize: 2, guestName: "Ana Ruiz" },
     { id: "t2", name: "Mesa 2", seats: 4, zone: "Terraza", shape: "square", posX: 30, posY: 40, rotation: 90, occupied: false },
   ],
+};
+const EXPLANATION = {
+  date: "2026-11-12",
+  time: "17:00",
+  partySize: 2,
+  available: false,
+  reasons: [{ code: "outside_hours", message: "m", details: { rule: "hours", services: [] } }],
+  nearest: ["16:00", "19:00"],
 };
 const VENUES = { venues: [{ id: "v-1", name: "La Taberna del Faro", timezone: "Europe/Madrid", enabled: true, role: "read" }] };
 
@@ -66,7 +75,7 @@ beforeAll(async () => {
     req.on("end", () => {
       bodies.push(raw ? JSON.parse(raw) : {});
       const url = req.url ?? "";
-      const reply = url === "/v1/venues" ? VENUES : url.startsWith("/v1/venues/v/floor") ? FLOOR : {};
+      const reply = url === "/v1/venues" ? VENUES : url.startsWith("/v1/venues/v/floor") ? FLOOR : url.startsWith("/v1/venues/v/availability/explain") ? EXPLANATION : {};
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
     });
   });
@@ -108,6 +117,7 @@ describe("opencovers MCP server", () => {
     const { tools } = await client.listTools();
     const reads = [
       "reservation.availability",
+      "reservation.availability_explain",
       "reservation.agenda",
       "reservation.list",
       "reservation.search",
@@ -225,6 +235,42 @@ describe("opencovers MCP server", () => {
       expect(JSON.stringify(rating)).toContain('"minimum":1');
       expect(JSON.stringify(rating)).toContain('"maximum":5');
     }
+  });
+});
+
+describe("reservation.availability_explain (C113)", () => {
+  const NAME = "reservation.availability_explain";
+  const ASK = { venueId: "v", date: "2026-11-12", time: "17:00", partySize: 2 };
+
+  it("sends the question to the explain read and returns the answer unchanged", async () => {
+    const res = await client.callTool({ name: NAME, arguments: ASK });
+    expect(sent.at(-1)).toEqual({
+      path: "/v1/venues/v/availability/explain?date=2026-11-12&time=17%3A00&partySize=2",
+      key: undefined,
+    });
+    expect(JSON.parse((res.content as { text: string }[])[0]!.text)).toEqual(EXPLANATION);
+    await client.callTool({ name: NAME, arguments: { ...ASK, zone: "Terraza" } });
+    expect(sent.at(-1)!.path).toBe("/v1/venues/v/availability/explain?date=2026-11-12&time=17%3A00&partySize=2&zone=Terraza");
+  });
+
+  it("refuses an argument it does not list, or a malformed one, and sends nothing", async () => {
+    const before = sent.length;
+    for (const extra of [{ reservationId: "r" }, { guestContact: "ana@example.com" }, { date: "12/11/2026" }, { time: "5pm" }, { partySize: 0 }, { partySize: 1.5 }]) {
+      const res = await client.callTool({ name: NAME, arguments: { ...ASK, ...extra } }).catch((e) => e);
+      expect(res instanceof Error || res.isError === true, JSON.stringify(extra)).toBe(true);
+    }
+    expect(sent.length).toBe(before);
+  });
+
+  it("says what the answer does not promise, and nothing about a list or rule on a person", async () => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === NAME)!;
+    const text = JSON.stringify(tool);
+    expect(tool.description).toContain("holds nothing");
+    expect(tool.description).toContain("does not depend on who the guest is");
+    expect(text).toContain("venue.list");
+    expect(text).not.toMatch(/block ?list|blocked guest|declin|ban(ned)?\b/i);
+    expect((tool.inputSchema as { required?: string[] }).required).toEqual(["venueId", "date", "time", "partySize"]);
   });
 });
 
