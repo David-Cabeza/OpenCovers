@@ -8,12 +8,10 @@ import { PrivacyLayer } from "./PrivacyLayer";
 import { Field, inputClass, primaryButton, secondaryButton, Section } from "./ui";
 import { checkWaitlist, withoutError, type WaitlistErrors } from "./validate";
 
-// The public waitlist join (ADR-0021 section 3, stage 12), offered on a full day. The consent label is PROVISIONAL:
-// it is the Spanish proposal of docs/legal-review-waitlist.md, translated, and waits for the legal review (Q11).
-// The box is never pre-ticked and the join cannot be sent until it is.
+// The public waitlist join (ADR-0021 section 3, ADR-0040), offered on a full day.
 
 const fingerprint = (f: WaitlistFields) =>
-  JSON.stringify([f.date, f.partySize, f.name.trim(), f.email.trim(), f.window?.from ?? "", f.window?.to ?? "", f.emailConsent, f.honeypot]);
+  JSON.stringify([f.date, f.partySize, f.name.trim(), f.email.trim(), f.window?.from ?? "", f.window?.to ?? "", f.honeypot]);
 
 /** The "this day is full" panel under the times, with the way into the join. */
 export function WaitlistOffer({ t, party, onJoin }: { t: Translate; party: number; onJoin(): void }) {
@@ -48,7 +46,6 @@ export function WaitlistJoin(props: {
   const [email, setEmail] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [consent, setConsent] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const [errors, setErrors] = useState<WaitlistErrors>({});
   const [notice, setNotice] = useState<Explanation | null>(null);
@@ -73,7 +70,7 @@ export function WaitlistJoin(props: {
 
   async function join(event: FormEvent) {
     event.preventDefault();
-    if (phase || !consent) return;
+    if (phase) return;
     const found = checkWaitlist(name, email, from, to);
     setErrors(found);
     if (found.name) return nameRef.current?.focus();
@@ -87,7 +84,6 @@ export function WaitlistJoin(props: {
       name,
       email,
       window: from && to ? { from, to } : null,
-      emailConsent: consent,
       honeypot,
     });
     setPhase(null);
@@ -204,24 +200,16 @@ export function WaitlistJoin(props: {
           />
         </div>
         <PrivacyLayer t={t} config={config} purpose="privacy.purposeWaitlist" />
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-            className="mt-1 h-5 w-5 shrink-0"
-          />
-          <span>{t("waitlist.consent", { venue: config.venue.name })}</span>
-        </label>
         <p role="status" aria-live="polite" className="min-h-6 text-muted">
           {phase === "checking" && t("waitlist.checking", { percent: progress })}
           {phase === "sending" && t("waitlist.sending")}
         </p>
+        <p id={`${ids}-notice`} className="text-sm [overflow-wrap:anywhere]">{t("waitlist.notice", { venue: config.venue.name })}</p>
         <div className="flex gap-3">
           <button type="button" className={secondaryButton} disabled={phase !== null} onClick={onBack}>
             {t("action.back")}
           </button>
-          <button type="submit" className={primaryButton} disabled={phase !== null || !consent}>
+          <button type="submit" className={primaryButton} disabled={phase !== null} aria-describedby={`${ids}-notice`}>
             {t("waitlist.submit")}
           </button>
         </div>
@@ -242,41 +230,43 @@ export function WaitlistJoined({ t, locale, joined }: { t: Translate; locale: st
       <p>{t("waitlist.done.body", { date: formatDate(entry.date, locale), party, venue: entry.venue.name })}</p>
       {entry.window && <p>{t("waitlist.done.window", { from: entry.window.from, to: entry.window.to })}</p>}
       <p className="font-medium">{t("waitlist.done.notBooking")}</p>
-      <p className="text-muted">{t("waitlist.done.email", { contact: entry.guest.contact })}</p>
       {link ? (
-        <div className="space-y-2 rounded-oc border border-border bg-surface p-3">
-          <label htmlFor={`${ids}-link`} className="block font-medium">
-            {t("waitlist.done.linkTitle")}
-          </label>
-          <p id={`${ids}-link-hint`} className="text-sm text-muted">
-            {t("waitlist.done.linkBody")}
-          </p>
-          <input
-            id={`${ids}-link`}
-            readOnly
-            value={link}
-            onFocus={(e) => e.target.select()}
-            aria-describedby={`${ids}-link-hint`}
-            className={inputClass}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => {
-                void navigator.clipboard?.writeText(link).then(() => setCopied(true));
-              }}
-            >
-              {t("action.copy")}
-            </button>
-            <a href={link} target="_blank" rel="noopener noreferrer" className="underline">
-              {t("action.open")}
-            </a>
-            <span role="status" className="text-sm text-muted">
-              {copied ? t("action.copied") : ""}
-            </span>
+        <>
+          <p className="text-muted">{t("waitlist.done.email", { contact: entry.guest.contact })}</p>
+          <div className="space-y-2 rounded-oc border border-border bg-surface p-3">
+            <label htmlFor={`${ids}-link`} className="block font-medium">
+              {t("waitlist.done.linkTitle")}
+            </label>
+            <p id={`${ids}-link-hint`} className="text-sm text-muted">
+              {t("waitlist.done.linkBody")}
+            </p>
+            <input
+              id={`${ids}-link`}
+              readOnly
+              value={link}
+              onFocus={(e) => e.target.select()}
+              aria-describedby={`${ids}-link-hint`}
+              className={inputClass}
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(link).then(() => setCopied(true));
+                }}
+              >
+                {t("action.copy")}
+              </button>
+              <a href={link} target="_blank" rel="noopener noreferrer" className="underline">
+                {t("action.open")}
+              </a>
+              <span role="status" className="text-sm text-muted">
+                {copied ? t("action.copied") : ""}
+              </span>
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         <p>{t("waitlist.done.noLink")}</p>
       )}

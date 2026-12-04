@@ -112,11 +112,12 @@ describe.each(["booking", "waitlist"] as const)("the first layer on the %s form"
   });
 });
 
-describe("the waitlist consent box beside the first layer", () => {
-  it("comes after the information and stays unticked", async () => {
-    const { layer } = await open("waitlist");
-    const box = screen.getByRole("checkbox") as HTMLInputElement;
-    expect(precedes(layer, box)).toBe(true);
-    expect(box.checked).toBe(false);
+describe("the waitlist information beside the first layer", () => {
+  it("comes after the objection box and before the send button, with no box to tick", async () => {
+    const { t } = await open("waitlist");
+    const notice = screen.getByText(t("waitlist.notice", { venue: "Casa Test" }));
+    expect(precedes(screen.getByRole("region", { name: t("privacy.objectionTitle") }), notice)).toBe(true);
+    expect(precedes(notice, screen.getByRole("button", { name: t("waitlist.submit") }))).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
