@@ -61,10 +61,10 @@ describe("FloorView zones", () => {
   it("offers all, each zone by name and the tables with none, with how many of each are occupied", async () => {
     setup();
     expect((await options()).map((b) => b.textContent)).toEqual([
-      "All 1/4 occupied",
-      "Sala 1/2 occupied",
-      "Terraza 0/1 occupied",
-      "No zone 0/1 occupied",
+      "All 1/41 of 4 occupied",
+      "Sala 1/21 of 2 occupied",
+      "Terraza 0/10 of 1 occupied",
+      "No zone 0/10 of 1 occupied",
     ]);
     expect(await zoneButton(/^All/)).toHaveAttribute("aria-pressed", "true");
   });
@@ -119,6 +119,14 @@ describe("FloorView zones", () => {
     setup();
     expect(await zoneButton(/^All/)).toHaveAttribute("aria-pressed", "true");
     expect(onPlan()).toHaveLength(4);
+    await waitFor(() => expect(query().toString()).toBe(""));
+  });
+
+  it("cuts the room's elements at the edge of a chosen zone", async () => {
+    const { user } = setup();
+    expect(screen.queryByTestId("floor-items-clip")).not.toBeInTheDocument();
+    await user.click(await zoneButton(/^Sala/));
+    expect(screen.getByTestId("floor-items-clip").style.width).toMatch(/px$/);
   });
 
   it("does not carry the zone to another venue that has one of the same name", async () => {
@@ -165,10 +173,10 @@ describe("FloorView zones", () => {
     useUiStore.setState({ locale: "es" });
     setup();
     expect((await options()).map((b) => b.textContent)).toEqual([
-      "Todas 1/4 ocupadas",
-      "Sala 1/2 ocupadas",
-      "Terraza 0/1 ocupadas",
-      "Sin zona 0/1 ocupadas",
+      "Todas 1/41 de 4 ocupadas",
+      "Sala 1/21 de 2 ocupadas",
+      "Terraza 0/10 de 1 ocupadas",
+      "Sin zona 0/10 de 1 ocupadas",
     ]);
     useUiStore.setState({ locale: "en" });
   });

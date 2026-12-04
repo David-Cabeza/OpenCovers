@@ -40,8 +40,10 @@ export function ZonePicker({
               {o.zone === null ? t("floor.zones.all") : o.zone || t("floor.move.noZone")}
             </span>{" "}
             <span className={cn("shrink-0 font-normal tabular-nums", !pressed && "text-muted-foreground")}>
-              {o.occupied}/{o.total}
-              <span className="sr-only"> {t("floor.zones.occupied")}</span>
+              <span aria-hidden="true">
+                {o.occupied}/{o.total}
+              </span>
+              <span className="sr-only">{t("floor.zones.occupied", { occupied: o.occupied, total: o.total })}</span>
             </span>
             {o.allergyRisk && (
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-destructive text-background">

@@ -66,6 +66,16 @@ const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 // Older data and the demo template say "rect" for a rectangular table.
 const shapeOf = (shape: string | undefined) => (shape === "rect" ? "rectangle" : (shape ?? "round"));
 
+/** Cuts the room's elements at the edge of a framed zone, also where the canvas is stretched wider than it. */
+function ClipTo({ size, children }: { size?: { width: number; height: number }; children: React.ReactNode }) {
+  if (!size) return children;
+  return (
+    <div data-testid="floor-items-clip" className="absolute left-0 top-0 overflow-hidden" style={size}>
+      {children}
+    </div>
+  );
+}
+
 function tableSize(shape: string | undefined, seats: number): { w: number; h: number } {
   if (shape === "rectangle") return { w: 64, h: 46 };
   if (shape === "square") return { w: 52, h: 52 };
@@ -385,6 +395,7 @@ export function FloorCanvas({
         }}
         onDragOver={(e) => e.preventDefault()}
       >
+        <ClipTo size={frame ? { width: naturalWidth, height: naturalHeight } : undefined}>
         {items.map((item) => {
           const pos = posOf("item", item.id, item.posX, item.posY);
           const size = sizeOf(item.id, item.width, item.height);
@@ -446,6 +457,7 @@ export function FloorCanvas({
             </div>
           );
         })}
+        </ClipTo>
 
         {tables.map((t) => {
           const pos = posOf("table", t.id, t.posX, t.posY);

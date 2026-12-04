@@ -1,7 +1,7 @@
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { statusLabel } from "@/components/agenda/status-badge";
 import { refreshBookings, rememberReservation, rereadReservation, sameTables } from "@/lib/reservation-cache";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArmchairIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -97,6 +97,11 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   // A zone the venue no longer has, or the only group there is, shows every table.
   const zone = zones.length > 1 ? zones.find((z) => z.zone === pickedZone) : undefined;
   const shownTables = zone?.tables ?? marked;
+  // It also leaves the address, so a zone made later under that name is not picked by itself.
+  const vanished = !isRefetching && tables.length > 0 && pickedZone !== null && !zones.some((z) => z.zone === pickedZone);
+  useEffect(() => {
+    if (vanished) setZone(null);
+  }, [vanished, setZone]);
   const plan = zone ? frameZone(zone.tables, items) : { tables: marked, items, size: undefined };
 
   const occupied = shownTables.filter((t) => t.occupied).length;
