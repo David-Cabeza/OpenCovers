@@ -6,6 +6,11 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+### Added
+
+- The floor plan of the staff app can show one zone. A venue with tables in more than one zone gets a selector with every zone, the tables that have none, and all of them, each with its occupied tables out of its total. A chosen zone is framed on its tables, with the room elements around them, and the counts above the plan follow it. A zone with allergy information at an occupied table is marked in the selector whichever zone is on screen. The choice stays in the address across a change of date or time and a reload, and does not follow to another venue. Nothing saved on the plan moves, and the room editor does not change.
+- The hosted demo and `pnpm demo:seed` build the sample restaurant with three zones, Sala, Bodega and Terraza, apart on the plan, and offer the three to guests who book online. A demo sandbox that already exists keeps its two.
+
 ### Fixed
 
 - A mail that finds no account to leave from, because no Resend key or no sender address is set, is no longer recorded as sent. The record had kept the same confirmation, cancellation or notice from going out once an account was set, and had counted a guest's own change against its limit of three confirmations. A hosted demo sandbox's lost-link resend for an address it may not mail no longer replaces the guest's link or spends one of its three resends. A request the provider refuses still counts against the two limits. No migration, and records already written stay.
