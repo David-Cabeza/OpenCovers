@@ -130,6 +130,22 @@ describe.each(INSTANTS)("the demo restaurant built at $at", ({ now, night, late,
       }
     });
 
+    it("reads the day after tomorrow as full, so the widget offers the waitlist", async () => {
+      const day = addDays(night, DEMO_TEMPLATE.fullDay.day);
+      const { minPartySize, maxPartySize } = DEMO_TEMPLATE.onlineBooking as { minPartySize: number; maxPartySize: number };
+      const statusOf = async (partySize: number) => {
+        const res = await app.request(`/v1/public/${bookingKey}/days?from=${day}&count=1&partySize=${partySize}`);
+        expect(res.status).toBe(200);
+        return ((await res.json()) as { days: unknown[] }).days[0];
+      };
+      const full = { date: day, status: "full", firstTime: null };
+      // A day with no table for the smallest party has none for a larger one.
+      for (const party of [minPartySize, maxPartySize]) expect(await statusOf(party), `party of ${party}`).toEqual(full);
+      // And it stays so as the visitor comes back, into the evening of that day itself.
+      vi.setSystemTime(toTimestamp(day, "22:30", timezone));
+      expect(await statusOf(minPartySize)).toEqual(full);
+    });
+
     it("offers the diner the next evening around the full time, and its times after midnight", async () => {
       const read = async (path: string) => {
         const res = await app.request(`/v1/public/${bookingKey}${path}`);

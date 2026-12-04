@@ -630,14 +630,13 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                 <div>
                   <Label htmlFor="ob-waitlist">{t("onlinebooking.waitlist.label")}</Label>
                   <p id="ob-waitlist-help" className="text-sm text-muted-foreground">
-                    {demo?.enabled ? t("onlinebooking.waitlist.demo") : t("onlinebooking.waitlist.help")}
+                    {t("onlinebooking.waitlist.help")}
                   </p>
                 </div>
                 <Switch
                   id="ob-waitlist"
                   aria-describedby="ob-waitlist-help"
-                  checked={form.waitlistEnabled && !demo?.enabled}
-                  disabled={demo?.enabled === true}
+                  checked={form.waitlistEnabled}
                   onCheckedChange={(v) => setForm({ ...form, waitlistEnabled: v })}
                 />
               </div>

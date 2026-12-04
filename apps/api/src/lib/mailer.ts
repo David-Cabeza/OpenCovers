@@ -320,8 +320,8 @@ export interface WaitlistJoinMail {
   url: string;
 }
 
-// The waitlist join kind (ADR-0021, section 3, C70). PROVISIONAL like the templates above: its text waits for the
-// legal review of the consent and email wording (ADR-0021, Q11). One email per successful join, sent after the commit.
+// The waitlist join kind (ADR-0021, section 3, C70). PROVISIONAL like the templates above: its text has had no legal
+// review (ADR-0040). One email per successful join, sent after the commit.
 export function buildWaitlistJoinEmail(mail: WaitlistJoinMail, requested: string, venue?: EmailVenue): BuiltEmail {
   const locale = resolveEmailLocale(requested, null);
   const venueName = venue?.name ?? "";

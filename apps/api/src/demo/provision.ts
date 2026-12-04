@@ -189,6 +189,7 @@ async function build(
         consent: "granted",
         commentary: p.commentary,
         dietary: takesDietary ? p.dietary : undefined,
+        tableIds: p.tables,
         bookedVia: ownerEmail,
         basis: "service",
         ownerPrincipal: ownerEmail,
