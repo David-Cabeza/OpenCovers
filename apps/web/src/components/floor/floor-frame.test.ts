@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dragFloor, holding, roomAround, stuckSides, widened } from "./floor-frame";
+import { dragFloor, holding, roomAround, widened } from "./floor-frame";
 
 const placed = (x: number, y: number) => ({ x, y, box: { left: x - 6, top: y - 6, right: x + 86, bottom: y + 86 } });
 const frame = roomAround(placed(600, 400).box);
@@ -14,8 +14,6 @@ describe("the editor's frame", () => {
     const min = dragFloor(frame, placed(600, 400));
     expect(min.x).toBeLessThan(600);
     expect(holding(frame, [placed(min.x, min.y).box])).toEqual(frame);
-    expect(stuckSides(frame, [placed(min.x, 400)])).toEqual({ left: true, top: false });
-    expect(stuckSides(frame, [placed(600, 400)])).toEqual({ left: false, top: false });
   });
 
   it("grows to hold what leaves it, and never into the negative for overhang alone", () => {

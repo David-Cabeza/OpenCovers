@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FloorItem, Table } from "@/lib/api";
+import { tableBounds } from "@/components/floor/floor-canvas";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { FloorEditor } from "./floor-editor";
@@ -151,6 +152,9 @@ describe("the zones of the room editor", () => {
     // The wall that runs through is drawn as surroundings: no tab stop and no handles.
     expect(canvas().querySelector('[data-item-id="wall"]')).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Delete Wall" })).not.toBeInTheDocument();
+    // Drawn after a window or a door on it, as the server may list it, it must not cover them.
+    expect(canvas().querySelector('[data-item-id="wall"]')).toHaveClass("pointer-events-none");
+    expect(object("Hedge")).not.toHaveClass("pointer-events-none");
     expect(canvas().querySelector('[data-item-id="counter"]')).toBeNull();
     expect(screen.getByText("2 room elements are not part of this zone. Edit them in All.")).toBeInTheDocument();
     await userEvent.setup().click(await zoneButton(/^All/));
@@ -236,6 +240,23 @@ describe("editing inside a zone writes the plan's own coordinates", () => {
     await waitFor(() => expect(screen.queryByRole("group", { name: "Hedge" })).not.toBeInTheDocument());
   });
 
+  it("turns twice for two clicks made before the first has been read back", async () => {
+    const { written } = setup();
+    await chooseZone(/^Terraza/);
+    for (const name of ["Rotate Patio 2", "Rotate Hedge"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    await waitFor(() =>
+      expect(written()).toEqual([
+        ["PATCH", `${TABLES_PATH}/t2`, { rotation: 90 }],
+        ["PATCH", `${TABLES_PATH}/t2`, { rotation: 180 }],
+        ["PATCH", `${ITEMS_PATH}/hedge`, { rotation: 90 }],
+        ["PATCH", `${ITEMS_PATH}/hedge`, { rotation: 180 }],
+      ]),
+    );
+  });
+
   it("writes nothing for a press without a move", async () => {
     const { written } = setup();
     await chooseZone(/^Terraza/);
@@ -300,6 +321,44 @@ describe("the picture of a zone while it is edited", () => {
     expect(second.y).toBeLessThan(first.y);
   });
 
+  it("keeps the focus on what was stopped when more room is asked for", async () => {
+    const { user } = setup();
+    await chooseZone(/^Terraza/);
+    drag("Patio 1", -2000, 0);
+    const more = screen.getByRole("button", { name: "More room" });
+    more.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "More room" })).not.toBeInTheDocument();
+    expect(object("Patio 1")).toHaveFocus();
+  });
+
+  it("does not say the view ends after the arrows, which go on past it", async () => {
+    setup();
+    await chooseZone(/^Terraza/);
+    for (let i = 0; i < 12; i++) fireEvent.keyDown(object("Patio 1"), { key: "ArrowLeft", shiftKey: true });
+    expect(screen.queryByText("The view of this zone ends here.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More room" })).not.toBeInTheDocument();
+    drag("Patio 1", -2000, 0);
+    expect(screen.getByText("The view of this zone ends here.")).toBeInTheDocument();
+    fireEvent.keyDown(object("Patio 1"), { key: "ArrowLeft" });
+    expect(screen.queryByText("The view of this zone ends here.")).not.toBeInTheDocument();
+  });
+
+  it("says the view ends in a status that was there before the words", async () => {
+    setup();
+    await chooseZone(/^Terraza/);
+    const before = screen.getAllByRole("status");
+    drag("Patio 1", -2000, 0);
+    expect(before).toContain(screen.getByText("The view of this zone ends here."));
+  });
+
+  it("offers no more room after a drag that stayed inside", async () => {
+    setup();
+    await chooseZone(/^Terraza/);
+    drag("Patio 1", -16, 0);
+    expect(screen.queryByRole("button", { name: "More room" })).not.toBeInTheDocument();
+  });
+
   it("goes down to the plan's own corner and no further", async () => {
     const { written } = setup();
     await userEvent.setup().click(await zoneButton(/^Sala/));
@@ -354,6 +413,43 @@ describe("the room's elements in a zone", () => {
     const layer = node.parentElement as HTMLElement;
     expect(parseFloat(node.style.left) + parseFloat(layer.style.left)).toBeGreaterThanOrEqual(0);
     expect(posY + 80 + parseFloat(layer.style.top)).toBeLessThanOrEqual(parseFloat(canvas().style.height));
+  });
+
+  it("does not put two elements added in a row on the same spot", async () => {
+    const { written, user, state } = setup();
+    await chooseZone(/^Terraza/);
+    // The server has not answered the first when the second is asked for.
+    const answer = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const reply = await answer(input, init);
+      if (init?.method === "POST") await gate;
+      else if (state.items.length > ITEMS.length) await gate;
+      return reply;
+    });
+    await addElement(user, "Kitchen");
+    await addElement(user, "Bar");
+    release();
+    await waitFor(() => expect(written()).toHaveLength(2));
+    const [a, b] = written().map((w) => w[2] as { posX: number; posY: number; width: number; height: number });
+    const apart = a!.posX + a!.width <= b!.posX || b!.posX + b!.width <= a!.posX || a!.posY + a!.height <= b!.posY || b!.posY + b!.height <= a!.posY;
+    expect(apart).toBe(true);
+  });
+
+  it("does not put a new element under a table of another zone or of none", async () => {
+    // Loose 1 and a Sala table sit just where the Terraza's next element would go.
+    const tables = [...TABLES, table("x1", "Loose 2", "", 700, 490), table("x2", "Table 3", "Sala", 800, 480)];
+    const { written, user } = setup({ tables });
+    await chooseZone(/^Terraza/);
+    await addElement(user, "Kitchen");
+    await waitFor(() => expect(written()).toHaveLength(1));
+    const body = written()[0]![2] as { posX: number; posY: number; width: number; height: number };
+    const box = { left: body.posX, top: body.posY, right: body.posX + body.width, bottom: body.posY + body.height };
+    for (const other of tables) {
+      const b = tableBounds(other);
+      expect(box.left < b.right && b.left < box.right && box.top < b.bottom && b.top < box.bottom, other.name).toBe(false);
+    }
   });
 
   it("leaves the place to the server when every zone is on screen", async () => {

@@ -71,15 +71,12 @@ export function dragFloor(frame: Box | undefined, o: Placed): { x: number; y: nu
   };
 }
 
-/** The sides of the frame where an object has gone as far as a pointer can take it, though the plan goes on. */
-export function stuckSides(frame: Box, objects: Placed[]): { left: boolean; top: boolean } {
-  return {
-    left: frame.left > 0 && objects.some((o) => o.x > 0 && o.x <= limit(frame.left, o.x - o.box.left)),
-    top: frame.top > 0 && objects.some((o) => o.y > 0 && o.y <= limit(frame.top, o.y - o.box.top)),
-  };
+export interface Sides {
+  left: boolean;
+  top: boolean;
 }
 
-export const widened = (frame: Box, sides: { left: boolean; top: boolean }): Box => ({
+export const widened = (frame: Box, sides: Sides): Box => ({
   ...frame,
   left: sides.left ? Math.max(0, frame.left - ROOM) : frame.left,
   top: sides.top ? Math.max(0, frame.top - ROOM) : frame.top,

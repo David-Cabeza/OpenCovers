@@ -10,7 +10,7 @@ import { guestsText } from "./guests-text";
 import { useFloorSkinGate } from "./skin-gate";
 import { FLOOR_SKINS } from "./skins";
 import { arrowMove, SNAP } from "./floor-keys";
-import { dragFloor, holding, itemBounds, stuckSides, union, widened, type Box, type Placed } from "./floor-frame";
+import { dragFloor, holding, itemBounds, union, widened, type Box, type Placed, type Sides } from "./floor-frame";
 import { fitTableLabel, isShallow, TEXT_PX } from "./table-label";
 
 export interface CanvasTable {
@@ -174,6 +174,8 @@ type DragTarget = {
   scale: number;
   min: { x: number; y: number };
   last?: { x: number; y: number };
+  /** The sides of the frame that hold the pointer back at its latest move. */
+  stopped?: Sides;
 };
 type ResizeTarget = {
   id: string;
@@ -231,6 +233,9 @@ export function FloorCanvas({
   const canvasRef = useRef<HTMLDivElement>(null);
   const [posOverrides, setPosOverrides] = useState<Record<string, { x: number; y: number }>>({});
   const [sizeOverrides, setSizeOverrides] = useState<Record<string, { w: number; h: number }>>({});
+  const [turns, setTurns] = useState<Record<string, number>>({});
+  // The object whose last drag the frame cut short, and on which sides.
+  const [stopped, setStopped] = useState<(Sides & { key: string }) | null>(null);
   const dragRef = useRef<DragTarget | null>(null);
   const resizeRef = useRef<ResizeTarget | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -262,15 +267,16 @@ export function FloorCanvas({
   const posOf = (kind: "table" | "item", id: string, x: number, y: number) =>
     posOverrides[`${kind}:${id}`] ?? { x, y };
   const sizeOf = (id: string, w: number, h: number) => sizeOverrides[id] ?? { w, h };
+  const turnOf = (kind: "table" | "item", id: string, rotation = 0) => turns[`${kind}:${id}`] ?? rotation;
 
   function placedTable(t: CanvasTable): Placed {
     const { x, y } = posOf("table", t.id, t.posX, t.posY);
-    return { x, y, box: tableBounds({ ...t, posX: x, posY: y }) };
+    return { x, y, box: tableBounds({ ...t, posX: x, posY: y, rotation: turnOf("table", t.id, t.rotation) }) };
   }
   function placedItem(item: CanvasItem): Placed {
     const { x, y } = posOf("item", item.id, item.posX, item.posY);
     const { w, h } = sizeOf(item.id, item.width, item.height);
-    const turned = itemBounds({ ...item, posX: x, posY: y, width: w, height: h });
+    const turned = itemBounds({ ...item, posX: x, posY: y, width: w, height: h, rotation: turnOf("item", item.id, item.rotation) });
     // The element's own box carries its handles, and the shape drawn in it can be turned past it.
     return { x, y, box: union([turned, { left: x, top: y, right: x + w, bottom: y + h }]) };
   }
@@ -286,7 +292,6 @@ export function FloorCanvas({
       setKept({ box, openedWidth: kept?.openedWidth ?? box.right - box.left });
     }
   }
-  const stuck = mode === "edit" && shown && heldScale === null ? stuckSides(shown, placed) : undefined;
 
   // The offsets are measured from the canvas, not from the frame's corner, which cancels out between the press and the
   // moves: a drag of N plan pixels adds N to the saved position, framed or not.
@@ -311,9 +316,12 @@ export function FloorCanvas({
     if (!drag) return;
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const x = Math.max(drag.min.x, snap((e.clientX - rect.left) / drag.scale - drag.offsetX));
-    const y = Math.max(drag.min.y, snap((e.clientY - rect.top) / drag.scale - drag.offsetY));
+    const to = { x: snap((e.clientX - rect.left) / drag.scale - drag.offsetX), y: snap((e.clientY - rect.top) / drag.scale - drag.offsetY) };
+    const x = Math.max(drag.min.x, to.x);
+    const y = Math.max(drag.min.y, to.y);
     drag.last = { x, y };
+    // At the plan's own corner there is no more room to offer.
+    drag.stopped = { left: drag.min.x > 0 && to.x < drag.min.x, top: drag.min.y > 0 && to.y < drag.min.y };
     setPosOverrides((prev) => ({ ...prev, [`${drag.kind}:${drag.id}`]: { x, y } }));
   }
 
@@ -324,6 +332,8 @@ export function FloorCanvas({
     if (pos) {
       if (drag.kind === "table") onTableUpdate?.(drag.id, { x: pos.x, y: pos.y });
       else onItemUpdate?.(drag.id, { x: pos.x, y: pos.y });
+      const sides = drag.stopped;
+      setStopped(sides && (sides.left || sides.top) ? { ...sides, key: `${drag.kind}:${drag.id}` } : null);
     }
     dragRef.current = null;
     setHeldScale(null);
@@ -335,6 +345,8 @@ export function FloorCanvas({
     const to = arrowMove(e.key, e.shiftKey, x, y);
     if (!to) return;
     e.preventDefault();
+    // The arrows take the frame with them, so nothing ends here.
+    setStopped(null);
     setPosOverrides((prev) => ({ ...prev, [`${kind}:${id}`]: to }));
     if (kind === "table") onTableUpdate?.(id, { x: to.x, y: to.y });
     else onItemUpdate?.(id, { x: to.x, y: to.y });
@@ -377,8 +389,17 @@ export function FloorCanvas({
 
   function rotate(itemId: string, rotation: number, kind: "table" | "item") {
     const next = (rotation + 90) % 360;
+    setTurns((prev) => ({ ...prev, [`${kind}:${itemId}`]: next }));
     if (kind === "table") onTableUpdate?.(itemId, { rotation: next });
     else onItemUpdate?.(itemId, { rotation: next });
+  }
+
+  function giveMoreRoom() {
+    if (!stopped || !kept) return;
+    setKept({ ...kept, box: widened(kept.box, stopped) });
+    // The button leaves with the click, so the focus goes to what was being moved.
+    canvasRef.current?.querySelector<HTMLElement>(`[data-object="${CSS.escape(stopped.key)}"]`)?.focus();
+    setStopped(null);
   }
 
   // The plan uses absolute pixel positions. When it is wider than the screen it is either shrunk to fit or shown at
@@ -450,15 +471,16 @@ export function FloorCanvas({
         {items.map((item) => {
           const pos = posOf("item", item.id, item.posX, item.posY);
           const size = sizeOf(item.id, item.width, item.height);
-          const rotation = item.rotation ?? 0;
+          const rotation = turnOf("item", item.id, item.rotation);
           const itemName = item.label || item.type;
           const editable = mode === "edit" && !item.backdrop;
           return (
             <div
               key={item.id}
               style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }}
-              className={cn("absolute select-none", editable && cn("cursor-move touch-none outline-none", FOCUS_RING), item.backdrop && "opacity-50")}
+              className={cn("absolute select-none", editable && cn("cursor-move touch-none outline-none", FOCUS_RING), item.backdrop && "pointer-events-none opacity-50")}
               data-item-id={item.id}
+              data-object={`item:${item.id}`}
               role={editable ? "group" : undefined}
               tabIndex={editable ? 0 : undefined}
               aria-label={editable ? itemName : undefined}
@@ -518,7 +540,7 @@ export function FloorCanvas({
           const pos = posOf("table", t.id, t.posX, t.posY);
           const shape = shapeOf(t.shape);
           const size = tableSize(shape, t.seats);
-          const rotation = t.rotation ?? 0;
+          const rotation = turnOf("table", t.id, t.rotation);
           const movableInView = mode === "view" && t.occupied;
           const seatable = mode === "view" && !t.occupied;
           const shallow = isShallow(shape);
@@ -536,6 +558,7 @@ export function FloorCanvas({
           return (
             <FloorTableCard key={t.id} venueId={venueId} table={t} tableNames={tableNames} enabled={Boolean(movableInView)} onMoveRequest={onMoveRequest ? () => onMoveRequest(t.id) : undefined} onDietaryRequest={onDietaryRequest}>
             <div
+              data-object={`table:${t.id}`}
               style={{ left: pos.x, top: pos.y, width: NODE, height: NODE }}
               className={cn(
                 "group absolute select-none outline-none",
@@ -729,19 +752,16 @@ export function FloorCanvas({
         />
       ))}
       </div>
-      {/* Under the plan, so that its coming and going does not move what is being edited. */}
-      {stuck && (stuck.left || stuck.top) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-card py-1 pl-3 pr-1 text-xs text-muted-foreground">
-          <span role="status">{tr("floor.edit.viewEnds")}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="min-h-11 shrink-0 text-foreground"
-            onClick={() => kept && setKept({ ...kept, box: widened(kept.box, stuck) })}
-          >
-            {tr("floor.edit.moreRoom")}
-          </Button>
+      {/* Under the plan, so that its coming and going does not move what is being edited. The status stays mounted:
+          one that arrives with its words is often not read out. */}
+      {mode === "edit" && frame && (
+        <div className={cn(stopped && "flex flex-wrap items-center justify-between gap-2 border-t bg-card py-1 pl-3 pr-1 text-xs text-muted-foreground")}>
+          <span role="status">{stopped ? tr("floor.edit.viewEnds") : ""}</span>
+          {stopped && (
+            <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 text-foreground" onClick={giveMoreRoom}>
+              {tr("floor.edit.moreRoom")}
+            </Button>
+          )}
         </div>
       )}
       {fit < 1 && (

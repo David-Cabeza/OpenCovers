@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
@@ -29,6 +29,8 @@ import { useTables } from "@/hooks/use-tables";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { api } from "@/lib/api";
 import { FLOOR_ITEM_TYPES } from "@/lib/floor-item-types";
+
+type NewItem = Parameters<typeof api.addFloorItem>[1] & { width: number; height: number };
 
 export function FloorEditor({ venueId }: { venueId: string }) {
   const t = useT();
@@ -61,14 +63,33 @@ export function FloorEditor({ venueId }: { venueId: string }) {
     },
   });
 
+  // Elements asked for and not yet answered: the next one has to keep clear of them too.
+  const asked = useRef<NewItem[]>([]);
+  const answered = (body: NewItem) => {
+    asked.current = asked.current.filter((x) => x !== body);
+  };
   const addItem = useMutation({
-    mutationFn: (body: { type: string; label: string; width: number; height: number; posX?: number; posY?: number }) =>
-      api.addFloorItem(venueId, body),
-    onSuccess: () => {
+    mutationFn: (body: NewItem) => api.addFloorItem(venueId, body),
+    onSuccess: (list, body) => {
+      queryClient.setQueryData(["floor-items", venueId], list);
+      answered(body);
       void queryClient.invalidateQueries({ queryKey: ["floor-items", venueId] });
     },
-    onError: (err) => toast.error(errorMessage(err, t("setup.floor.addFailed"))),
+    onError: (err, body) => {
+      answered(body);
+      toast.error(errorMessage(err, t("setup.floor.addFailed")));
+    },
   });
+
+  function add(type: string) {
+    const cfg = FLOOR_ITEM_TYPES[type];
+    if (!cfg) return;
+    const size = { width: cfg.width, height: cfg.height };
+    const pending = asked.current.map((x) => ({ ...x, posX: x.posX ?? 0, posY: x.posY ?? 0 }));
+    const body: NewItem = { type, label: cfg.label, ...size, ...(zone && spotInZone(zone.tables, tables, [...items, ...pending], size)) };
+    asked.current.push(body);
+    addItem.mutate(body);
+  }
 
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const deleteItem = useMutation({
@@ -101,12 +122,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
           <CardTitle as="h3">{t("setup.floor.title")}</CardTitle>
           <CardDescription>{t("setup.floor.description")}</CardDescription>
         </div>
-        <Select
-          onValueChange={(type) => {
-            const cfg = FLOOR_ITEM_TYPES[type];
-            if (cfg) addItem.mutate({ type, label: cfg.label, width: cfg.width, height: cfg.height, ...(zone && spotInZone(zone.tables, items, cfg)) });
-          }}
-        >
+        <Select onValueChange={add}>
           <SelectTrigger className="w-full sm:w-[180px]" aria-label={t("setup.floor.addElement")}>
             <SelectValue placeholder={t("setup.floor.addElement")} />
           </SelectTrigger>

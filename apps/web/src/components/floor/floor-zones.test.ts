@@ -88,7 +88,7 @@ describe("spotInZone", () => {
 
   it.each(Object.entries(FLOOR_ITEM_TYPES))("puts a new %s in the zone's picture, beside the tables", (type, cfg) => {
     for (const zone of zones) {
-      const spot = spotInZone(zone, [], cfg);
+      const spot = spotInZone(zone, zone, [], cfg);
       const added = { id: "new", type, label: type, width: cfg.width, height: cfg.height, ...spot };
       expect(frameZone(zone, [added]).held).toEqual(["new"]);
       expect(Math.min(spot.posX, spot.posY)).toBeGreaterThanOrEqual(0);
@@ -98,9 +98,9 @@ describe("spotInZone", () => {
 
   it("keeps clear of what is already under the tables, and still belongs to the zone", () => {
     const zone = zones[2]!;
-    const bar = item("bar", 696, spotInZone(zone, [], { width: 200, height: 44 }).posY, 200, 44);
+    const bar = item("bar", 696, spotInZone(zone, zone, [], { width: 200, height: 44 }).posY, 200, 44);
     const plant = { width: 28, height: 28 };
-    const spot = spotInZone(zone, [bar], plant);
+    const spot = spotInZone(zone, zone, [bar], plant);
     const apart = spot.posX >= bar.posX + bar.width || spot.posY >= bar.posY + bar.height || spot.posX + 28 <= bar.posX;
     expect(apart).toBe(true);
     expect(frameZone(zone, [{ ...item("new", spot.posX, spot.posY, 28, 28) }]).held).toEqual(["new"]);
@@ -109,6 +109,7 @@ describe("spotInZone", () => {
   it("goes under the tables anyway when there is no free place", () => {
     const zone = zones[0]!;
     const everywhere = item("rug", 0, 0, 2000, 2000);
-    expect(spotInZone(zone, [everywhere], { width: 28, height: 28 })).toEqual(spotInZone(zone, [], { width: 28, height: 28 }));
+    const size = { width: 28, height: 28 };
+    expect(spotInZone(zone, zone, [everywhere], size)).toEqual(spotInZone(zone, zone, [], size));
   });
 });

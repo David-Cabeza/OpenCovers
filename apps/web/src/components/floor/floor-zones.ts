@@ -58,26 +58,35 @@ export function frameZone<T extends CanvasTable, I extends CanvasItem>(tables: T
 const CLEAR = 16;
 
 /**
- * Where an element added while a zone is on screen goes: just under its tables, or beside them, clear of the elements
- * already there while there is such a place. Its middle stays close enough to the tables to belong to the zone's
- * picture, so it appears in it, now and the next time.
+ * Where an element added while a zone is on screen goes: just under its tables, beside them, or anywhere else close
+ * enough to belong to the zone's picture, so it appears in it, now and the next time. `all` are the tables of every
+ * zone: one that is not on screen must not end up covering the new element. Other elements are kept clear of while
+ * there is such a place.
  */
 export function spotInZone(
-  tables: CanvasTable[],
-  items: CanvasItem[],
+  zone: CanvasTable[],
+  all: CanvasTable[],
+  items: { posX: number; posY: number; width: number; height: number; rotation?: number }[],
   size: { width: number; height: number },
 ): { posX: number; posY: number } {
-  const seats = union(tables.map(tableBounds));
-  const taken = items.map(itemBounds).map((b) => ({ left: b.left - CLEAR, top: b.top - CLEAR, right: b.right + CLEAR, bottom: b.bottom + CLEAR }));
+  const seats = union(zone.map(tableBounds));
+  const tables = all.map(tableBounds);
+  const elements = items.map(itemBounds).map((b) => ({ left: b.left - CLEAR, top: b.top - CLEAR, right: b.right + CLEAR, bottom: b.bottom + CLEAR }));
   const up = (v: number) => Math.max(0, Math.ceil(v / SNAP) * SNAP);
   const left = Math.max(0, Math.round(seats.left / SNAP) * SNAP);
   const under = up(seats.bottom + SNAP);
-  const free = (x: number, y: number) =>
-    !taken.some((b) => overlaps(b, { left: x, top: y, right: x + size.width, bottom: y + size.height }));
-  for (const from of [{ x: left, y: under }, { x: up(seats.right + SNAP), y: up(seats.top) }]) {
-    for (let y = from.y; y + size.height / 2 <= seats.bottom + REACH; y += SNAP) {
-      for (let x = from.x; x + size.width / 2 <= seats.right + REACH; x += SNAP) {
-        if (free(x, y)) return { posX: x, posY: y };
+  const places = [
+    { x: left, y: under },
+    { x: up(seats.right + SNAP), y: up(seats.top) },
+    { x: up(seats.left - REACH - size.width / 2), y: up(seats.top - REACH - size.height / 2) },
+  ];
+  for (const taken of [[...tables, ...elements], tables]) {
+    for (const from of places) {
+      for (let y = from.y; y + size.height / 2 <= seats.bottom + REACH; y += SNAP) {
+        for (let x = from.x; x + size.width / 2 <= seats.right + REACH; x += SNAP) {
+          const box = { left: x, top: y, right: x + size.width, bottom: y + size.height };
+          if (!taken.some((b) => overlaps(b, box))) return { posX: x, posY: y };
+        }
       }
     }
   }
