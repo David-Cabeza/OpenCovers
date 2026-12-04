@@ -81,6 +81,12 @@ export interface DemoTemplate {
    */
   fullService: { day: number; time: string; guestName: string; commentary: string; clearMinutes: number };
   /**
+   * One day with no table at any time for any party, so the widget reads it as full and offers the public waitlist.
+   * Each of `times` is a booking that holds every table, and it is the only booking of that day. With the default
+   * turn of two hours, every start of the regular services overlaps one of them. `day` is nights from the one running.
+   */
+  fullDay: { day: number; times: string[]; partySize: number; guestName: string; local: string; commentary: string };
+  /**
    * Late bookings of the night running, on both sides of midnight. Each is seated once its time has passed and stays
    * so, and stays `booked` until then.
    */
@@ -147,8 +153,8 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     // ADR-0021, section 2: the zones of the tables above, and the service named on each time.
     publicZones: ["Sala", "Bodega", "Terraza"],
     showServiceNames: true,
-    // ADR-0021, section 3: the public waitlist (`waitlistEnabled`) stays off here, at its default, until the legal
-    // review of its email and consent wording (Q9, Q11, docs/legal-review-waitlist.md).
+    // ADR-0021, section 3: on, so a guest can join on the day of `fullDay`. A sandbox mails only its owner (ADR-0022).
+    waitlistEnabled: true,
   },
   guests: [
     { name: "Lucía Prado", local: "lucia.prado" },
@@ -192,6 +198,15 @@ export const DEMO_TEMPLATE: DemoTemplate = {
   // Tomorrow at 21:00, the night after the current one (the tour names it). `clearMinutes` is wider than the longest
   // turn time, so nothing else holds a table.
   fullService: { day: 1, time: "21:00", guestName: "Cena de empresa", commentary: "Ejemplo de servicio completo", clearMinutes: 150 },
+  // The day after tomorrow: wholly ahead at any hour of provisioning, and apart from the tour's evening.
+  fullDay: {
+    day: 2,
+    times: ["14:30", "21:00", "23:00"],
+    partySize: 10,
+    guestName: "Evento privado",
+    local: "evento.privado",
+    commentary: "Local completo: día de ejemplo para la lista de espera",
+  },
   lateTonight: [
     { name: "Rocío Navarro", local: "rocio.navarro", time: "23:30", partySize: 4 },
     { name: "Iván Cordero", local: "ivan.cordero", time: "00:15", partySize: 2 },
@@ -225,6 +240,8 @@ export interface PlannedReservation {
   contact: string;
   commentary: string;
   dietary?: DietaryValue;
+  /** The tables the booking names. Left out, the engine assigns them. */
+  tables?: string[];
   /** Set on a booking settled by name: `true` seats it once its time has passed, `false` leaves it `booked`. */
   seated?: boolean;
 }
@@ -240,6 +257,7 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
   };
   let g = 0;
   for (let day = 0; day < template.bookingDays; day += 1) {
+    if (day === template.fullDay.day) continue;
     template.slots.forEach((time, i) => {
       if ((i + day) % 2 === 1 && day > 0) return;
       if (day === full.day && Math.abs(minutes(time) - minutes(full.time)) < full.clearMinutes) return;
@@ -267,6 +285,17 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
         commentary: full.commentary,
       });
     });
+  const event = template.fullDay;
+  for (const time of event.times) {
+    plan.push({
+      ...on(event.day, time),
+      partySize: event.partySize,
+      guestName: event.guestName,
+      contact: `${event.local}@example.com`,
+      commentary: event.commentary,
+      tables: template.tables.map((t) => t.id),
+    });
+  }
   const named = (day: number, b: DemoTemplate["lateTonight"][number], seated: boolean): PlannedReservation => ({
     ...on(day, b.time),
     partySize: b.partySize,

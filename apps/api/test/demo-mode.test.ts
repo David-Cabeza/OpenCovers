@@ -253,7 +253,7 @@ describe("sandbox provisioning", () => {
       method: "POST",
       headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({
-        date: nightAhead(DEMO_TEMPLATE, 2),
+        date: nightAhead(DEMO_TEMPLATE, 3),
         time: "21:15",
         partySize: 2,
         guest: { name: "Visitante", contact: email },

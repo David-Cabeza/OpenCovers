@@ -148,9 +148,11 @@ must(
   "booking policy",
 );
 soft(await api("PUT", `${V}/public-profile`, { body: DEMO_TEMPLATE.publicProfile }), "public profile");
+// The waitlist needs email on (C68), so both are turned on at the end, after every booking: none of them sends mail.
+const { waitlistEnabled, ...booking } = DEMO_TEMPLATE.onlineBooking;
 const onlineBooking = soft(
   await api("PUT", `${V}/online-booking`, {
-    body: { ...DEMO_TEMPLATE.onlineBooking, allowedOrigins: ["https://tabernadelfaro.example"] },
+    body: { ...booking, allowedOrigins: ["https://tabernadelfaro.example"] },
   }),
   "online booking",
 );
@@ -167,6 +169,7 @@ for (const p of planReservations(DEMO_TEMPLATE)) {
         partySize: p.partySize,
         guest: { name: p.guestName, contact: p.contact, consent: "granted" },
         commentary: p.commentary,
+        tables: p.tables,
         // With the switch off a create that carries `dietary` is refused whole (C82).
         ...(takesDietary && p.dietary ? { dietary: { ...p.dietary, consented: true } } : {}),
       },
@@ -208,6 +211,11 @@ const any = created.find((x) => x.day >= 1);
 if (any) {
   const l = soft(await api("POST", `${V}/reservations/${any.id}/self-service-link`, { key: true }), "self-service link");
   if (l) link = `${BASE}/r#${l.selfServiceToken}`;
+}
+
+if (waitlistEnabled) {
+  must(await api("PUT", `${V}/config`, { body: { notificationsEnabled: true } }), "email on");
+  soft(await api("PUT", `${V}/online-booking`, { body: { waitlistEnabled } }), "public waitlist");
 }
 
 console.log(`\nDone: ${created.length} reservations created.`);
