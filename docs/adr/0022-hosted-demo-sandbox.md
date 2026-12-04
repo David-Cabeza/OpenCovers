@@ -107,6 +107,15 @@ This replaces "after the last sign-in" in decision 9, and in the 2026-11-21 and 
 - The column keeps its name, `demo_sandbox.last_sign_in_at`, and now holds the last use. There is no migration. The first requests after the deploy start moving it; nothing is back-filled, so a sandbox last signed in to more than 14 days ago is deleted by the next cleanup unless a request reaches it first.
 - **Accepted:** a sandbox with a script that polls it, or a staff app left open in a tab, lives as long as that goes on and counts against the cap of live sandboxes.
 
+## Amendment, 2026-12-04: the public waitlist is on in the demo
+
+The owner approved it, after [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md). The engine no longer refuses to turn `waitlistEnabled` on under `DEMO_MODE=1`.
+
+- **A new sandbox has it on.** The widget offers the join only on a day `/days` reads `full`, so the template fills one: the day after tomorrow, counted from the night running at provisioning. Three bookings of an invented private event, at 14:30, 21:00 and 23:00, each hold every table. With the default turn of two hours every start of both services overlaps one of them, so the day is `full` for every online party size at whatever hour the sandbox is built. The day is not blocked, because a blocked day reads `closed` and takes no join. One booking per table, as the full evening of the tour has, would take 36 of the 150 reservations a sandbox may hold. Cancelling one of the three frees its times.
+- **The date does not move.** Like the rest of the sample data it is set once. After that day passes, a visitor finds a full day only by filling one.
+- **Mail (decision 8d) is unchanged.** The join email, the lost-link resend, and the confirmation and notice of a seat or of a later write go only to the owner's verified address. A diner who types another address gets nothing, and the leave link is on the widget's screen.
+- **A sandbox built before keeps the waitlist off** and has no such day. Its owner can turn it on in Setup.
+
 ## Alternatives considered
 
 - **One shared demo venue.** Cheapest, but visitors overwrite each other's data and the venue looks broken after the first hour. A nightly reset would still break live sessions. Rejected.

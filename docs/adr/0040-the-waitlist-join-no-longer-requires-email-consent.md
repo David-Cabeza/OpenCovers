@@ -50,3 +50,7 @@ This amends ADR-0021: section 3 (the body and what the entry stores), Q9 (the bo
 - **Accept `false` and join anyway.** Rejected: the join sends email, and the client said no to it.
 - **Remove the field.** Rejected: the current widget and any client built against `0.5.0` send it, and an unlisted field is refused.
 - **Store the join time in `consent_at`.** Rejected: it would record a consent nobody gave. `created_at` already holds the join time.
+
+## Note, 2026-12-04: the widget and the hosted demo
+
+Both later changes named under Consequences are made. The widget shows no box and sends no `emailConsent`. The hosted demo takes the waitlist, and a new sandbox has it on ([ADR-0022](0022-hosted-demo-sandbox.md), amendment of 2026-12-04). The join email's `es` text no longer says the restaurant will call, since the join takes no phone number. It stays provisional.

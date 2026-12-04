@@ -299,3 +299,5 @@ The owner approved online booking of the starts after midnight on 2026-11-30. Th
 ## Amendment 2026-12-04: the join no longer requires the consent flag
 
 [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md) amends section 3, Q9 and Q11. `emailConsent` may be absent or `true`; any other value is refused. `consent_at` is stored only for `true`. The widget still shows the required box until a later change. Never pre-tick stays.
+
+Both later changes are made: the widget shows no box, and a new hosted demo sandbox has the waitlist on ([ADR-0022](0022-hosted-demo-sandbox.md), amendment of 2026-12-04). This replaces what the stage 12 row of section 6 says about the box and the demo template.
