@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { tableBounds } from "./floor-canvas";
-import { frameZone, zoneGroups } from "./floor-zones";
+import { frameZone, spotInZone, zoneGroups } from "./floor-zones";
+import { FLOOR_ITEM_TYPES } from "@/lib/floor-item-types";
 
 const table = (id: string, zone: string, posX: number, posY: number, extra: { shape?: string; seats?: number } = {}) => ({
   id,
@@ -39,44 +40,75 @@ describe("zoneGroups", () => {
 describe("frameZone", () => {
   const zone = [table("a", "Terraza", 700, 400), table("b", "Terraza", 840, 540)];
 
-  it("moves the zone to the top left corner, keeping how its tables stand to each other, without touching the input", () => {
-    const framed = frameZone(zone, []);
-    const [a, b] = framed.tables;
-    expect(a!.posX).toBeLessThan(60);
-    expect(a!.posY).toBeLessThan(60);
-    expect([b!.posX - a!.posX, b!.posY - a!.posY]).toEqual([140, 140]);
-    expect(framed.size.width).toBeLessThan(300);
-    expect(zone[0]).toMatchObject({ posX: 700, posY: 400 });
+  it("frames the zone from just beyond its top left corner, and leaves every position as saved", () => {
+    const { frame, tables } = frameZone(zone, []);
+    expect(tables).toEqual(zone);
+    expect(700 - frame.left).toBeLessThan(60);
+    expect(400 - frame.top).toBeLessThan(60);
+    expect(frame.right - frame.left).toBeLessThan(300);
   });
 
   it("holds every table whole, a long one that reaches past its square included", () => {
     const long = [table("l", "Sala", 600, 300, { shape: "long", seats: 20 })];
-    const framed = frameZone(long, []);
-    const box = tableBounds(framed.tables[0]!);
-    expect(box.left).toBeGreaterThanOrEqual(0);
-    expect(box.right).toBeLessThanOrEqual(framed.size.width);
-    expect(framed.size.width).toBeGreaterThan(220);
+    const { frame } = frameZone(long, []);
+    const box = tableBounds(long[0]!);
+    expect(box.left).toBeGreaterThanOrEqual(frame.left);
+    expect(box.right).toBeLessThanOrEqual(frame.right);
+    expect(frame.right - frame.left).toBeGreaterThan(220);
   });
 
   it("draws the room elements beside the zone, whole when they are mostly there, and leaves out the far ones", () => {
     const framed = frameZone(zone, [item("beside", 700, 640, 120, 40), item("far", 0, 0, 100, 40)]);
     expect(framed.items.map((i) => i.id)).toEqual(["beside"]);
-    expect(framed.items[0]!.posY + 40).toBeLessThanOrEqual(framed.size.height);
-    // Moved with the tables.
-    expect(framed.items[0]!.posY - framed.tables[0]!.posY).toBe(240);
+    expect(framed.held).toEqual(["beside"]);
+    expect(framed.frame.bottom).toBeGreaterThanOrEqual(680);
   });
 
   it("does not let a long wall that runs into the next room widen the picture", () => {
     const alone = frameZone(zone, []);
     const framed = frameZone(zone, [item("wall", 0, 380, 900, 16)]);
     expect(framed.items).toHaveLength(1);
-    expect(framed.size.width).toBe(alone.size.width);
-    expect(framed.items[0]!.posX).toBeLessThan(0);
+    expect(framed.held).toEqual([]);
+    expect(framed.frame).toEqual(alone.frame);
   });
 
   it("judges a turned element by the room it takes once turned", () => {
     // 16 wide and 600 tall once turned, well left of the zone; unturned it would reach it.
     const framed = frameZone(zone, [item("turned", 200, 400, 600, 16, 90)]);
     expect(framed.items).toEqual([]);
+  });
+});
+
+describe("spotInZone", () => {
+  const zones = [
+    [table("a", "Terraza", 700, 400)],
+    [table("l", "Sala", 0, 0, { shape: "long", seats: 20 })],
+    [table("b", "Sala", 700, 400), table("c", "Sala", 960, 640)],
+  ];
+
+  it.each(Object.entries(FLOOR_ITEM_TYPES))("puts a new %s in the zone's picture, beside the tables", (type, cfg) => {
+    for (const zone of zones) {
+      const spot = spotInZone(zone, [], cfg);
+      const added = { id: "new", type, label: type, width: cfg.width, height: cfg.height, ...spot };
+      expect(frameZone(zone, [added]).held).toEqual(["new"]);
+      expect(Math.min(spot.posX, spot.posY)).toBeGreaterThanOrEqual(0);
+      expect(spot.posY).toBeGreaterThanOrEqual(Math.max(...zone.map((t) => tableBounds(t).bottom)));
+    }
+  });
+
+  it("keeps clear of what is already under the tables, and still belongs to the zone", () => {
+    const zone = zones[2]!;
+    const bar = item("bar", 696, spotInZone(zone, [], { width: 200, height: 44 }).posY, 200, 44);
+    const plant = { width: 28, height: 28 };
+    const spot = spotInZone(zone, [bar], plant);
+    const apart = spot.posX >= bar.posX + bar.width || spot.posY >= bar.posY + bar.height || spot.posX + 28 <= bar.posX;
+    expect(apart).toBe(true);
+    expect(frameZone(zone, [{ ...item("new", spot.posX, spot.posY, 28, 28) }]).held).toEqual(["new"]);
+  });
+
+  it("goes under the tables anyway when there is no free place", () => {
+    const zone = zones[0]!;
+    const everywhere = item("rug", 0, 0, 2000, 2000);
+    expect(spotInZone(zone, [everywhere], { width: 28, height: 28 })).toEqual(spotInZone(zone, [], { width: 28, height: 28 }));
   });
 });

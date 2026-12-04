@@ -10,6 +10,7 @@ import { guestsText } from "./guests-text";
 import { useFloorSkinGate } from "./skin-gate";
 import { FLOOR_SKINS } from "./skins";
 import { arrowMove, SNAP } from "./floor-keys";
+import { dragFloor, holding, itemBounds, stuckSides, union, widened, type Box, type Placed } from "./floor-frame";
 import { fitTableLabel, isShallow, TEXT_PX } from "./table-label";
 
 export interface CanvasTable {
@@ -36,6 +37,8 @@ export interface CanvasItem {
   width: number;
   height: number;
   rotation?: number;
+  /** Drawn in the editor as surroundings, to be edited somewhere else. */
+  backdrop?: boolean;
 }
 
 const NODE = 80;
@@ -66,6 +69,15 @@ const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 // Older data and the demo template say "rect" for a rectangular table.
 const shapeOf = (shape: string | undefined) => (shape === "rect" ? "rectangle" : (shape ?? "round"));
 
+/** Draws what is inside from `frame`'s corner. Positions stay the plan's own. */
+function FromCorner({ frame, children }: { frame?: Box; children: React.ReactNode }) {
+  return (
+    <div className="absolute" style={{ left: frame ? -frame.left : 0, top: frame ? -frame.top : 0 }}>
+      {children}
+    </div>
+  );
+}
+
 /** Cuts the room's elements at the edge of a framed zone, also where the canvas is stretched wider than it. */
 function ClipTo({ size, children }: { size?: { width: number; height: number }; children: React.ReactNode }) {
   if (!size) return children;
@@ -89,13 +101,6 @@ function tableSize(shape: string | undefined, seats: number): { w: number; h: nu
 const CHAIR_GAP = 8;
 // From a chair's position to its farthest corner.
 const CHAIR_REACH = 12;
-
-export interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
 
 /** What a table takes on the plan, chairs included. A long one reaches past the square its position names. */
 export function tableBounds(t: CanvasTable): Box {
@@ -167,6 +172,7 @@ type DragTarget = {
   offsetX: number;
   offsetY: number;
   scale: number;
+  min: { x: number; y: number };
   last?: { x: number; y: number };
 };
 type ResizeTarget = {
@@ -196,8 +202,11 @@ export function FloorCanvas({
 }: {
   tables: CanvasTable[];
   items?: CanvasItem[];
-  /** Set when `tables` and `items` are one part of the plan: the plan is this big, and what runs past it is cut off. */
-  frame?: { width: number; height: number };
+  /**
+   * Set when `tables` and `items` are one part of the plan: the part to show. Viewing, it is exactly what is shown.
+   * Editing, it is where the picture starts: it then only grows, so that nothing edited leaves it.
+   */
+  frame?: Box;
   /** Names by id of tables a booking may hold that are not drawn here. */
   tableNames?: Record<string, string>;
   mode: "view" | "edit";
@@ -231,6 +240,8 @@ export function FloorCanvas({
   const [heldScale, setHeldScale] = useState<number | null>(null);
   const [more, setMore] = useState({ left: false, right: false });
   const [announcement, setAnnouncement] = useState("");
+  // The frame of an edit so far, and how wide it was when it opened.
+  const [kept, setKept] = useState<{ box: Box; openedWidth: number }>();
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -252,16 +263,44 @@ export function FloorCanvas({
     posOverrides[`${kind}:${id}`] ?? { x, y };
   const sizeOf = (id: string, w: number, h: number) => sizeOverrides[id] ?? { w, h };
 
-  function startDrag(e: React.PointerEvent, kind: "table" | "item", id: string, x: number, y: number) {
+  function placedTable(t: CanvasTable): Placed {
+    const { x, y } = posOf("table", t.id, t.posX, t.posY);
+    return { x, y, box: tableBounds({ ...t, posX: x, posY: y }) };
+  }
+  function placedItem(item: CanvasItem): Placed {
+    const { x, y } = posOf("item", item.id, item.posX, item.posY);
+    const { w, h } = sizeOf(item.id, item.width, item.height);
+    const turned = itemBounds({ ...item, posX: x, posY: y, width: w, height: h });
+    // The element's own box carries its handles, and the shape drawn in it can be turned past it.
+    return { x, y, box: union([turned, { left: x, top: y, right: x + w, bottom: y + h }]) };
+  }
+  const placed = [...tables.map(placedTable), ...items.filter((i) => !i.backdrop).map(placedItem)];
+
+  let shown = frame;
+  if (mode === "edit" && frame) {
+    shown = holding(kept?.box ?? frame, placed.map((o) => o.box));
+    // During a gesture the corner stays put: moving it would slide the plan under the pointer.
+    if (heldScale !== null && kept) shown = { ...shown, left: kept.box.left, top: kept.box.top };
+    const box = shown;
+    if (!kept || (["left", "top", "right", "bottom"] as const).some((k) => box[k] !== kept.box[k])) {
+      setKept({ box, openedWidth: kept?.openedWidth ?? box.right - box.left });
+    }
+  }
+  const stuck = mode === "edit" && shown && heldScale === null ? stuckSides(shown, placed) : undefined;
+
+  // The offsets are measured from the canvas, not from the frame's corner, which cancels out between the press and the
+  // moves: a drag of N plan pixels adds N to the saved position, framed or not.
+  function startDrag(e: React.PointerEvent, kind: "table" | "item", id: string, at: Placed) {
     if (mode !== "edit") return;
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
     dragRef.current = {
       kind,
       id,
-      offsetX: (e.clientX - rect.left) / scale - x,
-      offsetY: (e.clientY - rect.top) / scale - y,
+      offsetX: (e.clientX - rect.left) / scale - at.x,
+      offsetY: (e.clientY - rect.top) / scale - at.y,
       scale,
+      min: dragFloor(shown, at),
     };
     setHeldScale(scale);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -272,8 +311,8 @@ export function FloorCanvas({
     if (!drag) return;
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const x = Math.max(0, snap((e.clientX - rect.left) / drag.scale - drag.offsetX));
-    const y = Math.max(0, snap((e.clientY - rect.top) / drag.scale - drag.offsetY));
+    const x = Math.max(drag.min.x, snap((e.clientX - rect.left) / drag.scale - drag.offsetX));
+    const y = Math.max(drag.min.y, snap((e.clientY - rect.top) / drag.scale - drag.offsetY));
     drag.last = { x, y };
     setPosOverrides((prev) => ({ ...prev, [`${drag.kind}:${drag.id}`]: { x, y } }));
   }
@@ -302,7 +341,7 @@ export function FloorCanvas({
     setAnnouncement(tr("floor.edit.moved", { name, x: to.x, y: to.y }));
   }
 
-  function startResize(e: React.PointerEvent, item: CanvasItem) {
+  function startResize(e: React.PointerEvent, item: CanvasItem, size: { w: number; h: number }) {
     if (mode !== "edit") return;
     // The handle sits inside the element, which would otherwise take the same press as the start of a drag.
     e.stopPropagation();
@@ -310,8 +349,8 @@ export function FloorCanvas({
       id: item.id,
       startX: e.clientX,
       startY: e.clientY,
-      startW: item.width,
-      startH: item.height,
+      startW: size.w,
+      startH: size.h,
       scale,
     };
     setHeldScale(scale);
@@ -350,17 +389,26 @@ export function FloorCanvas({
     ...items.map((i) => posOf("item", i.id, i.posX, i.posY).x + sizeOf(i.id, i.width, i.height).w),
     0,
   );
+  // The frame does not scroll down, so what is turned or has chairs past the margin makes the canvas taller.
   const extentY = Math.max(
-    ...tables.map((t) => posOf("table", t.id, t.posX, t.posY).y + NODE),
-    ...items.map((i) => posOf("item", i.id, i.posX, i.posY).y + sizeOf(i.id, i.width, i.height).h),
+    ...tables.map((t) => Math.max(posOf("table", t.id, t.posX, t.posY).y + NODE, placedTable(t).box.bottom - MARGIN)),
+    ...items.map((i) => {
+      const bottom = posOf("item", i.id, i.posX, i.posY).y + sizeOf(i.id, i.width, i.height).h;
+      return Math.max(bottom, placedItem(i).box.bottom - MARGIN);
+    }),
     0,
   );
-  const naturalWidth = frame?.width ?? extentX + MARGIN;
-  const naturalHeight = frame ? Math.max(MIN_FRAMED_HEIGHT, frame.height) : Math.max(MIN_HEIGHT, extentY + MARGIN);
-  const fit = frameWidth > 0 && naturalWidth > frameWidth ? Math.floor((frameWidth / naturalWidth) * 1000) / 1000 : 1;
+  const naturalWidth = shown ? shown.right - shown.left : extentX + MARGIN;
+  const naturalHeight = shown
+    ? Math.max(MIN_FRAMED_HEIGHT, shown.bottom - shown.top)
+    : Math.max(MIN_HEIGHT, Math.ceil(extentY) + MARGIN);
+  // A picture that grows while it is edited keeps the zoom it opened with, and scrolls to what it gained.
+  const fitWidth = kept?.openedWidth ?? naturalWidth;
+  const fit = frameWidth > 0 && fitWidth > frameWidth ? Math.floor((frameWidth / fitWidth) * 1000) / 1000 : 1;
   const zoom = zoomChoice ?? (fit >= AUTO_FIT_MIN ? "fit" : "actual");
   const scale = heldScale ?? (zoom === "fit" ? fit : 1);
   const scaled = scale < 1;
+  const allShown = frameWidth === 0 || naturalWidth * scale <= frameWidth + 1;
   // The handles keep their size on screen when the plan is shrunk, so their tap area stays 44 px.
   const handleStyle = scaled ? { scale: 1 / scale } : undefined;
   // Table text is drawn at 11 px, scaled plan or not; the plan geometry does not change.
@@ -381,7 +429,9 @@ export function FloorCanvas({
         </>
       )}
       <div className="relative">
-      <div ref={frameRef} data-testid="floor-frame" className="overflow-x-auto overscroll-x-contain" onScroll={updateMore}>
+      {/* Sideways only. The canvas is as tall as its content, and the tap area of a handle on its last row reaches a
+          pixel past it, which would otherwise be enough for a vertical scrollbar. */}
+      <div ref={frameRef} data-testid="floor-frame" className="overflow-x-auto overflow-y-hidden overscroll-x-contain" onScroll={updateMore}>
       <div style={scaled ? { width: naturalWidth * scale, height: naturalHeight * scale, overflow: "hidden" } : undefined}>
       <div
         ref={canvasRef}
@@ -396,22 +446,25 @@ export function FloorCanvas({
         onDragOver={(e) => e.preventDefault()}
       >
         <ClipTo size={frame ? { width: naturalWidth, height: naturalHeight } : undefined}>
+        <FromCorner frame={shown}>
         {items.map((item) => {
           const pos = posOf("item", item.id, item.posX, item.posY);
           const size = sizeOf(item.id, item.width, item.height);
           const rotation = item.rotation ?? 0;
           const itemName = item.label || item.type;
+          const editable = mode === "edit" && !item.backdrop;
           return (
             <div
               key={item.id}
               style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }}
-              className={cn("absolute select-none", mode === "edit" && cn("cursor-move touch-none outline-none", FOCUS_RING))}
-              role={mode === "edit" ? "group" : undefined}
-              tabIndex={mode === "edit" ? 0 : undefined}
-              aria-label={mode === "edit" ? itemName : undefined}
-              aria-describedby={mode === "edit" ? keysHintId : undefined}
-              onKeyDown={(e) => onObjectKeyDown(e, "item", item.id, itemName, pos.x, pos.y)}
-              onPointerDown={(e) => startDrag(e, "item", item.id, item.posX, item.posY)}
+              className={cn("absolute select-none", editable && cn("cursor-move touch-none outline-none", FOCUS_RING), item.backdrop && "opacity-50")}
+              data-item-id={item.id}
+              role={editable ? "group" : undefined}
+              tabIndex={editable ? 0 : undefined}
+              aria-label={editable ? itemName : undefined}
+              aria-describedby={editable ? keysHintId : undefined}
+              onKeyDown={editable ? (e) => onObjectKeyDown(e, "item", item.id, itemName, pos.x, pos.y) : undefined}
+              onPointerDown={editable ? (e) => startDrag(e, "item", item.id, placedItem(item)) : undefined}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
@@ -422,7 +475,7 @@ export function FloorCanvas({
               >
                 <FloorItemShape type={item.type} />
               </div>
-              {mode === "edit" && (
+              {editable && (
                 <>
                   <button
                     type="button"
@@ -446,7 +499,7 @@ export function FloorCanvas({
                   </button>
                   <div
                     title={tr("floor.resize")}
-                    onPointerDown={(e) => startResize(e, item)}
+                    onPointerDown={(e) => startResize(e, item, size)}
                     onPointerMove={onResizeMove}
                     onPointerUp={onResizeUp}
                     onPointerCancel={onResizeUp}
@@ -457,8 +510,10 @@ export function FloorCanvas({
             </div>
           );
         })}
+        </FromCorner>
         </ClipTo>
 
+        <FromCorner frame={shown}>
         {tables.map((t) => {
           const pos = posOf("table", t.id, t.posX, t.posY);
           const shape = shapeOf(t.shape);
@@ -526,7 +581,7 @@ export function FloorCanvas({
                     }
                   : undefined
               }
-              onPointerDown={(e) => startDrag(e, "table", t.id, t.posX, t.posY)}
+              onPointerDown={(e) => startDrag(e, "table", t.id, placedTable(t))}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
@@ -658,6 +713,7 @@ export function FloorCanvas({
             </FloorTableCard>
           );
         })}
+        </FromCorner>
       </div>
       </div>
       </div>
@@ -673,10 +729,25 @@ export function FloorCanvas({
         />
       ))}
       </div>
+      {/* Under the plan, so that its coming and going does not move what is being edited. */}
+      {stuck && (stuck.left || stuck.top) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-card py-1 pl-3 pr-1 text-xs text-muted-foreground">
+          <span role="status">{tr("floor.edit.viewEnds")}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="min-h-11 shrink-0 text-foreground"
+            onClick={() => kept && setKept({ ...kept, box: widened(kept.box, stuck) })}
+          >
+            {tr("floor.edit.moreRoom")}
+          </Button>
+        </div>
+      )}
       {fit < 1 && (
         <div className="flex items-center justify-between gap-2 border-t bg-card py-1 pl-3 pr-1 text-xs text-muted-foreground">
           <span>
-            {zoom === "fit"
+            {zoom === "fit" && allShown
               ? tr(frame ? "floor.zoom.fittedZone" : "floor.zoom.fitted", { percent: Math.round(fit * 100) })
               : tr("floor.zoom.scrollHint")}
           </span>

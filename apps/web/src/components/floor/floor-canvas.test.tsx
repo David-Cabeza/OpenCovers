@@ -193,6 +193,23 @@ describe("editing room elements", () => {
   });
 });
 
+describe("the height of the plan", () => {
+  const frame = () => screen.getByTestId("floor-frame").className;
+  const height = () => parseFloat(screen.getByTestId("floor-canvas").style.height);
+  const wall = { id: "w1", type: "wall", label: "Wall", posX: 400, posY: 600, width: 300, height: 16 };
+
+  it("never scrolls down inside its frame", () => {
+    renderWithApp(<FloorCanvas tables={[]} items={[wall]} mode="edit" />);
+    expect(frame()).toContain("overflow-y-hidden");
+    expect(height()).toBe(640);
+  });
+
+  it("makes room for an element turned past its own box, which would otherwise be cut", () => {
+    renderWithApp(<FloorCanvas tables={[]} items={[{ ...wall, rotation: 90 }]} mode="edit" />);
+    expect(height()).toBeGreaterThanOrEqual(600 + 8 + 150);
+  });
+});
+
 describe("editing from the keyboard", () => {
   const tbl = { id: "t3", name: "Mesa 3", seats: 4, posX: 40, posY: 40 };
   const item = { id: "i1", type: "bar", label: "Bar", posX: 40, posY: 40, width: 160, height: 48 };

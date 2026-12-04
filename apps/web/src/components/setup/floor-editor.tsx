@@ -21,6 +21,10 @@ import {
 import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
+import { spotInZone } from "@/components/floor/floor-zones";
+import { useZoneChoice } from "@/components/floor/use-zone-choice";
+import { ZonePicker } from "@/components/floor/zone-picker";
+import { ZonePlan } from "./zone-plan";
 import { useTables } from "@/hooks/use-tables";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { api } from "@/lib/api";
@@ -30,9 +34,10 @@ export function FloorEditor({ venueId }: { venueId: string }) {
   const t = useT();
   const queryClient = useQueryClient();
   const { data: tablesData, isPending, isError, error, isRefetching, refetch } = useTables(venueId);
-  const { data: itemsData } = useFloorItems(venueId);
+  const { data: itemsData, isPending: itemsPending } = useFloorItems(venueId);
   const tables = tablesData?.tables ?? [];
   const items = itemsData?.items ?? [];
+  const { zones, zone, setZone } = useZoneChoice("editor", venueId, tables.length > 0 ? tables : undefined, isRefetching);
 
   const positionTable = useMutation({
     mutationFn: ({ tableId, layout }: { tableId: string; layout: { x?: number; y?: number; rotation?: number } }) =>
@@ -57,7 +62,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
   });
 
   const addItem = useMutation({
-    mutationFn: (body: { type: string; label: string; width: number; height: number }) =>
+    mutationFn: (body: { type: string; label: string; width: number; height: number; posX?: number; posY?: number }) =>
       api.addFloorItem(venueId, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["floor-items", venueId] });
@@ -78,6 +83,17 @@ export function FloorEditor({ venueId }: { venueId: string }) {
     },
   });
 
+  const handlers = {
+    onTableUpdate: (tableId: string, layout: { x?: number; y?: number; rotation?: number }) =>
+      positionTable.mutate({ tableId, layout }),
+    onItemUpdate: (itemId: string, layout: { x?: number; y?: number; rotation?: number; width?: number; height?: number }) =>
+      updateItem.mutate({ itemId, layout }),
+    onDeleteItem: (itemId: string) => {
+      const item = items.find((i) => i.id === itemId);
+      setDeleting({ id: itemId, name: item?.label || item?.type || "" });
+    },
+  };
+
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -88,7 +104,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
         <Select
           onValueChange={(type) => {
             const cfg = FLOOR_ITEM_TYPES[type];
-            if (cfg) addItem.mutate({ type, label: cfg.label, width: cfg.width, height: cfg.height });
+            if (cfg) addItem.mutate({ type, label: cfg.label, width: cfg.width, height: cfg.height, ...(zone && spotInZone(zone.tables, items, cfg)) });
           }}
         >
           <SelectTrigger className="w-full sm:w-[180px]" aria-label={t("setup.floor.addElement")}>
@@ -103,23 +119,28 @@ export function FloorEditor({ venueId }: { venueId: string }) {
           </SelectContent>
         </Select>
       </CardHeader>
-      <CardContent>
-        {isPending ? (
+      <CardContent className="space-y-3">
+        {zones.length > 1 && (
+          <ZonePicker
+            options={[null, ...zones].map((z) => ({ zone: z?.zone ?? null, total: (z?.tables ?? tables).length }))}
+            selected={zone?.zone ?? null}
+            onSelect={setZone}
+          />
+        )}
+        {isPending || (zone && itemsPending) ? (
           <Loading><Skeleton className="h-[480px] w-full" /></Loading>
         ) : isError && !tablesData ? (
           <LoadError compact what={t("setup.tables.loadWhat")} error={error} retrying={isRefetching} onRetry={() => void refetch()} />
-        ) : (
-          <FloorCanvas
-            tables={tables}
+        ) : zone ? (
+          <ZonePlan
+            // Other tables are another picture: it is framed again, and so is it once the room's elements are read.
+            key={JSON.stringify([zone.zone, zone.tables.map((x) => x.id).sort(), itemsData !== undefined])}
+            tables={zone.tables}
             items={items}
-            mode="edit"
-            onTableUpdate={(tableId, layout) => positionTable.mutate({ tableId, layout })}
-            onItemUpdate={(itemId, layout) => updateItem.mutate({ itemId, layout })}
-            onDeleteItem={(itemId) => {
-              const item = items.find((i) => i.id === itemId);
-              setDeleting({ id: itemId, name: item?.label || item?.type || "" });
-            }}
+            {...handlers}
           />
+        ) : (
+          <FloorCanvas key="all" tables={tables} items={items} mode="edit" {...handlers} />
         )}
       </CardContent>
       <ConfirmDialog

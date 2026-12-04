@@ -1,5 +1,7 @@
 import { currentLocale } from "@/i18n";
-import { tableBounds, type Box, type CanvasItem, type CanvasTable } from "./floor-canvas";
+import { tableBounds, type CanvasItem, type CanvasTable } from "./floor-canvas";
+import { EDGE, itemBounds, union, type Box } from "./floor-frame";
+import { SNAP } from "./floor-keys";
 
 /** The tables of one zone. `zone` is "" for the tables that have none. */
 export interface ZoneGroup<T> {
@@ -19,50 +21,65 @@ export function zoneGroups<T extends { zone: string }>(tables: T[]): ZoneGroup<T
 
 // How far around the tables of a zone an element of the room still belongs to the picture: one table's width.
 const REACH = 80;
-// Room left around the framed plan, as the whole plan leaves at its right and bottom edges.
-const EDGE = 24;
-
-const union = (boxes: Box[]): Box => ({
-  left: Math.min(...boxes.map((b) => b.left)),
-  top: Math.min(...boxes.map((b) => b.top)),
-  right: Math.max(...boxes.map((b) => b.right)),
-  bottom: Math.max(...boxes.map((b) => b.bottom)),
-});
 
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-function itemBounds(item: CanvasItem): Box {
-  const turned = (item.rotation ?? 0) % 180 !== 0;
-  const w = turned ? item.height : item.width;
-  const h = turned ? item.width : item.height;
-  const x = item.posX + item.width / 2;
-  const y = item.posY + item.height / 2;
-  return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
-}
-
 /**
- * The part of the plan that shows `tables`, moved to the top left corner. It returns copies: nothing here is saved.
+ * The part of the plan that shows `tables`: what to draw, and the frame to draw it in.
  *
  * Elements of the room have no zone, so place decides. One that comes within a table's width of the zone is drawn.
- * One whose middle is that close belongs to the picture, which grows to hold all of it. Any other, such as a long wall
- * that runs on into the next room, is cut off at the edge so that it cannot stretch the picture back to the whole plan.
+ * One whose middle is that close belongs to the picture (`held`), which grows to hold all of it. Any other, such as a
+ * long wall that runs on into the next room, is cut off at the edge so that it cannot stretch the picture back to the
+ * whole plan.
  */
-export function frameZone<T extends CanvasTable>(tables: T[], items: CanvasItem[]) {
+export function frameZone<T extends CanvasTable, I extends CanvasItem>(tables: T[], items: I[]) {
   const seats = union(tables.map(tableBounds));
   const reach = { left: seats.left - REACH, top: seats.top - REACH, right: seats.right + REACH, bottom: seats.bottom + REACH };
   const near = items.filter((item) => overlaps(itemBounds(item), reach));
-  const inside = near.map(itemBounds).filter((b) => {
+  const held = near.filter((item) => {
+    const b = itemBounds(item);
     const x = (b.left + b.right) / 2;
     const y = (b.top + b.bottom) / 2;
     return x >= reach.left && x <= reach.right && y >= reach.top && y <= reach.bottom;
   });
-  const frame = union([seats, ...inside]);
-  const dx = Math.round(EDGE - frame.left);
-  const dy = Math.round(EDGE - frame.top);
-  const move = <P extends { posX: number; posY: number }>(p: P): P => ({ ...p, posX: p.posX + dx, posY: p.posY + dy });
+  const content = union([seats, ...held.map(itemBounds)]);
+  const left = -Math.round(EDGE - content.left);
+  const top = -Math.round(EDGE - content.top);
   return {
-    tables: tables.map(move),
-    items: near.map(move),
-    size: { width: Math.ceil(frame.right + dx + EDGE), height: Math.ceil(frame.bottom + dy + EDGE) },
+    tables,
+    items: near,
+    held: held.map((item) => item.id),
+    content,
+    frame: { left, top, right: Math.ceil(content.right + EDGE), bottom: Math.ceil(content.bottom + EDGE) },
   };
+}
+
+// What the handles of a neighbour need so that a new element is not born under them.
+const CLEAR = 16;
+
+/**
+ * Where an element added while a zone is on screen goes: just under its tables, or beside them, clear of the elements
+ * already there while there is such a place. Its middle stays close enough to the tables to belong to the zone's
+ * picture, so it appears in it, now and the next time.
+ */
+export function spotInZone(
+  tables: CanvasTable[],
+  items: CanvasItem[],
+  size: { width: number; height: number },
+): { posX: number; posY: number } {
+  const seats = union(tables.map(tableBounds));
+  const taken = items.map(itemBounds).map((b) => ({ left: b.left - CLEAR, top: b.top - CLEAR, right: b.right + CLEAR, bottom: b.bottom + CLEAR }));
+  const up = (v: number) => Math.max(0, Math.ceil(v / SNAP) * SNAP);
+  const left = Math.max(0, Math.round(seats.left / SNAP) * SNAP);
+  const under = up(seats.bottom + SNAP);
+  const free = (x: number, y: number) =>
+    !taken.some((b) => overlaps(b, { left: x, top: y, right: x + size.width, bottom: y + size.height }));
+  for (const from of [{ x: left, y: under }, { x: up(seats.right + SNAP), y: up(seats.top) }]) {
+    for (let y = from.y; y + size.height / 2 <= seats.bottom + REACH; y += SNAP) {
+      for (let x = from.x; x + size.width / 2 <= seats.right + REACH; x += SNAP) {
+        if (free(x, y)) return { posX: x, posY: y };
+      }
+    }
+  }
+  return { posX: left, posY: under };
 }

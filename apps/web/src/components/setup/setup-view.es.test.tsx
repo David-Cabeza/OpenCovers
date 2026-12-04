@@ -40,7 +40,7 @@ describe("SetupView in Spanish", () => {
     expect(await screen.findByRole("button", { name: "Editar Mesa 1" })).toBeInTheDocument();
     expect(screen.getByText("4 plazas")).toBeInTheDocument();
     expect(screen.getByText("1 plaza")).toBeInTheDocument();
-    expect(screen.getByText("Sin zona")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Mesa 2" }).closest("li")).toHaveTextContent("Sin zona");
     expect(screen.getByText("Todos los días")).toBeInTheDocument();
     expect(screen.queryByText("Add table")).not.toBeInTheDocument();
     expect(screen.queryByText("4 seats")).not.toBeInTheDocument();
