@@ -703,7 +703,7 @@ export function createServer(): McpServer {
     "waitlist.add",
     {
       title: "Add to waitlist",
-      description: "Add a guest to the waitlist when no table is available. Guest fields are guestName and guestContact, or the same as a guest object with name and contact." + RETRY,
+      description: "Add a guest to the same-day waitlist when no table is available now or later today. It takes no date or time, and the entry shows in the current night's queue. Do not use it for a later night: no tool can add a guest to the waitlist of a later night. Guest fields are guestName and guestContact, or the same as a guest object with name and contact." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,

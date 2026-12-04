@@ -134,6 +134,10 @@ An assistant on 0.5.0 can say that a time is not free and cannot say why. 0.6.0 
 
 - `reservation.availability_explain`: why a date, time and party size is or is not bookable, with the reasons and up to 3 nearest times ([ADR-0039](docs/adr/0039-the-mcp-server-explains-a-time.md), C113). It holds nothing.
 
+### Fixed
+
+- The `waitlist.add` description says that it takes no date or time and is not for a later night (C76). An assistant could offer the waitlist for tomorrow, and the entry joins the current night's queue.
+
 ## MCP 0.5.0 - package `@opencovers/mcp`
 
 An assistant on 0.4.0 has no way to find the venue id the tools ask for. With 0.5.0 it takes the id from `venue.list`. That tool needs an engine that answers `GET /v1/venues` to an API key ([ADR-0033](docs/adr/0033-key-venue-discovery.md)): an older engine answers `401`. A key with the all-venues grant `*` lists every venue of the instance, so do not give such a key to an assistant on a shared instance.
