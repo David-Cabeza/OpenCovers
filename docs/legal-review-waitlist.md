@@ -2,7 +2,7 @@
 
 This is a record, not legal advice and not approved text. It began as a brief for a lawyer (ADR-0021 Q11). No lawyer was consulted and none will be (owner decision, `ROADMAP.md` C2, amended 2026-12-03). The file keeps its name because other records link to it.
 
-The waitlist is off by default (`waitlistEnabled` is false). The hosted demo turns it on in the trial restaurants it creates, where the join email reaches only the owner's verified address.
+The waitlist is off by default (`waitlistEnabled` is false). The hosted demo turns it on in the new trial restaurants it creates, where the join email reaches only the owner's verified address.
 
 ## What the feature does
 
@@ -41,9 +41,8 @@ The risk that stays, as that record states it:
 
 ## Open points
 
-1. The join email text is still the provisional one in `apps/api/src/lib/email-messages.ts`. In Spanish it says the restaurant will write or call, and the join collects no phone number.
-2. Who the controller is, and what the venue's privacy notice must say about the waitlist, stays with the venue. The product writes no notice (ADR-0021).
-3. A venue that had online booking on without a privacy notice URL stays on ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). Its join form then shows no link to the rest of the information.
-4. The email to an address typed by someone else rests on the "if you did not make this request, ignore this message" line and the limits above.
-5. No Spanish or English text here has had a legal review. The `ca`, `fr`, `de`, `it` and `pt` texts have had no native review either (ADR-0024, Q5).
-6. The hosted demo's privacy page states what is stored for a join, and no legal basis for the data of a guest who writes in a trial restaurant's widget.
+1. Who the controller is, and what the venue's privacy notice must say about the waitlist, stays with the venue. The product writes no notice (ADR-0021).
+2. A venue that had online booking on without a privacy notice URL stays on ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). Its join form then shows no link to the rest of the information.
+3. The email to an address typed by someone else rests on the "if you did not make this request, ignore this message" line and the limits above.
+4. No Spanish or English text here has had a legal review. The `ca`, `fr`, `de`, `it` and `pt` texts have had no native review either (ADR-0024, Q5).
+5. The hosted demo's privacy page states what is stored for a join, and no legal basis for the data of a guest who writes in a trial restaurant's widget.

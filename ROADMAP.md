@@ -90,7 +90,7 @@ Until the end of 2026. Goal: take the decisions the year hangs on, and open the 
 - **An availability target for the stable instance:** 99.5% a month, measured from outside, with a public status page. Blocked on: nothing.
 - **Reminder and reconfirmation, built and off** (#375), with consent checks and STOP handling. Not being built now (2026-12-03). Blocked on: owner.
 - **Reports, first version:** covers, no-shows, cancellations, source and lead time, with CSV export. Blocked on: nothing.
-- **The public waitlist.** It is built, off by default for a venue and on in the hosted demo, and the widget informs the guest next to the join button, with no required box. What is left is the table-ready notice (#376). Blocked on: nothing.
+- **The public waitlist.** It is built, off by default for a venue and on in new trial restaurants of the hosted demo, and the widget informs the guest next to the join button, with no required box. What is left is the table-ready notice (#376). Blocked on: nothing.
 - **A decision record on payments.** Blocked on: owner.
 - **An install and a restore done by someone else,** with their reports. Blocked on: a third party.
 

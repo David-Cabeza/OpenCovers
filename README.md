@@ -279,7 +279,7 @@ OpenCovers has no hosting vendor dependency. It needs PostgreSQL and a Node.js p
 
 | Works today | Preview | Not built yet |
 | --- | --- | --- |
-| The engine and its API, the staff app, the MCP server (21 tools, on npm), signed webhooks, erasure, a production Docker Compose stack | The booking widget and the guest self-service page, guest emails (Spanish only, off by default), the public waitlist (off by default, on in the hosted demo; wording not reviewed by a lawyer) | Payments, SMS and WhatsApp, reminders and STOP handling, a guest screen in the staff app, POS adapters, a remote MCP endpoint |
+| The engine and its API, the staff app, the MCP server (21 tools, on npm), signed webhooks, erasure, a production Docker Compose stack | The booking widget and the guest self-service page, guest emails (Spanish only, off by default), the public waitlist (off by default, on in new trial restaurants of the hosted demo; wording not reviewed by a lawyer) | Payments, SMS and WhatsApp, reminders and STOP handling, a guest screen in the staff app, POS adapters, a remote MCP endpoint |
 
 The details:
 
