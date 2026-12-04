@@ -6,7 +6,7 @@ import { App } from "../src/App";
 import type { Joined, PublicApi, PublicConfig, PublicDay, PublicWaitlistEntry, Result, WaitlistApi } from "../src/api";
 import { addDays, formatDate, formatWeekdayShort, todayLocal } from "../src/dates";
 import { CATALOGS, translator } from "../src/messages";
-import { WaitlistJoin } from "../src/WaitlistJoin";
+import { WaitlistJoin, WaitlistJoined } from "../src/WaitlistJoin";
 import { WaitlistPage } from "../src/WaitlistPage";
 
 vi.mock("../src/pow", () => ({ solveInBackground: async () => "42" }));
@@ -87,6 +87,7 @@ describe("the waitlist join form", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText(t("waitlist.notice", { venue: "Casa Test" }))).toBeTruthy();
     expect(submitButton().disabled).toBe(false);
+    expect(screen.getByRole("button", { name: t("waitlist.submit"), description: t("waitlist.notice", { venue: "Casa Test" }) })).toBe(submitButton());
     const link = screen.getByRole("link", { name: t("notice.privacy") }) as HTMLAnchorElement;
     expect(link.href).toBe("https://casa.example/privacy");
   });
@@ -274,6 +275,13 @@ describe("the waitlist in the booking form", () => {
     expect(joinWaitlist).toHaveBeenCalledTimes(1);
   }, 15_000);
 
+  it("claims no email and shows no link box when the answer carries no token", () => {
+    render(<WaitlistJoined t={t} locale="en" joined={{ entry, waitlistToken: null }} />);
+    expect(screen.getByText(t("waitlist.done.noLink"))).toBeTruthy();
+    expect(screen.queryByText(t("waitlist.done.email", { contact: entry.guest.contact }))).toBeNull();
+    expect(screen.queryByLabelText(t("waitlist.done.linkTitle"))).toBeNull();
+  });
+
   it("goes back to the times from the join form", async () => {
     const user = userEvent.setup();
     app();
@@ -347,6 +355,7 @@ describe("the /r/waitlist page", () => {
     });
     await user.click(await screen.findByRole("button", { name: t("waitlist.manage.leave") }));
     expect(await screen.findByText(t("waitlist.manage.status.seated"))).toBeTruthy();
+    expect(screen.queryByText(t("waitlist.done.notBooking"))).toBeNull();
     expect(screen.queryByRole("button", { name: t("waitlist.manage.leave") })).toBeNull();
   });
 

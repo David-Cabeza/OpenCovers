@@ -132,9 +132,9 @@ export function WaitlistPage(props: {
               {notice.phone && page.view.venue.phone ? callVenue(page.view) : t(notice.message)}
             </p>
           )}
-          <p className="text-muted">{t("waitlist.done.notBooking")}</p>
           {page.view.status === "waiting" && (
             <>
+              <p className="text-muted">{t("waitlist.done.notBooking")}</p>
               <p role="status" aria-live="polite" className="min-h-6 text-muted">
                 {busy ? t("waitlist.manage.leaving") : ""}
               </p>

@@ -204,12 +204,12 @@ export function WaitlistJoin(props: {
           {phase === "checking" && t("waitlist.checking", { percent: progress })}
           {phase === "sending" && t("waitlist.sending")}
         </p>
-        <p className="text-sm [overflow-wrap:anywhere]">{t("waitlist.notice", { venue: config.venue.name })}</p>
+        <p id={`${ids}-notice`} className="text-sm [overflow-wrap:anywhere]">{t("waitlist.notice", { venue: config.venue.name })}</p>
         <div className="flex gap-3">
           <button type="button" className={secondaryButton} disabled={phase !== null} onClick={onBack}>
             {t("action.back")}
           </button>
-          <button type="submit" className={primaryButton} disabled={phase !== null}>
+          <button type="submit" className={primaryButton} disabled={phase !== null} aria-describedby={`${ids}-notice`}>
             {t("waitlist.submit")}
           </button>
         </div>
@@ -230,41 +230,43 @@ export function WaitlistJoined({ t, locale, joined }: { t: Translate; locale: st
       <p>{t("waitlist.done.body", { date: formatDate(entry.date, locale), party, venue: entry.venue.name })}</p>
       {entry.window && <p>{t("waitlist.done.window", { from: entry.window.from, to: entry.window.to })}</p>}
       <p className="font-medium">{t("waitlist.done.notBooking")}</p>
-      <p className="text-muted">{t("waitlist.done.email", { contact: entry.guest.contact })}</p>
       {link ? (
-        <div className="space-y-2 rounded-oc border border-border bg-surface p-3">
-          <label htmlFor={`${ids}-link`} className="block font-medium">
-            {t("waitlist.done.linkTitle")}
-          </label>
-          <p id={`${ids}-link-hint`} className="text-sm text-muted">
-            {t("waitlist.done.linkBody")}
-          </p>
-          <input
-            id={`${ids}-link`}
-            readOnly
-            value={link}
-            onFocus={(e) => e.target.select()}
-            aria-describedby={`${ids}-link-hint`}
-            className={inputClass}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => {
-                void navigator.clipboard?.writeText(link).then(() => setCopied(true));
-              }}
-            >
-              {t("action.copy")}
-            </button>
-            <a href={link} target="_blank" rel="noopener noreferrer" className="underline">
-              {t("action.open")}
-            </a>
-            <span role="status" className="text-sm text-muted">
-              {copied ? t("action.copied") : ""}
-            </span>
+        <>
+          <p className="text-muted">{t("waitlist.done.email", { contact: entry.guest.contact })}</p>
+          <div className="space-y-2 rounded-oc border border-border bg-surface p-3">
+            <label htmlFor={`${ids}-link`} className="block font-medium">
+              {t("waitlist.done.linkTitle")}
+            </label>
+            <p id={`${ids}-link-hint`} className="text-sm text-muted">
+              {t("waitlist.done.linkBody")}
+            </p>
+            <input
+              id={`${ids}-link`}
+              readOnly
+              value={link}
+              onFocus={(e) => e.target.select()}
+              aria-describedby={`${ids}-link-hint`}
+              className={inputClass}
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(link).then(() => setCopied(true));
+                }}
+              >
+                {t("action.copy")}
+              </button>
+              <a href={link} target="_blank" rel="noopener noreferrer" className="underline">
+                {t("action.open")}
+              </a>
+              <span role="status" className="text-sm text-muted">
+                {copied ? t("action.copied") : ""}
+              </span>
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         <p>{t("waitlist.done.noLink")}</p>
       )}
