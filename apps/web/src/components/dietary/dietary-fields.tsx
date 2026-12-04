@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { isTooLong, LimitedTextarea } from "@/components/limited-textarea";
 import { useT } from "@/i18n";
+import { useDemoStatus } from "@/lib/demo";
 import {
   ALLERGENS,
   DIETARY_NOTE_MAX,
@@ -79,6 +80,7 @@ export function useDietaryForm(): DietaryForm {
 export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; startOpen?: boolean }) {
   const t = useT();
   const id = useId();
+  const demo = useDemoStatus();
   const { draft, stored, consentMissing, noteRef, edit } = form;
   const [asked, setAsked] = useState(startOpen);
   const open = asked || Boolean(stored) || !isEmptyDietary(draft);
@@ -132,8 +134,16 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
   }
 
   return (
-    <fieldset className="min-w-0 space-y-3 rounded-lg border border-input p-3 [&>legend]:mb-0">
+    <fieldset
+      aria-describedby={demo?.enabled ? `${id}-demo` : undefined}
+      className="min-w-0 space-y-3 rounded-lg border border-input p-3 [&>legend]:mb-0"
+    >
       <legend className="px-1 text-sm font-medium">{t("dietary.title")}</legend>
+      {demo?.enabled && (
+        <p id={`${id}-demo`} data-slot="dietary-demo-notice" className="rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium">
+          {t("dietary.demoNotice")}
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">{t("dietary.hint")}</p>
 
       <div role="group" aria-labelledby={`${id}-allergens`} className="space-y-2">
