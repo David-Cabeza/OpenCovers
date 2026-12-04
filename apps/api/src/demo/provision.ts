@@ -16,6 +16,7 @@ import {
   type WriteResult,
 } from "../lib/reservations";
 import { upsertService, upsertTable, updateTableLayout } from "../lib/catalog";
+import { dietaryEnabled } from "../lib/dietary";
 import { addWaitlist } from "../lib/waitlist";
 import { createVenue, setConfig, type Db } from "../lib/venue";
 import { admissionFor, DemoRefusal } from "./admission";
@@ -171,6 +172,9 @@ async function build(
   const online = must(await setOnlineBooking(db, venueId, booking), "online booking");
 
   const plan = planReservations(template, now);
+  // The switch is checked where a request body is read, which this path skips. A value stored with it off would
+  // raise the staff app's hidden-values warning.
+  const takesDietary = dietaryEnabled();
   const created: (PlannedReservation & { id: string })[] = [];
   for (const [n, p] of plan.entries()) {
     const result: WriteResult = await createReservation(
@@ -184,6 +188,7 @@ async function build(
         guestContact: p.contact,
         consent: "granted",
         commentary: p.commentary,
+        dietary: takesDietary ? p.dietary : undefined,
         bookedVia: ownerEmail,
         basis: "service",
         ownerPrincipal: ownerEmail,

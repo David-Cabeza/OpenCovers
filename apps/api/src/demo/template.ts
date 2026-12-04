@@ -7,6 +7,7 @@
 // `config.dayChangeTime` is on the calendar date after its night. Every guest is invented and uses an example.com
 // address.
 
+import type { DietaryValue } from "../lib/dietary";
 import { addDays, nightOf, toTimestamp } from "../lib/time";
 
 export interface ServiceTemplate {
@@ -63,6 +64,11 @@ export interface DemoTemplate {
   slots: string[];
   parties: number[];
   bookingDays: number;
+  /**
+   * Invented allergies and diets (ADR-0027). Each goes to the first booking planned at that time, `day` nights from
+   * the one running. A builder writes them only when the instance has `DIETARY=on`.
+   */
+  dietary: { day: number; time: string; value: DietaryValue }[];
   /** The slot index that gets the birthday note. */
   commentarySlot: number;
   commentary: string;
@@ -167,6 +173,15 @@ export const DEMO_TEMPLATE: DemoTemplate = {
   slots: ["13:00", "13:30", "14:00", "14:30", "15:00", "20:00", "20:30", "21:00", "21:30", "22:00"],
   parties: [2, 2, 4, 3, 2, 6, 4, 2, 5, 2, 8, 4],
   bookingDays: 4,
+  // No halal or kosher: either could read as a religious belief. The last one is at the full service, so the floor
+  // plan has a marked table at tomorrow 21:00 whatever the clock says.
+  dietary: [
+    { day: 0, time: "13:30", value: { allergens: ["gluten"], diets: [], note: "" } },
+    { day: 0, time: "14:00", value: { allergens: [], diets: ["vegetarian"], note: "" } },
+    { day: 0, time: "21:00", value: { allergens: ["peanuts", "nuts"], diets: [], note: "" } },
+    { day: 0, time: "23:30", value: { allergens: [], diets: [], note: "Intolerancia a la cebolla" } },
+    { day: 1, time: "21:00", value: { allergens: ["milk"], diets: [], note: "" } },
+  ],
   commentarySlot: 3,
   commentary: "Cumpleaños, una vela en el postre",
   waitlist: [
@@ -209,6 +224,7 @@ export interface PlannedReservation {
   guestName: string;
   contact: string;
   commentary: string;
+  dietary?: DietaryValue;
   /** Set on a booking settled by name: `true` seats it once its time has passed, `false` leaves it `booked`. */
   seated?: boolean;
 }
@@ -261,6 +277,10 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
   });
   for (const late of template.lateTonight) plan.push(named(0, late, true));
   for (const u of template.unclosed) plan.push(named(-1, u, u.seated));
+  for (const { day, time, value } of template.dietary) {
+    const booking = plan.find((p) => p.day === day && p.time === time);
+    if (booking) booking.dietary = value;
+  }
   return plan;
 }
 
