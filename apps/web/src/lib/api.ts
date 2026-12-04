@@ -376,7 +376,7 @@ export const api = {
 
   addFloorItem: (
     venueId: string,
-    body: { type: string; label?: string; width?: number; height?: number },
+    body: { type: string; label?: string; width?: number; height?: number; posX?: number; posY?: number },
   ) =>
     request<{ items: FloorItem[] }>(`/v1/venues/${venueId}/floor-items`, {
       method: "POST",

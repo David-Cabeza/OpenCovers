@@ -100,6 +100,11 @@ export default defineMessages({
     "setup.floor.title": "Floor layout",
     "setup.floor.description": "Drag tables and room elements to arrange your dining room.",
     "setup.floor.addElement": "Add element",
+    "setup.floor.zoneAway": "Away from this zone's tables: {names}. Shown here until you leave the zone, then in All.",
+    "setup.floor.zoneElsewhere": {
+      one: "{count} room element is not part of this zone. Edit it in All.",
+      other: "{count} room elements are not part of this zone. Edit them in All.",
+    },
     "setup.floor.addFailed": "Could not add element.",
     "setup.floor.deleteFailed": "Could not delete the element.",
 
@@ -349,6 +354,11 @@ export default defineMessages({
     "setup.floor.title": "Plano de sala",
     "setup.floor.description": "Arrastra las mesas y los elementos para organizar tu sala.",
     "setup.floor.addElement": "Añadir elemento",
+    "setup.floor.zoneAway": "Lejos de las mesas de esta zona: {names}. Se ve aquí hasta que salgas de la zona; después, en Todas.",
+    "setup.floor.zoneElsewhere": {
+      one: "{count} elemento de la sala no es de esta zona. Edítalo en Todas.",
+      other: "{count} elementos de la sala no son de esta zona. Edítalos en Todas.",
+    },
     "setup.floor.addFailed": "No se pudo añadir el elemento.",
     "setup.floor.deleteFailed": "No se pudo eliminar el elemento.",
 

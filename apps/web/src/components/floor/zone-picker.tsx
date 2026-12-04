@@ -5,9 +5,10 @@ import { useT } from "@/i18n";
 export interface ZoneOption {
   /** null is every zone, "" the tables with none. */
   zone: string | null;
-  occupied: number;
   total: number;
-  allergyRisk: boolean;
+  /** Left out where the plan is arranged rather than served, which then counts tables only. */
+  occupied?: number;
+  allergyRisk?: boolean;
 }
 
 /** Which part of the floor plan to look at. It wraps rather than scrolls, so no zone and its warning are out of sight. */
@@ -40,10 +41,12 @@ export function ZonePicker({
               {o.zone === null ? t("floor.zones.all") : o.zone || t("floor.move.noZone")}
             </span>{" "}
             <span className={cn("shrink-0 font-normal tabular-nums", !pressed && "text-muted-foreground")}>
-              <span aria-hidden="true">
-                {o.occupied}/{o.total}
+              <span aria-hidden="true">{o.occupied === undefined ? o.total : `${o.occupied}/${o.total}`}</span>
+              <span className="sr-only">
+                {o.occupied === undefined
+                  ? t("floor.zones.tables", { count: o.total })
+                  : t("floor.zones.occupied", { occupied: o.occupied, total: o.total })}
               </span>
-              <span className="sr-only">{t("floor.zones.occupied", { occupied: o.occupied, total: o.total })}</span>
             </span>
             {o.allergyRisk && (
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-destructive text-background">

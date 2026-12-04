@@ -16,7 +16,8 @@ import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
 import { FloorSkinToggle } from "@/components/floor/floor-skin-toggle";
-import { frameZone, zoneGroups } from "@/components/floor/floor-zones";
+import { frameZone } from "@/components/floor/floor-zones";
+import { useZoneChoice } from "@/components/floor/use-zone-choice";
 import { ZonePicker } from "@/components/floor/zone-picker";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { MoveDialog } from "@/components/floor/move-dialog";
@@ -33,7 +34,6 @@ import { useT } from "@/i18n";
 import { longDate, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
 import { isAllergyRisk } from "@/lib/dietary";
-import { useZoneParam } from "@/lib/zone-param";
 
 /** A move being made: the tables the plan showed the booking on, and the booking as read when the move began. */
 interface MoveStart {
@@ -92,17 +92,9 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const items = itemsData?.items ?? [];
   const marked = tables.map((table) => ({ ...table, dietary: table.reservationId ? dietaryById.get(table.reservationId) : undefined }));
 
-  const [pickedZone, setZone] = useZoneParam(venueId);
-  const zones = zoneGroups(marked);
-  // A zone the venue no longer has, or the only group there is, shows every table.
-  const zone = zones.length > 1 ? zones.find((z) => z.zone === pickedZone) : undefined;
+  const { zones, zone, setZone } = useZoneChoice("floor", venueId, tables.length > 0 ? marked : undefined, isRefetching);
   const shownTables = zone?.tables ?? marked;
-  // It also leaves the address, so a zone made later under that name is not picked by itself.
-  const vanished = !isRefetching && tables.length > 0 && pickedZone !== null && !zones.some((z) => z.zone === pickedZone);
-  useEffect(() => {
-    if (vanished) setZone(null);
-  }, [vanished, setZone]);
-  const plan = zone ? frameZone(zone.tables, items) : { tables: marked, items, size: undefined };
+  const plan = zone ? frameZone(zone.tables, items) : { tables: marked, items, frame: undefined };
 
   const occupied = shownTables.filter((t) => t.occupied).length;
   const free = shownTables.length - occupied;
@@ -264,7 +256,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
           key={zone ? `zone:${zone.zone}` : "all"}
           tables={plan.tables}
           items={plan.items}
-          frame={plan.size}
+          frame={plan.frame}
           tableNames={Object.fromEntries(tables.map((t) => [t.id, t.name]))}
           mode="view"
           venueId={venueId}
