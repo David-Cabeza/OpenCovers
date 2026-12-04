@@ -56,6 +56,8 @@ export interface WaitlistJoin {
   contact: string;
   /** Its normalized key (REQ-G2), always an email. The caps and the blocklist go by it. */
   contactKey: ContactKey;
+  /** True only when the body sent `emailConsent: true`. The entry then stores `consent_at` (C70). */
+  emailConsented: boolean;
   /** ADR-0024: the language of the join email and of the leave link's `lang`. Not stored. */
   locale?: string;
   challenge: FormChallenge;
@@ -75,12 +77,13 @@ const digest = (secret: string) => createHash("sha256").update(secret).digest();
 
 /**
  * Parses a join body against the venue. Returns null for everything the contract answers with `invalid_request`:
- * an unlisted field, a missing or false `emailConsent`, a contact that is not an email, a window that is not two
+ * an unlisted field, an `emailConsent` sent as anything but `true`, a contact that is not an email, a window that is not two
  * `HH:MM` times in order, a party outside the online limits, a bad locale, the honeypot and a malformed challenge.
  */
 export function parseWaitlistJoin(body: unknown, target: PublicVenue): WaitlistJoin | null {
   if (!isObject(body) || Object.keys(body).some((field) => !JOIN_FIELDS.has(field))) return null;
-  if (body.emailConsent !== true) return null;
+  // ADR-0040: absent joins. Any other value fails, because the join sends email and `false` refuses it.
+  if (body.emailConsent !== undefined && body.emailConsent !== true) return null;
   if (body.honeypot !== undefined && body.honeypot !== "") return null;
   // PUBLIC_CAPTCHA is not implemented, so the config's `captcha` is always null and a token is never verified.
   if (body.captchaToken !== undefined && typeof body.captchaToken !== "string") return null;
@@ -115,6 +118,7 @@ export function parseWaitlistJoin(body: unknown, target: PublicVenue): WaitlistJ
     name: name.trim(),
     contact: contact.trim(),
     contactKey,
+    emailConsented: body.emailConsent === true,
     ...(body.locale !== undefined ? { locale: body.locale as string } : {}),
     challenge,
     solution: body.solution,
@@ -208,8 +212,8 @@ export async function joinWaitlist(db: Db, target: PublicVenue, input: WaitlistJ
         windowStart: input.window?.from ?? null,
         windowEnd: input.window?.to ?? null,
         source: "widget",
-        // The proof of the guest's email consent, by the database clock (C70). It covers email about this entry only.
-        consentAt: sql`now()`,
+        // When the guest sent `emailConsent: true`, by the database clock, else null (C70).
+        consentAt: input.emailConsented ? sql`now()` : null,
       });
       // ADR-0018 via Q10: last, so a closed date, a cap or a bad body answer the same for a blocked contact.
       if ((await countBlocklistEntries(tx, venue.id, [input.contactKey])) > 0) throw new JoinRefused("booking_declined");

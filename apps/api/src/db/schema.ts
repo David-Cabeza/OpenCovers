@@ -341,7 +341,8 @@ export const waitlist = pgTable(
       .notNull()
       .defaultNow(),
     // ADR-0021, section 3. A null date is the same-day queue staff add to; the public join sets a date, an optional
-    // window of local times, `source` `widget` and the time of the guest's email consent (C69, C70).
+    // window of local times and `source` `widget` (C69). `consent_at` is set only when the join sent
+    // `emailConsent: true`, so a widget entry may have none (C70, ADR-0040).
     date: date("date", { mode: "string" }),
     windowStart: text("window_start"),
     windowEnd: text("window_end"),
@@ -356,10 +357,7 @@ export const waitlist = pgTable(
       "waitlist_window",
       sql`(${t.windowStart} IS NULL AND ${t.windowEnd} IS NULL) OR (${t.windowStart} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.windowEnd} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.windowStart} < ${t.windowEnd})`,
     ),
-    check(
-      "waitlist_widget_entry",
-      sql`${t.source} = 'staff' OR (${t.date} IS NOT NULL AND ${t.consentAt} IS NOT NULL)`,
-    ),
+    check("waitlist_widget_entry", sql`${t.source} = 'staff' OR ${t.date} IS NOT NULL`),
   ],
 );
 
