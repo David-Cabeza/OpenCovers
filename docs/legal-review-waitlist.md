@@ -45,4 +45,4 @@ The risk that stays, as that record states it:
 2. A venue that had online booking on without a privacy notice URL stays on ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). Its join form then shows no link to the rest of the information.
 3. The email to an address typed by someone else rests on the "if you did not make this request, ignore this message" line and the limits above.
 4. No Spanish or English text here has had a legal review. The `ca`, `fr`, `de`, `it` and `pt` texts have had no native review either (ADR-0024, Q5).
-5. The hosted demo's privacy page states what is stored for a join, and no legal basis for the data of a guest who writes in a trial restaurant's widget.
+5. The hosted demo's privacy page gives GDPR article 6(1)(b), steps taken at the guest's request, as the basis for a booking or a join made in a trial restaurant's widget. That is the project's own reading, and no lawyer was consulted. Who the controller is for what a third person writes there stays open, as does the basis for the venue's booking rules, such as blocks.
