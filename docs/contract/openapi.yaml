@@ -901,7 +901,8 @@ paths:
         Without a key every call adds an entry. An entry added here has a
         null `date`, null `windowStart` and `windowEnd`, and `source`
         `staff`: it is the same-day queue. Only the public join makes an
-        entry with a date (C76). A staff add is not checked against the
+        entry with a date (C76). The MCP tool's description says it is not
+        for a later night. A staff add is not checked against the
         guest blocklist (C57).
       parameters:
         - $ref: "#/components/parameters/venueId"
