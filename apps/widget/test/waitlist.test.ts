@@ -31,12 +31,11 @@ const fields: WaitlistFields = {
   name: "  Ana ",
   email: " ana@example.com ",
   window: { from: "20:00", to: "22:00" },
-  emailConsent: true,
   honeypot: "",
 };
 
 describe("the waitlist calls", () => {
-  it("posts the join with the key, the trimmed guest, the consent, the window, the challenge and the locale", async () => {
+  it("posts the join with the key, the trimmed guest, no consent flag, the window, the challenge and the locale", async () => {
     const { sent, fetcher } = server();
     await publicApi("pk_AAAAAAAAAAAAAAAAAAAAAA", fetcher, "de").joinWaitlist("k-1", fields, challenge, "42");
     const [call] = sent;
@@ -51,7 +50,6 @@ describe("the waitlist calls", () => {
       window: { from: "20:00", to: "22:00" },
       locale: "de",
       guest: { name: "Ana", contact: "ana@example.com" },
-      emailConsent: true,
       honeypot: "",
       challenge,
       solution: "42",
@@ -62,7 +60,7 @@ describe("the waitlist calls", () => {
     const { sent, fetcher } = server();
     await publicApi("pk_AAAAAAAAAAAAAAAAAAAAAA", fetcher).joinWaitlist("k-2", { ...fields, window: null }, challenge, "1");
     const body = JSON.parse(sent[0].init.body as string);
-    expect(Object.keys(body).sort()).toEqual(["challenge", "date", "emailConsent", "guest", "honeypot", "partySize", "solution"]);
+    expect(Object.keys(body).sort()).toEqual(["challenge", "date", "guest", "honeypot", "partySize", "solution"]);
     expect(Object.keys(body.guest).sort()).toEqual(["contact", "name"]);
   });
 

@@ -121,8 +121,6 @@ export interface WaitlistFields {
   email: string;
   /** Both ends as `HH:MM`, or null for any time. */
   window: { from: string; to: string } | null;
-  /** The consent box. The widget sends the join only with `true`; it is never pre-ticked. */
-  emailConsent: boolean;
   honeypot: string;
 }
 
@@ -227,7 +225,6 @@ export function publicApi(
           ...(fields.window ? { window: { from: fields.window.from, to: fields.window.to } } : {}),
           ...(locale ? { locale } : {}),
           guest: { name: fields.name.trim(), contact: fields.email.trim() },
-          emailConsent: fields.emailConsent,
           honeypot: fields.honeypot,
           challenge,
           solution,

@@ -74,7 +74,6 @@ function form(options: { join?: (...args: unknown[]) => Promise<Result<Joined>>;
   return { calls, joinWaitlist, onJoined, onBack };
 }
 
-const consentBox = () => screen.getByRole("checkbox") as HTMLInputElement;
 const submitButton = () => screen.getByRole("button", { name: t("waitlist.submit") }) as HTMLButtonElement;
 
 async function fillValid(user: ReturnType<typeof userEvent.setup>, email = "ana@example.com") {
@@ -83,11 +82,11 @@ async function fillValid(user: ReturnType<typeof userEvent.setup>, email = "ana@
 }
 
 describe("the waitlist join form", () => {
-  it("shows the consent box unticked, with the provisional label and the privacy link, and the submit disabled", () => {
+  it("has no box to tick, informs the guest by name next to an enabled submit, and links the notice", () => {
     form();
-    expect(consentBox().checked).toBe(false);
-    expect(screen.getByText(t("waitlist.consent", { venue: "Casa Test" }))).toBeTruthy();
-    expect(submitButton().disabled).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(t("waitlist.notice", { venue: "Casa Test" }))).toBeTruthy();
+    expect(submitButton().disabled).toBe(false);
     const link = screen.getByRole("link", { name: t("notice.privacy") }) as HTMLAnchorElement;
     expect(link.href).toBe("https://casa.example/privacy");
   });
@@ -97,23 +96,23 @@ describe("the waitlist join form", () => {
     expect(screen.queryByRole("link", { name: t("notice.privacy") })).toBeNull();
   });
 
-  it("enables the submit only while the box is ticked, and sends nothing while it is not", async () => {
+  it("disables the submit only while it sends", async () => {
     const user = userEvent.setup();
-    const { joinWaitlist } = form();
+    let answer: (result: Result<Joined>) => void = () => {};
+    const { onJoined } = form({ join: () => new Promise((resolve) => (answer = resolve)) });
     await fillValid(user);
+    await user.click(submitButton());
+    await screen.findByText(t("waitlist.sending"));
     expect(submitButton().disabled).toBe(true);
-    await user.click(consentBox());
+    answer({ ok: true, value: joined });
+    await waitFor(() => expect(onJoined).toHaveBeenCalledWith(joined));
     expect(submitButton().disabled).toBe(false);
-    await user.click(consentBox());
-    expect(submitButton().disabled).toBe(true);
-    expect(joinWaitlist).not.toHaveBeenCalled();
   });
 
   it("refuses a phone number with its own message and sends nothing", async () => {
     const user = userEvent.setup();
     const { joinWaitlist } = form();
     await fillValid(user, "+34 600 123 456");
-    await user.click(consentBox());
     await user.click(submitButton());
     expect(await screen.findByText(t("waitlist.phoneRefused"))).toBeTruthy();
     expect(joinWaitlist).not.toHaveBeenCalled();
@@ -123,7 +122,6 @@ describe("the waitlist join form", () => {
     const user = userEvent.setup();
     const { joinWaitlist } = form();
     await fillValid(user);
-    await user.click(consentBox());
     await user.type(screen.getByLabelText(t("waitlist.from")), "20:00");
     await user.click(submitButton());
     expect(await screen.findByText(t("waitlist.window.pair"))).toBeTruthy();
@@ -133,7 +131,7 @@ describe("the waitlist join form", () => {
     expect(joinWaitlist).not.toHaveBeenCalled();
   });
 
-  it("sends the join with the consent, the window, the date, the party and the same key on a retry", async () => {
+  it("sends the join with no consent flag, the window, the date, the party and the same key on a retry", async () => {
     const user = userEvent.setup();
     let attempts = 0;
     const { calls, onJoined } = form({
@@ -142,7 +140,6 @@ describe("the waitlist join form", () => {
     await fillValid(user);
     await user.type(screen.getByLabelText(t("waitlist.from")), "20:00");
     await user.type(screen.getByLabelText(t("waitlist.to")), "22:00");
-    await user.click(consentBox());
     await user.click(submitButton());
     expect(await screen.findByText(t("error.network"))).toBeTruthy();
     await user.click(submitButton());
@@ -156,9 +153,9 @@ describe("the waitlist join form", () => {
       name: "Ana",
       email: "ana@example.com",
       window: { from: "20:00", to: "22:00" },
-      emailConsent: true,
       honeypot: "",
     });
+    expect(first[1]).not.toHaveProperty("emailConsent");
     expect(first[3]).toBe("42");
   });
 
@@ -166,7 +163,6 @@ describe("the waitlist join form", () => {
     const user = userEvent.setup();
     const { calls } = form({ join: async () => fail("invalid_request") });
     await fillValid(user);
-    await user.click(consentBox());
     await user.click(submitButton());
     await screen.findByText(t("waitlist.error.invalid"));
     await user.type(screen.getByLabelText(t("field.name")), "b");
@@ -187,7 +183,6 @@ describe("the waitlist join form", () => {
       const user = userEvent.setup();
       const { onJoined } = form({ join: async () => result });
       await fillValid(user);
-      await user.click(consentBox());
       await user.click(submitButton());
       expect(await screen.findByText(text)).toBeTruthy();
       expect(onJoined).not.toHaveBeenCalled();
@@ -264,12 +259,12 @@ describe("the waitlist in the booking form", () => {
     const { joinWaitlist } = app();
     await pickFull(user);
     await user.click(await screen.findByRole("button", { name: t("waitlist.join") }));
-    expect(consentBox().checked).toBe(false);
+    expect(screen.queryByRole("checkbox")).toBeNull();
     await fillValid(user);
-    await user.click(consentBox());
     await user.click(submitButton());
     expect(await screen.findByText(t("waitlist.done.title"), {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.getByText(t("waitlist.done.notBooking"))).toBeTruthy();
+    expect(screen.getByText(t("waitlist.done.email", { contact: "a***@example.com" }))).toBeTruthy();
     expect(screen.getByText(t("waitlist.done.window", { from: "20:00", to: "22:00" }))).toBeTruthy();
     expect(screen.getByText(t("waitlist.done.body", { date: formatDate(d(3), "en"), party: "2 guests", venue: "Casa Test" }))).toBeTruthy();
     const link = screen.getByLabelText(t("waitlist.done.linkTitle")) as HTMLInputElement;
@@ -369,11 +364,28 @@ describe("the /r/waitlist page", () => {
   });
 });
 
-describe("waitlist strings", () => {
-  it("exist in every locale, and the consent label names the venue", () => {
-    for (const [locale, catalog] of Object.entries(CATALOGS)) {
-      expect(catalog["waitlist.consent"], locale).toContain("{venue}");
-      expect(catalog["waitlist.join"], locale).toBeTruthy();
+describe("the information next to the join button", () => {
+  it("names the venue in every locale", () => {
+    for (const locale of Object.keys(CATALOGS) as (keyof typeof CATALOGS)[]) {
+      render(
+        <WaitlistJoin
+          api={{ joinWaitlist: vi.fn() }}
+          t={translator(locale)}
+          locale={locale}
+          config={config}
+          date={d(3)}
+          party={2}
+          takeTicket={async () => null}
+          tries={0}
+          newKey={() => "key"}
+          onBack={() => {}}
+          onJoined={() => {}}
+        />,
+      );
+      expect(CATALOGS[locale]["waitlist.notice"], locale).toContain("{venue}");
+      expect(screen.getByText(translator(locale)("waitlist.notice", { venue: "Casa Test" })), locale).toBeTruthy();
+      expect(screen.queryByRole("checkbox"), locale).toBeNull();
+      cleanup();
     }
   });
 });
