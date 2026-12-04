@@ -24,7 +24,6 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Added
 
-- The MCP tool `reservation.availability_explain` says why a date, time and party size is or is not bookable, with the reasons and up to 3 nearest times ([ADR-0039](docs/adr/0039-the-mcp-server-explains-a-time.md), C113), 21 tools in all. It holds nothing. It reaches users with the next `@opencovers/mcp` release.
 - A venue admin can set how long guest data is kept under Settings, General, in the staff app, on an instance that reports `capabilities.acceptsRetentionDays`. Saving a shorter period first lists what the next hourly run deletes for good and asks for confirmation. The team audit log shows each change with the old and new days.
 - The staff app shows, under Settings, Email, whose Resend account the saved settings send a venue's mail from, warns when the key and the sender address come from different places, and lets an admin remove the venue's stored key. Three help texts about the notice address and email were wrong and are corrected. On an instance that does not report `mailSender` (C112) the account is not shown.
 - `GET /v1/venues/{venueId}/config`, and the answer of its `PUT`, read `mailSender` ([ADR-0038](docs/adr/0038-the-config-says-which-mail-account-sends.md), C112): `venue` when the venue's mail leaves through its own Resend key, `instance` when it leaves through the instance's, and `none` when nothing is sent. It carries no key or address, and a `PUT` ignores it. `capabilities.reportsMailSender` and `contractVersion` `0.5.0` say the instance sends it. No migration. The staff app does not show it yet.
@@ -126,6 +125,14 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 - The API's error log no longer holds the bound parameters of a failed database query, the database's row detail, or the text of a request body that is not valid JSON. All three could hold guest data.
 - `GET`, `POST` and `DELETE /v1/auth/keys` now require an `admin` API key that holds the all-venues grant (`*`). An `admin` key granted only named venues gets `403 forbidden` there, so it can no longer act on keys outside its venues. It still manages its own venues' keys through `/v1/venues/{venueId}/keys`.
+
+## MCP 0.6.0 - package `@opencovers/mcp`
+
+An assistant on 0.5.0 can say that a time is not free and cannot say why. 0.6.0 adds `reservation.availability_explain`. It needs an engine that answers `GET /v1/venues/{venueId}/availability/explain` (C20).
+
+### Added
+
+- `reservation.availability_explain`: why a date, time and party size is or is not bookable, with the reasons and up to 3 nearest times ([ADR-0039](docs/adr/0039-the-mcp-server-explains-a-time.md), C113). It holds nothing.
 
 ## MCP 0.5.0 - package `@opencovers/mcp`
 
