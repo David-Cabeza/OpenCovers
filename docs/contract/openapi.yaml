@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -2044,8 +2044,8 @@ paths:
         records. Each erased reservation keeps its date, party size, and
         status, so cover counts survive. It also deletes the venue's waitlist
         entries whose contact normalizes to one of the guest's keys, the
-        entries of the public waitlist join included, with their stored
-        consent time and their leave links, so those tokens then fail with
+        entries of the public waitlist join included, with their leave links
+        and any stored consent time, so those tokens then fail with
         `self_service_link_invalid` (C78). Erasing
         a guest that was merged into another also erases the reservations
         moved at that merge, which the target still holds.
@@ -3437,20 +3437,25 @@ paths:
 
         Minimum data. The body takes `guest.name` (1 to 100 characters
         after trimming), one `guest.contact` that must normalize to an
-        email (REQ-G2), `emailConsent`, `partySize`, `date`, an optional
-        `window`, an optional `locale`, and the form challenge, solution,
-        `honeypot` and `captchaToken` of the public create. No note, no
-        phone and no marketing field. A contact that is a phone or does not
-        normalize, a missing name, a name over 100 characters, and any field
-        the body does not list fail with `invalid_request`.
+        email (REQ-G2), `partySize`, `date`, an optional `window`, an
+        optional `locale`, an optional `emailConsent`, and the form
+        challenge, solution, `honeypot` and `captchaToken` of the public
+        create. No note, no phone and no marketing field. A contact that is
+        a phone or does not normalize, a missing name, a name over 100
+        characters, and any field the body does not list fail with
+        `invalid_request`.
 
-        Consent (ADR-0021, Q9). `emailConsent` is required and must be
-        `true`; absent, `false` or any other value fails with
-        `invalid_request` and writes nothing. It covers email about this
-        entry only and is never a marketing consent. The engine stores the
-        time of the consent with the entry. The widget renders the box
-        unticked. Its wording, and the text of the join email, are under
-        the legal review (ADR-0021, Q11) and are not part of this contract.
+        Consent (ADR-0040). `emailConsent` is optional since `0.6.0`. Absent
+        or `true`, the join goes ahead. Any other value, `false` and `null`
+        among them, fails with `invalid_request`, writes nothing and sends
+        nothing: the join sends email, so a client that sends `false` is
+        refusing it. The engine stores the time of the consent with the
+        entry only when the body sends `true`, and none otherwise. Either
+        way the join sends its one email, and no marketing consent is ever
+        recorded through the waitlist. A client that shows a consent box
+        never ticks it in advance. The widget still shows a required,
+        unticked box and sends `true`. Its wording, and the text of the join
+        email, are provisional and not part of this contract.
 
         What it accepts. `partySize` must be inside the online party limits,
         otherwise `invalid_request`, as `public.days` answers (C63). The
@@ -5395,7 +5400,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.5.0"
+          example: "0.6.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
@@ -6833,7 +6838,7 @@ components:
 
     PublicWaitlistJoin:
       type: object
-      required: [date, partySize, guest, emailConsent, challenge, solution]
+      required: [date, partySize, guest, challenge, solution]
       additionalProperties: false
       description: |
         The body of `public.joinWaitlist`. Any field not listed, a note,
@@ -6875,12 +6880,13 @@ components:
           type: boolean
           enum: [true]
           description: |
-            Required, and must be `true`. The guest's consent to receive
-            email about this waitlist entry, and only about it; it is never
-            a marketing consent. The widget renders the box unticked.
-            Absent, `false` or any other value fails with `invalid_request`.
-            The wording shown to the guest is under the legal review
-            (ADR-0021, Q11).
+            Optional since `0.6.0`; an older engine requires it (ADR-0040).
+            `true` says the guest agreed to receive email about this waitlist
+            entry, and only about it, and the engine stores the time. It is
+            never a marketing consent. A client that shows a box for it never
+            ticks it in advance. Absent joins and stores no time. Any other
+            value, `false` and `null` among them, fails with
+            `invalid_request`.
         locale:
           type: string
           enum: [es, en, ca, fr, de, it, pt]

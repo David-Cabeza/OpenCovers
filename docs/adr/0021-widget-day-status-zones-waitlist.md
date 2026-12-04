@@ -138,7 +138,7 @@ Option B, off by default (`waitlistEnabled` in the online-booking settings), con
 
 **Route.** `POST /v1/public/{bookingKey}/waitlist` with an `Idempotency-Key` UUID, stored with the `public:` prefix of ADR-0017. A key used for a public create and then for a join fails with `invalid_request`, as for a key of another kind (C44, C58).
 
-**Body: minimum data.** `name` (1 to 100), one `contact` that must normalize to an email (the join sends an email; the contract nests both as `guest.name` and `guest.contact`, as the public create does), `emailConsent` (required, must be `true`), `partySize` within the online limits, `date`, an optional `window` `{ from, to }` of local times, and the form challenge, solution and `honeypot` of the create (C45). No note and no marketing field. `emailConsent` covers email about this waitlist entry only and is never a marketing consent. The entry stores the time of the consent (`consent_at`) as proof. Erasure deletes the entry like any other waitlist entry (C5), so the proof goes with it (C78).
+**Body: minimum data.** `name` (1 to 100), one `contact` that must normalize to an email (the join sends an email; the contract nests both as `guest.name` and `guest.contact`, as the public create does), `emailConsent` (required, must be `true`), `partySize` within the online limits, `date`, an optional `window` `{ from, to }` of local times, and the form challenge, solution and `honeypot` of the create (C45). No note and no marketing field. `emailConsent` covers email about this waitlist entry only and is never a marketing consent. The entry stores the time of the consent (`consent_at`) as proof. Erasure deletes the entry like any other waitlist entry (C5), so the proof goes with it (C78). Amended 2026-12-04 by [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md): `emailConsent` is no longer required, and `consent_at` is set only when the join sends `true`.
 
 **What it accepts.** A date inside the effective window (C61, C62), served online that day, with waitlist on and the venue's email on (the same switch that gates the lost-link email, ADR-0017 stage 12). `waitlistEnabled` cannot be set while the venue's email is off. A date that is `closed` or `outside_window` fails with `waitlist_unavailable` (a new code, 409). The route does not require the day to be `full`: availability can change between read and submit, and a waitlist entry books nothing, so no second check is needed. The widget offers the button only on a `full` day or a service with no time.
 
@@ -257,7 +257,7 @@ The owner asked to keep wallet passes in view because they are trending and can 
 
 - **Q2. Full versus closed.** Expose both. No per-venue switch in v1. A venue that asks to hide `full` gets one later.
 - **Q4. No zone preference.** A create without `zone` uses every table, as today. Public zones only filter when the guest picks one.
-- **Q9. Waitlist email.** The join sends email, and the guest has to accept it when joining: an unticked `emailConsent` box, required to join. This replaces the earlier proposal of no email in v1. The consent wording stays under the legal review (Q11).
+- **Q9. Waitlist email.** The join sends email, and the guest has to accept it when joining: an unticked `emailConsent` box, required to join. This replaces the earlier proposal of no email in v1. The consent wording stays under the legal review (Q11). Amended 2026-12-04 by [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md): the engine no longer requires the box.
 - **Q10. Blocklist on the waitlist.** Applied to the public join, last, with the same answer a blocked public create gets, so the list does not reveal who is on it. C57's "adding to the waitlist is not checked" holds for staff adds only.
 - **Q6. Address.** Only with `publicProfileEnabled`, the narrower reading, and not "whenever set" like the phone. A venue that did not enable its public profile did not choose to publish its address, and widening later is easy where retracting published data is not. The phone keeps its current rule, and whether it should follow the same one stays open. C64 specifies it.
 - **Q3. Service names (2026-11-20).** Opt-in `showServiceNames`, default false: when on, public availability names the service of each slot; when off nothing about services appears, and C40 holds as before for that venue. C66 specifies it.
@@ -268,7 +268,7 @@ The owner asked to keep wallet passes in view because they are trending and can 
 ## Open questions for the owner
 
 - **Q1. Range.** 14 days per call with paging for the calendar, or up to 42 for a month in one call at 3 times the cost?
-- **Q11. Legal review.** Placement of the notice link, whether a booking without `privacyNoticeUrl` is acceptable, consent wording, and confirmation that pre-ticked boxes are not valid consent under EU rules.
+- **Q11. Legal review.** Placement of the notice link, whether a booking without `privacyNoticeUrl` is acceptable, consent wording, and confirmation that pre-ticked boxes are not valid consent under EU rules. Amended 2026-12-04 by [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md): the join no longer waits on a consent wording.
 
 ## Amendment 2026-11-23: where the open questions stand
 
@@ -296,3 +296,6 @@ The owner approved online booking of the starts after midnight on 2026-11-30. Th
 
 **Rules.** The lead time applies to the instant. The horizon, `blockedDates` and the per-day cap apply to the calendar date of the start, and the weekdays to the opening day, as the staff availability and create do today. Two results of this may surprise a venue and are left for the owner: blocking D does not close the starts after midnight of D's service, while blocking D+1 does; and the last day of the booking horizon offers none. A guest asking after midnight is not offered the rest of the night that opened yesterday.
 
+## Amendment 2026-12-04: the join no longer requires the consent flag
+
+[ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md) amends section 3, Q9 and Q11. `emailConsent` may be absent or `true`; any other value is refused. `consent_at` is stored only for `true`. The widget still shows the required box until a later change. Never pre-tick stays.
