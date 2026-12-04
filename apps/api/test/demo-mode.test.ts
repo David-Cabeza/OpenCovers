@@ -306,6 +306,43 @@ describe("sandbox provisioning", () => {
     },
   );
 
+  it("shows the invented allergies and diets with DIETARY=on, with a marked table at the full service", async () => {
+    vi.stubEnv("DIETARY", "on");
+    const { account, cookie } = await signInWithMagicLink(freshEmail());
+    const { venueId } = (await sandboxOf(account.email))!;
+
+    const shown: { night: string; id: string; dietary: unknown }[] = [];
+    for (const offset of [0, 1]) {
+      const night = nightAhead(DEMO_TEMPLATE, offset);
+      const res = await app.request(`/v1/venues/${venueId}/agenda?night=${night}`, json(cookie));
+      expect(res.status).toBe(200);
+      const { reservations: list } = (await res.json()) as { reservations: { id: string; time: string; dietary?: object }[] };
+      shown.push(...list.filter((r) => r.dietary).map((r) => ({ night, id: r.id, dietary: r.dietary })));
+    }
+    expect(shown.map((s) => s.dietary)).toEqual(
+      expect.arrayContaining(DEMO_TEMPLATE.dietary.map((d) => expect.objectContaining({ ...d.value, consented: true }))),
+    );
+    expect(shown).toHaveLength(DEMO_TEMPLATE.dietary.length);
+
+    const tomorrow = nightAhead(DEMO_TEMPLATE, 1);
+    const floor = await app.request(`/v1/venues/${venueId}/floor?night=${tomorrow}&time=${DEMO_TEMPLATE.fullService.time}`, json(cookie));
+    const { tables: plan } = (await floor.json()) as { tables: { occupied: boolean; reservationId?: string }[] };
+    const marked = shown.filter((s) => s.night === tomorrow).map((s) => s.id);
+    expect(plan.filter((t) => t.occupied && marked.includes(t.reservationId ?? ""))).toHaveLength(1);
+  });
+
+  it("stores no allergies or diets with DIETARY off, so no hidden-values warning comes up", async () => {
+    vi.stubEnv("DIETARY", "off");
+    const { account, cookie } = await signInWithMagicLink(freshEmail());
+    const { venueId } = (await sandboxOf(account.email))!;
+
+    const rows = await db.select({ dietary: reservations.dietary }).from(reservations).where(eq(reservations.venueId, venueId));
+    expect(rows.length).toBeGreaterThan(10);
+    expect(rows.filter((r) => r.dietary !== null)).toEqual([]);
+    const config = await app.request(`/v1/venues/${venueId}/config`, json(cookie));
+    expect(await config.json()).toMatchObject({ dietaryEnabled: false, dietaryValuesHidden: false });
+  });
+
   it("is a no-op the second time: one sandbox per account", async () => {
     const email = freshEmail();
     const { account } = await signInWithMagicLink(email);

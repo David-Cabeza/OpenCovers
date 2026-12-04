@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 vi.hoisted(() => {
   process.env.PUBLIC_CHALLENGE_SECRET = "test-secret-for-the-public-form-challenge";
+  // `dietaryField` refuses a value with the switch off.
+  process.env.DIETARY = "on";
 });
 
 import app from "../src/app";
@@ -13,6 +15,7 @@ import { migrateDb } from "../src/db/migrate";
 import { user } from "../src/db/schema";
 import { provisionSandbox } from "../src/demo/provision";
 import { DEMO_TEMPLATE, planReservations, settle } from "../src/demo/template";
+import { dietaryField } from "../src/lib/dietary";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { getAvailability, listByNights } from "../src/lib/reservations";
 import { addDays, toTimestamp } from "../src/lib/time";
@@ -41,6 +44,18 @@ beforeAll(async () => {
 
 describe.each(INSTANTS)("the demo restaurant built at $at", ({ now, night, late, walkIn }) => {
   const instant = new Date(now);
+
+  it("gives each invented allergy or diet to one booking, none of them halal or kosher", () => {
+    const given = planReservations(DEMO_TEMPLATE, instant).filter((p) => p.dietary);
+    expect(given.map((p) => [p.day, p.time, p.dietary])).toEqual(
+      expect.arrayContaining(DEMO_TEMPLATE.dietary.map((d) => [d.day, d.time, d.value])),
+    );
+    expect(given).toHaveLength(DEMO_TEMPLATE.dietary.length);
+    for (const p of given) {
+      expect(dietaryField({ ...p.dietary, consented: true })).toEqual(p.dietary);
+      expect(p.dietary!.diets.filter((d) => d === "halal" || d === "kosher")).toEqual([]);
+    }
+  });
 
   it("plans every time on its night, and settles nothing that has not started", () => {
     const plan = planReservations(DEMO_TEMPLATE, instant);

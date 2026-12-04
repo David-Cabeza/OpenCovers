@@ -155,6 +155,7 @@ const onlineBooking = soft(
   "online booking",
 );
 
+const takesDietary = must(await api("GET", `${V}/config`), "read config").dietaryEnabled === true;
 const created: (PlannedReservation & { id: string })[] = [];
 for (const p of planReservations(DEMO_TEMPLATE)) {
   const out = soft(
@@ -166,6 +167,8 @@ for (const p of planReservations(DEMO_TEMPLATE)) {
         partySize: p.partySize,
         guest: { name: p.guestName, contact: p.contact, consent: "granted" },
         commentary: p.commentary,
+        // With the switch off a create that carries `dietary` is refused whole (C82).
+        ...(takesDietary && p.dietary ? { dietary: { ...p.dietary, consented: true } } : {}),
       },
     }),
     `reservation ${p.date} ${p.time}`,

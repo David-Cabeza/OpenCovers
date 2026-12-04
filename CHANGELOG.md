@@ -8,6 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Added
 
+- The hosted demo takes allergies and diets, for invented data only ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md), step 5). `compose.demo.yaml` defaults `DIETARY` to `on`, which applies to every sandbox, and a sandbox built from now on, like `pnpm demo:seed` against an instance with the switch on, has a few bookings with invented values. In the demo the staff app says next to the fields to enter invented data only, never a real allergy, and the demo terms and privacy page say the same. Every other stack still defaults to off, and the legal review still gates use with real guests.
 - The floor plan of the staff app can show one zone. A venue with tables in more than one zone gets a selector with every zone, the tables that have none, and all of them, each with its occupied tables out of its total. A chosen zone is framed on its tables, with the room elements around them, and the counts above the plan follow it. A zone with allergy information at an occupied table is marked in the selector whichever zone is on screen. The choice stays in the address across a change of date or time and a reload, and does not follow to another venue. Nothing saved on the plan moves, and the room editor does not change.
 - The hosted demo and `pnpm demo:seed` build the sample restaurant with three zones, Sala, Bodega and Terraza, apart on the plan, and offer the three to guests who book online. A demo sandbox that already exists keeps its two.
 

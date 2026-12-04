@@ -5,6 +5,7 @@ export default defineMessages({
   en: {
     "dietary.title": "Allergies and diets",
     "dietary.add": "Add allergies or diets",
+    "dietary.demoNotice": "This is a demo. Enter invented data only, never a real allergy.",
     "dietary.hint": "Record only what the guest has told you.",
     "dietary.allergens": "Allergens",
     "dietary.diets": "Diets",
@@ -52,6 +53,7 @@ export default defineMessages({
   es: {
     "dietary.title": "Alergias y dietas",
     "dietary.add": "Añadir alergias o dietas",
+    "dietary.demoNotice": "Esto es una demo. Escribe solo datos inventados, nunca una alergia real.",
     "dietary.hint": "Anota solo lo que te haya dicho el cliente.",
     "dietary.allergens": "Alérgenos",
     "dietary.diets": "Dietas",

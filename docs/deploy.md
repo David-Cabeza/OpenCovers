@@ -249,6 +249,7 @@ The hosted demo is meant for people trying the product. A partner can test a cli
 - **A sandbox takes bookings from its keys** while **Accepting reservations** is on, as it is when the sandbox is built. With it off a key's create answers `409 venue_not_accepting`.
 - **No webhooks.** A sandbox venue refuses them (`apps/api/src/demo/limits.ts`). Poll the agenda or the reservation events instead.
 - **No remote MCP.** The API refuses to start with `MCP_REMOTE=on` and `DEMO_MODE=1`. The stdio package `@opencovers/mcp` works against the demo.
+- **Allergies and diets are on, for invented data only.** The venue config reads `dietaryEnabled: true` in every sandbox, so `dietary` is accepted on create, walk-in and modify ([ADR-0027](adr/0027-allergies-and-dietary-needs.md)). Never send a real allergy or other health data. The MCP tools do not take the field, and a reservation or agenda read through them returns it. Sandboxes built before the switch was turned on hold no sample values.
 - **Keys.** The owner creates `read` or `write` keys in Setup, Developers. A key cannot be `admin`. The header is `apikey`. The sandbox caps above apply, including 10 API keys.
 - **Mail goes only to the sandbox owner.** A guest with another address gets nothing.
 - **It changes under you.** Every merge to `main` that touches the API, the staff app, the widget or the demo compose file redeploys it, after the tests of that commit pass. Expect a short cut at each redeploy.
@@ -338,7 +339,7 @@ The page names the controller and the processors (hosting, email, sign-in, DNS) 
 Run through these steps before you publish your demo. The project's own status is in [`ROADMAP.md`](../ROADMAP.md), not here.
 
 1. Have a lawyer review your terms of use and privacy notice, including who the controller is, or decide knowingly to open without a review.
-2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build.
+2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
 3. Check that the DNS records resolve, and that ports 80 and 443 are open on the server and nothing else.
 4. Verify the email domain in Resend, and check that a test magic link reaches a real inbox (look in spam too).
 5. Create the Google client and add its redirect URI, then test a sign-in. Or leave both Google variables empty.
@@ -450,7 +451,7 @@ The API reads these variables regardless of host:
 | `MCP_REMOTE` | no | `on` or `off` (default). On, the API runs the OAuth authorization server only (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The `/mcp` endpoint does not exist yet (issue #67, parts 2 and 3), so a remote MCP client cannot connect. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, and refuses `DEMO_MODE=1`. Set it for the `web` service too. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=on` only. Budgets as `max/window`. See Rate limiting. |
 | `DEMO_MODE` | no | `1` runs the hosted demo, `0` or unset does not. See Hosted demo. |
-| `DIETARY` | no | `on` or `off` (default). Any other value stops the API at startup. On, reservations take allergies and diets (ADR-0027, C82). It is health data: do not turn it on for real guests before the legal review. Off, stored values are kept and hidden, the API logs at startup how many reservations hold one, and a venue's config reads `dietaryValuesHidden: true` while a current or upcoming booking holds one. |
+| `DIETARY` | no | `on` or `off` (default). Any other value stops the API at startup. On, reservations take allergies and diets (ADR-0027, C82). It is health data: do not turn it on for real guests before the legal review. `compose.demo.yaml` defaults it to `on`, for invented data only; every other stack defaults to `off`. Off, stored values are kept and hidden, the API logs at startup how many reservations hold one, and a venue's config reads `dietaryValuesHidden: true` while a current or upcoming booking holds one. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Demo mode only. Both or neither. See Hosted demo. |
 | `DEMO_MAX_RESERVATIONS`, `DEMO_MAX_GUESTS`, `DEMO_MAX_WAITLIST`, `DEMO_MAX_TABLES`, `DEMO_MAX_SERVICES`, `DEMO_MAX_FLOOR_ITEMS`, `DEMO_MAX_INVITATIONS`, `DEMO_MAX_API_KEYS`, `DEMO_MAX_BLOCKLIST` | no | Demo mode only. Caps per sandbox, defaults 150, 100, 60, 40, 8, 40, 20, 10, 50. |
 | `DEMO_MAX_SANDBOXES`, `DEMO_MAX_NEW_PER_DAY` | no | Demo mode only. Live sandboxes (default 500) and new sandboxes per 24 hours (default 100). |

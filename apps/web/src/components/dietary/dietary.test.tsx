@@ -78,6 +78,47 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+describe("the hosted demo", () => {
+  const STATUS = "GET /api/demo/status";
+  const NOTICE = "This is a demo. Enter invented data only, never a real allergy.";
+
+  it.each([
+    ["a new reservation", <NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />],
+    ["a walk-in", <WalkInDialog venueId="v1" open onOpenChange={() => {}} />],
+    ["an edit", <EditReservationDialog venueId="v1" reservation={reservation()} onOpenChange={() => {}} />],
+  ])("asks for invented data next to the fields of %s", async (_name, ui) => {
+    const { user } = setup(ui, { routes: { [STATUS]: { body: { enabled: true, googleEnabled: false } } } });
+
+    await user.click(await screen.findByRole("button", { name: ADD }));
+
+    expect(await screen.findByRole("group", { name: "Allergies and diets" })).toHaveAccessibleDescription(NOTICE);
+    expect(screen.getByText(NOTICE)).toBeVisible();
+  });
+
+  it("says it in Spanish", async () => {
+    useUiStore.setState({ locale: "es" });
+    const { user } = setup(<NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />, {
+      routes: { [STATUS]: { body: { enabled: true, googleEnabled: false } } },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Añadir alergias o dietas" }));
+
+    expect(await screen.findByText("Esto es una demo. Escribe solo datos inventados, nunca una alergia real.")).toBeVisible();
+    useUiStore.setState({ locale: "en" });
+  });
+
+  it("says nothing on an instance that is not a demo", async () => {
+    const { api, user } = setup(<NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={() => {}} />, {
+      routes: { [STATUS]: { body: { enabled: false, googleEnabled: false } } },
+    });
+
+    await user.click(await screen.findByRole("button", { name: ADD }));
+    await waitFor(() => expect(api.calls("GET", "/api/demo/status")).toHaveLength(1));
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
+
 describe("a recorded value, where staff read the booking", () => {
   it("is written out in the agenda row, without opening anything", async () => {
     setup(<AgendaView venueId="v1" />, { routes: agendaRoute(reservation({ dietary: DIETARY })) });
