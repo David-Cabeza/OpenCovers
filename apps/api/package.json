@@ -25,6 +25,7 @@
     "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
