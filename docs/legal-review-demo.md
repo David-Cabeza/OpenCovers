@@ -20,6 +20,8 @@ The demo gives each visitor a sandbox restaurant of their own, filled with inven
 | Blocklist entries: a keyed hash of the email or phone, not the value | Venue blocklist feature | With the sandbox |
 | Abuse limits: counters per IP (IPv6 per /48) and per normalized email | Stop automated sign-ups | In server memory only, lost on restart, longest window one day |
 
+Allergies and diets: from 2026-12-04, by the owner's order, the demo turns on the field of [ADR-0027](adr/0027-allergies-and-dietary-needs.md) (staff app and API, not the guest widget). Sample bookings carry invented values. The terms, the privacy notice and a notice next to the field say it takes invented data only, never a real allergy, and that each person is responsible for what they type. Nothing checks what is typed. A value lives in the sandbox and is deleted with it. The questions of ADR-0027 remain open, and no instance may use the field with real guests.
+
 Server logs: the API logs start-up lines and errors, not requests, IPs or emails. An unexpected error may carry a technical detail that contains an email. The web server writes no access log. Docker keeps up to three files of 10 MB per container. The demo database has no backups.
 
 Emails the demo sends: the sign-in link, and booking notices of the sandbox restaurant. Both go only to the visitor's verified address. A guest who types another address in the sandbox widget gets nothing. No email goes to anyone else.
