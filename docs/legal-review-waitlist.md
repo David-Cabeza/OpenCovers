@@ -1,45 +1,49 @@
-# Legal review brief: public waitlist wording (ADR-0021 Q11)
+# Public waitlist: what the guest is told, and what stays open
 
-Status: draft for a lawyer's review. Nothing here is legal advice or approved text. The wording below is a proposal to be changed by the reviewer. The code ships the email text as provisional (`apps/api/src/lib/email-messages.ts`). The waitlist is off by default (`waitlistEnabled` is false), and the hosted demo keeps it off.
+This is a record, not legal advice and not approved text. It began as a brief for a lawyer (ADR-0021 Q11). No lawyer was consulted and none will be (owner decision, `ROADMAP.md` C2, amended 2026-12-03). The file keeps its name because other records link to it.
+
+The waitlist is off by default (`waitlistEnabled` is false), and the hosted demo keeps it off.
 
 ## What the feature does
 
-A guest who finds a date fully booked can leave their name, an email address, party size, the date and an optional time window. The venue's staff see the entry and may call or write to the guest. The product makes no booking and no automatic offer.
+A guest who finds a date fully booked can leave their name, an email address, the party size, the date and an optional time window. The venue's staff see the entry. The product makes no booking and no automatic offer.
 
 | Item | Behaviour |
 | --- | --- |
-| Data collected | Name (1 to 100 characters), one email address, party size, date, optional time window, and the time of consent when the join sends it. No note, no phone, no marketing field. |
-| Consent box | The widget still requires it, shown unticked. Since [ADR-0040](adr/0040-the-waitlist-join-no-longer-requires-email-consent.md) the engine does not: a join without the flag succeeds and stores no consent time, and `false` is refused. |
-| Email sent | One email at join, to that address: venue name, date, window, party size, a link to leave the list. It carries no guest name. |
-| Later emails | None in v1. A consent covers only emails about this entry. |
-| Leaving | The guest leaves through the link in the email. The link works until the end of the entry's date. |
-| Retention | Public entries are deleted the day after their date. Erasure by the venue deletes the entry, the link and the consent record. |
-| Where it is stored | The venue's database. The email goes through the venue's own email provider if configured (Resend by default in the hosted setup). |
-| Blocklist | A venue can block a contact; the join then fails with the same answer as a blocked booking. |
+| Data collected | Name (1 to 100 characters), one email address, party size, date, optional time window. No note, no phone, no marketing field. |
+| Consent | No box. The widget sends no `emailConsent`, so its entries store no consent time ([ADR-0040](adr/0040-the-waitlist-join-no-longer-requires-email-consent.md)). Another client may still send `true`, and then the time is stored. `false` is refused. |
+| Email sent | At most one automatic email per entry, at the join: venue name, date, window, party size and a link to leave the list. It carries no guest name. An instance with no way to send mail sends none, and a hosted demo sandbox mails only its owner's verified address. |
+| Leaving | Through the link, on screen or in the email. It works until the end of the entry's service night. |
+| Seating | A seated entry becomes a walk-in reservation with the guest's name and contact, kept like any other reservation. |
+| Retention | A public entry is deleted on the first retention run after the end of its service night, in any status. A venue retention period that ends sooner deletes it sooner. Erasure by the venue deletes it too. |
+| Where it is stored | The venue's database. The email goes through the venue's email provider (Resend). |
+| Blocklist | A venue can block a contact. The join then fails with the same answer as a blocked booking. |
 
-## Proposed text (Spanish first, to be translated only after approval)
+## What the widget shows on the join form
 
-**Consent box label** (shown unticked, next to the join button):
-> Acepto que {venue} me escriba a este correo sobre esta solicitud de lista de espera (no recibiré publicidad).
+1. The first layer of data protection information: controller, contact when there is one, purpose, rights and the venue's privacy notice link when there is one ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)).
+2. The right to object, in a box of its own (same record, amendment).
+3. Next to the send button, in Spanish (`waitlist.notice` in `apps/widget/src/messages.ts`):
+   > Si te apuntas, {venue} usa tu email para escribirte sobre esta solicitud, sin publicidad: como mucho un email automático, con el enlace para salir de la lista. La solicitud se borra una vez pasado el día pedido.
 
-**Notice link** next to the button, when the venue has set a privacy notice URL: "Aviso de privacidad".
+The widget names no legal basis on screen. After the join it shows the leave link and says the link may also arrive by email, because the widget cannot know whether this instance will deliver it.
 
-**Email text** (current provisional wording in the code):
-- Subject: "Estás en la lista de espera de {venue}: {día}"
-- Lead: "Te hemos apuntado en la lista de espera de {venue}. Esto no es una reserva: el restaurante te escribirá o te llamará si queda una mesa libre."
-- Leave hint and button: "Si ya no puedes venir, sal de la lista con este enlace." / "Salir de la lista de espera"
-- Outro: "Solo te escribimos sobre esta solicitud. Si no la has hecho tú, puedes ignorar este mensaje."
+## The project's own reading
 
-## Questions for the reviewer
+This is the reading of [ADR-0040](adr/0040-the-waitlist-join-no-longer-requires-email-consent.md), where the quoted sources are. It is the project's own, and no lawyer was consulted.
 
-1. Is an unticked box, required to join and covering only emails about the entry, valid consent for this email, or is the email a service message that needs no consent? If no consent is needed, should the box stay as information?
-2. Does the label say enough (purpose, who writes, no advertising), or must it name the controller, the retention or the right to withdraw?
-3. Who is the controller for the waitlist data, the venue or the software provider, and what must the privacy notice say about it? The product itself writes no legal text.
-4. Is a join acceptable when the venue has set no privacy notice URL, or must the widget refuse it?
-5. The email can be sent to an address typed by someone else. Is the "if you did not make this request, ignore this message" line enough, and is a single confirmation email proportionate?
-6. Is deletion the day after the date an acceptable retention, and is deleting the consent record together with the entry acceptable, given that the proof of consent disappears with it?
-7. Each language (`es`, `en`, `ca`, `fr`, `de`, `it`, `pt`) needs its own review of this text before it ships (ADR-0024, Q5). Which jurisdictions' wording rules apply per language?
+The one email about the entry is a step before a contract that the diner asks for by joining, under GDPR article 6(1)(b). Consent is then not the basis the join should ask for.
 
-## What changes after the review
+The risk that stays, as that record states it:
 
-The reviewer's text replaces the label and the email catalog entries. The widget stage (ADR-0021 stage 12) already shipped (PR #293), off by default with this provisional wording, so until the review no venue should turn the waitlist on for real guests, and the demo keeps it off. The same review covers the confirmation email (REQ-N2) and the consent stored per booking (REQ-N4).
+- Applying the consent guidance on performing a contract to a step taken before one is our inference. A waitlist entry books nothing, and no contract may follow. A supervisory authority or a court could hold that article 6(1)(b) does not cover the email, or that the email is not necessary, since the join answer already carries the leave link. The engine would then have sent mail with no consent stored.
+- The address is not verified. Someone can type another person's address, and that person asked for nothing. The challenge, the caps and the one email per entry limit this and do not remove it.
+
+## Open points
+
+1. The join email text is still the provisional one in `apps/api/src/lib/email-messages.ts`. In Spanish it says the restaurant will write or call, and the join collects no phone number. The widget's line after the join says the same.
+2. Who the controller is, and what the venue's privacy notice must say about the waitlist, stays with the venue. The product writes no notice (ADR-0021).
+3. A venue that had online booking on without a privacy notice URL stays on ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). Its join form then shows no link to the rest of the information.
+4. The email to an address typed by someone else rests on the "if you did not make this request, ignore this message" line and the limits above.
+5. No Spanish or English text here has had a legal review. The `ca`, `fr`, `de`, `it` and `pt` texts have had no native review either (ADR-0024, Q5).
+6. The hosted demo does not turn the waitlist on yet.
