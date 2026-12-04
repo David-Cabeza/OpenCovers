@@ -41,6 +41,8 @@ export interface CanvasItem {
 const NODE = 80;
 const MARGIN = 24;
 const MIN_HEIGHT = 480;
+// A framed part of the plan is as tall as what it holds, with room for at least a couple of rows.
+const MIN_FRAMED_HEIGHT = 240;
 // A plan that needs less shrinking than this to fit the screen is shrunk by default (a tablet). Below it the names
 // would be too small to read, so the plan opens at its real size and scrolls sideways (a phone).
 const AUTO_FIT_MIN = 0.7;
@@ -64,6 +66,16 @@ const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 // Older data and the demo template say "rect" for a rectangular table.
 const shapeOf = (shape: string | undefined) => (shape === "rect" ? "rectangle" : (shape ?? "round"));
 
+/** Cuts the room's elements at the edge of a framed zone, also where the canvas is stretched wider than it. */
+function ClipTo({ size, children }: { size?: { width: number; height: number }; children: React.ReactNode }) {
+  if (!size) return children;
+  return (
+    <div data-testid="floor-items-clip" className="absolute left-0 top-0 overflow-hidden" style={size}>
+      {children}
+    </div>
+  );
+}
+
 function tableSize(shape: string | undefined, seats: number): { w: number; h: number } {
   if (shape === "rectangle") return { w: 64, h: 46 };
   if (shape === "square") return { w: 52, h: 52 };
@@ -75,6 +87,28 @@ function tableSize(shape: string | undefined, seats: number): { w: number; h: nu
 }
 
 const CHAIR_GAP = 8;
+// From a chair's position to its farthest corner.
+const CHAIR_REACH = 12;
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** What a table takes on the plan, chairs included. A long one reaches past the square its position names. */
+export function tableBounds(t: CanvasTable): Box {
+  const size = tableSize(shapeOf(t.shape), t.seats);
+  const turn = ((t.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(turn));
+  const sin = Math.abs(Math.sin(turn));
+  const halfW = size.w / 2 + CHAIR_GAP + CHAIR_REACH;
+  const halfH = size.h / 2 + CHAIR_GAP + CHAIR_REACH;
+  const x = Math.max(NODE / 2, halfW * cos + halfH * sin);
+  const y = Math.max(NODE / 2, halfW * sin + halfH * cos);
+  return { left: t.posX + NODE / 2 - x, top: t.posY + NODE / 2 - y, right: t.posX + NODE / 2 + x, bottom: t.posY + NODE / 2 + y };
+}
 
 function chairPositions(
   shape: string | undefined,
@@ -148,6 +182,8 @@ type ResizeTarget = {
 export function FloorCanvas({
   tables,
   items = [],
+  frame,
+  tableNames: names,
   mode,
   venueId,
   onSeat,
@@ -160,6 +196,10 @@ export function FloorCanvas({
 }: {
   tables: CanvasTable[];
   items?: CanvasItem[];
+  /** Set when `tables` and `items` are one part of the plan: the plan is this big, and what runs past it is cut off. */
+  frame?: { width: number; height: number };
+  /** Names by id of tables a booking may hold that are not drawn here. */
+  tableNames?: Record<string, string>;
   mode: "view" | "edit";
   /** Enables the reservation card on occupied tables (view mode only). */
   venueId?: string;
@@ -304,7 +344,7 @@ export function FloorCanvas({
 
   // The plan uses absolute pixel positions. When it is wider than the screen it is either shrunk to fit or shown at
   // its real size and scrolled sideways; the bar under it says which and switches between the two.
-  const tableNames = Object.fromEntries(tables.map((t) => [t.id, t.name]));
+  const tableNames = names ?? Object.fromEntries(tables.map((t) => [t.id, t.name]));
   const extentX = Math.max(
     ...tables.map((t) => posOf("table", t.id, t.posX, t.posY).x + NODE),
     ...items.map((i) => posOf("item", i.id, i.posX, i.posY).x + sizeOf(i.id, i.width, i.height).w),
@@ -315,8 +355,8 @@ export function FloorCanvas({
     ...items.map((i) => posOf("item", i.id, i.posX, i.posY).y + sizeOf(i.id, i.width, i.height).h),
     0,
   );
-  const naturalWidth = extentX + MARGIN;
-  const naturalHeight = Math.max(MIN_HEIGHT, extentY + MARGIN);
+  const naturalWidth = frame?.width ?? extentX + MARGIN;
+  const naturalHeight = frame ? Math.max(MIN_FRAMED_HEIGHT, frame.height) : Math.max(MIN_HEIGHT, extentY + MARGIN);
   const fit = frameWidth > 0 && naturalWidth > frameWidth ? Math.floor((frameWidth / naturalWidth) * 1000) / 1000 : 1;
   const zoom = zoomChoice ?? (fit >= AUTO_FIT_MIN ? "fit" : "actual");
   const scale = heldScale ?? (zoom === "fit" ? fit : 1);
@@ -346,7 +386,7 @@ export function FloorCanvas({
       <div
         ref={canvasRef}
         data-testid="floor-canvas"
-        className={cn("relative bg-floor", scaled ? "origin-top-left" : "w-full")}
+        className={cn("relative bg-floor", scaled ? "origin-top-left" : "w-full", frame && "overflow-hidden")}
         style={{
           ...(scaled
             ? { width: naturalWidth, height: naturalHeight, transform: `scale(${scale})` }
@@ -355,6 +395,7 @@ export function FloorCanvas({
         }}
         onDragOver={(e) => e.preventDefault()}
       >
+        <ClipTo size={frame ? { width: naturalWidth, height: naturalHeight } : undefined}>
         {items.map((item) => {
           const pos = posOf("item", item.id, item.posX, item.posY);
           const size = sizeOf(item.id, item.width, item.height);
@@ -416,6 +457,7 @@ export function FloorCanvas({
             </div>
           );
         })}
+        </ClipTo>
 
         {tables.map((t) => {
           const pos = posOf("table", t.id, t.posX, t.posY);
@@ -634,7 +676,9 @@ export function FloorCanvas({
       {fit < 1 && (
         <div className="flex items-center justify-between gap-2 border-t bg-card py-1 pl-3 pr-1 text-xs text-muted-foreground">
           <span>
-            {zoom === "fit" ? tr("floor.zoom.fitted", { percent: Math.round(fit * 100) }) : tr("floor.zoom.scrollHint")}
+            {zoom === "fit"
+              ? tr(frame ? "floor.zoom.fittedZone" : "floor.zoom.fitted", { percent: Math.round(fit * 100) })
+              : tr("floor.zoom.scrollHint")}
           </span>
           <Button
             type="button"

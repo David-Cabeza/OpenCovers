@@ -191,7 +191,22 @@ describe("sandbox provisioning", () => {
     expect(venue).toMatchObject({ name: DEMO_TEMPLATE.venue.name, publicProfileEnabled: true, noticeAddress: email });
 
     expect((await db.select().from(services).where(eq(services.venueId, venueId))).length).toBe(DEMO_TEMPLATE.services.length);
-    expect((await db.select().from(tables).where(eq(tables.venueId, venueId))).length).toBe(DEMO_TEMPLATE.tables.length);
+    const built = await db.select().from(tables).where(eq(tables.venueId, venueId));
+    expect(built.length).toBe(DEMO_TEMPLATE.tables.length);
+    // Three zones, no two of them sharing a stretch of the plan, and all three offered to a guest.
+    const areas = ["Bodega", "Sala", "Terraza"].map((zone) => {
+      const mine = built.filter((t) => t.zone === zone);
+      const xs = mine.map((t) => t.posX);
+      const ys = mine.map((t) => t.posY);
+      return { n: mine.length, left: Math.min(...xs), right: Math.max(...xs) + 80, top: Math.min(...ys), bottom: Math.max(...ys) + 80 };
+    });
+    expect(areas.reduce((sum, a) => sum + a.n, 0)).toBe(built.length);
+    for (const [i, a] of areas.entries()) {
+      expect(a.n).toBeGreaterThan(1);
+      for (const b of areas.slice(i + 1)) {
+        expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      }
+    }
 
     // Every screen has data: agenda for tomorrow, floor plan, waitlist, team.
     const tomorrow = nightAhead(DEMO_TEMPLATE, 1);
@@ -226,6 +241,7 @@ describe("sandbox provisioning", () => {
     expect(bookingKey).toBeTruthy();
     const widget = await app.request(`/v1/public/${bookingKey}`);
     expect(widget.status).toBe(200);
+    expect(((await widget.clone().json()) as { zones: string[] }).zones).toEqual(DEMO_TEMPLATE.onlineBooking.publicZones);
     // The sample restaurant publishes no phone number, in the stored profile or on the public page.
     expect(DEMO_TEMPLATE.publicProfile).not.toHaveProperty("phone");
     expect(venue.publicPhone).toBeNull();

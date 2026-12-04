@@ -95,24 +95,25 @@ export const DEMO_TEMPLATE: DemoTemplate = {
   ],
   allDayService: { name: "Todo el día", openStart: "09:00", openEnd: "23:45", minPartySize: 1, maxPartySize: 12 },
   tables: [
+    // Three zones, each apart from the others on the plan and narrow enough to be read on a phone.
     { id: "1", name: "Mesa 1", seats: 2, zone: "Sala", shape: "square", x: 60, y: 60 },
-    { id: "2", name: "Mesa 2", seats: 2, zone: "Sala", shape: "square", x: 200, y: 60 },
-    { id: "3", name: "Mesa 3", seats: 4, zone: "Sala", shape: "round", x: 340, y: 60 },
-    { id: "4", name: "Mesa 4", seats: 4, zone: "Sala", shape: "round", x: 480, y: 60 },
-    { id: "5", name: "Mesa 5", seats: 4, zone: "Sala", shape: "round", x: 60, y: 200 },
-    { id: "6", name: "Mesa 6", seats: 6, zone: "Sala", shape: "rect", x: 200, y: 200 },
-    { id: "7", name: "Mesa 7", seats: 6, zone: "Sala", shape: "rect", x: 360, y: 200 },
-    { id: "8", name: "Mesa 8", seats: 8, zone: "Sala", shape: "rect", x: 60, y: 340 },
+    { id: "2", name: "Mesa 2", seats: 2, zone: "Sala", shape: "square", x: 180, y: 60 },
+    { id: "3", name: "Mesa 3", seats: 4, zone: "Sala", shape: "round", x: 300, y: 60 },
+    { id: "4", name: "Mesa 4", seats: 4, zone: "Sala", shape: "round", x: 60, y: 180 },
+    { id: "5", name: "Mesa 5", seats: 4, zone: "Sala", shape: "round", x: 180, y: 180 },
+    { id: "6", name: "Mesa 6", seats: 6, zone: "Bodega", shape: "rect", x: 60, y: 460 },
+    { id: "7", name: "Mesa 7", seats: 6, zone: "Bodega", shape: "rect", x: 180, y: 460 },
+    { id: "8", name: "Mesa 8", seats: 8, zone: "Bodega", shape: "rect", x: 300, y: 460 },
     { id: "T1", name: "Terraza 1", seats: 2, zone: "Terraza", shape: "square", x: 700, y: 60 },
     { id: "T2", name: "Terraza 2", seats: 2, zone: "Terraza", shape: "square", x: 700, y: 200 },
     { id: "T3", name: "Terraza 3", seats: 4, zone: "Terraza", shape: "round", x: 840, y: 60 },
     { id: "T4", name: "Terraza 4", seats: 4, zone: "Terraza", shape: "round", x: 840, y: 200 },
   ],
   floorItems: [
-    { type: "bar", label: "Barra", posX: 300, posY: 360, width: 260, height: 48 },
-    { type: "kitchen", label: "Cocina", posX: 620, posY: 340, width: 160, height: 100 },
-    { type: "entrance", label: "Entrada", posX: 20, posY: 440, width: 100, height: 24 },
-    { type: "plant", label: "", posX: 540, posY: 200, width: 40, height: 40 },
+    { type: "bar", label: "Barra", posX: 60, posY: 300, width: 260, height: 48 },
+    { type: "kitchen", label: "Cocina", posX: 620, posY: 450, width: 160, height: 100 },
+    { type: "entrance", label: "Entrada", posX: 700, posY: 330, width: 100, height: 24 },
+    { type: "plant", label: "", posX: 320, posY: 200, width: 40, height: 40 },
   ],
   config: { maxAdvanceDays: 90, maxActivePerGuestPerDay: 3, overbookingCeiling: 0, dayChangeTime: "05:00", retentionDays: 400 },
   publicProfile: {
@@ -137,8 +138,8 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     // C110: both invented.
     controllerName: "Taberna del Faro, S.L. (empresa ficticia)",
     controllerContact: "privacidad@example.invalid",
-    // ADR-0021, section 2: the two zones of the tables above, and the service named on each time.
-    publicZones: ["Sala", "Terraza"],
+    // ADR-0021, section 2: the zones of the tables above, and the service named on each time.
+    publicZones: ["Sala", "Bodega", "Terraza"],
     showServiceNames: true,
     // ADR-0021, section 3: the public waitlist (`waitlistEnabled`) stays off here, at its default, until the legal
     // review of its email and consent wording (Q9, Q11, docs/legal-review-waitlist.md).
