@@ -8,10 +8,10 @@ A guest who finds a date fully booked can leave their name, an email address, pa
 
 | Item | Behaviour |
 | --- | --- |
-| Data collected | Name (1 to 100 characters), one email address, party size, date, optional time window, the time the consent box was ticked. No note, no phone, no marketing field. |
-| Consent box | Required to join, shown unticked. It is the only consent in the flow. |
+| Data collected | Name (1 to 100 characters), one email address, party size, date, optional time window, and the time of consent when the join sends it. No note, no phone, no marketing field. |
+| Consent box | The widget still requires it, shown unticked. Since [ADR-0040](adr/0040-the-waitlist-join-no-longer-requires-email-consent.md) the engine does not: a join without the flag succeeds and stores no consent time, and `false` is refused. |
 | Email sent | One email at join, to that address: venue name, date, window, party size, a link to leave the list. It carries no guest name. |
-| Later emails | None in v1. The consent covers only emails about this entry. |
+| Later emails | None in v1. A consent covers only emails about this entry. |
 | Leaving | The guest leaves through the link in the email. The link works until the end of the entry's date. |
 | Retention | Public entries are deleted the day after their date. Erasure by the venue deletes the entry, the link and the consent record. |
 | Where it is stored | The venue's database. The email goes through the venue's own email provider if configured (Resend by default in the hosted setup). |

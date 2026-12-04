@@ -471,14 +471,14 @@ describe("C69 public waitlist join", () => {
 });
 
 describe("C70 consent, contact and the join email", () => {
-  it("needs an email contact and emailConsent true, and sends nothing on a refusal", async () => {
+  it("needs an email contact, refuses any emailConsent other than true, and sends nothing on a refusal", async () => {
     const v = await makeVenue();
     const before = await footprint(v.id);
     const sent = mail.sent.length;
     for (const contact of ["+34 600 123 456", "600123456", "not-an-email@", "ana@", "@example.com", "ana example.com"]) {
       await expectInvalid(await join(v.key, joinBody(v, { guest: { name: "Ana", contact } })));
     }
-    for (const emailConsent of [undefined, false, null, "true", 1, "yes", {}]) {
+    for (const emailConsent of [false, null, "true", "false", 1, 0, "", "yes", {}, []]) {
       await expectInvalid(await join(v.key, joinBody(v, { emailConsent })));
     }
     await settle();
@@ -501,6 +501,46 @@ describe("C70 consent, contact and the join email", () => {
     const booked = await staff(v, "POST", "/reservations", { date: ahead(10), time: "20:00", partySize: 2, guest: { name: "Ana", contact } });
     expect(booked.status).toBe(200);
     expect((await booked.json()).guest.consent).toBe("unknown");
+  });
+
+  it("joins without emailConsent, stores no consent time and no other consent, and sends the one email", async () => {
+    const v = await makeVenue();
+    const contact = nextContact();
+    const date = ahead(10);
+    const body = joinBody(v, { emailConsent: undefined, guest: { name: "Ana", contact } });
+    expect(JSON.stringify(body)).not.toContain("emailConsent");
+    const key = crypto.randomUUID();
+    const res = await join(v.key, body, key);
+    expect(res.status).toBe(200);
+    const { waitlistToken } = await res.json();
+    await settle();
+    expect(mailTo(contact)).toHaveLength(1);
+    expect(mailTo(contact)[0]!.text).toContain(`/r/waitlist?lang=es#${waitlistToken}`);
+    const [row] = await entriesOf(v.id);
+    expect(row).toMatchObject({ source: "widget", date, status: "waiting", consentAt: null });
+    const listed = (await staffList(v, date)).body.entries;
+    expect(listed).toMatchObject([{ id: row!.id, source: "widget", date }]);
+    expect(JSON.stringify(listed)).not.toContain("consent");
+    expect((await readEntry(waitlistToken)).status).toBe(200);
+    // A repeat of the key that now sends true adds no consent time and no email (C73).
+    expect((await join(v.key, { ...body, emailConsent: true }, key)).status).toBe(200);
+    await settle();
+    expect(await entriesOf(v.id)).toEqual([row]);
+    expect(mailTo(contact)).toHaveLength(1);
+    expect(await db.select().from(guests).where(eq(guests.venueId, v.id))).toEqual([]);
+    const booked = await staff(v, "POST", "/reservations", { date, time: "20:00", partySize: 2, guest: { name: "Ana", contact } });
+    expect((await booked.json()).guest.consent).toBe("unknown");
+    expect((await leave(waitlistToken)).status).toBe(200);
+  });
+
+  it("keeps the database requiring a date on a widget entry, and no consent time", async () => {
+    const v = await makeVenue();
+    const entry = { venueId: v.id, partySize: 2, zone: "", guestName: "Ana", guestContact: nextContact(), source: "widget" };
+    await expect(db.insert(waitlist).values({ ...entry, id: crypto.randomUUID() })).rejects.toMatchObject({
+      cause: { constraint: "waitlist_widget_entry" },
+    });
+    await db.insert(waitlist).values({ ...entry, id: crypto.randomUUID(), date: ahead(10) });
+    expect(await entriesOf(v.id)).toHaveLength(1);
   });
 
   it("sends one email after the commit with the venue, date, window, party and leave link, and no guest name", async () => {
@@ -702,6 +742,9 @@ describe("C72 guest blocklist on the public join", () => {
     await settle();
     expect(await footprint(v.id)).toEqual(before);
     expect(mailTo(contact)).toHaveLength(0);
+    // Without emailConsent the join would otherwise succeed too, so it is declined the same way (ADR-0040).
+    const bare = await join(v.key, joinBody(v, { emailConsent: undefined, guest: { name: "Ana", contact } }));
+    expect((await bare.json()).code).toBe("booking_declined");
     // Once an admin removes the entry, the same key joins.
     await db.execute(sql`delete from guest_blocklist where venue_id = ${v.id}`);
     expect((await join(v.key, body, key)).status).toBe(200);

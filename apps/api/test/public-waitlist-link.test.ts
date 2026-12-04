@@ -518,4 +518,24 @@ describe("C78 retention and erasure of public waitlist entries", () => {
     expect((await readEntry(d.token)).status).toBe(200);
     expect(await eventsOf(v.id)).not.toContainEqual(expect.objectContaining({ reservationId: c.entryId }));
   });
+
+  it("seats, erases and expires an entry with no consent time like any other (ADR-0040)", async () => {
+    const v = await allDay();
+    const noConsent = { emailConsent: undefined };
+    const seated = await joined(v, { ...noConsent, date: ahead(1) });
+    await db.update(waitlist).set({ date: tonight() }).where(eq(waitlist.id, seated.entryId));
+    const res = await staff(v, "POST", `/waitlist/${seated.entryId}/seat`);
+    expect(res.status).toBe(200);
+    const [booking] = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
+    expect(booking).toMatchObject({ status: "seated", consent: "unknown", consentRecordedAt: null });
+
+    const erased = await joined(v, { ...noConsent, date: ahead(3) });
+    expect((await erase(db, v.id, erased.body.guest.contact)).erasedWaitlistEntries).toBe(1);
+    await expectLinkInvalid(await readEntry(erased.token));
+
+    const expiring = await joined(v, { ...noConsent, date: ahead(4) });
+    await runRetention(db, new Date(linkExpiry(ahead(4), MADRID_NIGHT).getTime() + 60_000));
+    expect(await entriesOf(v.id)).toEqual([]);
+    await expectLinkInvalid(await readEntry(expiring.token));
+  });
 });

@@ -1,0 +1,2 @@
+ALTER TABLE "waitlist" DROP CONSTRAINT "waitlist_widget_entry";--> statement-breakpoint
+ALTER TABLE "waitlist" ADD CONSTRAINT "waitlist_widget_entry" CHECK ("waitlist"."source" = 'staff' OR "waitlist"."date" IS NOT NULL);
