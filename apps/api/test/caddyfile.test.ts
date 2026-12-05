@@ -86,8 +86,8 @@ describe("production Caddyfile", () => {
     const headers = staff.slice(staff.indexOf("header {"), staff.indexOf("}", staff.indexOf("header {")));
     expect(headers).toContain('X-Frame-Options "DENY"');
     expect(headers).toMatch(/Content-Security-Policy "[^"]*frame-ancestors 'none'[^"]*"/);
-    // The global header block, the HSTS line, the Content-Type of the three 404 pages (/w/*, /r and the guest API),
-    // the demo's X-Robots-Tag and the Content-Type of its robots.txt.
+    // The global header block, the HSTS line, the Content-Type of the three 404 pages (/w/*, the guest pages and
+    // the guest API), the demo's X-Robots-Tag and the Content-Type of its robots.txt.
     expect(staff.match(/^\s*header\b/gm)).toHaveLength(7);
     expect(staff).toMatch(/header @https Strict-Transport-Security/);
     expect(handle(staff, "/w/*")).toMatch(/respond ".*" 404/);
