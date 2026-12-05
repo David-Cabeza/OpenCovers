@@ -29,7 +29,7 @@ require("http").createServer((req, res) => {
     headers["Cross-Origin-Resource-Policy"] = "cross-origin";
     delete headers["Content-Security-Policy"];
   }
-  if (req.url.split("?")[0] === "/r") {
+  if (["/r", "/r/waitlist"].includes(req.url.split("?")[0])) {
     headers["Content-Security-Policy"] = "default-src '"'self'"'; frame-ancestors '"'none'"'";
     headers["X-Frame-Options"] = "DENY";
   }
@@ -133,14 +133,20 @@ check "widget /v1/public/*: 200 from the API" "upstream" "$out" yes
 check "widget /v1/public/*: frame-ancestors 'none'" "Content-Security-Policy: .*frame-ancestors 'none'" "$out" yes
 check "widget /v1/public/*: no X-Frame-Options" "X-Frame-Options" "$out" no
 
-out=$(get "$staff" "/r?lang=en")
-check "staff /r: 404" "HTTP/1.1 404" "$out" yes
-check "staff /r: never reaches the API" "upstream" "$out" no
+for page in /r /r/waitlist; do
+  out=$(get "$staff" "$page?lang=en")
+  check "staff $page: 404" "HTTP/1.1 404" "$out" yes
+  check "staff $page: never reaches the API" "upstream" "$out" no
+  out=$(TARGET=caddy-single get "$staff" "$page?lang=en")
+  check "single host $page: 404" "HTTP/1.1 404" "$out" yes
+  check "single host $page: never reaches the API" "upstream" "$out" no
 
-out=$(get "$widget" "/r?lang=en")
-check "widget /r: 200 from the API" "upstream" "$out" yes
-check "widget /r: the API's frame-ancestors 'none'" "Content-Security-Policy: .*frame-ancestors 'none'" "$out" yes
-check "widget /r: the API's X-Frame-Options DENY" "X-Frame-Options: DENY" "$out" yes
+  out=$(get "$widget" "$page?lang=en")
+  check "widget $page: 200 from the API" "upstream" "$out" yes
+  check "widget $page: the API's frame-ancestors 'none'" "Content-Security-Policy: .*frame-ancestors 'none'" "$out" yes
+  check "widget $page: the API's X-Frame-Options DENY" "X-Frame-Options: DENY" "$out" yes
+  check "widget $page: Referrer-Policy no-referrer" "Referrer-Policy: no-referrer" "$out" yes
+done
 
 out=$(get "$widget" /v1/public/pk_AAAAAAAAAAAAAAAAAAAAAA/reservations 65536)
 check "widget body of 64 KB: reaches the API" "bytes=65536" "$out" yes
@@ -158,7 +164,7 @@ for mode in length chunked; do
   check "staff body over 1 MB ($mode): not passed whole to the API" "bytes=1048577" "$out" no
 done
 
-for path in / /r/ /api/auth/get-session /v1/venues/x/reservations /index.html; do
+for path in / /r/ /r/waitlist/ /r/other /api/auth/get-session /v1/venues/x/reservations /index.html; do
   out=$(get "$widget" "$path")
   check "widget $path: 404, not proxied" "HTTP/1.1 404" "$out" yes
 done
@@ -171,7 +177,7 @@ for host in "$staff" "$widget"; do
   done
   out=$(get "$host" /robots.txt)
   check "default $host /robots.txt: no Disallow" "Disallow" "$out" no
-  for path in /robots.txt /w/pk_AAAAAAAAAAAAAAAAAAAAAA /v1/public/pk_AAAAAAAAAAAAAAAAAAAAAA /r /nothing; do
+  for path in /robots.txt /w/pk_AAAAAAAAAAAAAAAAAAAAAA /v1/public/pk_AAAAAAAAAAAAAAAAAAAAAA /r /r/waitlist /nothing; do
     out=$(TARGET=caddy-demo get "$host" "$path")
     check "demo $host $path: X-Robots-Tag noindex, nofollow" "X-Robots-Tag: noindex, nofollow" "$out" yes
   done

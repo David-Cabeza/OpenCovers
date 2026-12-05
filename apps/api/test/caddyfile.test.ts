@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import app from "../src/app";
 
 // The production Caddyfile's framing rules (ADR-0017 section 1, C41). scripts/check-caddy-widget.sh runs the same
 // file in Caddy and reads the headers; this reads the file, so CI catches an edit that weakens it.
@@ -44,6 +45,34 @@ function handle(block: string, matcher: string): string | null {
   return block.slice(at, end);
 }
 
+/** The path patterns a block forwards to the API: `handle /x`, or `handle @name` with a `path` matcher. */
+function proxied(block: string): string[] {
+  return [...block.matchAll(/^\thandle (\/\S+|@\w+) \{\n([\s\S]*?)\n\t\}/gm)]
+    .filter(([, , body]) => body.includes("reverse_proxy"))
+    .flatMap(([, matcher]) => {
+      if (matcher.startsWith("/")) return [matcher];
+      return new RegExp(`^\\t${matcher} (?:\\{[^}]*?\\n\\t\\t)?path (.+)$`, "m").exec(block)?.[1].split(" ") ?? [];
+    });
+}
+
+const matches = (patterns: string[], url: string) =>
+  patterns.some((p) => (p.endsWith("*") ? url.startsWith(p.slice(0, -1)) : url === p));
+
+/** Every route the API serves outside /v1 and /api, which Caddy forwards by prefix. `:param` reads as `x`. */
+const pageRoutes = [
+  ...new Set(
+    app.routes
+      .filter((r) => r.method !== "ALL" && !/^\/(v1|api)\//.test(r.path))
+      .map((r) => r.path.replace(/:\w+/g, "x")),
+  ),
+];
+
+/** Every path the API puts in a link it builds on the widget origin, such as the ones it mails. */
+const lib = path.resolve(import.meta.dirname, "../src/lib");
+const linkPaths = readdirSync(lib).flatMap((file) =>
+  [...readFileSync(path.join(lib, file), "utf8").matchAll(/new URL\("(\/[^"]*)", origin\)/g)].map((m) => m[1]),
+);
+
 const blocks = siteBlocks(caddyfile);
 const staff = blocks.get("{$SITE_ADDRESS:http://localhost}")!;
 const widget = blocks.get("{$WIDGET_ADDRESS:http://widget.invalid}")!;
@@ -57,8 +86,8 @@ describe("production Caddyfile", () => {
     const headers = staff.slice(staff.indexOf("header {"), staff.indexOf("}", staff.indexOf("header {")));
     expect(headers).toContain('X-Frame-Options "DENY"');
     expect(headers).toMatch(/Content-Security-Policy "[^"]*frame-ancestors 'none'[^"]*"/);
-    // The global header block, the HSTS line, the Content-Type of the three 404 pages (/w/*, /r and the guest API),
-    // the demo's X-Robots-Tag and the Content-Type of its robots.txt.
+    // The global header block, the HSTS line, the Content-Type of the three 404 pages (/w/*, the guest pages and
+    // the guest API), the demo's X-Robots-Tag and the Content-Type of its robots.txt.
     expect(staff.match(/^\s*header\b/gm)).toHaveLength(7);
     expect(staff).toMatch(/header @https Strict-Transport-Security/);
     expect(handle(staff, "/w/*")).toMatch(/respond ".*" 404/);
@@ -104,10 +133,23 @@ describe("production Caddyfile", () => {
     expect(widget).toMatch(/handle \{[^}]*respond "<!doctype html>.*" 404\s*\}/);
   });
 
-  it("proxies the self-service page /r on the widget site only, with the API's headers", () => {
-    expect(handle(widget, "/r")).toMatch(/^handle \/r \{\s*reverse_proxy \{\$API_UPSTREAM:api:3000\}\s*$/);
-    expect(handle(staff, "/r")).toMatch(/^handle \/r \{[\s\S]*respond ".*" 404$/);
-    expect(staff.indexOf("handle /r {")).toBeLessThan(staff.indexOf("handle {"));
+  it("forwards every page the API serves outside /v1 and /api", () => {
+    expect(pageRoutes).toEqual(expect.arrayContaining(["/health", "/r", "/r/waitlist", "/w/x"]));
+    const forwarded = [...proxied(staff), ...proxied(widget)];
+    expect(pageRoutes.filter((url) => !matches(forwarded, url))).toEqual([]);
+  });
+
+  it("forwards every link the API builds on the widget origin from the widget site", () => {
+    expect(linkPaths.sort()).toEqual(expect.arrayContaining(["/r", "/r/waitlist"]));
+    expect(linkPaths.filter((url) => !matches(proxied(widget), url))).toEqual([]);
+  });
+
+  it("proxies the guest pages /r and /r/waitlist on the widget site only, with the API's headers", () => {
+    expect(widget).toMatch(/^\t@guest_pages path \/r \/r\/waitlist$/m);
+    expect(handle(widget, "@guest_pages")).toMatch(/^handle @guest_pages \{\s*reverse_proxy \{\$API_UPSTREAM:api:3000\}\s*$/);
+    expect(staff).toMatch(/^\t@guest_pages path \/r \/r\/waitlist$/m);
+    expect(handle(staff, "@guest_pages")).toMatch(/^handle @guest_pages \{[\s\S]*respond ".*" 404$/);
+    expect(staff.indexOf("handle @guest_pages {")).toBeLessThan(staff.indexOf("handle {"));
   });
 
   it("keeps the hosts out of search engines only when NOINDEX=on, and changes nothing otherwise", () => {
