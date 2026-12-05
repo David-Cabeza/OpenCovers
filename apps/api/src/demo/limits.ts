@@ -1,7 +1,7 @@
 // What a sandbox venue may not do (ADR-0022, decision 8). A venue is a sandbox when it has a `demo_sandbox` row, and
 // for nothing else: the answer does not depend on DEMO_MODE, so the restrictions cannot vanish with the flag (audit
 // F9). The API refuses to start with the flag off while that table has rows (demo/guard.ts).
-import { count, eq, sql } from "drizzle-orm";
+import { count, eq, inArray, sql } from "drizzle-orm";
 import {
   demoSandboxes,
   floorItems,
@@ -39,23 +39,29 @@ export async function lockSandbox(tx: Db, venueId: string): Promise<void> {
 }
 
 /**
- * Inside the booking transaction, after the idempotency key was claimed: true when a sandbox already holds its most
- * reservations. Takes the per-venue lock, so two concurrent bookings cannot both pass the last free place.
- * `extraGuests` is checked by `sandboxGuestsFull` once the guest row exists.
+ * Inside the booking transaction, after the idempotency key was claimed. Throws `DemoLimitError` when `venueId` is a
+ * sandbox that already holds its most reservation rows of any status (`reservationRows`, which cancelling does not
+ * lower) or its most reservations in one of the `active` statuses (`reservations`). Takes the per-venue lock, so two
+ * concurrent bookings cannot both pass the last free place.
  */
-export async function sandboxReservationsFull(tx: Db, venueId: string): Promise<boolean> {
-  if (!(await isSandboxVenue(tx, venueId))) return false;
+export async function enforceSandboxReservationCaps(tx: Db, venueId: string, active: string[]): Promise<void> {
+  if (!(await isSandboxVenue(tx, venueId))) return;
   await lockSandbox(tx, venueId);
-  const [booked] = await tx.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venueId));
-  return (booked?.n ?? 0) >= sandboxLimits().reservations;
+  const [held] = await tx
+    .select({ rows: count(), active: count(sql`CASE WHEN ${inArray(reservations.status, active)} THEN 1 END`) })
+    .from(reservations)
+    .where(eq(reservations.venueId, venueId));
+  const limits = sandboxLimits();
+  if ((held?.rows ?? 0) >= limits.reservationRows) throw new DemoLimitError("reservationRows");
+  if ((held?.active ?? 0) >= limits.reservations) throw new DemoLimitError("reservations");
 }
 
-/** After the guest was linked in the same transaction: true when the sandbox now holds more guests than its cap. */
-export async function sandboxGuestsFull(tx: Db, venueId: string): Promise<boolean> {
-  if (!(await isSandboxVenue(tx, venueId))) return false;
+/** After the guest was linked in the same transaction. Throws when a sandbox now holds more guests than its cap. */
+export async function enforceSandboxGuestCap(tx: Db, venueId: string): Promise<void> {
+  if (!(await isSandboxVenue(tx, venueId))) return;
   await lockSandbox(tx, venueId);
   const [known] = await tx.select({ n: count() }).from(guests).where(eq(guests.venueId, venueId));
-  return (known?.n ?? 0) > sandboxLimits().guests;
+  if ((known?.n ?? 0) > sandboxLimits().guests) throw new DemoLimitError("guests");
 }
 
 type CapKind = "waitlist" | "tables" | "services" | "floorItems" | "invitations" | "apiKeys";

@@ -1,4 +1,4 @@
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -686,7 +686,10 @@ describe("abuse limits", () => {
   it("stops a sandbox at its cap, and a replayed request still replays", async () => {
     const { account } = await signInWithMagicLink(freshEmail());
     const { venueId } = (await sandboxOf(account.email))!;
-    const [{ n: existing }] = await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venueId));
+    const [{ n: existing }] = await db
+      .select({ n: count() })
+      .from(reservations)
+      .where(and(eq(reservations.venueId, venueId), inArray(reservations.status, ["booked", "seated"])));
     vi.stubEnv("DEMO_MAX_RESERVATIONS", String(existing! + 1));
     const input = (time: string) => ({
       date: nightAhead(DEMO_TEMPLATE, 5),
@@ -697,8 +700,7 @@ describe("abuse limits", () => {
     });
     const first = await createReservation(db, venueId, input("21:00"), "cap-key-1");
     expect(first.ok).toBe(true);
-    const second = await createReservation(db, venueId, input("21:30"), "cap-key-2");
-    expect(second).toEqual({ ok: false, code: "guest_booking_limit" });
+    await expect(createReservation(db, venueId, input("21:30"), "cap-key-2")).rejects.toMatchObject({ kind: "reservations" });
     const replay = await createReservation(db, venueId, input("21:00"), "cap-key-1");
     expect(replay.ok).toBe(true);
   });

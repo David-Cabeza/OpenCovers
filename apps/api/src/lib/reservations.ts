@@ -19,7 +19,7 @@ import { consentColumns, type Consent } from "./consent";
 import { recordDietary, sameDietary, type DietaryValue, type StoredDietary } from "./dietary";
 import { normalizeContact, venueCountry, type ContactKey } from "./contact";
 import { linkGuest } from "./guests";
-import { sandboxGuestsFull, sandboxReservationsFull } from "../demo/limits";
+import { enforceSandboxGuestCap, enforceSandboxReservationCaps } from "../demo/limits";
 import { demoMode } from "../demo/settings";
 import { appendEvents, changedFields, type Placement } from "./events";
 import { claimKey } from "./idempotency";
@@ -1125,9 +1125,7 @@ export async function createReservation(
       // pass the last free place. A replayed key replayed above. Skipped, with no query, unless DEMO_MODE=1: the API
       // does not start with the flag off over a database that holds sandboxes (demo/guard.ts).
       const sandbox = demoMode();
-      if (sandbox && (await sandboxReservationsFull(tx as unknown as Db, venueId))) {
-        throw new ReservationError("guest_booking_limit");
-      }
+      if (sandbox) await enforceSandboxReservationCaps(tx as unknown as Db, venueId, ACTIVE_STATUSES);
       const cap = request.walkIn ? null : venue.maxActivePerGuestPerDay;
       const night = nightOf(startsAt, venue.dayChangeTime, venue.timezone);
       // linkGuest also row-locks the guest, but only as a side effect. This lock keeps count-then-insert serial on its own.
@@ -1140,9 +1138,7 @@ export async function createReservation(
       const guest = contactKey
         ? await linkGuest(tx, venueId, contactKey, input.guestName ?? "", startsAt, input.ownerPrincipal ?? "")
         : null;
-      if (sandbox && guest && (await sandboxGuestsFull(tx as unknown as Db, venueId))) {
-        throw new ReservationError("guest_booking_limit");
-      }
+      if (sandbox && guest) await enforceSandboxGuestCap(tx as unknown as Db, venueId);
       if (cap !== null && guest && (await guestNightCount(tx, venue, guest.id, night)) >= cap) {
         throw new ReservationError("guest_booking_limit");
       }

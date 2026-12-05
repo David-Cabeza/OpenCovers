@@ -1,5 +1,5 @@
 // Regression tests for the security audit of PR #211 (ADR-0022, findings F1 to F13).
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -481,18 +481,19 @@ describe("F6: caps count inside the transaction", () => {
   it("150 concurrent bookings cannot pass the reservation cap", async () => {
     const v = await makeUser();
     const { venueId } = await provisionSandbox(db, v.id);
-    const [{ n: existing }] = await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venueId));
+    const active = and(eq(reservations.venueId, venueId), inArray(reservations.status, ["booked", "seated"]));
+    const [{ n: existing }] = await db.select({ n: count() }).from(reservations).where(active);
     vi.stubEnv("DEMO_MAX_RESERVATIONS", String(existing! + 4));
     vi.stubEnv("DEMO_MAX_GUESTS", "1000");
     const date = nightAhead(DEMO_TEMPLATE, 4);
-    const results = await Promise.all(
+    const results = await Promise.allSettled(
       Array.from({ length: 30 }, (_, i) =>
         createReservation(db, venueId, { date, time: i % 2 ? "21:00" : "21:30", partySize: 1, guestName: "G", guestContact: `c${i}@example.com`, overbook: true } as never, `race-${i}`),
       ),
     );
-    const total = (await db.select({ n: count() }).from(reservations).where(eq(reservations.venueId, venueId)))[0]!.n;
+    const total = (await db.select({ n: count() }).from(reservations).where(active))[0]!.n;
     expect(total).toBeLessThanOrEqual(existing! + 4);
-    expect(results.filter((r) => !r.ok && r.code === "guest_booking_limit").length).toBeGreaterThan(0);
+    expect(results.filter((r) => r.status === "rejected" && r.reason instanceof DemoLimitError).length).toBeGreaterThan(0);
   }, 60_000);
 
   it("concurrent bookings cannot pass the guest cap", async () => {
@@ -502,11 +503,12 @@ describe("F6: caps count inside the transaction", () => {
     vi.stubEnv("DEMO_MAX_GUESTS", String(known! + 3));
     vi.stubEnv("DEMO_MAX_RESERVATIONS", "1000");
     const date = nightAhead(DEMO_TEMPLATE, 4);
-    await Promise.all(
+    const results = await Promise.allSettled(
       Array.from({ length: 12 }, (_, i) =>
         createReservation(db, venueId, { date, time: i % 2 ? "21:00" : "21:30", partySize: 1, guestName: "G", guestContact: `new${i}@example.com` }, `g-${i}`),
       ),
     );
+    expect(results.filter((r) => r.status === "rejected" && r.reason instanceof DemoLimitError).length).toBeGreaterThan(0);
     const total = (await db.select({ n: count() }).from(guests).where(eq(guests.venueId, venueId)))[0]!.n;
     expect(total).toBeLessThanOrEqual(known! + 3);
   }, 60_000);
