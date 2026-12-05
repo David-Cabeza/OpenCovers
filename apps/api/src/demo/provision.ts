@@ -61,7 +61,7 @@ function demoOrigin(): string | null {
 /** Builds at most `provisionConcurrency` sandboxes at a time and queues the rest, so builds never starve the pool. */
 const slots = { active: 0, waiting: [] as (() => void)[] };
 
-async function inSlot<T>(run: () => Promise<T>): Promise<T> {
+export async function inSlot<T>(run: () => Promise<T>): Promise<T> {
   const limits = sandboxLimits();
   if (slots.active >= limits.provisionConcurrency) {
     if (slots.waiting.length >= limits.provisionQueue) throw new DemoRefusal("busy");
@@ -105,28 +105,40 @@ export async function provisionSandbox(db: Db, userId: string, options: Provisio
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`demo-sandbox:${userId}`}, 0))`);
       const again = await existingSandbox(tx, userId);
       if (again) return again;
-
-      const owner = (await tx.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1))[0];
-      if (!owner) throw new Error(`demo sandbox: no account ${userId}`);
-      const normalized = normalizeEmail(owner.email);
-      if (normalized === null) throw new DemoRefusal("invalid_address");
-      // Cheap early refusal, so a full demo does not pay for a build. The authoritative check is below, under the lock.
-      const early = await admissionFor(tx, normalized, userId);
-      if (early) throw new DemoRefusal(early);
-
-      const template = options.template ?? DEMO_TEMPLATE;
-      const { id: venueId } = await createVenue(tx, userId, template.venue);
-      const bookingKey = await build(tx, venueId, userId, owner.email, template, options);
-
-      // Counting live sandboxes is only exact while no other build commits in between: one global lock, held only
-      // from here to the commit. The unique indexes on user_id and normalized_email are the last line.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('demo-admission', 0))`);
-      const final = await admissionFor(tx, normalized, userId);
-      if (final) throw new DemoRefusal(final);
-      await tx.insert(demoSandboxes).values({ userId, venueId, normalizedEmail: normalized });
-      return { venueId, bookingKey, created: true };
+      return createSandbox(tx, userId, options);
     }),
   );
+}
+
+/**
+ * The build itself, for an account that has no `demo_sandbox` row in `tx`. The caller owns the transaction and holds
+ * the per-account lock. `resetAt` is what the new row remembers of earlier resets (demo/reset.ts).
+ */
+export async function createSandbox(
+  tx: Db,
+  userId: string,
+  options: ProvisionOptions,
+  resetAt: Date[] = [],
+): Promise<Sandbox> {
+  const owner = (await tx.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1))[0];
+  if (!owner) throw new Error(`demo sandbox: no account ${userId}`);
+  const normalized = normalizeEmail(owner.email);
+  if (normalized === null) throw new DemoRefusal("invalid_address");
+  // Cheap early refusal, so a full demo does not pay for a build. The authoritative check is below, under the lock.
+  const early = await admissionFor(tx, normalized, userId);
+  if (early) throw new DemoRefusal(early);
+
+  const template = options.template ?? DEMO_TEMPLATE;
+  const { id: venueId } = await createVenue(tx, userId, template.venue);
+  const bookingKey = await build(tx, venueId, userId, owner.email, template, options);
+
+  // Counting live sandboxes is only exact while no other build commits in between: one global lock, held only
+  // from here to the commit. The unique indexes on user_id and normalized_email are the last line.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('demo-admission', 0))`);
+  const final = await admissionFor(tx, normalized, userId);
+  if (final) throw new DemoRefusal(final);
+  await tx.insert(demoSandboxes).values({ userId, venueId, normalizedEmail: normalized, resetAt });
+  return { venueId, bookingKey, created: true };
 }
 
 async function build(

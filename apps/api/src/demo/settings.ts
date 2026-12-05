@@ -19,6 +19,8 @@ export const DEFAULT_SANDBOX_LIMITS = {
   invitations: 20,
   apiKeys: 10,
   blocklist: 50,
+  /** Times one account may reset its demo in 24 hours. */
+  resetsPerDay: 3,
   /** Live sandboxes the whole demo hosts. */
   maxSandboxes: 500,
   /** Sandboxes created in the last 24 hours. */
@@ -41,6 +43,7 @@ const LIMIT_ENV: Record<keyof SandboxLimits, string> = {
   invitations: "DEMO_MAX_INVITATIONS",
   apiKeys: "DEMO_MAX_API_KEYS",
   blocklist: "DEMO_MAX_BLOCKLIST",
+  resetsPerDay: "DEMO_MAX_RESETS_PER_DAY",
   maxSandboxes: "DEMO_MAX_SANDBOXES",
   maxNewPerDay: "DEMO_MAX_NEW_PER_DAY",
   provisionConcurrency: "DEMO_PROVISION_CONCURRENCY",

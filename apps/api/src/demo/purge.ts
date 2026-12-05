@@ -32,6 +32,11 @@ export async function purgeVenue(db: Db, venueId: string): Promise<void> {
     // deletes, so the row cannot vanish in between.
     const marked = await tx.execute(sql`SELECT 1 FROM demo_sandbox WHERE venue_id = ${venueId} FOR SHARE`);
     if (marked.rows.length === 0) throw new Error(`purgeVenue refused: ${venueId} is not a demo sandbox`);
+    // A sandbox can be in use while it goes (demo/reset.ts). The two locks let a write in flight finish before the
+    // first delete: an insert holds a share of the venue row, a change holds its reservation row. A write that starts
+    // later waits for this transaction and then finds nothing.
+    await tx.execute(sql`SELECT 1 FROM venues WHERE id = ${venueId} FOR UPDATE`);
+    await tx.execute(sql`SELECT 1 FROM reservations WHERE venue_id = ${venueId} FOR UPDATE`);
     for (const table of VENUE_TABLES_IN_DELETE_ORDER) {
       await tx.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE venue_id = ${venueId}`);
     }

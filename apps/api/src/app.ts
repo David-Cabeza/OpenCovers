@@ -97,6 +97,7 @@ import {
 import { canResend, parseResendEmail, resendLinks } from "./lib/link-resend";
 import { getMembership, listVenuesForUser } from "./lib/memberships";
 import { recordSandboxUse } from "./demo/activity";
+import { RESET_ERRORS, resetSandbox } from "./demo/reset";
 import { demoMode } from "./demo/settings";
 import { demoStatus } from "./demo/status";
 import { magicLinkChallenges } from "./demo/magic-link-challenge";
@@ -118,7 +119,7 @@ import {
   upsertService,
   upsertTable,
 } from "./lib/catalog";
-import { checkFields, checkNoFields, parseBody, type FieldProblem } from "./lib/body";
+import { checkFields, checkNoFields, parseBody, text, type FieldProblem } from "./lib/body";
 import {
   CREATE_FIELDS,
   MODIFY_FIELDS,
@@ -256,6 +257,26 @@ app.post("/api/demo/magic-link-challenge", async (c) => {
   if (typeof email !== "string" || normalizeEmail(email) === null) return error(c, "invalid_request");
   c.header("Cache-Control", "no-store");
   return c.json(magicLinkChallenges().issue(email));
+});
+
+// "Reset my demo" (ADR-0022, amendment of 2026-12-05). A signed-in person only: an API key is refused whatever else
+// the request carries, which also matters because the origin guard lets a request with that header through.
+app.post("/api/demo/reset", async (c) => {
+  if (!demoMode()) return c.notFound();
+  if (c.req.header("apikey") !== undefined) return error(c, "forbidden");
+  const user = await sessionUser(c);
+  if (!user) return error(c, "unauthorized");
+  const body = await parseBody(c.req, { venueId: text(200, /./) });
+  if (!body) return error(c, "invalid_request");
+  c.header("Cache-Control", "no-store");
+  const result = await resetSandbox(db, user.id, body.venueId);
+  if (result.ok) return c.json(await demoStatus(db, user.id));
+  if (result.code === "venue_not_found" || result.code === "forbidden" || result.code === "venue_busy") {
+    return error(c, result.code);
+  }
+  const { status, retryable, message } = RESET_ERRORS[result.code];
+  if (result.retryAfter !== undefined) c.header("Retry-After", String(result.retryAfter));
+  return c.json({ code: result.code, message, retryable }, status);
 });
 
 // A sandbox hit one of its caps. A code outside the contract, and only a demo instance can emit it.
