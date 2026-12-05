@@ -104,14 +104,15 @@ describe("the demo bar", () => {
     expect(steps[3]).toHaveTextContent("Cancel it");
   });
 
+  // The booked day must never be today: the agenda leaves today out of the address.
   it("opens the agenda from the move step on the booking's day, and keeps its own manual tick", async () => {
-    search([reservation({ id: "a", date: "2026-12-05" })]);
+    search([reservation({ id: "a", date: "2099-12-05" })]);
     const user = userEvent.setup();
     renderWithApp(<DemoBar status={status} />);
     await screen.findByText("Take the tour (1 of 5 done)");
     const move = within(screen.getAllByRole("listitem")[2]!);
     await user.click(move.getByRole("button", { name: "Open agenda" }));
-    expect(new URLSearchParams(window.location.search).get("date")).toBe("2026-12-05");
+    expect(new URLSearchParams(window.location.search).get("date")).toBe("2099-12-05");
     await user.click(move.getByRole("button", { name: "Mark as done" }));
     expect(screen.getByText("Take the tour (2 of 5 done)")).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem("oc-demo-checklist:v1")!)).toEqual(["move"]);
@@ -154,12 +155,12 @@ describe("the demo bar", () => {
   });
 
   it("opens the agenda on the day of the diner's booking, not today", async () => {
-    search([reservation({ id: "a", date: "2026-12-05" }), reservation({ id: "b", date: "2026-12-01" })]);
+    search([reservation({ id: "a", date: "2099-12-05" }), reservation({ id: "b", date: "2099-12-01" })]);
     const user = userEvent.setup();
     renderWithApp(<DemoBar status={status} />);
     await screen.findByText("Take the tour (1 of 5 done)");
     await user.click(screen.getAllByRole("button", { name: "Open agenda" })[0]!);
-    expect(new URLSearchParams(window.location.search).get("date")).toBe("2026-12-05");
+    expect(new URLSearchParams(window.location.search).get("date")).toBe("2099-12-05");
     window.history.replaceState(null, "", "/");
   });
 
