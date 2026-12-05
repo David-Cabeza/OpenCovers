@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { LoadError } from "@/components/load-error";
 import { useDemoStatus } from "@/lib/demo";
@@ -131,7 +131,8 @@ export function Dashboard() {
             ) : venues.length === 0 ? (
               <EmptyVenues />
             ) : venueId ? (
-              <>
+              // Keyed by venue, so what was typed on one venue's screen is never saved to another.
+              <Fragment key={venueId}>
                 {active === "agenda" && <AgendaView venueId={venueId} />}
                 {active === "preshift" && <PreShiftView venueId={venueId} />}
                 {active === "floor" && <FloorView venueId={venueId} />}
@@ -140,7 +141,7 @@ export function Dashboard() {
                 {active === "pacing" && <PacingView venueId={venueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
                 {active === "setup" && <SetupView venueId={venueId} role={role} />}
-              </>
+              </Fragment>
             ) : null}
           </main>
         </div>
