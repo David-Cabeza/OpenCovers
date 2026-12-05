@@ -28,6 +28,7 @@ const BY_CODE: Record<string, Explanation> = {
   online_booking_limit: { message: "error.contactLimit" },
   invalid_request: { message: "error.invalid" },
   venue_not_found: { message: "error.unavailable" },
+  demo_limit_reached: { message: "error.demoLimit" },
 };
 
 const UNEXPECTED: Explanation = { message: "error.generic", phone: true };
@@ -93,6 +94,7 @@ const WAITLIST_BY_CODE: Record<string, Explanation> = {
   rate_limited: { message: "error.rateLimited" },
   invalid_request: { message: "waitlist.error.invalid" },
   venue_not_found: { message: "error.unavailable" },
+  demo_limit_reached: { message: "error.demoLimit" },
 };
 
 const WAITLIST_UNEXPECTED: Explanation = { message: "waitlist.error.generic", phone: true };

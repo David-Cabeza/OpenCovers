@@ -10,7 +10,8 @@ import { nightOfReservation } from "@/lib/night";
 import { useDayParam } from "@/lib/day-param";
 import { refusesOutsideBookings } from "@/lib/venue-config";
 import { useT } from "@/i18n";
-import { DEPLOY_YOURSELF_URL, dinerLink, formatExpiry, type DemoStatus } from "@/lib/demo";
+import { DEPLOY_YOURSELF_URL, dinerLink, formatExpiry, TOUR_FOLD_PREFIX, TOUR_TICKS_PREFIX, type DemoStatus } from "@/lib/demo";
+import { DemoReset } from "./demo-reset";
 import { cn } from "cn";
 import { useTheme } from "@/lib/theme";
 import { useNavigation } from "@/components/layout/navigation";
@@ -25,18 +26,21 @@ export function DemoBar({ status }: { status: DemoStatus }) {
       <Checklist
         venueId={venueId}
         lead={
-          <p>
-            <strong className="font-medium">{t("demo.bar.title")}</strong> {t("demo.bar.sandbox")}
-            {expiresAt && <> {t("demo.bar.expires", { date: formatExpiry(expiresAt) })}</>}{" "}
-            <a
-              href={DEPLOY_YOURSELF_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-2"
-            >
-              {t("demo.bar.deploy")}
-            </a>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <p>
+              <strong className="font-medium">{t("demo.bar.title")}</strong> {t("demo.bar.sandbox")}
+              {expiresAt && <> {t("demo.bar.expires", { date: formatExpiry(expiresAt) })}</>}{" "}
+              <a
+                href={DEPLOY_YOURSELF_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2"
+              >
+                {t("demo.bar.deploy")}
+              </a>
+            </p>
+            <DemoReset venueId={venueId} />
+          </div>
         }
         switcher={<ViewSwitch venueId={venueId} bookingKey={bookingKey ?? null} widgetOrigin={widgetOrigin ?? null} />}
       />
@@ -95,11 +99,9 @@ type StepId = "book" | "agenda" | "move" | "cancel" | "rule";
 /** Steps the app cannot read from anywhere, so the visitor ticks them. */
 const MANUAL: StepId[] = ["agenda", "move", "rule"];
 
-const STORAGE_PREFIX = "oc-demo-checklist:";
-
 function readTicked(venueId: string): StepId[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + venueId);
+    const raw = window.localStorage.getItem(TOUR_TICKS_PREFIX + venueId);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed.filter((s): s is StepId => MANUAL.includes(s as StepId))) : [];
   } catch {
@@ -107,12 +109,10 @@ function readTicked(venueId: string): StepId[] {
   }
 }
 
-const FOLD_PREFIX = "oc-demo-folded:";
-
 /** The visitor's own choice for this sandbox, or null when they have not made one. */
 function readFolded(venueId: string): boolean | null {
   try {
-    const raw = window.localStorage.getItem(FOLD_PREFIX + venueId);
+    const raw = window.localStorage.getItem(TOUR_FOLD_PREFIX + venueId);
     return raw === "1" ? true : raw === "0" ? false : null;
   } catch {
     return null;
@@ -121,7 +121,7 @@ function readFolded(venueId: string): boolean | null {
 
 function writeFolded(venueId: string, folded: boolean) {
   try {
-    window.localStorage.setItem(FOLD_PREFIX + venueId, folded ? "1" : "0");
+    window.localStorage.setItem(TOUR_FOLD_PREFIX + venueId, folded ? "1" : "0");
   } catch {
     // Storage can be blocked. The fold then lasts until the page reloads.
   }
@@ -129,7 +129,7 @@ function writeFolded(venueId: string, folded: boolean) {
 
 function writeTicked(venueId: string, ticked: StepId[]) {
   try {
-    window.localStorage.setItem(STORAGE_PREFIX + venueId, JSON.stringify(ticked));
+    window.localStorage.setItem(TOUR_TICKS_PREFIX + venueId, JSON.stringify(ticked));
   } catch {
     // Storage can be blocked. The tick then lasts until the page reloads.
   }

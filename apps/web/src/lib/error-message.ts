@@ -3,6 +3,7 @@ import { t, type MessageKey } from "@/i18n";
 import { CATALOG } from "@/i18n/catalog";
 
 const apiKey = (code: string) => `errors.api.${code}` as MessageKey;
+const demoKey = (kind: string | undefined) => `errors.demo.${kind}` as MessageKey;
 const authKey = (code: string) => `errors.auth.${code}` as MessageKey;
 const has = (key: MessageKey) => Object.hasOwn(CATALOG.en, key);
 
@@ -19,6 +20,8 @@ export function apiErrorText(code: string): string | null {
 export function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.status === 429) return t("errors.api.rate_limited");
+    // A demo cap that deleting something does not lower has a message of its own, by `kind`.
+    if (err.code === "demo_limit_reached" && has(demoKey(err.kind))) return t(demoKey(err.kind));
     return apiErrorText(err.code) ?? fallback;
   }
   return fallback;

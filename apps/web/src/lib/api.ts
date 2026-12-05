@@ -289,6 +289,8 @@ export class ApiError extends Error {
   constructor(
     public code: string,
     public status: number,
+    /** Which cap of the demo sandbox a `demo_limit_reached` is about. */
+    public kind?: string,
   ) {
     super(code);
   }
@@ -320,8 +322,8 @@ async function send<T>(path: string, init: RequestInit): Promise<T> { // i18n-ok
   });
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { code?: string } | null;
-    throw new ApiError(body?.code ?? "error", res.status);
+    const body = (await res.json().catch(() => null)) as { code?: string; kind?: string } | null;
+    throw new ApiError(body?.code ?? "error", res.status, body?.kind);
   }
 
   if (res.status === 204) return undefined as T;

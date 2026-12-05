@@ -27,14 +27,27 @@ export function dinerLink(bookingKey: string, widgetOrigin?: string | null, sche
 const OFF: DemoStatus = { enabled: false, googleEnabled: false };
 
 /** Anything but a clear answer counts as "not a demo", so a failure never hides the normal sign-in. */
-export async function fetchDemoStatus(): Promise<DemoStatus> {
+export async function fetchDemoStatus(signal?: AbortSignal): Promise<DemoStatus> {
   try {
-    const res = await fetch("/api/demo/status", { credentials: "same-origin" });
+    const res = await fetch("/api/demo/status", { credentials: "same-origin", signal });
     if (!res.ok) return OFF;
     const body = (await res.json()) as Partial<DemoStatus>;
     return body.enabled === true ? { ...OFF, ...body, enabled: true } : OFF;
   } catch {
     return OFF;
+  }
+}
+
+/** Where this browser keeps the tour of a sandbox, by venue: the steps the visitor ticked, and whether it is folded. */
+export const TOUR_TICKS_PREFIX = "oc-demo-checklist:";
+export const TOUR_FOLD_PREFIX = "oc-demo-folded:";
+
+export function forgetTour(venueId: string): void {
+  try {
+    window.localStorage.removeItem(TOUR_TICKS_PREFIX + venueId);
+    window.localStorage.removeItem(TOUR_FOLD_PREFIX + venueId);
+  } catch {
+    // Storage can be blocked, and then there is nothing to forget.
   }
 }
 
