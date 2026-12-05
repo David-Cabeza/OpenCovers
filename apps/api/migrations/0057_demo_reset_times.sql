@@ -1,0 +1,1 @@
+ALTER TABLE "demo_sandbox" ADD COLUMN "reset_at" timestamp with time zone[] DEFAULT '{}'::timestamptz[] NOT NULL;

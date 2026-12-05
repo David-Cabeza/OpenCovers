@@ -116,6 +116,34 @@ The owner approved it, after [ADR-0040](0040-the-waitlist-join-no-longer-require
 - **Mail (decision 8d) is unchanged.** The join email, the lost-link resend, and the confirmation and notice of a seat or of a later write go only to the owner's verified address. A diner who types another address gets nothing, and the leave link is on the widget's screen.
 - **A sandbox built before keeps the waitlist off** and has no such day. Its owner can turn it on in Setup.
 
+## Amendment, 2026-12-05: "Reset my demo" is built in the API
+
+The owner approved building the reset of decision 5, knowing that it deletes the sandbox with its reservations and API keys. This replaces the "not built" line of the 2026-11-23 amendment for the API. The button in the staff app is a separate change.
+
+**Route.** `POST /api/demo/reset`, outside `docs/contract/` (decision 11). It needs the session cookie of the account on the `demo_sandbox` row and a JSON body `{ "venueId": "<that sandbox>" }`, with no other field. A request with an `apikey` header is refused whatever else it carries. The origin guard of the staff routes applies. With `DEMO_MODE` off it answers `404`. It answers `200` with the body of `GET /api/demo/status` for the new sandbox.
+
+| Status | `code` | When | `retryable` |
+| --- | --- | --- | --- |
+| 400 | `invalid_request` | The body is not that object, or the request is not JSON | false |
+| 401 | `unauthorized` | No session | false |
+| 403 | `forbidden` | An `apikey` header, an untrusted `Origin`, or a member of the named venue who does not own it | false |
+| 403 | `demo_full` | The day's cap of new sandboxes is reached | true |
+| 404 | `venue_not_found` | The named venue is not the caller's sandbox, and the caller is no member of it. A repeat of a reset that worked answers this | false |
+| 409 | `demo_reset_in_progress` | Another reset of this account is running | true |
+| 429 | `demo_reset_limit` | The account used its resets. `Retry-After` gives the seconds to the next one | true |
+| 429 | `demo_busy` | No build slot. `Retry-After: 60` | true |
+| 503 | `venue_busy` | A lock wait ran out, or a deadlock with a write on the old sandbox | true |
+
+`demo_address_in_use` (403) and `demo_invalid_address` (400) exist because the build can refuse so. No account that has a sandbox is expected to meet them. An unexpected failure answers `500`. Every refusal in the table, and every failure before the commit, leaves the old sandbox as it was. The status body is read after the commit, so a `500` there, or a lost response, can follow a reset that worked. A client that gets no clear answer reads `GET /api/demo/status` to learn which sandbox it has.
+
+**What goes and what stays.** The old venue goes through the purge of decision 9: reservations, guests, waitlist, tables, services, events, blocklist, audit log, invitations, memberships, the widget's booking key, and every API key granted on that venue only. The account, its sessions and its linked Google identity stay. A member who joined by invitation loses the membership, as at expiry, and keeps their account and their own sandbox. They are not added to the new venue. The new sandbox has a new venue id and booking key, today's dates, and the 14 days start again.
+
+**One transaction.** The delete and the build commit together. Deleting first and then calling `provisionSandbox` would leave an account with no sandbox whenever the build failed or the demo was full. The per-account lock of the provisioner is tried and not awaited, so of two requests one runs. Naming the venue in the body makes a repeated or late request harmless. The purge now locks the venue row and its reservations first, so a write in flight finishes before the first delete. That applies to expiry too.
+
+**Limits.** 3 resets per account in any 24 hours (`DEMO_MAX_RESETS_PER_DAY`). Only a reset that worked counts. The times are kept in `demo_sandbox.reset_at`, at most that many, carried to the new row and deleted with it, so a redeploy does not clear the count. A time older than 24 hours no longer counts, but it is dropped only by the next reset: without one it stays until the sandbox is deleted. A reset builds in the same slots as a sign-in. It adds no live sandbox, so `DEMO_MAX_SANDBOXES` does not stop it unless the demo is over that cap. The new row counts as created now, so `DEMO_MAX_NEW_PER_DAY` applies: resetting a sandbox older than 24 hours needs a free place, and resetting one built today takes none.
+
+**Not built.** Nothing gives a sandbox to a signed-in account that has none. As before, the next sign-in builds it.
+
 ## Alternatives considered
 
 - **One shared demo venue.** Cheapest, but visitors overwrite each other's data and the venue looks broken after the first hour. A nightly reset would still break live sessions. Rejected.

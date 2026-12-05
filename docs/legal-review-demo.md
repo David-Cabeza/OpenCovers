@@ -6,7 +6,7 @@ Status: the demo opened to the public on 2026-11-21 by the owner's decision, bef
 
 The controller is David Cabeza, a sole trader in Madrid (identity and address are in the notice). The privacy mailbox is `privacidad@opencovers.dev`, forwarded to the controller's inbox.
 
-The demo gives each visitor a sandbox restaurant of their own, filled with invented data, so a restaurateur can try the staff app and the guest booking widget. The visitor signs in with an email link or with Google. The sandbox and the account are deleted after 14 days without use: a visit by the owner, or a call with an API key of the sandbox ([ADR-0022](adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-03). The marketing website `opencovers.dev` stores nothing about visitors and is out of scope except for the notice that covers it.
+The demo gives each visitor a sandbox restaurant of their own, filled with invented data, so a restaurateur can try the staff app and the guest booking widget. The visitor signs in with an email link or with Google. The owner of a sandbox can also reset it, which deletes the restaurant and everything in it at once and builds a fresh one, keeping the account and session. The sandbox and the account are deleted after 14 days without use: a visit by the owner, or a call with an API key of the sandbox ([ADR-0022](adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-03). The marketing website `opencovers.dev` stores nothing about visitors and is out of scope except for the notice that covers it.
 
 ## Data processed
 
@@ -17,6 +17,7 @@ The demo gives each visitor a sandbox restaurant of their own, filled with inven
 | Pending magic link: address and a hash of the link, never the link | Sign in; the link expires in 5 minutes and works once | Until it expires |
 | Session: date, IP address, user agent | Session security; 7 days, renewed on use | Until the session or the account is deleted |
 | Whatever the visitor adds to the sandbox: bookings, guests, notes, blocks, API keys; and what anyone types into its guest widget (name, email or phone, comment) | The product working | Until deletion, 14 days after the last use |
+| Times of the visitor's latest demo resets (at most 3; one older than 24 hours is dropped at the next reset, or with the sandbox) | Limit on "Reset my demo" (ADR-0022, amendment of 2026-12-05) | With the sandbox |
 | Blocklist entries: a keyed hash of the email or phone, not the value | Venue blocklist feature | With the sandbox |
 | Abuse limits: counters per IP (IPv6 per /48) and per normalized email | Stop automated sign-ups | In server memory only, lost on restart, longest window one day |
 

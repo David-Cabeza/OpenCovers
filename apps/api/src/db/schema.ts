@@ -728,6 +728,8 @@ export const demoSandboxes = pgTable("demo_sandbox", {
   lastUsedAt: timestamp("last_sign_in_at", { withTimezone: true }).notNull().defaultNow(),
   // The visitor's address with Gmail dots and +tags removed (demo/normalize.ts). One sandbox per value (audit F4).
   normalizedEmail: text("normalized_email").notNull().unique(),
+  // When the owner reset the demo in the last 24 hours, carried from each sandbox to the next (demo/reset.ts).
+  resetAt: timestamp("reset_at", { withTimezone: true }).array().notNull().default(sql`'{}'::timestamptz[]`),
 });
 
 // Tables of @better-auth/oauth-provider (ADR-0014). The plugin owns their shape;
