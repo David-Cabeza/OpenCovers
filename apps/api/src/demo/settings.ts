@@ -10,7 +10,10 @@ export const SANDBOX_TTL_DAYS = 14;
  * cannot fill the demo database. Every number can be overridden with the variable named in `LIMIT_ENV`.
  */
 export const DEFAULT_SANDBOX_LIMITS = {
+  /** Active reservations (`booked` or `seated`). */
   reservations: 150,
+  /** Reservation rows of any status, so a create and cancel loop cannot grow the database without bound. */
+  reservationRows: 2000,
   guests: 100,
   waitlist: 60,
   tables: 40,
@@ -33,6 +36,7 @@ export type SandboxLimits = { -readonly [K in keyof typeof DEFAULT_SANDBOX_LIMIT
 
 const LIMIT_ENV: Record<keyof SandboxLimits, string> = {
   reservations: "DEMO_MAX_RESERVATIONS",
+  reservationRows: "DEMO_MAX_RESERVATION_ROWS",
   guests: "DEMO_MAX_GUESTS",
   waitlist: "DEMO_MAX_WAITLIST",
   tables: "DEMO_MAX_TABLES",

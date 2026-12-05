@@ -116,6 +116,15 @@ The owner approved it, after [ADR-0040](0040-the-waitlist-join-no-longer-require
 - **Mail (decision 8d) is unchanged.** The join email, the lost-link resend, and the confirmation and notice of a seat or of a later write go only to the owner's verified address. A diner who types another address gets nothing, and the leave link is on the widget's screen.
 - **A sandbox built before keeps the waitlist off** and has no such day. Its owner can turn it on in Setup.
 
+## Amendment, 2026-12-05: the reservation cap counts active reservations, and the booking caps say they are the demo's
+
+The owner approved both changes. An integrator that creates and cancels bookings ran out of the 150, and its refusal read `guest_booking_limit`, the code of a guest at the venue's daily cap (C35).
+
+- **The 150 count active reservations:** `booked` and `seated`, the statuses the engine already holds tables, the overbooking ceiling and the daily cap for. A `cancelled`, `no_show` or `attended` one frees its place, and none of the three can turn active again. Sample bookings that are active count like any other.
+- **A ceiling on all reservation rows:** 2000 per sandbox, of any status (`DEMO_MAX_RESERVATION_ROWS`), so a create and cancel loop stays bounded. The value is proposed and the owner has to confirm it. Nothing but the deletion of the sandbox's rows lowers the count.
+- **The code.** Both reservation caps and the guest cap answer `409 demo_limit_reached`, as the other caps of a sandbox already did, with `kind` `reservations`, `reservationRows` or `guests`. Before, they answered `409 guest_booking_limit`. This changes the code a caller of a demo instance sees on a staff create, a walk-in, a waitlist seat and a widget booking. A self-hosted instance has no sandbox and does not change.
+- **Not changed:** the guest cap of 100 still counts every guest record, and cancelling a booking frees none. A caller that books with a new contact each time meets it first.
+
 ## Alternatives considered
 
 - **One shared demo venue.** Cheapest, but visitors overwrite each other's data and the venue looks broken after the first hour. A nightly reset would still break live sessions. Rejected.
