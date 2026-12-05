@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { ApiError } from "@/lib/api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, ApiError } from "@/lib/api";
 import { CATALOG } from "@/i18n/catalog";
 import { t } from "@/i18n";
+import { useUiStore } from "@/stores/ui-store";
 import { authErrorMessage, errorMessage } from "./error-message";
 
 // The documented vocabulary lives in docs/contract/errors.md as "- `code`: ..." bullets.
@@ -65,4 +66,44 @@ describe("authErrorMessage", () => {
     expect(errorMessage(new ApiError("demo_limit_reached", 409), "f")).toMatch(/reached its limit.*to keep going/);
     expect(CATALOG.es["errors.api.demo_limit_reached" as keyof typeof CATALOG.es]).toMatch(/límite/);
   });
+});
+
+describe("a refusal by a cap of the demo sandbox", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    useUiStore.setState({ locale: "en" });
+  });
+
+  /** What the staff user reads when the API answers a request with this body and 409. */
+  async function read(kind: string | undefined, locale: "en" | "es" = "en") {
+    const body = { code: "demo_limit_reached", message: "demo_limit_reached", kind, retryable: false };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status: 409 }));
+    useUiStore.setState({ locale });
+    return errorMessage(await api.listTables("v").catch((e: unknown) => e), "fallback");
+  }
+
+  it("says to cancel or close a reservation at the cap of active ones", async () => {
+    expect(await read("reservations")).toMatch(/Cancel a reservation, or mark it/);
+    expect(await read("reservations", "es")).toMatch(/Cancela una reserva, o márcala/);
+  });
+
+  it.each(["reservationRows", "waitlist", "invitations"])("offers only a reset at the %s cap", async (kind) => {
+    for (const locale of ["en", "es"] as const) {
+      const text = await read(kind, locale);
+      expect(text).toMatch(locale === "en" ? /resetting the demo.*if you have that option/i : /reiniciar la demo.*si tienes esa opción/i);
+      expect(text).not.toMatch(/Delete something|Borra algo/);
+    }
+  });
+
+  it("says cancelling frees no guest, and offers a known contact or a reset", async () => {
+    expect(await read("guests")).toMatch(/Cancelling reservations does not free any.*already has a reservation.*reset the demo if/);
+    expect(await read("guests", "es")).toMatch(/Cancelar reservas no libera.*email.*ya tenga una reserva.*reinicia la demo si/);
+  });
+
+  it.each([undefined, "tables", "services", "floorItems", "apiKeys", "a_new_kind", "__proto__"])(
+    "says to delete something for kind %s",
+    async (kind) => {
+      expect(await read(kind)).toBe(t("errors.api.demo_limit_reached"));
+    },
+  );
 });

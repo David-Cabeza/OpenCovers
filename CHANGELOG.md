@@ -24,6 +24,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Fixed
 
+- The booking widget has a message of its own for a cap of the hosted demo (`demo_limit_reached`), on a booking and on a waitlist join, in every widget language, where it showed the generic failure. The staff app says what frees room for the cap named in `kind`: cancelling or closing a reservation for `reservations`, a contact that already has a reservation or a reset of the demo for `guests`, and a reset of the demo for `reservationRows`, `waitlist` and `invitations`, where it said to delete something.
 - The link to leave the waitlist, `/r/waitlist` on the widget host, answered the proxy's 404 behind the shipped `apps/web/Caddyfile`, which forwarded only `/r`. This affected the link in the join email and the one the widget shows. The staff host now answers `404` there, as on `/r`, where it served the staff app. Upgrading needs only a rebuild of the `web` image (`docker compose ... up -d --build`). Links already sent work again until they expire (C74).
 - The floor plan no longer shows a vertical scrollbar of its own on a wide screen. The tap area of a resize handle on the lowest element reached a pixel past the plan. A turned element or table that reaches below the others now makes the plan taller.
 - In the room editor, a second drag, resize or turn of the same object, made before the first had been read back, started from the old position, size or angle.
