@@ -59,7 +59,7 @@
     <main>
       <p><a href="/">← OpenCovers</a></p>
       <h1>Política de privacidad</h1>
-      <p class="muted">Última actualización: 4 de diciembre de 2026.</p>
+      <p class="muted">Última actualización: 5 de diciembre de 2026.</p>
 
       <h2>Resumen</h2>
       <p>Esta política cubre tres cosas distintas:</p>
@@ -173,6 +173,13 @@
         llegaron a tener restaurante se borran a los 14 días. La base de datos de la demo no tiene
         copias de seguridad.
       </p>
+      <p>
+        Puedes reiniciar tu demo: se borran al momento tu restaurante de prueba y todo lo que
+        contiene, incluidas sus claves de API y el enlace de su widget, y se crea otro con datos de
+        ejemplo. Tu cuenta y tu sesión se conservan. Quien se hubiera unido a tu equipo pierde el
+        acceso, pero conserva su cuenta. El reinicio no borra los correos ya enviados ni los
+        registros del servidor.
+      </p>
 
       <h3>Correos que envía la demo</h3>
       <ul>
@@ -208,6 +215,13 @@
         <li>
           Una lista de dominios de correo desechable que está en el propio servidor. Comprobarla no
           envía tu dirección a nadie.
+        </li>
+        <li>
+          Un límite de reinicios de la demo. Para aplicarlo guardamos en la base de datos, junto a tu
+          restaurante de prueba, la hora de tus últimos reinicios (con la configuración por defecto,
+          como mucho tres). Una hora deja de contar a las 24 horas y se quita en el siguiente
+          reinicio. Si no vuelves a reiniciar, sigue guardada hasta que se borre el restaurante de
+          prueba.
         </li>
       </ul>
 

@@ -38,6 +38,19 @@ export async function fetchDemoStatus(): Promise<DemoStatus> {
   }
 }
 
+/** Where this browser keeps the tour of a sandbox, by venue: the steps the visitor ticked, and whether it is folded. */
+export const TOUR_TICKS_PREFIX = "oc-demo-checklist:";
+export const TOUR_FOLD_PREFIX = "oc-demo-folded:";
+
+export function forgetTour(venueId: string): void {
+  try {
+    window.localStorage.removeItem(TOUR_TICKS_PREFIX + venueId);
+    window.localStorage.removeItem(TOUR_FOLD_PREFIX + venueId);
+  } catch {
+    // Storage can be blocked, and then there is nothing to forget.
+  }
+}
+
 /** `null` while the first answer is on its way. */
 export function useDemoStatus(): DemoStatus | null {
   const [status, setStatus] = useState<DemoStatus | null>(null);
