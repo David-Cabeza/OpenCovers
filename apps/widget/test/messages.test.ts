@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { bookingKeyFrom, selfServiceUrl } from "../src/api";
-import { explain } from "../src/errors";
+import { explain, explainWaitlist } from "../src/errors";
 import { formatDate } from "../src/dates";
 import { CATALOGS, localeOf, supportedLocale, translator } from "../src/messages";
 import { contactLooksValid } from "../src/validate";
@@ -23,6 +23,8 @@ const PUBLIC_CODES = [
   "guest_booking_limit",
   "online_booking_limit",
   "booking_declined",
+  // Only the hosted demo answers it, so docs/contract does not list it (ADR-0022).
+  "demo_limit_reached",
 ];
 
 describe("error messages", () => {
@@ -40,6 +42,15 @@ describe("error messages", () => {
     expect(declined).toEqual(explain({ kind: "error", code: "unknown", retryable: true }));
     for (const catalog of Object.values(CATALOGS)) {
       expect(catalog[declined.message]).not.toMatch(/bloque|block|declin|rechaz|lista|list/i);
+    }
+  });
+
+  it("tells a guest of the demo that it is at a limit, on a booking and on the waitlist", () => {
+    const failure = { kind: "error", code: "demo_limit_reached", retryable: false } as const;
+    for (const told of [explain(failure), explainWaitlist(failure)]) {
+      // No way back to the times and no phone: neither another time nor a call frees a place in a demo.
+      expect(told).toEqual({ message: "error.demoLimit" });
+      for (const catalog of Object.values(CATALOGS)) expect(catalog[told.message]).toBeTruthy();
     }
   });
 
