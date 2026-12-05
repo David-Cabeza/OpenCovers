@@ -35,26 +35,44 @@ function overLimit(retryAfter: number): ResetOutcome {
     : failed("demo.reset.limitMinutes", { count: Math.ceil(retryAfter / 60) });
 }
 
+/** How long the app waits for the answer to a reset, and then for the status. Giving up does not stop a reset. */
+const ANSWER_WAIT_MS = 20_000;
+const STATUS_WAIT_MS = 5_000;
+
+/** Runs `run` with a signal that aborts after `ms`. An aborted request never delivers its answer, however late. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> { // i18n-ok
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), ms);
+  try {
+    return await run(abort.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `POST /api/demo/reset` for the sandbox `venueId`, the one `GET /api/demo/status` names. */
 export async function resetDemo(venueId: string): Promise<ResetOutcome> {
   let code = "";
   try {
-    const res = await fetch("/api/demo/reset", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ venueId }),
+    const { res, body } = await within(ANSWER_WAIT_MS, async (signal) => {
+      const res = await fetch("/api/demo/reset", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ venueId }),
+        signal,
+      });
+      return { res, body: (await res.json()) as { code?: string; venueId?: string } };
     });
-    const body = (await res.json()) as { code?: string; venueId?: string };
     if (res.ok && body.venueId) return { kind: "replaced", venueId: body.venueId };
     code = body.code ?? "";
     if (code === "demo_reset_limit") return overLimit(Number(res.headers.get("retry-after")) || 0);
     const refused = REFUSED[code];
     if (refused) return failed(refused);
   } catch {
-    // No answer, or one that is not JSON. The reset may or may not have happened.
+    // No answer in time, none at all, or one that is not JSON. The reset may have happened, or may still happen.
   }
-  const now = await fetchDemoStatus();
+  const now = await within(STATUS_WAIT_MS, fetchDemoStatus);
   if (now.venueId && now.venueId !== venueId) return { kind: "replaced", venueId: now.venueId };
   return failed(LOOK_AGAIN[code] ?? "demo.reset.unknown");
 }

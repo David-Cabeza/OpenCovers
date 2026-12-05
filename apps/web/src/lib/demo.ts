@@ -27,9 +27,9 @@ export function dinerLink(bookingKey: string, widgetOrigin?: string | null, sche
 const OFF: DemoStatus = { enabled: false, googleEnabled: false };
 
 /** Anything but a clear answer counts as "not a demo", so a failure never hides the normal sign-in. */
-export async function fetchDemoStatus(): Promise<DemoStatus> {
+export async function fetchDemoStatus(signal?: AbortSignal): Promise<DemoStatus> {
   try {
-    const res = await fetch("/api/demo/status", { credentials: "same-origin" });
+    const res = await fetch("/api/demo/status", { credentials: "same-origin", signal });
     if (!res.ok) return OFF;
     const body = (await res.json()) as Partial<DemoStatus>;
     return body.enabled === true ? { ...OFF, ...body, enabled: true } : OFF;

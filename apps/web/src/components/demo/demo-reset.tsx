@@ -64,7 +64,7 @@ export function DemoReset({ venueId }: { venueId: string }) {
           setFailure(null);
           setOpen(true);
         }}
-        className="inline-flex items-center rounded-sm text-muted-foreground underline underline-offset-2 hover:text-destructive coarse:min-h-11"
+        className="inline-flex items-center rounded-sm text-foreground/70 underline underline-offset-2 hover:text-destructive coarse:min-h-11"
       >
         {t("demo.reset.action")}
       </button>
@@ -75,7 +75,9 @@ export function DemoReset({ venueId }: { venueId: string }) {
           <div className="space-y-3">
             <p>{t("demo.reset.lead")}</p>
             <p>{t("demo.reset.lost")}</p>
-            <p role="status" className="empty:hidden">
+            <p>{t("demo.reset.limited")}</p>
+            {/* In the page before it has text, or a screen reader may not announce it. */}
+            <p role="status" className={running ? undefined : "sr-only"}>
               {running ? t("demo.reset.running") : null}
             </p>
             {failure && (
@@ -86,7 +88,8 @@ export function DemoReset({ venueId }: { venueId: string }) {
           </div>
         }
         confirmLabel={t("demo.reset.confirm")}
-        keepLabel={t("demo.reset.keep")}
+        // After an attempt the demo may be gone already, so the button promises nothing about keeping it.
+        keepLabel={failure ? t("common.close") : t("demo.reset.keep")}
         pending={running}
         onConfirm={() => void reset()}
         // While it runs the dialog stays, so nothing can be saved to the restaurant being replaced.

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
@@ -26,11 +26,26 @@ function demo(reset: () => MockResponse, current: () => string = () => "v1") {
 }
 
 /** Changes how the mocked API answers the reset itself, for what `mockApi` cannot say: a header, or no answer. */
-function onPost(change: (answer: () => Promise<Response>) => Promise<Response>) {
+function onPost(change: (answer: () => Promise<Response>, signal?: AbortSignal | null) => Promise<Response>) {
   const mocked = vi.mocked(fetch);
   const real = mocked.getMockImplementation()!;
-  mocked.mockImplementation((input, init) => (init?.method === "POST" ? change(() => real(input, init)) : real(input, init)));
+  mocked.mockImplementation((input, init) => (init?.method === "POST" ? change(() => real(input, init), init.signal) : real(input, init)));
 }
+
+/** A request that gets no answer until its signal aborts it, as `fetch` behaves. */
+const silence = (signal?: AbortSignal | null) =>
+  new Promise<Response>((_, reject) => signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+
+/** The dialog's own button once there has been an attempt. The cross in the corner has the same name, and comes after. */
+const closeButton = () => screen.getAllByRole("button", { name: "Close" })[0]!;
+
+/** Opens the dialog, then takes over the clock and confirms. */
+async function confirmWithFakeClock() {
+  fireEvent.click(await screen.findByRole("button", { name: "Reset my demo" }));
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "Delete and start over" }));
+}
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 async function confirmReset() {
   const user = userEvent.setup();
@@ -44,6 +59,7 @@ beforeEach(() => {
   useUiStore.setState({ venueId: "v1" });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.mocked(loadPage).mockClear();
   window.history.replaceState(null, "", "/");
   resetApiMocks();
@@ -55,7 +71,9 @@ describe("Reset my demo", () => {
     const user = userEvent.setup();
     renderWithApp(<Dashboard />);
     await user.click(await screen.findByRole("button", { name: "Reset my demo" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent(/bookings, guests, API keys and booking widget link are deleted.*Team members are removed/);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/bookings, guests, waitlist, API keys, booking widget link and pending invitations are deleted.*Team members are removed.*resets in 24 hours is limited/);
+    // The live region is there, and empty, before the reset has anything to say.
+    expect(screen.getByRole("status", { name: "" })).toBeEmptyDOMElement();
     await user.click(screen.getByRole("button", { name: "Keep this demo" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.writes()).toHaveLength(0);
@@ -103,6 +121,84 @@ describe("Reset my demo", () => {
     expect(screen.getByRole("button", { name: "Keep this demo" })).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toHaveTextContent("Resetting your demo");
+  });
+
+  it("can be retried and closed after a failure, and opens clean again", async () => {
+    const api = demo(() => ({ status: 503, body: { code: "venue_busy" } }));
+    renderWithApp(<Dashboard />);
+    const user = await confirmReset();
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Delete and start over" }));
+    await screen.findByRole("alert");
+    expect(api.calls("POST", "/api/demo/reset")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Keep this demo" })).not.toBeInTheDocument();
+    await user.click(closeButton());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset my demo" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("stays open if the venue on screen changes under it, and is gone once closed", async () => {
+    demo(() => ({}));
+    const user = userEvent.setup();
+    renderWithApp(<Dashboard />);
+    await user.click(await screen.findByRole("button", { name: "Reset my demo" }));
+    act(() => useUiStore.getState().setVenue("other"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep this demo" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset my demo" })).not.toBeInTheDocument();
+  });
+
+  it("gives up on an answer after 20 seconds, says it cannot tell, and can then be closed", async () => {
+    demo(() => ({}));
+    let sent: AbortSignal | null | undefined;
+    const mocked = vi.mocked(fetch);
+    const real = mocked.getMockImplementation()!;
+    mocked.mockImplementation((input, init) => {
+      if (init?.method !== "POST") return real(input, init);
+      sent = init.signal;
+      return silence(sent);
+    });
+    renderWithApp(<Dashboard />);
+    await confirmWithFakeClock();
+    await pass(19_999);
+    expect(screen.getByRole("button", { name: "Keep this demo" })).toBeDisabled();
+    await pass(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("may still be in progress");
+    // The request is aborted, so an answer that comes later reaches nothing.
+    expect(sent?.aborted).toBe(true);
+    fireEvent.click(closeButton());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(loadPage).not.toHaveBeenCalled();
+  });
+
+  it("moves to the new restaurant when the status names one after the wait", async () => {
+    let current = "v1";
+    demo(
+      () => ({}),
+      () => current,
+    );
+    onPost((_, signal) => {
+      current = "v2";
+      return silence(signal);
+    });
+    renderWithApp(<Dashboard />);
+    await confirmWithFakeClock();
+    await pass(20_000);
+    expect(loadPage).toHaveBeenCalled();
+    expect(useUiStore.getState().venueId).toBe("v2");
+  });
+
+  it("does not wait for ever for the status either", async () => {
+    demo(() => ({}));
+    renderWithApp(<Dashboard />);
+    await screen.findByRole("button", { name: "Reset my demo" });
+    vi.mocked(fetch).mockImplementation((_, init) => silence(init?.signal));
+    await confirmWithFakeClock();
+    await pass(25_000);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not tell");
+    expect(closeButton()).toBeEnabled();
   });
 
   it.each([
