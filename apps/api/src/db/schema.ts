@@ -213,6 +213,10 @@ export const reservations = pgTable(
     reconfirmation: text("reconfirmation").$type<Reconfirmation>().notNull().default("none"),
     reconfirmationRecordedAt: timestamp("reconfirmation_recorded_at", { withTimezone: true }),
     commentary: text("commentary").notNull().default(""),
+    // A guest's late notice (ADR-0043). All three are null until a notice exists and again when the reservation leaves `booked`.
+    lateMinutes: integer("late_minutes"),
+    lateReportedAt: timestamp("late_reported_at", { withTimezone: true }),
+    lateAcknowledgedAt: timestamp("late_acknowledged_at", { withTimezone: true }),
     // Allergies and diets (ADR-0027). Health data. Null means nothing declared.
     dietary: jsonb("dietary").$type<StoredDietary>(),
     erased: boolean("erased").notNull().default(false),
@@ -225,6 +229,11 @@ export const reservations = pgTable(
     check(
       "reservations_guest_locale",
       sql`${t.guestLocale} IS NULL OR ${t.guestLocale} IN ('es', 'en', 'ca', 'fr', 'de', 'it', 'pt')`,
+    ),
+    check("reservations_late_minutes_range", sql`${t.lateMinutes} IS NULL OR ${t.lateMinutes} BETWEEN 1 AND 30`),
+    check(
+      "reservations_late_coherent",
+      sql`(${t.lateMinutes} IS NULL) = (${t.lateReportedAt} IS NULL) AND (${t.lateAcknowledgedAt} IS NULL OR ${t.lateMinutes} IS NOT NULL)`,
     ),
     check("reservations_commentary_length", sql`char_length(${t.commentary}) <= 500`),
     check("reservations_dietary_object", sql`${t.dietary} IS NULL OR jsonb_typeof(${t.dietary}) = 'object'`),

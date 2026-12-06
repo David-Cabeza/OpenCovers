@@ -79,7 +79,11 @@ describe("the service night on a database with bookings from before it", () => {
           timestamp '2026-12-26 00:30' at time zone ${timezone},
           timestamp '2026-12-26 02:30' at time zone ${timezone}, 'booked', 3)`);
     }
-    const stored = async () => (await db.execute(sql`select * from reservations order by id`)).rows;
+    // Later migrations add columns (the late notice, 0059): compare the rows without them.
+    const stored = async () =>
+      (await db.execute(sql`select * from reservations order by id`)).rows.map(
+        ({ late_minutes, late_reported_at, late_acknowledged_at, ...row }) => row,
+      );
     const before = await stored();
 
     await migrateDb();

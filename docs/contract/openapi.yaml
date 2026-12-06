@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -93,8 +93,10 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. The venue logo upload (ADR-0042,
-    C117 to C122) and the guest running late (ADR-0043, C123 to C126) are
-    planned this way.
+    C117 to C122) and the acknowledgement and the MCP part of the guest
+    running late (ADR-0043, C124 and C126) are planned this way. The notice
+    itself (C123, C125) is built from `0.8.0`, and an engine says so in
+    `capabilities.reportsGuestDelay`.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
     `/w/logo/{publicId}/{file}` and `/r`, which are served at the root of the widget origin.
@@ -5055,10 +5057,6 @@ components:
             this. Null when there is no notice. Present only on `booked`
             reservations: seating, cancelling and no-show clear it (C125).
             Never in an event, a webhook, an email or under `/public/`.
-          x-planned:
-            cases: [C123]
-            adr: docs/adr/0043-guest-running-late.md
-            description: Not built. No engine returns `lateMinutes` yet.
         lateReportedAt:
           type: string
           format: date-time
@@ -5067,10 +5065,6 @@ components:
           description: |
             When the engine last stored a new `lateMinutes` (ADR-0043,
             C123). Null with `lateMinutes`.
-          x-planned:
-            cases: [C123]
-            adr: docs/adr/0043-guest-running-late.md
-            description: Not built. No engine returns `lateReportedAt` yet.
         lateAcknowledgedAt:
           type: string
           format: date-time
@@ -5084,7 +5078,9 @@ components:
           x-planned:
             cases: [C124]
             adr: docs/adr/0043-guest-running-late.md
-            description: Not built. No engine returns `lateAcknowledgedAt` yet.
+            description: |
+              The field is returned, always null, from `0.8.0`. Not built:
+              the route that sets it, so no engine acknowledges a notice yet.
         guestLocale:
           type: string
           nullable: true
@@ -5254,18 +5250,10 @@ components:
       type: object
       minProperties: 1
       additionalProperties: false
-      x-planned:
-        cases: [C123, C125]
-        adr: docs/adr/0043-guest-running-late.md
-        description: |
-          Not built. A `lateMinutes` property is specified (ADR-0043) and is
-          listed in the description below, not in `properties`, until the
-          engine takes it. Do not send it.
       description: |
         Only these fields are taken (C94).
 
-        Specified, not built (ADR-0043, C123): `lateMinutes`, an integer from
-        1 to 30 or `null`. The guest will arrive this many minutes after the
+        `lateMinutes` (ADR-0043, C123), an integer from 1 to 30 or `null`. The guest will arrive this many minutes after the
         reserved start, not minutes from now. Omitted keeps the value. Null
         removes the notice. Accepted on `booked` only (`invalid_transition`
         otherwise). A value outside 1 to 30, or one whose expected arrival
@@ -5275,7 +5263,7 @@ components:
         or without `notifyGuest`, and moves nothing. A change of `date` or
         `time` clears the notice unless the body sends `lateMinutes`. Read
         `capabilities.reportsGuestDelay` first: an engine without it refuses
-        the field. It joins `properties` when the engine builds it.
+        the field.
 
         `date`, `time` and `zone` move the booking (C83). A value equal,
         character for character, to what a read of the reservation returns
@@ -5291,6 +5279,14 @@ components:
         `version` and `notifyGuest` are not changes: a body that holds only
         them fails with `invalid_request`.
       properties:
+        lateMinutes:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 30
+          description: |
+            Minutes after the reserved start that the guest will arrive
+            (ADR-0043, C123). Null removes the notice. See above.
         version:
           type: integer
           minimum: 1
@@ -5771,7 +5767,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.7.0"
+          example: "0.8.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
@@ -5829,10 +5825,6 @@ components:
                 say that anyone at the venue looks: read
                 `lateAcknowledgedAt` for that. The same for every venue of
                 the instance.
-              x-planned:
-                cases: [C123]
-                adr: docs/adr/0043-guest-running-late.md
-                description: Not built. No engine reports it yet.
         notificationsEnabled:
           type: boolean
           description: |

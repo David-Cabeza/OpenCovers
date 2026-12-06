@@ -422,7 +422,7 @@ describe("venues that are new, upgraded or demo sandboxes (C108, C6)", () => {
 describe("what the instance supports (C97)", () => {
   const contract = readFileSync(path.resolve(import.meta.dirname, "../../../docs/contract/openapi.yaml"), "utf8");
   const version = /^info:\n(?: {2}.*\n)*? {2}version: (\S+)$/m.exec(contract)![1];
-  const support = { contractVersion: version, capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true } };
+  const support = { contractVersion: version, capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true, reportsGuestDelay: true } };
 
   it("says it to every role and a session, accepting or not, and ignores it in a PUT", async () => {
     const v = await makeVenue();

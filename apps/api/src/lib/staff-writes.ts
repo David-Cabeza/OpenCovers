@@ -4,6 +4,7 @@ import { INVALID, integer, oneOf, optional, optionalObject, text, type Check } f
 import { isCommentary } from "./commentary";
 import { CONSENTS } from "./consent";
 import { dietaryField } from "./dietary";
+import { lateMinutes } from "./late";
 import { isRating, type Rating } from "./rating";
 import { RECONFIRMATIONS } from "./reconfirmation";
 import { isCalendarDate } from "./time";
@@ -51,6 +52,8 @@ export const MODIFY_FIELDS = {
   rating: optional(rating),
   commentary: optional(commentary),
   reconfirmation: optional(oneOf(RECONFIRMATIONS)),
+  // ADR-0043: minutes after the reserved start, or null to remove the notice.
+  lateMinutes: optional(lateMinutes),
   dietary: dietaryField,
   // ADR-0028: a value that differs from the booking moves it, and `date` or `time` then needs `version`.
   date: optional(date),
