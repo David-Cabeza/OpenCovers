@@ -58,7 +58,7 @@ const modules = [
   {
     name: "Agenda",
     tag: "Sala",
-    body: "Las reservas del día con su estado. Cada una guarda su traza: por qué canal entró (widget, app, API o MCP) y quién la cambió después. Mover, cancelar o sentar.",
+    body: "Las reservas del día con su estado. Cada una guarda su traza: por qué canal entró (widget, app, API o MCP) y quién la cambió después. Mover, cancelar o sentar. Una reserva pasada la medianoche cuenta en la noche de servicio a la que pertenece.",
     img: "/media/agenda.webp",
     pos: "18% 28%",
     alt: "Agenda del día en la app de sala",
@@ -66,7 +66,7 @@ const modules = [
   {
     name: "Lista de espera y walk-ins",
     tag: "Sala",
-    body: "Los dos flujos físicos más comunes en sala, con el ritmo del servicio a la vista.",
+    body: "Los dos flujos físicos más comunes en sala, con el ritmo del servicio a la vista. Los comensales también pueden apuntarse a la lista pública desde el widget, si el local la enciende en Ajustes. En pruebas.",
     img: "/media/waitlist.webp",
     pos: "50% 20%",
     alt: "Lista de espera con dos grupos y el botón Sentar",
@@ -98,7 +98,7 @@ const modules = [
   {
     name: "Reserva online",
     tag: "Cliente",
-    body: "El cliente reserva desde tu web, recibe un enlace privado y cambia o cancela sin llamar. Con tus colores. En pruebas.",
+    body: "El cliente reserva desde tu web, recibe un enlace privado y cambia o cancela sin llamar. Con tus colores, en siete idiomas y con emails al comensal (solo en español, texto provisional). En pruebas.",
     img: "/media/online-booking.webp",
     pos: "50% 50%",
     alt: "Formulario de reserva del widget y página de autoservicio de una reserva, con el restaurante de prueba La Taberna del Faro",
