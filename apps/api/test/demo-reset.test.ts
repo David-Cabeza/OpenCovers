@@ -9,7 +9,7 @@ import { CHALLENGE_HEADER, magicLinkChallenges, SOLUTION_HEADER } from "../src/d
 import { VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { resetSandbox } from "../src/demo/reset";
 import { demoSettings } from "../src/demo/settings";
-import { DEMO_TEMPLATE } from "../src/demo/template";
+import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
 import { createAuth } from "../src/lib/auth";
 import { solve } from "../src/lib/public-challenge";
 import { nightOf } from "../src/lib/time";
@@ -152,6 +152,33 @@ describe("POST /api/demo/reset", () => {
     expect(dates).toContain(tonight);
     expect((await db.select().from(session).where(eq(session.userId, v.userId))).length).toBe(1);
     expect((await app.request(`/v1/venues/${fresh.venueId}/config`, staff(v))).status).toBe(200);
+  });
+
+  it("seeds one unseen and one acknowledged late notice, on both a fresh sandbox and a reset one (ADR-0043)", async () => {
+    const readNotices = async (v: Visitor) => {
+      const out: Record<string, unknown>[] = [];
+      for (const l of DEMO_TEMPLATE.lateNotices) {
+        const res = await app.request(`/v1/venues/${v.venueId}/agenda?night=${nightAhead(DEMO_TEMPLATE, l.day)}`, staff(v));
+        expect(res.status).toBe(200);
+        const list = ((await res.json()) as { reservations: Record<string, any>[] }).reservations;
+        out.push(list.find((r) => r.time === l.time && r.status === "booked")!);
+      }
+      return out;
+    };
+    const check = async (v: Visitor) => {
+      const [unseen, acknowledged] = await readNotices(v);
+      expect(unseen).toMatchObject({ lateMinutes: 15, lateAcknowledgedAt: null });
+      expect(typeof unseen!.lateReportedAt).toBe("string");
+      expect(acknowledged).toMatchObject({ lateMinutes: 10 });
+      expect(typeof acknowledged!.lateReportedAt).toBe("string");
+      expect(typeof acknowledged!.lateAcknowledgedAt).toBe("string");
+      const noticed = await db.select().from(reservations).where(eq(reservations.venueId, v.venueId));
+      expect(noticed.filter((r) => r.lateMinutes !== null)).toHaveLength(2);
+    };
+    const v = await visitor();
+    await check(v);
+    await resetOk(v);
+    await check(v);
   });
 
   it("leaves every other sandbox as it was", async () => {
