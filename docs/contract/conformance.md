@@ -755,7 +755,7 @@ The operator command `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID` de
 
 ## C123. A guest's late notice is stored and read
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout steps 2 and 3). The MCP tool (C126) is a later step.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout steps 2 and 3). The MCP tool (C126) is built in `apps/mcp`.
 
 `ReservationModify.lateMinutes` is an integer from 1 to 30, or `null`. It means minutes after the reserved start, so the expected arrival is the start plus `lateMinutes`. A modify that sends it on a `booked` reservation stores it, sets `lateReportedAt` to the time of the write, clears `lateAcknowledgedAt`, raises the version by one and writes one `modified` event whose `changed` is `[]` and which carries no value. It moves no table, changes no end and sends no email, with `notifyGuest` `true`, `false` or absent. The reservation reads `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` in the read, the list, the search, the agenda and the answer of every staff write. A reservation with no notice reads all three as null. No public route, no event, no webhook body, no guest email and no log line carries them, and the public create and the guest's modify refuse `lateMinutes` with `invalid_request` (C43, C49).
 
@@ -777,6 +777,6 @@ A notice changes nothing the engine decides: not availability, not the tables, n
 
 ## C126. The MCP modify carries the notice
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Not built: GAP.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/mcp` (ADR-0043, rollout step 4).
 
 `reservation.modify` takes an optional `lateMinutes`, an integer from 1 to 30 or `null`, and an optional `version`, and sends them unchanged to the HTTP modify. A call outside the range, or with an arrival already past, fails with `invalid_request`, and the tool error names the fields of `details.fields` and never a value. The tool lists no acknowledge, so the MCP tool count does not change. Every tool that returns a reservation returns the three fields. A key of any role that fails to acknowledge over HTTP (C124) has no tool to try. The description of `lateMinutes` says it counts from the reserved start, not from now, and that it does not hold the table.

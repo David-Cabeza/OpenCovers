@@ -3,6 +3,7 @@ export class ApiError extends Error {
     public code: string,
     public status: number,
     public retryable?: boolean,
+    public fields?: string[],
   ) {
     super(code);
   }
@@ -50,11 +51,17 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
   if (!res.ok) {
-    const body = data as { code?: string; retryable?: unknown } | undefined;
+    const body = data as { code?: string; retryable?: unknown; details?: { fields?: unknown } } | undefined;
+    const fields = Array.isArray(body?.details?.fields)
+      ? body.details.fields
+          .map((f: unknown) => (f as { path?: unknown } | null)?.path)
+          .filter((p: unknown): p is string => typeof p === "string" && /^[A-Za-z0-9_.?\[\]]{1,80}$/.test(p))
+      : undefined;
     throw new ApiError(
       body?.code ?? "error",
       res.status,
       typeof body?.retryable === "boolean" ? body.retryable : undefined,
+      fields && fields.length > 0 ? fields : undefined,
     );
   }
   return data as T;

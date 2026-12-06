@@ -75,6 +75,17 @@ beforeAll(async () => {
     req.on("end", () => {
       bodies.push(raw ? JSON.parse(raw) : {});
       const url = req.url ?? "";
+      if (url.includes("/reservations/late-bad/")) {
+        res.writeHead(400, { "content-type": "application/json" }).end(
+          JSON.stringify({
+            code: "invalid_request",
+            message: "invalid",
+            retryable: false,
+            details: { fields: [{ path: "lateMinutes", problem: "out_of_range" }, { path: "guest.contact secret@example.com", problem: "x" }] },
+          }),
+        );
+        return;
+      }
       const reply = url === "/v1/venues" ? VENUES : url.startsWith("/v1/venues/v/floor") ? FLOOR : url.startsWith("/v1/venues/v/availability/explain") ? EXPLANATION : {};
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
     });
@@ -548,5 +559,61 @@ describe("finding the venue and reading the floor (C106, C107)", () => {
     expect(description).toContain("booked or seated");
     expect(description).toContain("Free is not bookable");
     expect(description).toContain("reservation.availability");
+  });
+});
+
+describe("guest running late through reservation.modify (C126)", () => {
+  it("sends lateMinutes, null and version unchanged to the HTTP modify", async () => {
+    for (const lateMinutes of [1, 30, null]) {
+      const res = await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "r", lateMinutes, version: 4 } });
+      expect(res.isError).toBeFalsy();
+      expect(bodies.at(-1)).toMatchObject({ lateMinutes, version: 4 });
+    }
+    await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "r", partySize: 3 } });
+    expect(bodies.at(-1)).not.toHaveProperty("lateMinutes");
+    expect(bodies.at(-1)).not.toHaveProperty("version");
+  });
+
+  it("refuses a value outside 1 to 30 or a non-integer without calling the API", async () => {
+    const before = sent.length;
+    for (const lateMinutes of [0, 31, 1.5, "10", true]) {
+      const res = await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "r", lateMinutes } }).catch((e) => e);
+      expect(res instanceof Error || (res as { isError?: boolean }).isError, String(lateMinutes)).toBeTruthy();
+    }
+    expect(sent.length).toBe(before);
+  });
+
+  it("adds no tool: no acknowledge, still 21", async () => {
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(21);
+    expect(tools.some((t) => /acknowledge|late/i.test(t.name))).toBe(false);
+  });
+
+  it("says the notice does not hold the table and counts from the reserved start", async () => {
+    const { tools } = await client.listTools();
+    const modify = tools.find((t) => t.name === "reservation.modify")!;
+    const description = modify.description ?? "";
+    expect(description).toContain("Never promise that the table is held");
+    expect(description).toContain("staff app");
+    expect(description).toContain("commentary");
+    const props = (modify.inputSchema as { properties: Record<string, { description?: string }> }).properties;
+    expect(props.lateMinutes.description).toContain("reserved start");
+    expect(props.lateMinutes.description).toContain("not from now");
+    expect(props.version).toBeDefined();
+  });
+
+  it("names the fields of details.fields in the tool error and never a value", async () => {
+    const res = await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "late-bad", lateMinutes: 10 } });
+    expect(res.isError).toBe(true);
+    const text = JSON.stringify(res);
+    expect(text).toContain("API error 400: invalid_request (not retryable) (fields: lateMinutes)");
+    expect(text).not.toContain("secret@example.com");
+    expect(text).not.toContain("out_of_range");
+  });
+
+  it("fail() lists only the paths", () => {
+    expect(fail(new ApiError("invalid_request", 400, false, ["lateMinutes", "version"])).content[0].text).toBe(
+      "API error 400: invalid_request (not retryable) (fields: lateMinutes, version)",
+    );
   });
 });
