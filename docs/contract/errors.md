@@ -69,7 +69,7 @@ The agenda and the floor answer `invalid_request` for `night` sent with `date`, 
 ## State
 
 - `already_cancelled`: the reservation is already cancelled. Not retryable.
-- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). So does a `lateMinutes`, or an acknowledgement of a late notice, on a reservation that is not `booked`, and an acknowledgement when there is no notice (C123, C124, ADR-0043, not built). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
+- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). So does a `lateMinutes`, or an acknowledgement of a late notice, on a reservation that is not `booked`, and an acknowledgement when there is no notice (C123, built; C124, ADR-0043, not built). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
 - `guest_merged`: a guest in a merge or unmerge is already merged into another guest. Not retryable.
 - `guest_not_merged`: the guest to unmerge is not merged. Not retryable.
 - `unmerge_unavailable`: the merge cannot be undone because its audit entry is missing or was cleared by erasure or retention. Not retryable.
@@ -138,4 +138,4 @@ The codes `logo_too_large`, `logo_unsupported_type`, `logo_bad_dimensions` and `
 
 `logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, or has no widget host, or no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
 
-The late notice of [ADR-0043](../adr/0043-guest-running-late.md) (C123 to C126) adds no code. A `lateMinutes` outside 1 to 30, one that is not an integer, and one whose expected arrival is already past, all fail with `invalid_request` and name `lateMinutes` in `details.fields`, with no value. An API key that calls the acknowledge route gets `forbidden`. They are not built.
+The late notice of [ADR-0043](../adr/0043-guest-running-late.md) (C123 to C126) adds no code. A `lateMinutes` outside 1 to 30, one that is not an integer, and one whose expected arrival is already past, all fail with `invalid_request` and name `lateMinutes` in `details.fields`, with no value. An API key that calls the acknowledge route gets `forbidden`. The refusals of `lateMinutes` are built from contract version `0.8.0` (C123). The acknowledge route is not built (C124).

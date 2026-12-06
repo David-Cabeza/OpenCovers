@@ -4,7 +4,7 @@
 - Date: 2026-12-06
 - Deciders: David Cabeza (owner)
 
-The owner approved the choices below on 2026-12-06. This record is the contract step only. Nothing in it is built: cases C123 to C126 are GAP in [conformance-status.md](../contract/conformance-status.md) until the steps under Rollout land.
+The owner approved the choices below on 2026-12-06. This record is the contract step only. Rollout step 2 is built (C123, C125, contract version 0.8.0). C124 and C126 are GAP in [conformance-status.md](../contract/conformance-status.md) until steps 3 and 4 land.
 
 ## Context
 

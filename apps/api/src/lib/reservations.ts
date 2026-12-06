@@ -25,6 +25,7 @@ import { appendEvents, changedFields, type Placement } from "./events";
 import { claimKey } from "./idempotency";
 import { isKeyOrigin, type Origin } from "./origin";
 import { ratingColumns, type Rating } from "./rating";
+import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
 import {
@@ -117,6 +118,8 @@ export interface ModifyReservationInput {
   rating?: Rating | null;
   commentary?: string;
   reconfirmation?: Reconfirmation;
+  /** ADR-0043: minutes after the reserved start. undefined keeps the notice, null removes it. Staff only. */
+  lateMinutes?: number | null;
   /** ADR-0027: undefined keeps the value, null clears it, a value replaces it whole. */
   dietary?: DietaryValue | null;
   /** The body held only `dietary: null`. A withdrawal is accepted on every status, the one exception to C4. */
@@ -165,6 +168,10 @@ export interface Reservation {
   commentary: string;
   reconfirmation: Reconfirmation;
   reconfirmationRecordedAt: string | null;
+  /** ADR-0043. Null for a booking with no notice. Staff answers only. */
+  lateMinutes: number | null;
+  lateReportedAt: string | null;
+  lateAcknowledgedAt: string | null;
   guestLocale: string | null;
   tableIds: string[];
   /** As stored. Only the answers that `dietaryViews` builds show it (ADR-0027, decision 7). */
@@ -1008,6 +1015,9 @@ function toReservation(
     commentary: row.commentary,
     reconfirmation: row.reconfirmation,
     reconfirmationRecordedAt: row.reconfirmationRecordedAt ? row.reconfirmationRecordedAt.toISOString() : null,
+    lateMinutes: row.lateMinutes,
+    lateReportedAt: row.lateReportedAt ? row.lateReportedAt.toISOString() : null,
+    lateAcknowledgedAt: row.lateAcknowledgedAt ? row.lateAcknowledgedAt.toISOString() : null,
     guestLocale: row.guestLocale,
     tableIds,
     dietary: row.dietary,
@@ -1518,6 +1528,11 @@ export async function modifyReservation(
       if (reconfirmationChanged && current.status !== "booked") {
         throw new ReservationError("invalid_transition");
       }
+      // ADR-0043: a notice is judged against the start the booking will have once this write is applied.
+      const lateSent = input.lateMinutes !== undefined;
+      if (lateSent && current.status !== "booked") throw new ReservationError("invalid_transition");
+      if (lateSent && current.erased) throw new ReservationError("invalid_request");
+      const lateChanged = lateSent && input.lateMinutes !== current.lateMinutes;
 
       if (
         !slotChanged &&
@@ -1528,6 +1543,7 @@ export async function modifyReservation(
         !ratingChanged &&
         !commentaryChanged &&
         !reconfirmationChanged &&
+        !lateChanged &&
         !dietaryChanged
       ) {
         // C82: without a stored key a late retry would apply its `dietary` after all, and so restore a withdrawn value
@@ -1559,6 +1575,9 @@ export async function modifyReservation(
       // Before the delete below: two modifies that had each freed a table would wait on each other's.
       if (tablesChanged && nextTableIds!.length > 0) await lockPlanner(tx, venueId);
 
+      if (lateChanged && input.lateMinutes !== null && arrivalIsPast(window.startsAt, input.lateMinutes!, Date.now())) {
+        throw new ReservationError("invalid_request", [{ path: "lateMinutes", problem: "invalid" }]);
+      }
       const nextVersion = current.version + 1;
       const [updated] = await tx
         .update(reservations)
@@ -1575,6 +1594,13 @@ export async function modifyReservation(
           // A reconfirmation was of the old slot. It stays only when the same body sets it.
           ...(slotChanged && input.reconfirmation === undefined ? reconfirmationColumns("none") : {}),
           ...(reconfirmationChanged ? reconfirmationColumns(input.reconfirmation!) : {}),
+          // A notice was of the old slot. It stays only when the same body sends one (judged above at the new start).
+          ...(slotChanged && !lateSent ? NO_LATE_NOTICE : {}),
+          ...(lateChanged
+            ? input.lateMinutes === null
+              ? NO_LATE_NOTICE
+              : { lateMinutes: input.lateMinutes, lateReportedAt: new Date(), lateAcknowledgedAt: null }
+            : {}),
         })
         .where(eq(reservations.id, id))
         .returning();
@@ -1642,7 +1668,7 @@ export async function cancelReservation(
       if (guest) assertChangeable(current, guest);
       if (current.status === "cancelled") throw new ReservationError("already_cancelled");
       const nextVersion = current.version + 1;
-      await tx.update(reservations).set({ status: "cancelled", version: nextVersion }).where(eq(reservations.id, id));
+      await tx.update(reservations).set({ status: "cancelled", version: nextVersion, ...NO_LATE_NOTICE }).where(eq(reservations.id, id));
       await tx.delete(tableAllocations).where(eq(tableAllocations.reservationId, id));
       // Erasure already wrote this reservation's tombstone, with the same hash.
       await tx.insert(tombstones).values({ reservationId: id, venueId, hash }).onConflictDoNothing();
@@ -1702,7 +1728,7 @@ export async function setStatus(
         if (held.length === 0) throw new ReservationError("table_required");
       }
       const nextVersion = current.version + 1;
-      await tx.update(reservations).set({ status, version: nextVersion }).where(eq(reservations.id, id));
+      await tx.update(reservations).set({ status, version: nextVersion, ...NO_LATE_NOTICE }).where(eq(reservations.id, id));
       if (!ACTIVE_STATUSES.includes(status)) {
         await tx.update(tableAllocations).set({ active: false }).where(eq(tableAllocations.reservationId, id));
       }

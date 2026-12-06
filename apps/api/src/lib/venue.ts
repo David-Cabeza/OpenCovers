@@ -31,6 +31,7 @@ import {
 } from "./guest-email";
 import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import { ratingColumns } from "./rating";
+import { NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns } from "./reconfirmation";
 import { boundLockWaits, isLockFailure, lockAcceptingOff, lockOverbooking, sha256Hex } from "./reservations";
 import { deleteLinks } from "./self-service";
@@ -43,7 +44,7 @@ export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
   /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.7.0",
+  contractVersion: "0.8.0",
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,
@@ -55,6 +56,8 @@ const SUPPORT = {
     reportsMailSender: true,
     /** The config reads and writes `notificationsChoice` and reads `emailDefault`, and a venue sends under `default` once confirmed (C115). */
     defaultsGuestEmail: true,
+    /** A modify takes `lateMinutes` and a reservation reads the three late fields. It does not say anyone looks (C123). */
+    reportsGuestDelay: true,
   },
 } as const;
 
@@ -584,6 +587,7 @@ export async function eraseReservations(
         commentary: "",
         dietary: null,
         ...reconfirmationColumns("none"),
+        ...NO_LATE_NOTICE,
         erased: true,
       })
       .where(and(eq(reservations.venueId, venueId), eq(reservations.id, m.id)));
