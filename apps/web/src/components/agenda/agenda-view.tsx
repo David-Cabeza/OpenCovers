@@ -15,6 +15,7 @@ import { NightGate } from "@/components/night-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { Stat } from "@/components/stat";
 import { StatusBadge, statusLabel } from "./status-badge";
+import { LateNotice } from "./late-notice";
 import { UnclosedReservations } from "./unclosed-reservations";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -291,6 +292,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                 {group.items.map((r) => (
                   <ReservationRow
                     key={r.id}
+                    venueId={venueId}
+                    canWrite={canWrite}
                     reservation={r}
                     tableNames={tableNames}
                     saving={setStatus.isPending && setStatus.variables.id === r.id}
@@ -397,6 +400,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 }
 
 function ReservationRow({
+  venueId,
+  canWrite,
   reservation,
   tableNames,
   saving,
@@ -408,6 +413,9 @@ function ReservationRow({
   onTrace,
   onWithdraw,
 }: {
+  venueId: string;
+  /** Write and admin roles: they can mark a late notice as seen. */
+  canWrite: boolean;
   reservation: Reservation;
   tableNames: Map<string, string>;
   /** A status change of this booking is on its way, so its version is about to move. */
@@ -512,6 +520,14 @@ function ReservationRow({
         </span>
         <StatusBadge status={reservation.status} />
       </div>
+      {reservation.status === "booked" && !!reservation.lateMinutes && (
+        <LateNotice
+          venueId={venueId}
+          reservation={reservation}
+          canAcknowledge={canWrite}
+          className="col-span-3 md:col-span-5 md:col-start-2"
+        />
+      )}
       {reservation.dietary && (
         // Last in the row, after the menu that `md:order-last` moves to the end of the first line.
         <DietarySummary dietary={reservation.dietary} className="order-last col-span-3 md:col-span-5 md:col-start-2" />

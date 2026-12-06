@@ -243,6 +243,11 @@ export interface Reservation {
   reconfirmationRecordedAt?: string | null;
   zone?: string;
   tables?: string[];
+  /** Minutes (1 to 30) the guest said they are late, from the start. Null or absent without a notice, and once the booking leaves `booked` (ADR-0043). */
+  lateMinutes?: number | null;
+  lateReportedAt?: string | null;
+  /** Set when a staff session marked the notice as seen. A new notice clears it. */
+  lateAcknowledgedAt?: string | null;
 }
 
 export interface AvailabilitySlot {
@@ -636,6 +641,14 @@ export const api = {
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/cancel`, {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
+    }),
+
+  /** Marks the guest's late notice as seen. Write and admin sessions only. `reservation_changed` for another version, `invalid_transition` without a notice. */
+  acknowledgeLate: (venueId: string, id: string, version: number) =>
+    request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/late/acknowledge`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ version }),
     }),
 
   setStatus: (venueId: string, id: string, status: string) =>
