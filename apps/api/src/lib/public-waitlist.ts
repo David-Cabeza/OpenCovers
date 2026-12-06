@@ -5,7 +5,7 @@ import { enforceSandboxCap, mailIdentity, mayEmail } from "../demo/limits";
 import { countBlocklistEntries } from "./blocklist";
 import { normalizeContact, venueCountry, type ContactKey } from "./contact";
 import { resolveEmailLocale } from "./email-messages";
-import { emailVenue } from "./email-venue";
+import { emailController, emailVenue } from "./email-venue";
 import { claimKey } from "./idempotency";
 import { canResend } from "./link-resend";
 import { buildWaitlistJoinEmail, sendEmail } from "./mailer";
@@ -357,7 +357,7 @@ export async function sendJoinEmail(
     const { subject, text, html } = buildWaitlistJoinEmail(
       { date: input.date, window: input.window, partySize: input.partySize, url: leaveUrl(origin, token, input.locale ?? settings.locale) },
       resolveEmailLocale(input.locale, settings.locale),
-      emailVenue(venue, settings.theme),
+      emailVenue(venue, settings.theme, emailController(venue, settings)),
     );
     const identity = await mailIdentity(db, venue.id, venue);
     await sendEmail(identity.apiKey, identity.from, input.contact, subject, text, html);

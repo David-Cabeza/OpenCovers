@@ -125,3 +125,16 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 
 - `blocklist_entry_not_found`: the blocklist entry does not exist, or belongs to another venue. Indistinguishable from not found. `404`. Not retryable.
 - `blocklist_limit_reached`: the add would take the venue past 10,000 blocklist entries, so nothing was added. `409`. Not retryable.
+
+## Specified, not in the registry yet
+
+The codes `logo_too_large`, `logo_unsupported_type`, `logo_bad_dimensions` and `logo_upload_unavailable` are specified by [ADR-0042](../adr/0042-venue-logo-upload.md) and C117 to C119, and are not built. They are paragraphs for the same reason. The step that builds them adds each to the registry, to the `ErrorCode` list and here as a list entry, and removes this paragraph.
+
+`logo_too_large`: the body of `PUT /venues/{venueId}/online-booking/logo` is over 204,800 bytes, even when it is also over the general body limit. `413`. Nothing was stored. Not retryable: send a smaller file.
+
+`logo_unsupported_type`: the bytes are not a whole PNG or JPEG, or the `Content-Type` does not agree with them. SVG, WebP and GIF are refused. `415`. Nothing was stored. Not retryable.
+
+`logo_bad_dimensions`: the image is under 64 or over 1024 pixels on a side. `422`. Nothing was stored. Not retryable.
+
+`logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, or has no widget host, or no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
+

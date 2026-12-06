@@ -1,10 +1,10 @@
 # ADR-0041: Guest emails are on by default once the venue has confirmed its identity
 
-- Status: Accepted. Rollout step 3 (C115) is built. Step 2 (C116, the footer) is specified and not built here.
+- Status: Accepted. Rollout step 3 (C115) is built. Step 2 (C116, the footer) is built too.
 - Date: 2026-12-06
 - Deciders: David Cabeza (owner)
 
-The owner approved the direction on 2026-12-03 and the five decisions below on 2026-12-06. Step 1 was the contract. Step 3 builds C115: the migration `0058_guest_email_default`, the effective rule, the confirmation route, the audit action, the capability, the error code and the demo choice. `contractVersion` and `info.version` of `openapi.yaml` are `0.7.0`. C115 is PASS in [conformance-status.md](../contract/conformance-status.md). C116 stays GAP until step 2 lands.
+The owner approved the direction on 2026-12-03 and the five decisions below on 2026-12-06. Step 1 was the contract. Step 3 builds C115: the migration `0058_guest_email_default`, the effective rule, the confirmation route, the audit action, the capability, the error code and the demo choice. `contractVersion` and `info.version` of `openapi.yaml` are `0.7.0`. C115 is PASS in [conformance-status.md](../contract/conformance-status.md). C116 is PASS from step 2.
 
 ## Context
 
@@ -48,7 +48,7 @@ A change to any of those values makes the confirmation stale, in both save paths
 ### Rollout
 
 1. This record and the contract: ADR-0041, `openapi.yaml`, C115, C116 and the amendments, `guest-emails.md`, REQ-N2. No code. C115 and C116 are GAP.
-2. `feat(api)`: the first layer and the footer in the guest emails. It serves every venue that already sends. It closes C116.
+2. `feat(api)`: the first layer and the footer in the guest emails. It serves every venue that already sends. It closes C116. Built.
 3. `feat(api)`: the migration, the effective rule, the confirmation route, the audit action, the capability, the error code in the registry and the demo template. It closes C115. `contractVersion` becomes `0.7.0` here, with the version of `openapi.yaml`.
 4. `feat(mcp)`: `notificationsChoice` in `venue.setConfig`.
 5. `feat(web)`: Setup shows `missing` and the confirm button. It belongs to the UI session.
