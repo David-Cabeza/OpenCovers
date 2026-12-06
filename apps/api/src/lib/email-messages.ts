@@ -27,7 +27,7 @@ const es = {
   "confirmation.lead": "Todo listo: tienes mesa en {venue} para {party}.",
   "confirmation.leadNoVenue": "Todo listo: tienes mesa para {party}.",
   "confirmation.change": "¿Cambio de planes? Avisa al restaurante cuanto antes: otro grupo podrá ocupar tu mesa.",
-  // Stays off until ADR-0017 stage 8 passes legal review (REQ-N2). See `GUEST_MANAGE_LINK_ENABLED`.
+  // Stays off until ADR-0017 stage 8 is built. See `GUEST_MANAGE_LINK_ENABLED`.
   "confirmation.manage": "Gestionar mi reserva",
   "confirmation.manageHint": "Desde aquí puedes ver, cambiar o cancelar tu reserva.",
   "modification.subject": "Reserva modificada en {venue}: {dayShort}, {time}",
@@ -66,7 +66,7 @@ const es = {
   "link.outro": "Los enlaces anteriores ya no funcionan. Si no lo has pedido tú, puedes ignorar este mensaje.",
   "link.button": "Gestionar mi reserva",
   // The public waitlist join (ADR-0021, section 3, C70). PROVISIONAL text, like the placeholder templates above: it
-  // has had no legal review (ADR-0040). The join takes only an email, so it promises no call.
+  // has had no professional review (ADR-0040). The join takes only an email, so it promises no call.
   // It holds the venue, the date, the window, the party and the leave link, and never the guest's name.
   "waitlist.subject": "Estás en la lista de espera de {venue}: {dayShort}",
   "waitlist.subjectNoVenue": "Estás en la lista de espera: {dayShort}",

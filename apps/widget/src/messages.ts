@@ -147,7 +147,7 @@ const es = {
   "lost.sending": "Enviando…",
   "lost.sent": "Si hay una reserva con ese email, te hemos enviado un enlace nuevo. Puede tardar unos minutos.",
   "validate.email": "Escribe un email válido.",
-  // ADR-0021 stage 12. The waitlist.* strings are PROVISIONAL: no lawyer reviewed them (docs/legal-review-waitlist.md),
+  // ADR-0021 stage 12. The waitlist.* strings are PROVISIONAL: no professional reviewed them (docs/legal-review-waitlist.md),
   // and the texts in the locales other than es and en have no native review.
   "step.waitlist": "Lista de espera",
   "waitlist.fullTitle": "Ese día está completo",

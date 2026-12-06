@@ -32,7 +32,7 @@ A guest who books through the widget in English or French receives a Spanish ema
 - `embed.js` passing the host page language as `?lang=` is commit `249e8c4` on branch `feat/embed-host-language`. It is not on `origin/main` at `c5e423b`.
 - `parsePublicCreate` in `apps/api/src/lib/public-booking.ts` refuses a fixed list of fields and ignores other unknown fields. A `locale` sent today is ignored.
 - ADR-0017 stage 8 (the link in the confirmation, the `self_service_link` email on replay and reissue, the guest-cancel notice) is not built. C43 and C51 are PARTIAL for that reason (`conformance-status.md`). So today only the resend email carries a `/r` link.
-- ADR-0017's stage 15 amendment says the email templates stay as they are, so an email is not localized. REQ-N2 keeps email off per venue until the text and basis pass legal review; `notificationsEnabled` is off by default.
+- ADR-0017's stage 15 amendment says the email templates stay as they are, so an email is not localized. REQ-N2 kept email off per venue until the text and basis passed legal review; `notificationsEnabled` is off by default (amended 2026-12-06: no review gates it).
 - No reminder email exists (`grep reminder` in `apps/api/src` finds nothing), though REQ-N2 names one.
 - ADR-0021 section 3 sends one email with the leave link when a guest joins the public waitlist. The join email is in its stage 11 (API); stage 12 is the widget and waits for Q11 there.
 
@@ -40,7 +40,7 @@ A guest who books through the widget in English or French receives a Spanish ema
 
 - **Minimum guest data.** Store only what an email needs, and nothing a stranger could use to reach the guest.
 - **What the guest saw is what the guest gets.** The email follows the language of the screen the guest booked on.
-- **No legal text from us.** Every template stays a placeholder until the legal review (REQ-N2, REQ-N4, ADR-0021 Q11).
+- **No legal text from us.** Every template is provisional, written from the law and the AEPD guidance with no professional review (REQ-N2, REQ-N4, ADR-0021 Q11). Amended 2026-12-06: nothing waits for a review.
 - **Contract and conformance first.** Each behavior below lands as a case before code.
 
 ## 1. Where the language comes from
@@ -194,6 +194,16 @@ The first emails of the hosted demo showed a one-line confirmation with a raw da
 - **No typed text in a mail to the guest.** Confirmation, change, cancellation, the self-service link and the calendar file carry no guest name or note. The venue's `notice` goes to staff, who see the name in the agenda, and keeps it: one line of plain text in a row, control characters and line breaks turned to spaces, cut at 80 characters, HTML-escaped and never a link. The notice's subject has no name.
 - **Calendar.** The confirmation, the confirmation of a change and the cancellation attach an `.ics`. Its UID is a hash of the venue and reservation ids (the id is not revealed), `SEQUENCE` is the reservation version, `DTSTART` and `DTEND` are the stored instants in UTC, and the cancellation is `METHOD:CANCEL` with `STATUS:CANCELLED`. `ORGANIZER` and `ATTENDEE` are left out: the venue's sending mailbox is not a field the engine can name, and an `ATTENDEE` would make clients ask the guest to reply. A confirmation and a change also carry an "add to calendar" link to Google Calendar. Resend's `attachments` take `filename` and a Base64 `content`; if Resend refuses a request that has attachments, the mail is sent again without them.
 - **No `Reply-To`.** The engine holds no guest-facing contact address for a venue: `notice_address` is the staff inbox and `from_email` is the sender. The mail sets none until such a field exists.
-- **The manage link stays off.** The confirmation has a slot and catalog keys (`confirmation.manage`, `confirmation.manageHint`) behind `GUEST_MANAGE_LINK_ENABLED` in `apps/api/src/lib/mailer.ts`, `false` until stage 8 passes the legal review of REQ-N2.
+- **The manage link stays off.** The confirmation has a slot and catalog keys (`confirmation.manage`, `confirmation.manageHint`) behind `GUEST_MANAGE_LINK_ENABLED` in `apps/api/src/lib/mailer.ts`, `false` until stage 8 is built (amended 2026-12-06: no review gates it).
 - **Layout.** The layout stays hand-built tables with inline CSS. MJML would add a build step and a dependency to a single 12 KB template, and it would not remove the hard part, which is the Outlook and dark-mode handling written once in `email-layout.ts`. The text part is rendered from the same blocks as the HTML.
 - **Tests.** `apps/api/test/email-quality.test.ts` renders every kind in every shipped locale and fails on a raw ISO date, unescaped input, an empty or non-https link, an image without alt or size, a missing preheader, a body over 90 KB, a text part without the day, time and party size, a long subject, a color pair under 4.5:1, or a malformed calendar file.
+
+## Amendment 2026-12-06: the review lock on guest text is removed
+
+The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned (`ROADMAP.md`, C2, amended 2026-12-03). No lawyer was consulted. The record changes as follows.
+
+- **What was a lock is now a statement.** Every email text is provisional. It is written from the law and the guidance of the Spanish data protection agency (AEPD), with no professional review. The venue that turns email on is responsible for what it sends. Where this record says a text "waits for", "passes" or "is pending" legal review (REQ-N2, REQ-N4, ADR-0021 Q11, the placeholder comment in `mailer.ts`), read it as this statement.
+- **The first layer is in the text.** [GDPR article 13](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) (BOE copy) says who the controller is, why and where to find more. [LOPDGDD article 11](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673) allows that as a first layer with a way to the rest. Each guest email names the venue that sent it (the lead and the footer) and says why the guest gets it (`footer.why`). The venue's privacy notice link is not in the email yet. It is the venue's own text, and the footer fields of a venue belong to a separate change.
+- **Commercial email is out of scope.** [LSSI article 21](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758) needs prior permission for commercial email. The emails here are about one booking or one waitlist entry. The engine sends no promotion, birthday, welcome or review request, and those rows of `docs/guest-emails.md` stay blocked.
+- **The manage link stays off, because it is not built.** `GUEST_MANAGE_LINK_ENABLED` is `false` and no caller passes a `manageUrl`. Turning the constant on changes nothing without that work. The test `email-quality.test.ts` pins it off.
+- **Not changed.** Q3 and Q5 (native and per-language review of each catalog) are a separate decision. `notificationsEnabled` keeps its default. Health data and the consent question stay off.

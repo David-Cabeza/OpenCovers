@@ -127,7 +127,7 @@ Borrado de datos del cliente por ficha de cliente o por principal, con recuentos
 - **Fase:** pre-alfa. Funciona y se prueba en local.
 - **Calidad:** casos de conformidad en `docs/contract/conformance-status.md`; casi 90 ficheros de test de la API más los del MCP; typecheck en todos los paquetes.
 - **Despliegue:** `compose.prod.yaml` y `docs/deploy.md` para instalarlo; el sitio público está en `opencovers.dev` y la demo alojada (`demo.opencovers.dev`) está abierta al público; sus condiciones y su aviso de privacidad se redactaron sin abogado y no tienen revisión legal.
-- **Correo:** cableado vía Resend; plantillas pendientes de revisión legal (texto y base de consentimiento).
+- **Correo:** cableado vía Resend; plantillas provisionales, escritas desde la ley y la guía de la AEPD, sin revisión profesional; el local responde de lo que envía.
 
 ---
 
