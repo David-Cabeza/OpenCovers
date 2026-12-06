@@ -26,7 +26,7 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 - `online_booking_limit`: the contact already holds the venue's `maxOpenBookingsPerContact` future `booked` bookings made online. Public create only. `409`. Nothing is booked. Not retryable.
 - `self_service_link_invalid`: the self-service token does not work. It is missing or malformed, its id is unknown, its secret is wrong, or the link expired, was revoked, or belongs to an erased booking. One answer for every cause, which names no venue and no booking. `404`. Not retryable.
 - `self_service_closed`: the booking can no longer be changed or cancelled through the link, because it is not `booked` or it starts within the venue's `selfServiceCutoffMinutes`. Reading through the link still works. `409`. Not retryable.
-- `reservation_changed`: the `version` sent with a self-service modify, or with a staff modify (C87), is not the stored version, because the booking changed after the caller read it. Read it again, then send the change with the new version. A staff modify that sends no `version` is not checked, and one that changes the date or the time must send it. `409`. Nothing changed. Not retryable.
+- `reservation_changed`: the `version` sent with a self-service modify, or with a staff modify (C87), is not the stored version, because the booking changed after the caller read it. Read it again, then send the change with the new version. A staff modify that sends no `version` is not checked, and one that changes the date or the time must send it. The acknowledgement of a late notice must send it, and a newer notice makes it fail with this code (C124, specified by ADR-0043, not built). `409`. Nothing changed. Not retryable.
 - `waitlist_unavailable`: the public waitlist join cannot take this entry. The venue's waitlist or email is off, the date is closed or outside the booking window, or a cap is reached (per contact, per contact and date, or per date in the venue). One answer for every cause, which does not say which. Public waitlist join only ([ADR-0021](../adr/0021-widget-day-status-zones-waitlist.md), C68 to C71). `409`. Nothing is written and no email is sent. Not retryable.
 
 ## Auth
@@ -69,7 +69,7 @@ The agenda and the floor answer `invalid_request` for `night` sent with `date`, 
 ## State
 
 - `already_cancelled`: the reservation is already cancelled. Not retryable.
-- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
+- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). So does a `lateMinutes`, or an acknowledgement of a late notice, on a reservation that is not `booked`, and an acknowledgement when there is no notice (C123, C124, ADR-0043, not built). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
 - `guest_merged`: a guest in a merge or unmerge is already merged into another guest. Not retryable.
 - `guest_not_merged`: the guest to unmerge is not merged. Not retryable.
 - `unmerge_unavailable`: the merge cannot be undone because its audit entry is missing or was cleared by erasure or retention. Not retryable.
@@ -138,3 +138,4 @@ The codes `logo_too_large`, `logo_unsupported_type`, `logo_bad_dimensions` and `
 
 `logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, or has no widget host, or no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
 
+The late notice of [ADR-0043](../adr/0043-guest-running-late.md) (C123 to C126) adds no code. A `lateMinutes` outside 1 to 30, one that is not an integer, and one whose expected arrival is already past, all fail with `invalid_request` and name `lateMinutes` in `details.fields`, with no value. An API key that calls the acknowledge route gets `forbidden`. They are not built.
