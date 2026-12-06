@@ -85,6 +85,18 @@ export type EmailBlock =
   /** A button. `showUrl` prints the plain URL under it, for clients that strip buttons. */
   | { kind: "button"; label: string; url: string; style?: "primary" | "secondary"; showUrl?: boolean };
 
+/** The footer blocks 1 to 6 of C116, in order. A block that is absent is left out. */
+export interface LegalFooter {
+  controller?: string;
+  why: string;
+  use: string;
+  rights: string;
+  /** The right to object, its own paragraph apart from the others (GDPR art. 21.4). */
+  objection?: string;
+  /** `prefix` is the words before the URL, e.g. "Más información: ". The URL is a link only when it is https or http. */
+  more?: { prefix: string; url: string };
+}
+
 export interface EmailLayout {
   /** `venue`: the sender is a restaurant and its name leads. `opencovers`: OpenCovers-owned mail, fully branded. */
   brand: { kind: "venue"; name: string; logoUrl?: string } | { kind: "opencovers" };
@@ -95,8 +107,10 @@ export interface EmailLayout {
   blocks: readonly EmailBlock[];
   /** The credit line, e.g. "Reservas con OpenCovers". */
   footer: string;
-  /** Why the guest got this mail. Optional. */
+  /** Why the guest got this mail. Optional. Not used with `legal`. */
   footerNote?: string;
+  /** The first layer of the data protection information (C116), shown above the credit. Text comes in as parameters. */
+  legal?: LegalFooter;
   /** Page language, for `<html lang>`. */
   lang: string;
 }
@@ -253,12 +267,36 @@ function renderBlock(block: EmailBlock, a: EmailAccent): string {
 /** Invisible filler after the preheader, so the inbox does not pull body text into the preview. */
 const PREHEADER_FILL = "&#8199;&zwnj;".repeat(60);
 
+function renderLegalHtml(legal: LegalFooter): string {
+  const para = (inner: string) => `<div style="margin:0 0 10px 0;">${inner}</div>`;
+  const first = [legal.controller, legal.why, legal.use, legal.rights].filter((t): t is string => Boolean(t));
+  const out = [para(first.map(escapeHtml).join("<br>"))];
+  if (legal.objection) out.push(para(escapeHtml(legal.objection)));
+  if (legal.more) {
+    const href = safeHref(legal.more.url);
+    const url = href
+      ? `<a class="c-link" href="${href}" style="color:${LIGHT.link};text-decoration:underline;">${escapeHtml(legal.more.url)}</a>`
+      : escapeHtml(legal.more.url);
+    out.push(para(`${escapeHtml(legal.more.prefix)}${url}`));
+  }
+  return out.join("");
+}
+
+function renderLegalText(legal: LegalFooter): string[] {
+  const first = [legal.controller, legal.why, legal.use, legal.rights].filter((t): t is string => Boolean(t));
+  const out = [first.join("\n")];
+  if (legal.objection) out.push(legal.objection);
+  if (legal.more) out.push(`${legal.more.prefix}${legal.more.url}`);
+  return out;
+}
+
 export function renderEmailHtml(layout: EmailLayout): string {
   const a = layout.accent ?? DEFAULT_ACCENT;
   const preheader = `<div style="display:none;font-size:0;line-height:0;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(layout.preheader)}${PREHEADER_FILL}</div>`;
   const note = layout.footerNote
     ? `<div>${escapeHtml(layout.footerNote)}</div>`
     : "";
+  const legal = layout.legal ? renderLegalHtml(layout.legal) : "";
   return `<!doctype html>
 <html lang="${escapeHtml(layout.lang)}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -283,7 +321,7 @@ ${preheader}
 ${header(layout)}
 <tr><td class="pad c-ink" style="padding:20px 32px 12px 32px;"><h1 class="h1 c-ink" style="margin:0;font-family:${FONT};font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.01em;color:${LIGHT.ink};">${escapeHtml(layout.heading)}</h1></td></tr>
 ${layout.blocks.map((b) => renderBlock(b, a)).join("\n")}
-<tr><td class="pad c-rule c-muted" style="padding:16px 32px 28px 32px;border-top:1px solid ${LIGHT.rule};font-family:${FONT};font-size:13px;line-height:19px;color:${LIGHT.muted};">${note}<div><a class="c-muted" href="${SITE_URL}" style="color:${LIGHT.muted};text-decoration:underline;">${escapeHtml(layout.footer)}</a></div></td></tr>
+<tr><td class="pad c-rule c-muted" style="padding:16px 32px 28px 32px;border-top:1px solid ${LIGHT.rule};font-family:${FONT};font-size:13px;line-height:19px;color:${LIGHT.muted};">${note}${legal}<div><a class="c-muted" href="${SITE_URL}" style="color:${LIGHT.muted};text-decoration:underline;">${escapeHtml(layout.footer)}</a></div></td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
@@ -311,6 +349,10 @@ export function renderEmailText(layout: EmailLayout): string {
         break;
       }
     }
+  }
+  if (layout.legal) {
+    const tail = [...(layout.footerNote ? [layout.footerNote] : []), ...renderLegalText(layout.legal), layout.footer];
+    return `${parts.join("\n\n")}\n\n--\n${tail.join("\n\n")}\n`;
   }
   const tail = [layout.footerNote, layout.footer].filter(Boolean).join("\n");
   return `${parts.join("\n\n")}\n\n--\n${tail}\n`;
