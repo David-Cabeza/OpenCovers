@@ -8,6 +8,7 @@ import { createInvitation } from "../lib/invitations";
 import { getOnlineBooking, parseOnlineBookingInput, setOnlineBooking } from "../lib/online-booking";
 import { parseProfileInput, setProfile } from "../lib/public-profile";
 import {
+  acknowledgeLate,
   cancelReservation,
   createReservation,
   modifyReservation,
@@ -218,6 +219,19 @@ async function build(
     if (s.action === "cancel") await cancelReservation(db, venueId, res.id, key, null);
     else if (s.action === "modify") await modifyReservation(db, venueId, res.id, { partySize: s.partySize }, key);
     else await setStatus(db, venueId, res.id, s.action, key, null);
+  }
+
+  // A notice goes through the engine, so the range and the past-arrival rule apply and a bad template throws.
+  for (const [n, l] of template.lateNotices.entries()) {
+    const res = created.find((c) => c.day === l.day && c.time === l.time);
+    if (!res) throw new Error(`demo sandbox: no booking for the late notice at day ${l.day} ${l.time}`);
+    const noticed = must(
+      await modifyReservation(db, venueId, res.id, { lateMinutes: l.minutes }, `demo-${venueId}-late-${n}`),
+      "late notice",
+    );
+    if (l.acknowledged) {
+      must(await acknowledgeLate(db, venueId, res.id, noticed.version, `demo-${venueId}-late-ack-${n}`, null), "late acknowledge");
+    }
   }
 
   for (const w of template.waitlist) {

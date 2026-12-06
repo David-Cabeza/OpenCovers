@@ -186,6 +186,12 @@ for (const s of settle(DEMO_TEMPLATE, created)) {
   else soft(await api("POST", `${path}/status`, { key: true, body: { status: s.action } }), s.action);
 }
 
+// An API key cannot acknowledge (ADR-0043, C124), so here every notice reads unseen.
+for (const l of DEMO_TEMPLATE.lateNotices) {
+  const res = created.find((c) => c.day === l.day && c.time === l.time);
+  if (res) soft(await api("POST", `${V}/reservations/${res.id}/modify`, { key: true, body: { lateMinutes: l.minutes } }), "late notice");
+}
+
 for (const w of DEMO_TEMPLATE.waitlist) {
   soft(
     await api("POST", `${V}/waitlist`, {

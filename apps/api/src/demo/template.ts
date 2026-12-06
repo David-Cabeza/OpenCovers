@@ -96,6 +96,12 @@ export interface DemoTemplate {
    * `booked`, or `seated` when `seated` is true.
    */
   unclosed: { name: string; local: string; time: string; partySize: number; seated: boolean }[];
+  /**
+   * Guests who told the venue they are running late (ADR-0043). Each is the booking planned at that `day` and `time`,
+   * which must be tomorrow or later so its arrival is ahead at any hour of provisioning. `minutes` is 1 to 30.
+   * `acknowledged` says a staff session already saw the notice.
+   */
+  lateNotices: { day: number; time: string; minutes: number; acknowledged: boolean }[];
   pendingInvitation: { role: "read"; email: string };
 }
 
@@ -216,6 +222,11 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { name: "Manuel Rivas", local: "manuel.rivas", time: "20:30", partySize: 2, seated: false },
     { name: "Beatriz Soto", local: "beatriz.soto", time: "21:00", partySize: 4, seated: true },
     { name: "Gonzalo Marín", local: "gonzalo.marin", time: "21:30", partySize: 3, seated: false },
+  ],
+  // Tomorrow 14:30 is unseen and the third night 13:30 is acknowledged; both are `booked` and start ahead at any hour.
+  lateNotices: [
+    { day: 1, time: "14:30", minutes: 15, acknowledged: false },
+    { day: 3, time: "13:30", minutes: 10, acknowledged: true },
   ],
   pendingInvitation: { role: "read", email: "sala@example.com" },
 };
