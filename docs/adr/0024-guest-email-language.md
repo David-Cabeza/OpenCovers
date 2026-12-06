@@ -197,3 +197,14 @@ The first emails of the hosted demo showed a one-line confirmation with a raw da
 - **The manage link stays off.** The confirmation has a slot and catalog keys (`confirmation.manage`, `confirmation.manageHint`) behind `GUEST_MANAGE_LINK_ENABLED` in `apps/api/src/lib/mailer.ts`, `false` until stage 8 passes the legal review of REQ-N2.
 - **Layout.** The layout stays hand-built tables with inline CSS. MJML would add a build step and a dependency to a single 12 KB template, and it would not remove the hard part, which is the Outlook and dark-mode handling written once in `email-layout.ts`. The text part is rendered from the same blocks as the HTML.
 - **Tests.** `apps/api/test/email-quality.test.ts` renders every kind in every shipped locale and fails on a raw ISO date, unescaped input, an empty or non-https link, an image without alt or size, a missing preheader, a body over 90 KB, a text part without the day, time and party size, a long subject, a color pair under 4.5:1, or a malformed calendar file.
+
+## Amendment 2026-12-06: a language ships on parity and a faithful translation
+
+This amendment replaces Q3 ("reviewed locales only") and Q5 (a legal review per language) above. Where they disagree with it, it wins. The owner approved it on 2026-12-03 and again on 2026-12-06.
+
+- **What a language needs to ship.** Its catalog passes the parity test (same ids, same `{slot}` names as `es`), and the translation is a faithful one. A guest must be able to rely on the text in their own language: the information in Articles 12 and 13 of the GDPR has to be accurate in the language it is given in, as the Article 29 Working Party's Opinion WP260 on transparency says of translations. A machine-assisted translation checked against the `es` source, together with the parity test, is enough to show a language.
+- **Native review is welcome, not required.** A native speaker's review improves a catalog. It does not hold a language back, and a language is not removed for lack of one. The review is an open improvement, listed in the ROADMAP.
+- **No legal review per language.** A language does not need its own legal review or a native reviewer's sign-off on legal text. No lawyer is consulted. Nothing here claims any translation is legally approved.
+- **Machine-assisted text stays labeled.** The `ca`, `fr`, `de`, `it` and `pt` widget catalogs are machine-assisted and have had no native review. The repository says so wherever it describes them.
+- **Email catalogs.** Only `es` exists. This amendment adds none. Any other catalog is added later under the rule above, one small PR each, and a locale without one still falls back along the chain of section 3.
+- **Catalonia.** Consumer law in Catalonia expects the information in Catalan. The `ca` catalog is machine-assisted, and an open risk is recorded in `docs/legal-review-waitlist.md`.

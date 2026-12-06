@@ -40,7 +40,7 @@ import { provisionSandbox } from "../src/demo/provision";
 import { purgeVenue, VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { demoSettings } from "../src/demo/settings";
 import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
-import { enabledLocales, LOCALES } from "../src/lib/online-booking";
+import { LOCALE_CODES, LOCALES } from "../src/lib/online-booking";
 import { notifyReservation } from "../src/lib/notifications";
 import {
   challengeConfigFromEnv,
@@ -158,21 +158,15 @@ describe("demo settings", () => {
 });
 
 describe("languages in the demo", () => {
-  it("offers only the reviewed languages (ADR-0022)", () => {
-    expect(enabledLocales()).toEqual(["es", "en"]);
-    vi.stubEnv("DEMO_MODE", "0");
-    expect(enabledLocales()).toEqual(LOCALES);
-    vi.stubEnv("DEMO_MODE", "1");
-  });
-
-  it("refuses a venue language that is not reviewed, and accepts es and en", async () => {
+  it("offers all seven languages, like a self-hosted install (ADR-0022, amendment of 2026-12-06)", async () => {
+    expect(LOCALE_CODES).toEqual(LOCALES);
     const email = freshEmail();
     const { cookie } = await signInWithMagicLink(email);
     const sandbox = await sandboxOf(email);
     const put = (locale: string) =>
       app.request(`/v1/venues/${sandbox!.venueId}/online-booking`, json(cookie, { method: "PUT", body: JSON.stringify({ locale }) }));
-    expect((await put("ca")).status).toBe(400);
-    expect((await put("en")).status).toBe(200);
+    for (const locale of LOCALES) expect((await put(locale)).status).toBe(200);
+    expect((await put("xx")).status).toBe(400);
   });
 });
 

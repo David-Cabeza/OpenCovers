@@ -110,7 +110,7 @@ export const SELF_SERVICE_TITLES: Record<string, string> = {
   pt: "A sua reserva",
 };
 
-/** The title of `/r/waitlist`, the page of a waitlist leave link (ADR-0021). ca to pt wait for native review. */
+/** The title of `/r/waitlist`, the page of a waitlist leave link (ADR-0021). ca to pt are machine-assisted; a native review improves them. */
 export const WAITLIST_TITLES: Record<string, string> = {
   es: "Tu lista de espera",
   en: "Your waitlist entry",
@@ -222,7 +222,7 @@ export function widgetHtml(opts: { lang: string; title: string; assets: WidgetAs
 }
 
 // What the guest reads at an address that holds no booking page, per widget locale. ca, fr, de, it and pt are
-// machine-translated and wait for native review, like the widget catalogs (ADR-0024).
+// machine-assisted, like the widget catalogs; a native review improves them (ADR-0024).
 const NOT_FOUND_TEXT: Record<string, { title: string; body: string }> = {
   es: {
     title: "Esta dirección de reservas no existe",
