@@ -326,6 +326,7 @@ main:focus { outline: none; }
 .brig .n i { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--accent); flex: none; }
 .brig .tracks li small { font-size: var(--small); font-weight: 600; align-self: center; }
 .brig .tracks li p { grid-column: 1 / -1; max-width: 34ch; }
+.brig .tracks li p.idle { font-weight: 600; }
 @media (max-width: 760px) { .brig ul.tracks { grid-template-columns: 1fr; } }
 .brig .sub { margin-top: 72px; max-width: 60rem; }
 .brig .sub [data-lv="3"] { font-size: var(--lead); line-height: 1.1; margin-bottom: 16px; }

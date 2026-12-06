@@ -11,6 +11,8 @@ export type Track = {
   first: string;
   /** GitHub filter. Legal has none: no public task list and no mailbox meant for it yet. */
   query?: string;
+  /** No open task carries the track's label right now (checked 2026-12-07). Remove it when one is opened. */
+  idle?: boolean;
 };
 export type Rank = { name: string; how: string; change: string };
 
@@ -21,11 +23,11 @@ export const allTasksHref = ISSUES + encodeURIComponent("is:issue is:open label:
 
 export const tracks: Track[] = [
   { key: "motor", name: "Motor", who: "Programas backend y te gusta romper cosas con concurrencia", first: "Una sesión, con Docker", query: 'label:"track:backend"' },
-  { key: "sala-digital", name: "Sala digital", who: "Front y accesibilidad", first: "De una a tres horas", query: 'label:"track:front"' },
+  { key: "sala-digital", name: "Sala digital", who: "Front y accesibilidad", first: "De una a tres horas", query: 'label:"track:front"', idle: true },
   { key: "idiomas", name: "Idiomas", who: "Hablas catalán, francés, alemán, italiano o portugués", first: "Una hora, sin programar", query: 'label:"track:i18n"' },
   { key: "pruebas", name: "Pruebas", who: "Tienes un iPhone, un Android o Firefox", first: "Media hora, sin instalar nada", query: 'label:"track:qa"' },
   { key: "guias", name: "Guías", who: "Sabes explicar un proceso paso a paso", first: "De dos a cuatro horas", query: 'label:"track:docs"' },
-  { key: "sala", name: "Sala", who: "Has trabajado en hostelería", first: "Media hora con la demo", query: 'label:"track:floor"' },
+  { key: "sala", name: "Sala", who: "Has trabajado en hostelería", first: "Media hora con la demo", query: 'label:"track:floor"', idle: true },
   { key: "agentes", name: "Agentes", who: "Trabajas con un agente de IA y quieres que contribuya", first: "Tareas marcadas para ello", query: "label:agent-ok" },
   { key: "legal", name: "Legal", who: "Eres profesional de protección de datos", first: "Aún sin canal ni tareas públicas" },
 ];
