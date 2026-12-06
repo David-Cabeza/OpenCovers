@@ -4,6 +4,7 @@
 
 import { accentFor, type EmailAccent } from "./email-layout";
 import type { Theme } from "./online-booking";
+import { publicAddress } from "./public-booking";
 
 export interface EmailVenue {
   name: string;
@@ -15,6 +16,15 @@ export interface EmailVenue {
   /** An https logo URL from the venue's theme. */
   logoUrl?: string;
   accent: EmailAccent;
+  /** What the venue stored about who answers for a guest's data (C110), for the first layer of C116. Null when unset. */
+  controller: { name: string | null; contact: string | null; privacyNoticeUrl: string | null };
+}
+
+/** The venue's own words about its data controller, as stored (C110). Fields that are unset are null. */
+export interface EmailController {
+  controllerName: string | null;
+  controllerContact: string | null;
+  privacyNoticeUrl: string | null;
 }
 
 interface VenueRow {
@@ -28,7 +38,7 @@ interface VenueRow {
 const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
 
 /** The venue facts for an email, from its row and the theme of its online-booking settings. */
-export function emailVenue(row: VenueRow, theme: Theme = {}): EmailVenue {
+export function emailVenue(row: VenueRow, theme: Theme = {}, controller?: EmailController): EmailVenue {
   const name = clean(row.name);
   const street = clean(row.publicStreet);
   const town = [clean(row.publicPostalCode), clean(row.publicLocality)].filter(Boolean).join(" ");
@@ -42,6 +52,27 @@ export function emailVenue(row: VenueRow, theme: Theme = {}): EmailVenue {
     ...(tel.replace(/\D/g, "").length >= 5 ? { phone: { display: phone, href: `tel:${tel}` } } : {}),
     ...(logo ? { logoUrl: logo } : {}),
     accent: accentFor(theme.colors, theme.darkColors),
+    controller: {
+      name: clean(controller?.controllerName) || null,
+      contact: clean(controller?.controllerContact) || null,
+      privacyNoticeUrl: clean(controller?.privacyNoticeUrl) || null,
+    },
+  };
+}
+
+/**
+ * The controller fields of an email for a venue: the stored name and notice URL, and the contact of C110 as
+ * resolved (its own contact, else the public address, else the public phone). The name is not defaulted: a venue
+ * with none leaves block 1 of C116 out.
+ */
+export function emailController(
+  venue: Parameters<typeof publicAddress>[0],
+  settings: Partial<EmailController> | null | undefined,
+): EmailController {
+  return {
+    controllerName: settings?.controllerName ?? null,
+    controllerContact: settings?.controllerContact ?? publicAddress(venue) ?? venue.publicPhone,
+    privacyNoticeUrl: settings?.privacyNoticeUrl ?? null,
   };
 }
 
