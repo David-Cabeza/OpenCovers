@@ -147,8 +147,8 @@ const es = {
   "lost.sending": "Enviando…",
   "lost.sent": "Si hay una reserva con ese email, te hemos enviado un enlace nuevo. Puede tardar unos minutos.",
   "validate.email": "Escribe un email válido.",
-  // ADR-0021 stage 12. The waitlist.* strings are PROVISIONAL: no professional reviewed them (docs/legal-review-waitlist.md),
-  // and the texts in the locales other than es and en have no native review.
+  // ADR-0021 stage 12. The waitlist.* strings are PROVISIONAL: no lawyer reviewed them (docs/legal-review-waitlist.md).
+  // The texts in the locales other than es and en are machine-assisted, and a native review improves them.
   "step.waitlist": "Lista de espera",
   "waitlist.fullTitle": "Ese día está completo",
   "waitlist.fullBody": "No quedan mesas para {n} personas ese día. Puedes apuntarte a la lista de espera: no es una reserva, y el restaurante te avisará si queda una mesa libre.",
@@ -394,7 +394,7 @@ const en: Record<MessageId, string> = {
   "waitlist.manage.error.generic": "We could not do that online. Try again later or contact the restaurant.",
 };
 
-// ca, fr, de, it and pt are machine-assisted and need native review (ADR-0017 stage 15 amendment).
+// ca, fr, de, it and pt are machine-assisted. A native review improves them and does not gate them (ADR-0024, amendment of 2026-12-06).
 const ca: Record<MessageId, string> = {
   "page.title": "Reserva a {venue}",
   "loading": "Carregant…",
