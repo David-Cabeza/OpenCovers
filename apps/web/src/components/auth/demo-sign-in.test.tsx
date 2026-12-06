@@ -111,7 +111,7 @@ describe("the sign-in screen on a demo", () => {
 
   it.each([
     ["en", "That email address does not look right"],
-    ["es", "Ese correo no parece correcto"],
+    ["es", "Ese email no parece correcto"],
   ] as const)("names the email, not the raw code, when the challenge refuses the address (%s)", async (locale, text) => {
     useUiStore.setState({ locale });
     demoOn(false, { status: 400, body: { code: "invalid_request" } });

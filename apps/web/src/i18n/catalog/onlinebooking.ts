@@ -273,7 +273,7 @@ export default defineMessages({
       "Si está activado, los horarios disponibles se agrupan por servicio (por ejemplo Comida, Cena) en la página de reservas.",
     "onlinebooking.waitlist.label": "Lista de espera para días completos",
     "onlinebooking.waitlist.help":
-      "Permite que el cliente se apunte a la lista de espera de una fecha, con un correo para salir de ella. Necesita los avisos por correo activados en Ajustes. La reserva la haces tú: nada se reserva solo.",
+      "Permite que el cliente se apunte a la lista de espera de una fecha, con un email para salir de ella. Necesita los avisos por email activados en Ajustes. La reserva la haces tú: nada se reserva solo.",
     "onlinebooking.embedding.title": "Incrustación",
     "onlinebooking.embedding.description": "Dónde puede aparecer la página de reservas.",
     "onlinebooking.origins.label": "Webs que pueden incrustar la página",

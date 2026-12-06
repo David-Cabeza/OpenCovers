@@ -9,7 +9,7 @@
   3. Base jurídica de cada finalidad. Propuesta del equipo, sin validar (ya puestas en la página, sin revisión de abogado; sin casilla de novedades, la demo no guarda contactos):
      - cuenta, sesión y restaurante de prueba: ejecución de un contrato o medidas precontractuales a petición del visitante;
      - reserva o lista de espera que pide un comensal en el widget de un restaurante de prueba: medidas precontractuales a su petición (lectura propia; ver el punto 7);
-     - prevención de abuso (límites por IP y por correo, registro de sesión): interés legítimo.
+     - prevención de abuso (límites por IP y por email, registro de sesión): interés legítimo.
   4. Transferencias internacionales: verificado el 22 de noviembre de 2026 en las páginas oficiales de Resend, Google, Cloudflare, GitHub y Hetzner (DPF y cláusulas tipo; Resend guarda los datos de su cuenta en EE. UU. aunque se envíe desde Irlanda). El contrato de encargo de tratamiento con Hetzner lo concluyó el propietario el 22 de noviembre de 2026 (su cuenta de Hetzner muestra «Data processing agreement from Nov 22, 2026»).
   5. Región de Resend: el dominio envía desde la región UE (Irlanda), según el propietario, pero los datos de la cuenta de Resend están en EE. UU. (su página de regiones).
   6. Rotación de los registros de Docker en el servidor: 10 MB por archivo y 3 archivos, según lo configurado en el servidor. docs/deploy.md solo la recomienda.
@@ -23,7 +23,7 @@
     <title>Política de privacidad — OpenCovers</title>
     <meta
       name="description"
-      content="Qué datos trata OpenCovers: ninguno propio en la web opencovers.dev; en la demo demo.opencovers.dev, tu correo, tu sesión y lo que escribas en tu restaurante de prueba, que se borra a los 14 días sin uso."
+      content="Qué datos trata OpenCovers: ninguno propio en la web opencovers.dev; en la demo demo.opencovers.dev, tu email, tu sesión y lo que escribas en tu restaurante de prueba, que se borra a los 14 días sin uso."
     />
     <link rel="canonical" href="https://opencovers.dev/privacidad.html" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -69,7 +69,7 @@
           propias, y no guarda nada en tu navegador (ni cookies ni almacenamiento local). OpenCovers no recoge datos personales de quienes la visitan.
         </li>
         <li>
-          <strong>La demo en demo.opencovers.dev</strong> sí trata datos: tu correo, tu sesión y lo
+          <strong>La demo en demo.opencovers.dev</strong> sí trata datos: tu email, tu sesión y lo
           que escribas en tu restaurante de prueba. Todo eso se borra a los 14 días sin uso. No
           enviamos novedades ni publicidad.
         </li>
@@ -83,7 +83,7 @@
       <p>
         NIF {{LEGAL_TAX_ID}}.<br />
         {{LEGAL_ADDRESS}}.<br />
-        Correo para cualquier asunto de privacidad:
+        Email para cualquier asunto de privacidad:
         <a href="mailto:privacidad@opencovers.dev">privacidad@opencovers.dev</a>.
       </p>
 
@@ -111,31 +111,31 @@
       <h2 id="demo">La demo (demo.opencovers.dev)</h2>
       <p>
         La demo te da un restaurante de prueba propio. Para entrar necesitas una cuenta, con un
-        enlace por correo o con Google. No hay registro con contraseña.
+        enlace por email o con Google. No hay registro con contraseña.
       </p>
 
       <h3>Tu cuenta y tu sesión</h3>
       <ul>
         <li>
-          <strong>Con enlace por correo</strong> guardamos tu dirección. El enlace caduca a los 5
+          <strong>Con enlace por email</strong> guardamos tu dirección. El enlace caduca a los 5
           minutos y solo sirve una vez. Mientras está pendiente guardamos tu dirección y una huella
           del enlace, nunca el enlace en claro.
         </li>
         <li>
           <strong>Con Google</strong> pedimos los permisos básicos (<code>openid</code>,
           <code>email</code>, <code>profile</code>). Google nos da tu identificador de usuario, tu
-          correo verificado, tu nombre y, si la tiene, la dirección de tu foto de perfil. Guardamos
+          email verificado, tu nombre y, si la tiene, la dirección de tu foto de perfil. Guardamos
           con tu cuenta esos datos de identificación, que necesitamos para gestionarla. Los tokens
           que Google entrega durante el inicio de sesión no se conservan una vez completado. No
-          accedemos a tu correo de Google, a tus archivos ni a ningún otro servicio de Google. Si
-          Google no confirma que tu correo está verificado, no entras.
+          accedemos a tu email de Google, a tus archivos ni a ningún otro servicio de Google. Si
+          Google no confirma que tu email está verificado, no entras.
         </li>
         <li>
           <strong>Cada sesión</strong> guarda la fecha, la dirección IP y el navegador
           (<em>user agent</em>) desde los que entraste. La sesión dura 7 días y se renueva al usarla.
         </li>
         <li>
-          Para que cada persona tenga un solo restaurante de prueba guardamos también tu correo
+          Para que cada persona tenga un solo restaurante de prueba guardamos también tu email
           normalizado (en minúsculas y, en Gmail, sin puntos ni <code>+etiqueta</code>).
         </li>
       </ul>
@@ -144,9 +144,9 @@
       <p>
         Se crea con datos inventados (mesas, turnos, clientes y reservas de ejemplo). Lo que tú
         añadas se guarda en él: reservas, clientes, lista de espera, notas, bloqueos y claves de API.
-        También lo que se escriba en su widget de reservas como comensal: nombre, un correo o un
+        También lo que se escriba en su widget de reservas como comensal: nombre, un email o un
         teléfono y el comentario. Si compartes el enlace de tu widget, lo que escriba otra persona lo
-        verás tú en tu restaurante. Un bloqueo guarda una huella del correo o del teléfono calculada
+        verás tú en tu restaurante. Un bloqueo guarda una huella del email o del teléfono calculada
         con una clave secreta, no el dato.
       </p>
       <p>
@@ -177,11 +177,11 @@
         Puedes reiniciar tu demo: se borran al momento tu restaurante de prueba y todo lo que
         contiene, incluidas sus claves de API y el enlace de su widget, y se crea otro con datos de
         ejemplo. Tu cuenta y tu sesión se conservan. Quien se hubiera unido a tu equipo pierde el
-        acceso, pero conserva su cuenta. El reinicio no borra los correos ya enviados ni los
+        acceso, pero conserva su cuenta. El reinicio no borra los emails ya enviados ni los
         registros del servidor.
       </p>
 
-      <h3>Correos que envía la demo</h3>
+      <h3>Emails que envía la demo</h3>
       <ul>
         <li>
           <strong>El enlace de acceso</strong>, a la dirección que escribes. Lleva el enlace y avisa
@@ -190,7 +190,7 @@
         </li>
         <li>
           <strong>Los avisos de reservas</strong> de tu restaurante de prueba (confirmación,
-          cancelación, nueva reserva y enlace para gestionar una reserva) solo llegan a tu correo
+          cancelación, nueva reserva y enlace para gestionar una reserva) solo llegan a tu email
           verificado. Si un comensal escribe otra dirección, no se le envía nada. Llevan el nombre
           del restaurante, la fecha, la hora y el número de personas; el aviso de nueva reserva
           lleva el nombre del comensal, y el de gestión, los enlaces.
@@ -202,18 +202,18 @@
           Si te dan mesa, los emails de esa reserva siguen la misma regla que los avisos de reservas.
         </li>
       </ul>
-      <p>La demo no envía correos a nadie más ni invitaciones del equipo.</p>
+      <p>La demo no envía emails a nadie más ni invitaciones del equipo.</p>
 
       <h3>Prevención de abuso</h3>
       <ul>
         <li>
-          Límites de peticiones por dirección IP (en IPv6, por bloque <code>/48</code>) y por correo
+          Límites de peticiones por dirección IP (en IPv6, por bloque <code>/48</code>) y por email
           normalizado. Se cuentan en la memoria del servidor, no se escriben en la base de datos ni
           en los registros y se pierden al reiniciar. Con la configuración por defecto, el más largo
           dura un día.
         </li>
         <li>
-          Una lista de dominios de correo desechable que está en el propio servidor. Comprobarla no
+          Una lista de dominios de email desechable que está en el propio servidor. Comprobarla no
           envía tu dirección a nadie.
         </li>
         <li>
@@ -227,9 +227,9 @@
 
       <h3>Registros del servidor</h3>
       <p>
-        La API no registra las peticiones, ni las direcciones IP ni los correos. Escribe líneas de
+        La API no registra las peticiones, ni las direcciones IP ni los emails. Escribe líneas de
         arranque y errores. Un error inesperado puede incluir detalles técnicos, y no descartamos
-        que alguno contenga un dato como un correo. El servidor web (Caddy) no tiene activado el
+        que alguno contenga un dato como un email. El servidor web (Caddy) no tiene activado el
         registro de accesos. Los registros se rotan en el servidor: se
         conservan hasta tres archivos de 10 MB por contenedor.
       </p>
@@ -264,8 +264,8 @@
           <a href="https://www.hetzner.com/legal/privacy-policy">política de privacidad de Hetzner</a>.
         </li>
         <li>
-          <strong>Resend</strong> envía los correos, así que recibe la dirección de destino y el
-          contenido. Los correos salen desde la región UE (Irlanda), pero Resend es una empresa
+          <strong>Resend</strong> envía los emails, así que recibe la dirección de destino y el
+          contenido. Los emails salen desde la región UE (Irlanda), pero Resend es una empresa
           estadounidense, tiene los datos de su cuenta en Estados Unidos y allí trata principalmente
           los datos, con las garantías que se indican abajo. Consulta la
           <a href="https://resend.com/legal/privacy-policy">política de privacidad de Resend</a>.
@@ -278,7 +278,7 @@
         </li>
         <li>
           <strong>Cloudflare</strong> da el servicio de DNS del dominio y reenvía a mi buzón los
-          mensajes que envíes a privacidad@opencovers.dev, por lo que ese correo pasa por sus
+          mensajes que envíes a privacidad@opencovers.dev, por lo que ese email pasa por sus
           servidores. Los nombres de la demo apuntan directamente al servidor, así que el tráfico de
           la demo no pasa por Cloudflare. Consulta la
           <a href="https://www.cloudflare.com/es-es/privacypolicy/">política de privacidad de Cloudflare</a>.

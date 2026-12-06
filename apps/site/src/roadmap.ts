@@ -415,7 +415,7 @@ export const notPlanned: string[] = [
   "Lanzar o anunciar una nube gestionada. En 2027 hay una instancia gratuita para un máximo de diez locales fundadores y una decisión escrita en septiembre. Lo que un local necesita para operar seguirá abierto y gratuito.",
   "Decir que hay pagos. 2027 trae la decisión de diseño y, como mucho, un depósito con un local voluntario y su propia cuenta.",
   "Marketing a clientes. Segmentos, campañas, recuperación, cumpleaños, encuestas que derivan a reseñas y tarjetas regalo chocan con la regla de guardar el dato mínimo.",
-  "Alergias y dieta con clientes reales. El campo se construye por seguridad, tras la decisión del 26 de noviembre de 2026, con un interruptor apagado por defecto. Es dato de salud y no vamos a pedir un dictamen, así que sigue apagado con clientes reales.",
+  "Alergias y dieta con clientes reales. El campo existe desde la decisión del 26 de noviembre de 2026, con un interruptor apagado por defecto. Es dato de salud y no vamos a pedir un dictamen, así que sigue apagado con clientes reales.",
   "Clientes compartidos entre locales, comedor privado y eventos con entrada.",
   "Pases de Wallet, registro de temas, modo PWA y plugins que ejecutan código.",
   "IA propia. Ni voz, ni predicción de no presentados. La puerta para agentes deja entrar la de otros.",
@@ -440,7 +440,7 @@ export const foundingVenues = {
     { h: "Qué no prometemos", t: "Atención a cualquier hora, funciones con fecha, ni que el servicio alojado será gratuito después de 2027. Sí prometemos avisar con tres meses de cualquier cambio, y que la versión que instalas tú seguirá siendo gratuita." },
   ],
   closing: "No empezaremos hasta que haya un acuerdo firmado. Los textos legales son provisionales y no los ha revisado ningún abogado, y no prometemos que cumplan ninguna norma. Cuando lo estén, lo diremos aquí. Tu nombre no aparece en ningún sitio sin tu permiso.",
-  /** Buzón propio y mensaje preparado (mailto). La web no recoge ni envía datos: lo que se escribe sale del programa de correo de quien escribe. */
+  /** Buzón propio y mensaje preparado (mailto). La web no recoge ni envía datos: lo que se escribe sale del programa de email de quien escribe. */
   contact: {
     address: "locales@opencovers.dev",
     subject: "Local fundador: quiero saber más",
@@ -455,6 +455,6 @@ export const foundingVenues = {
       "",
       "Entiendo que OpenCovers está en fase pre-alfa y que no empezaréis hasta tener un acuerdo firmado, y que los textos legales son provisionales y no los ha revisado ningún abogado.",
     ].join("\n"),
-    note: "Esta página no recoge datos: el botón abre tu programa de correo con un mensaje preparado y lo que escribas sale de tu correo, no de la web. Solo lo leerá el mantenedor y lo usaremos únicamente para responderte sobre este programa. Si prefieres no dar datos del local, escribe solo \"quiero saber más\".",
+    note: "Esta página no recoge datos: el botón abre tu programa de email con un mensaje preparado y lo que escribas sale de tu email, no de la web. Solo lo leerá el mantenedor y lo usaremos únicamente para responderte sobre este programa. Si prefieres no dar datos del local, escribe solo \"quiero saber más\".",
   },
 };
