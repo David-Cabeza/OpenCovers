@@ -93,8 +93,8 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. The venue logo upload (ADR-0042,
-    C117 to C122) and the acknowledgement and the MCP part of the guest
-    running late (ADR-0043, C124 and C126) are planned this way. The notice
+    C117 to C122) and the acknowledgement of the guest running late
+    (ADR-0043, C124) are planned this way. The notice
     itself (C123, C125) is built from `0.8.0`, and an engine says so in
     `capabilities.reportsGuestDelay`.
 

@@ -755,7 +755,7 @@ The operator command `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID` de
 
 ## C123. A guest's late notice is stored and read
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 2). The acknowledgement (C124) and the MCP tool (C126) are later steps.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 2). The acknowledgement (C124) is a later step, and the MCP tool (C126) is built in `apps/mcp`.
 
 `ReservationModify.lateMinutes` is an integer from 1 to 30, or `null`. It means minutes after the reserved start, so the expected arrival is the start plus `lateMinutes`. A modify that sends it on a `booked` reservation stores it, sets `lateReportedAt` to the time of the write, clears `lateAcknowledgedAt`, raises the version by one and writes one `modified` event whose `changed` is `[]` and which carries no value. It moves no table, changes no end and sends no email, with `notifyGuest` `true`, `false` or absent. The reservation reads `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` in the read, the list, the search, the agenda and the answer of every staff write. A reservation with no notice reads all three as null. No public route, no event, no webhook body, no guest email and no log line carries them, and the public create and the guest's modify refuse `lateMinutes` with `invalid_request` (C43, C49).
 
@@ -771,12 +771,12 @@ Only a staff session with the `write` or `admin` role may call it. A `read` sess
 
 ## C125. The engine only stores the notice
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 2). The acknowledgement (C124) and the MCP tool (C126) are later steps.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 2). The acknowledgement (C124) is a later step, and the MCP tool (C126) is built in `apps/mcp`.
 
 A notice changes nothing the engine decides: not availability, not the tables, not the end of the booking, not the pacing, not the status. No timer marks a no-show and no table is released because of it, and no email goes out. It is data on the row, as `reconfirmation` is (C25). It leaves `booked` with the reservation: seating, cancelling and no-show set `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` to null in the same transaction as the status change, with no extra version and no extra event. A moved booking keeps it only as C123 says. Erasure (C5) and retention (C18) leave the three fields null. The three fields are not in any event, in `changed` (C91), in a webhook body, in a guest email, in the guest view, in the calendar file or in a log line, and the trace holds none of them. The set of event types and the names `changed` can hold stay as C91 says. An instance that reports `capabilities.reportsGuestDelay` stores and returns the notice. It does not say that anyone looks, and a client reads `lateAcknowledgedAt` for that. The database refuses a `late_minutes` outside 1 to 30, and a state with an acknowledgement and no notice.
 
 ## C126. The MCP modify carries the notice
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Not built: GAP.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/mcp` (ADR-0043, rollout step 4).
 
 `reservation.modify` takes an optional `lateMinutes`, an integer from 1 to 30 or `null`, and an optional `version`, and sends them unchanged to the HTTP modify. A call outside the range, or with an arrival already past, fails with `invalid_request`, and the tool error names the fields of `details.fields` and never a value. The tool lists no acknowledge, so the MCP tool count does not change. Every tool that returns a reservation returns the three fields. A key of any role that fails to acknowledge over HTTP (C124) has no tool to try. The description of `lateMinutes` says it counts from the reserved start, not from now, and that it does not hold the table.

@@ -431,7 +431,9 @@ export function createServer(): McpServer {
     "reservation.modify",
     {
       title: "Modify reservation",
-      description: "Modify a reservation's party size, tables, contact consent, rating, booking note, and/or reconfirmation. Consent is consent, or guest.consent." + RETRY,
+      description:
+        "Modify a reservation's party size, tables, contact consent, rating, booking note, reconfirmation, and/or a guest's late notice. Consent is consent, or guest.consent. " +
+        "lateMinutes records that the guest says they are running late: minutes after the reserved start (not from now), 1 to 30, or null to remove the notice. The notice is stored and returned, nothing more: the room decides, and venue staff acknowledge it in the staff app (there is no tool for that). Read lateAcknowledgedAt before telling a guest the restaurant has seen it. Never promise that the table is held. Do not use commentary or a time move to report a delay. Send version (from a read) to fail with reservation_changed when the booking changed meanwhile." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
@@ -443,17 +445,33 @@ export function createServer(): McpServer {
         rating: ratingSchema,
         commentary: commentarySchema,
         reconfirmation: reconfirmationSchema,
+        lateMinutes: z
+          .number()
+          .int()
+          .min(1)
+          .max(30)
+          .nullable()
+          .optional()
+          .describe(
+            "Minutes after the reserved start at which the guest expects to arrive, 1 to 30, counted from the reserved start and not from now. null removes the notice. It does not hold the table.",
+          ),
+        version: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("The version read with the reservation. A newer one fails with reservation_changed and writes nothing."),
         idempotencyKey: idempotencyKeySchema,
       }).strict(),
     },
-    async ({ venueId, id, partySize, tables, guest, consent: flatConsent, rating, commentary, reconfirmation, idempotencyKey: key }) => {
+    async ({ venueId, id, partySize, tables, guest, consent: flatConsent, rating, commentary, reconfirmation, lateMinutes, version, idempotencyKey: key }) => {
       try {
         const { consent } = mergeGuest({ consent: flatConsent }, guest);
         return ok(
           await request(`/v1/venues/${venueId}/reservations/${id}/modify`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
-            body: { partySize, tables, guest: consent ? { consent } : undefined, rating, commentary, reconfirmation },
+            body: { partySize, tables, guest: consent ? { consent } : undefined, rating, commentary, reconfirmation, lateMinutes, version },
           }),
         );
       } catch (err) {
