@@ -259,4 +259,4 @@ Close these before you serve real guests, or accept the risk knowingly.
 - [ ] A backup ran, the dump left the machine, and you restored it on a spare machine.
 - [ ] `WEBHOOK_ALLOW_INSECURE` is unset.
 - [ ] Each agent key has the lowest role it needs and a named `principal`.
-- [ ] The venue's retention period is set and the guest consent text is reviewed with your legal advisor.
+- [ ] The venue's retention period is set, and you have read every text the venue sends its guests. The venue answers for them, and the project's texts are provisional.

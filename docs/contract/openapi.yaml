@@ -6182,7 +6182,7 @@ components:
           description: |
             Whether the widget shows the contact-consent question. Off, the
             public channel records no consent and the booking reads
-            `unknown`. The consent text waits for legal review (REQ-N4).
+            `unknown`. The engine writes no consent text (REQ-N4).
         locale:
           $ref: "#/components/schemas/WidgetLocale"
         theme:

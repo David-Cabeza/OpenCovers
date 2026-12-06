@@ -185,7 +185,7 @@ Harder, and accepted:
 - A `booked` modify that names tables too small for the party fails with `party_size_too_large`. Today it is accepted. The staff app's table assignment must handle it.
 - The guest's own party change (C49) keeps its window until the guest phase, so it differs from a staff party change for a while.
 - A move inside the 5-second lock limit queues behind the venue's other table claims, as every claim does since ADR-0030.
-- The change email goes out more often. Its text is still provisional pending the review of REQ-N2, and its basis as a service message is part of that review.
+- The change email goes out more often. Its text is still provisional (no professional review, ADR-0024 amendment of 2026-12-06), and the venue answers for it.
 - The placement history outlives an erasure of the guest. It holds no personal value. The retention period applies to it as to its event, and the legal review should confirm that.
 
 ## Alternatives considered

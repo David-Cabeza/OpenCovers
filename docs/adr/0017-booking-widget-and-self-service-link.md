@@ -4,7 +4,7 @@
 - Date: 2026-11-17
 - Deciders: David Cabeza
 
-Built so far: stages 0 to 7, 9, 10, 12 and 15 of the staged table in section 7 (stages 8 and 11 wait on the legal review, stage 13 is not built, and stage 14 is deferred by Q2). The record decided the design so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow it, in that order. The maintainer accepted decisions 1 to 14 and answered Q1 to Q4 on 2026-11-17. The other open questions are answered before the stage that needs them.
+Built so far: stages 0 to 7, 9, 10, 12 and 15 of the staged table in section 7 (stages 8 and 11 are not built, see the amendment of 2026-12-06, stage 13 is not built, and stage 14 is deferred by Q2). The record decided the design so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow it, in that order. The maintainer accepted decisions 1 to 14 and answered Q1 to Q4 on 2026-11-17. The other open questions are answered before the stage that needs them.
 
 ## Decisions at a glance
 
@@ -52,7 +52,7 @@ Facts this design rests on, read in the code and the docs on `main` at `1d3c5e9`
 - **A guest is not a principal.** A guest has no account, no session and no API key. What a guest may do must be narrower than a `write` key, and enumerable from the routes alone.
 - **The staff app's framing policy does not change.**
 - **Vendor-neutral by default.** No third-party service is required to take an online booking.
-- **Legal review gates guest-facing text.** Consent wording, email text and health data stay off until reviewed.
+- **Guest-facing text is provisional, and health data stays off.** Amended 2026-12-06: email text no longer waits for a professional review (see the amendment at the end). Health data and the consent question stay off.
 - **Small stages.** Each stage is one pull request, contract first.
 
 ## 1. Delivery
@@ -341,10 +341,10 @@ Each stage is one pull request, sized S or M, and each starts from the contract.
 | 5 | Widget app (`apps/widget`): booking flow, the `/w/{bookingKey}` HTML shell served by the API with per-venue `frame-ancestors`, the widget site block in the Caddyfile and `compose.prod.yaml`, the `/w/*` proxy in the staff app's dev server for local development only, `docs/deploy.md`. | M | 3 | none |
 | 6 | Widget: self-service page at `/r`, reading the token from the fragment. | S | 4, 5 | none |
 | 7 | Staff app: an Online booking card in Setup with the settings, allowed origins, the snippet to copy, and key rotation. | M | 2, 5 | none |
-| 8 | Email: self-service link in the confirmation, `self_service_link` kind, guest-cancel notice. | S | 4 | Legal review of email text and of the link in email (REQ-N2). |
+| 8 | Email: self-service link in the confirmation, `self_service_link` kind, guest-cancel notice. | S | 4 | Not built. The link is a credential the notification path does not hold (amendment of 2026-12-06). |
 | 9 | Theme tokens: validation, widget rendering, contrast warning, Setup form. | M | 5, 7 | none |
 | 10 | `embed.js` resize script. Done (see the stage 10 amendment). | S | 5 | none |
-| 11 | Consent question in the widget (`askConsent`). | S | 5 | Legal review of the consent text and basis (REQ-N4). |
+| 11 | Consent question in the widget (`askConsent`). | S | 5 | Not built. The consent question stays off (amendment of 2026-12-06). |
 | 12 | Lost-link resend route and form. Built ahead of stage 8 with placeholder email text (see the stage 12 amendment). | S | 8 | Email on, Q8. |
 | 13 | Optional CAPTCHA (`PUBLIC_CAPTCHA`). | S | 3, 5 | none |
 | 14 | Pending approval mode: a `pending` status that holds tables, and `confirmationMode: approval`. | M | 3, 7 | Deferred by Q2. Needs a new decision before it starts. |
@@ -578,3 +578,14 @@ The owner decided on 2026-11-26 that an allergy told when booking must be visibl
 - The public channel does not take it. A body that names `dietary` on `POST /v1/public/{bookingKey}/reservations` or `POST /v1/public/self-service/modify` fails with `invalid_request`, whatever the switch says.
 - No answer under `/v1/public/` carries it, the guest view of the self-service link included. The widget's note keeps its hint that it is not for allergies or health information.
 - Stage 11 is unchanged. A widget question for allergies or diet needs its own decision after the legal review answers ADR-0027 question 6.
+
+## Amendment 2026-12-06: no professional review gates the email text
+
+The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned (`ROADMAP.md`, C2, amended 2026-12-03). Where this record says that email text, the notice or the link in email "waits for the legal review" (REQ-N2, stage 8, Q11), read it as follows. No lawyer was consulted.
+
+- **Email text is provisional, not locked.** It is written from the law and the guidance of the Spanish data protection agency (AEPD), and nobody has reviewed it as a professional. The venue turns email on with `notificationsEnabled` and is responsible for what it sends. The first layer is in the text itself: the email names the venue that sent it and says why the guest gets it. Where to find more is not in the email yet (see [`docs/guest-emails.md`](../guest-emails.md)).
+- **Sources.** [GDPR article 13](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) (BOE copy) lists what a guest is told. [LOPDGDD article 11](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673) lets a first layer give the identity, the purpose and the rights, with a way to the rest. [LSSI article 21](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758) bars commercial email without permission. A confirmation, a change or a cancellation of a booking is not commercial email, and the engine sends no other kind.
+- **Stage 8 stays unbuilt, for a reason in the code.** The confirmation has a slot and catalog keys for the self-service link. No caller passes a `manageUrl`, and the raw link is not stored (only its hash), so the notification path cannot build it. The create, the replay and the staff reissue would each have to hand it over, and none does. The stage is open work, not a blocked one. The guest-cancel notice is open for the same reason.
+- **Stage 11 stays off.** The consent question is about contact after the visit. The owner keeps it, marketing capture and review requests off (ROADMAP C2). This amendment does not change that.
+- **Health data is untouched.** `dietary` stays behind `DIETARY` (ADR-0027) and the widget collects no allergy field.
+- **Q10, guest-initiated erasure,** and the deletion rules of ADR-0003 are not about email text. They are not changed here.

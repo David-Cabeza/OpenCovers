@@ -18,9 +18,10 @@ const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL;
 export type EmailKind = "confirmation" | "cancellation" | "notice";
 
 /**
- * Whether the guest's confirmation carries the self-service link (ADR-0017 stage 8). It stays off: the stage waits
- * on the legal review of REQ-N2. The layout slot and the catalog keys `confirmation.manage` and
- * `confirmation.manageHint` are built so that turning it on is this one constant plus the caller passing a `manageUrl`.
+ * Whether the guest's confirmation carries the self-service link (ADR-0017 stage 8). It stays off because stage 8 is
+ * not built, not because of a review: no caller passes a `manageUrl`, and the link is a credential that the
+ * notification path does not hold. The layout slot and the catalog keys `confirmation.manage` and
+ * `confirmation.manageHint` exist, so the stage needs this constant and a caller that passes a `manageUrl`.
  */
 export const GUEST_MANAGE_LINK_ENABLED = false;
 
@@ -160,7 +161,7 @@ function googleCalendarUrl(summary: string, location: string | undefined, start:
   return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
 
-// The wording and the legal basis are pending review (REQ-N2). Emails to the guest carry no guest name or other typed
+// The wording is provisional: written from the law and the AEPD guidance, with no professional review (REQ-N2). Emails to the guest carry no guest name or other typed
 // text: whoever books types it, so it would put a stranger's text, links included, in the guest's inbox. The venue's
 // notice keeps the same rule, so nothing a guest typed reaches either inbox. `requested` is the resolved locale
 // (`resolveEmailLocale`); a locale without a catalog reads, and dates, in es.
@@ -274,7 +275,7 @@ export function buildEmail(
   };
 }
 
-// The `self_service_link` kind (ADR-0017), a placeholder like the templates above, pending the same review. It
+// The `self_service_link` kind (ADR-0017), provisional like the templates above. It
 // carries only what the engine wrote: dates, times, party sizes and links. No name, note or other text a guest typed.
 export function buildLinkEmail(lines: readonly LinkLine[], requested: string, venue?: EmailVenue): BuiltEmail {
   const locale = resolveEmailLocale(requested, null);
@@ -320,7 +321,7 @@ export interface WaitlistJoinMail {
   url: string;
 }
 
-// The waitlist join kind (ADR-0021, section 3, C70). PROVISIONAL like the templates above: its text has had no legal
+// The waitlist join kind (ADR-0021, section 3, C70). PROVISIONAL like the templates above: its text has had no professional
 // review (ADR-0040). One email per successful join, sent after the commit.
 export function buildWaitlistJoinEmail(mail: WaitlistJoinMail, requested: string, venue?: EmailVenue): BuiltEmail {
   const locale = resolveEmailLocale(requested, null);
