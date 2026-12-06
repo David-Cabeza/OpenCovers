@@ -66,6 +66,8 @@ export const ERRORS = {
   waitlist_unavailable: { status: 409, retryable: false },
   // Turning online booking on, or clearing the notice of one that is on (ADR-0036, C109).
   privacy_notice_required: { status: 409, retryable: false },
+  // The digest sent to confirm the email identity is not the one stored now (ADR-0041, C115).
+  email_identity_changed: { status: 409, retryable: false },
 } as const satisfies Record<string, { status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503; retryable: boolean }>;
 
 export type ErrorCode = keyof typeof ERRORS;

@@ -21,6 +21,7 @@ Every error response is `{"code": "...", "message": "...", "retryable": true|fal
 The guest-facing routes under `/v1/public/` and the `online-booking` settings. See [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). An unknown, rotated or disabled booking key answers `venue_not_found`, as an unknown venue does, and so does the key of a venue whose `enabled` is false (C108).
 
 - `online_booking_incomplete`: online booking cannot be turned on without a venue name and at least one service bookable online, meaning a service named in `services` (any service when it is null) that opens on at least one of the online `weekdays`. `409`. Nothing changed. Not retryable.
+- `email_identity_changed`: the digest sent to `POST /venues/{venueId}/config/email-identity` is not the digest of the sender, the controller, the contact and the notice URL stored now, because one of them changed after the caller read it (C115). Read the configuration again, show the new values, then send the new `emailDefault.digest`. `409`. Nothing changed. Not retryable.
 - `privacy_notice_required`: online booking cannot be on without the venue's privacy notice. The save would turn it on while the venue holds no `privacyNoticeUrl`, or would clear the URL of a venue that is on with one (C109). Send the URL, in the same body if it turns online booking on, or turn online booking off first to clear it. `409`. Nothing changed. Not retryable.
 - `online_booking_limit`: the contact already holds the venue's `maxOpenBookingsPerContact` future `booked` bookings made online. Public create only. `409`. Nothing is booked. Not retryable.
 - `self_service_link_invalid`: the self-service token does not work. It is missing or malformed, its id is unknown, its secret is wrong, or the link expired, was revoked, or belongs to an erased booking. One answer for every cause, which names no venue and no booking. `404`. Not retryable.
@@ -124,9 +125,3 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 
 - `blocklist_entry_not_found`: the blocklist entry does not exist, or belongs to another venue. Indistinguishable from not found. `404`. Not retryable.
 - `blocklist_limit_reached`: the add would take the venue past 10,000 blocklist entries, so nothing was added. `409`. Not retryable.
-
-## Specified, not in the registry yet
-
-The code `email_identity_changed` is specified by [ADR-0041](../adr/0041-guest-emails-on-by-default.md) and C115, and is not built. It is written as a paragraph and not as a list entry because the drift test of `apps/api/test/error-retry-hint.test.ts` compares the list entries of this file and the `ErrorCode` list of `openapi.yaml` with the registry in `apps/api/src/lib/errors.ts`. The step that builds C115 adds it to the registry (`409`, `retryable` false), to the `ErrorCode` list and here as a list entry, and removes this section.
-
-`email_identity_changed`: the digest sent to `POST /venues/{venueId}/config/email-identity` is not the digest of the sender, the controller, the contact and the notice URL stored now, because one of them changed after the caller read it. Read the configuration again, show the new values, then send the new `emailDefault.digest`. `409`. Nothing changed. Not retryable.

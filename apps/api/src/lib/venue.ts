@@ -12,7 +12,6 @@ import {
   waitlist,
 } from "../db/schema";
 import * as schema from "../db/schema";
-import { mailIdentity } from "../demo/limits";
 import type { CountryCode } from "libphonenumber-js";
 import type { DateRange } from "./booking-policy";
 import { consentColumns } from "./consent";
@@ -22,7 +21,14 @@ import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
 import { normalizeContact, venueCountry } from "./contact";
 import { forgetMergeState, lockReservations, movedAtMerge } from "./guests";
-import { resolveSender } from "./mailer";
+import {
+  EMAIL_TEMPLATE,
+  guestEmail,
+  storedChoice,
+  type EmailDefault,
+  type GuestEmailVenue,
+  type NotificationsChoice,
+} from "./guest-email";
 import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import { ratingColumns } from "./rating";
 import { reconfirmationColumns } from "./reconfirmation";
@@ -37,7 +43,7 @@ export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
   /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.6.0",
+  contractVersion: "0.7.0",
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,
@@ -47,6 +53,8 @@ const SUPPORT = {
     acceptsRetentionDays: true,
     /** The config reads `mailSender` (C112). */
     reportsMailSender: true,
+    /** The config reads and writes `notificationsChoice` and reads `emailDefault`, and a venue sends under `default` once confirmed (C115). */
+    defaultsGuestEmail: true,
   },
 } as const;
 
@@ -55,26 +63,24 @@ const MAX_RETENTION_DAYS = 1095;
 
 export type MailSender = "venue" | "instance" | "none";
 
-type MailSettings = { notificationsEnabled: boolean; resendApiKey: string | null; fromEmail: string };
-
 /**
- * What a send of the venue's mail would go out with now, or null when nothing would be sent: the email switch, then
- * the identity and the fallback every send goes through. Anything that offers or reports mail asks here.
+ * What a send of the venue's mail would go out with now, or null when nothing would be sent: the effective email
+ * setting (C115), then the identity and the fallback every send goes through. Anything that offers or reports mail
+ * asks here.
  */
-export async function venueSender(db: Db, venueId: string, venue: MailSettings) {
-  if (!venue.notificationsEnabled) return null;
-  const identity = await mailIdentity(db, venueId, venue);
-  return resolveSender(identity.apiKey, identity.from);
-}
-
-async function mailSender(db: Db, venueId: string, venue: MailSettings): Promise<MailSender> {
-  return (await venueSender(db, venueId, venue))?.account ?? "none";
+export async function venueSender(db: Db, venueId: string, venue: GuestEmailVenue) {
+  return (await guestEmail(db, venueId, venue)).sender;
 }
 
 export interface VenueConfig {
   enabled: boolean;
   noticeAddress: string;
+  /** The effective value (C115): whether guest email is sent now under the venue's choice. */
   notificationsEnabled: boolean;
+  /** What the venue chose: `on`, `off`, or `default` while it never chose (C115). */
+  notificationsChoice: NotificationsChoice;
+  /** Read only: what `default` still needs and the digest to confirm (C115). */
+  emailDefault: EmailDefault;
   resendConfigured: boolean;
   /** Read only: whose mail account this venue's mail leaves through now, or `none` when nothing is sent (C112). */
   mailSender: MailSender;
@@ -106,6 +112,10 @@ export type ConfigWarning =
 export type ConfigResult =
   | { ok: true; config: VenueConfig; warnings: ConfigWarning[] }
   | { ok: false; code: "notice_address_required" | "venue_not_found" | "venue_busy" | "invalid_request" | "forbidden" };
+
+export type ConfirmResult =
+  | { ok: true; config: VenueConfig }
+  | { ok: false; code: "venue_not_found" | "venue_busy" | "invalid_request" | "email_identity_changed" };
 
 export interface ErasureResult {
   erasedReservations: number;
@@ -141,12 +151,15 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     await db.select().from(venues).where(eq(venues.id, venueId)).limit(1)
   )[0];
   if (!venue) return null;
+  const mail = await guestEmail(db, venueId, venue);
   return {
     enabled: venue.enabled,
     noticeAddress: venue.noticeAddress,
-    notificationsEnabled: venue.notificationsEnabled,
+    notificationsEnabled: mail.effective,
+    notificationsChoice: mail.choice,
+    emailDefault: mail.emailDefault,
     resendConfigured: venue.resendApiKey != null,
-    mailSender: await mailSender(db, venueId, venue),
+    mailSender: mail.sender?.account ?? "none",
     fromEmail: venue.fromEmail,
     slotIntervalMinutes: venue.slotIntervalMinutes,
     leadTimeMinutes: venue.leadTimeMinutes,
@@ -175,7 +188,9 @@ export async function setConfig(
   input: {
     enabled?: boolean;
     noticeAddress?: string;
+    /** The value a client read and writes back (C115): equal to the effective value it changes nothing. */
     notificationsEnabled?: boolean;
+    notificationsChoice?: NotificationsChoice;
     resendApiKey?: string;
     fromEmail?: string;
     slotIntervalMinutes?: number;
@@ -228,7 +243,6 @@ export async function setConfig(
     const leadTimeMinutes = input.leadTimeMinutes ?? venue.leadTimeMinutes;
     const lastSeatingOffsetMinutes =
       input.lastSeatingOffsetMinutes ?? venue.lastSeatingOffsetMinutes;
-    const notificationsEnabled = input.notificationsEnabled ?? venue.notificationsEnabled;
     const fromEmail = input.fromEmail !== undefined ? input.fromEmail : venue.fromEmail;
     const phoneCountry = input.phoneCountry !== undefined ? input.phoneCountry : venue.phoneCountry;
     const turnTimes = input.turnTimes ?? venue.turnTimes;
@@ -244,6 +258,14 @@ export async function setConfig(
           ? null
           : input.resendApiKey
         : venue.resendApiKey;
+    // C115: a choice wins over `notificationsEnabled`, which changes nothing when it equals what the venue reads now.
+    let notificationsEnabled = venue.notificationsEnabled;
+    if (input.notificationsChoice !== undefined) {
+      notificationsEnabled = storedChoice(input.notificationsChoice);
+    } else if (input.notificationsEnabled !== undefined) {
+      const before = await guestEmail(tx as unknown as Db, venueId, venue);
+      if (input.notificationsEnabled !== before.effective) notificationsEnabled = input.notificationsEnabled;
+    }
     // C108: the bookings from outside that read the switch as on commit before the save that turns it off.
     if (venue.enabled && !enabled) {
       await boundLockWaits(tx);
@@ -281,15 +303,18 @@ export async function setConfig(
       ...(await serviceCrossingWarnings(tx, venueId, dayChangeTime)),
       ...(await movedNightWarnings(tx, venueId, venue.timezone, venue.dayChangeTime, dayChangeTime)),
     ];
+    const mail = await guestEmail(tx as unknown as Db, venueId, { ...venue, notificationsEnabled, resendApiKey, fromEmail });
     return {
       ok: true,
       warnings,
       config: {
         enabled,
         noticeAddress,
-        notificationsEnabled,
+        notificationsEnabled: mail.effective,
+        notificationsChoice: mail.choice,
+        emailDefault: mail.emailDefault,
         resendConfigured: resendApiKey != null,
-        mailSender: await mailSender(tx, venueId, { notificationsEnabled, resendApiKey, fromEmail }),
+        mailSender: mail.sender?.account ?? "none",
         fromEmail,
         slotIntervalMinutes,
         leadTimeMinutes,
@@ -309,6 +334,40 @@ export async function setConfig(
     };
   });
   return save.catch((error): ConfigResult => {
+    if (isLockFailure(error)) return { ok: false, code: "venue_busy" };
+    throw error;
+  });
+}
+
+/**
+ * C115: records that a person of the venue has read what guest email goes out with. `digest` is the one the caller
+ * read. The row and the audit entry commit together. The caller has checked that this is a staff session of an admin.
+ */
+export async function confirmEmailIdentity(db: Db, venueId: string, staffUserId: string, digest: string): Promise<ConfirmResult> {
+  const save = db.transaction(async (tx): Promise<ConfirmResult> => {
+    const venue = (
+      await tx.select().from(venues).where(eq(venues.id, venueId)).for("no key update").limit(1)
+    )[0];
+    if (!venue) return { ok: false, code: "venue_not_found" };
+    const { emailDefault } = await guestEmail(tx as unknown as Db, venueId, venue);
+    if (emailDefault.missing.some((m) => m !== "confirmation")) return { ok: false, code: "invalid_request" };
+    if (digest !== emailDefault.digest) return { ok: false, code: "email_identity_changed" };
+    if (!emailDefault.missing.includes("confirmation")) {
+      return { ok: true, config: (await getConfig(tx as unknown as Db, venueId))! };
+    }
+    await tx
+      .update(venues)
+      .set({
+        emailConfirmedBy: staffUserId,
+        emailConfirmedAt: new Date(),
+        emailConfirmedDigest: digest,
+        emailConfirmedTemplate: EMAIL_TEMPLATE,
+      })
+      .where(eq(venues.id, venueId));
+    await recordMembershipAudit(tx, venueId, { action: "email_identity_confirmed", actorUserId: staffUserId });
+    return { ok: true, config: (await getConfig(tx as unknown as Db, venueId))! };
+  });
+  return save.catch((error): ConfirmResult => {
     if (isLockFailure(error)) return { ok: false, code: "venue_busy" };
     throw error;
   });

@@ -4,6 +4,7 @@ import { services, tables, venueOnlineBooking, venues } from "../db/schema";
 import type { Db, DbTx } from "./venue";
 import { isFrameAncestor } from "./widget-page";
 import { isSandboxVenue } from "../demo/limits";
+import { guestEmail } from "./guest-email";
 import { contrast } from "./contrast";
 
 export const LOCALES = ["es", "en", "ca", "fr", "de", "it", "pt"] as const;
@@ -387,7 +388,7 @@ export async function setOnlineBooking(
     if (merged.minPartySize > merged.maxPartySize) return { ok: false, code: "invalid_request" };
     // The join sends an email, so the waitlist cannot be turned on while the venue's email is off (C68). Turning
     // email off later keeps the stored value; the public channel then reads the waitlist as off.
-    if (rest.waitlistEnabled === true && !venue.notificationsEnabled) return { ok: false, code: "invalid_request" };
+    if (rest.waitlistEnabled === true && !(await guestEmail(tx as unknown as Db, venueId, venue)).effective) return { ok: false, code: "invalid_request" };
     const rows = await tx
       .select({ name: services.name, days: services.days })
       .from(services)

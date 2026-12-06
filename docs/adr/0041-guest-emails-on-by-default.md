@@ -1,10 +1,10 @@
 # ADR-0041: Guest emails are on by default once the venue has confirmed its identity
 
-- Status: Proposed
+- Status: Accepted. Rollout step 3 (C115) is built. Step 2 (C116, the footer) is specified and not built here.
 - Date: 2026-12-06
 - Deciders: David Cabeza (owner)
 
-The owner approved the direction on 2026-12-03 and the five decisions below on 2026-12-06. This record is the contract step only. Nothing in it is built: cases C115 and C116 are GAP in [conformance-status.md](../contract/conformance-status.md) until the API changes of rollout steps 2 and 3 land. The `contractVersion` the engine serves stays `0.6.0` until step 3 builds the capability.
+The owner approved the direction on 2026-12-03 and the five decisions below on 2026-12-06. Step 1 was the contract. Step 3 builds C115: the migration `0058_guest_email_default`, the effective rule, the confirmation route, the audit action, the capability, the error code and the demo choice. `contractVersion` and `info.version` of `openapi.yaml` are `0.7.0`. C115 is PASS in [conformance-status.md](../contract/conformance-status.md). C116 stays GAP until step 2 lands.
 
 ## Context
 
@@ -53,11 +53,11 @@ A change to any of those values makes the confirmation stale, in both save paths
 4. `feat(mcp)`: `notificationsChoice` in `venue.setConfig`.
 5. `feat(web)`: Setup shows `missing` and the confirm button. It belongs to the UI session.
 
-`info.version` of `openapi.yaml` stays `0.6.0` in step 1. A test of the API reads it and compares it with the `contractVersion` the engine serves, so raising it before step 3 would fail the build without a code change. The contract text names the version step 3 raises it to. The code `email_identity_changed` is documented in `errors.md` and `openapi.yaml` outside the lists the registry test compares, and step 3 moves it into them.
+`info.version` of `openapi.yaml` stayed `0.6.0` in step 1, and step 3 raised it with `contractVersion`. A test of the API reads it and compares it with the `contractVersion` the engine serves, so raising it before step 3 would fail the build without a code change. The contract text names the version step 3 raises it to. The code `email_identity_changed` was documented outside the lists the registry test compares, and step 3 moved it into them.
 
 ### The hosted demo
 
-The sandbox keeps sending only to the owner's verified address. Step 3 makes its template and `pnpm demo:seed` write `notificationsChoice: "on"`, so the demo sends as it does today. No confirmation is written when a sandbox is built, because nobody confirmed. This PR does not redeploy the demo.
+The sandbox keeps sending only to the owner's verified address. Step 3 makes its template and `pnpm demo:seed` write `notificationsChoice: "on"`, so the demo sends as it does today. No confirmation is written when a sandbox is built, because nobody confirmed. Step 3 changes `apps/api` and the database, so it redeploys the demo and runs the migration on the demo database. To revert the code, redeploy the previous image. Keep the migration and its columns: the previous code reads `notifications_enabled` as a boolean, and a null reads as off, which is what the migration wrote for every venue that was off.
 
 ## Consequences
 

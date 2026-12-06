@@ -11,7 +11,8 @@ export type MembershipAuditEntry =
   | { action: "creator_transferred"; actorUserId: string; targetUserId: string }
   | { action: "guest_blocked"; actorUserId: string; blocklistEntryId: string }
   | { action: "guest_unblocked"; actorUserId: string; blocklistEntryId: string }
-  | { action: "retention_changed"; actorUserId: string; retentionDaysFrom: number; retentionDaysTo: number };
+  | { action: "retention_changed"; actorUserId: string; retentionDaysFrom: number; retentionDaysTo: number }
+  | { action: "email_identity_confirmed"; actorUserId: string };
 
 export async function recordMembershipAudit(
   tx: Pick<Db, "insert">,
