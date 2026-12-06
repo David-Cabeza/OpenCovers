@@ -93,7 +93,8 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. The venue logo upload (ADR-0042,
-    C117 to C122) is planned this way.
+    C117 to C122) and the guest running late (ADR-0043, C123 to C126) are
+    planned this way.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
     `/w/logo/{publicId}/{file}` and `/r`, which are served at the root of the widget origin.
@@ -868,6 +869,50 @@ paths:
               schema: { $ref: "#/components/schemas/Reservation" }
         default:
           $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/reservations/{reservationId}/late/acknowledge:
+    post:
+      operationId: reservation.acknowledgeLate
+      summary: Mark a guest's late notice as seen
+      description: |
+        Specified, not built (C124, ADR-0043). Only a staff session with the
+        `write` or `admin` role may call it. An API key of any role, an
+        `admin` key included, fails with `forbidden` and writes nothing, and
+        no MCP tool calls it. The body is `{ "version" }`, required: the
+        caller acknowledges the notice it saw. A `version` other than the
+        stored one fails with `reservation_changed`. A reservation with no
+        notice, or not `booked`, fails with `invalid_transition`. A notice
+        that is already acknowledged answers `200` and changes nothing. Else
+        it sets `lateAcknowledgedAt`, raises the version once and writes one
+        `modified` event with `changed: []`. It sends no email and moves
+        nothing. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/reservationId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: The reservation, with `lateAcknowledgedAt` set
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C124]
+        adr: docs/adr/0043-guest-running-late.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/waitlist:
     get:
@@ -4998,6 +5043,48 @@ components:
           format: date-time
           nullable: true
           description: When the reconfirmation last changed. Null while `reconfirmation` is `none`.
+        lateMinutes:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+          readOnly: true
+          description: |
+            Minutes after the reserved start that the guest said they will
+            arrive (ADR-0043, C123). The expected arrival is the start plus
+            this. Null when there is no notice. Present only on `booked`
+            reservations: seating, cancelling and no-show clear it (C125).
+            Never in an event, a webhook, an email or under `/public/`.
+          x-planned:
+            cases: [C123]
+            adr: docs/adr/0043-guest-running-late.md
+            description: Not built. No engine returns `lateMinutes` yet.
+        lateReportedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: |
+            When the engine last stored a new `lateMinutes` (ADR-0043,
+            C123). Null with `lateMinutes`.
+          x-planned:
+            cases: [C123]
+            adr: docs/adr/0043-guest-running-late.md
+            description: Not built. No engine returns `lateReportedAt` yet.
+        lateAcknowledgedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: |
+            When a staff session marked the current notice as seen
+            (ADR-0043, C124). Null until then, and again after a new
+            `lateMinutes`. It says someone saw the notice. It does not say
+            the table is held.
+          x-planned:
+            cases: [C124]
+            adr: docs/adr/0043-guest-running-late.md
+            description: Not built. No engine returns `lateAcknowledgedAt` yet.
         guestLocale:
           type: string
           nullable: true
@@ -5230,6 +5317,28 @@ components:
           $ref: "#/components/schemas/Commentary"
         reconfirmation:
           $ref: "#/components/schemas/Reconfirmation"
+        lateMinutes:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+          description: |
+            The guest will arrive this many minutes after the reserved start
+            (ADR-0043, C123). Not minutes from now. Omitted keeps the value.
+            Null removes the notice. Accepted on `booked` only
+            (`invalid_transition` otherwise). A value outside 1 to 30, or one
+            whose expected arrival is already past, fails with
+            `invalid_request` and names `lateMinutes` in `details.fields`. A
+            new value replaces the old one, clears the acknowledgement and
+            raises the version once. It sends no email, with or without
+            `notifyGuest`, and moves nothing. A change of `date` or `time`
+            clears the notice unless this body sends `lateMinutes`. Read
+            `capabilities.reportsGuestDelay` first: an engine without it
+            refuses the field.
+          x-planned:
+            cases: [C123, C125]
+            adr: docs/adr/0043-guest-running-late.md
+            description: Not built. No engine takes `lateMinutes` yet, so do not send it.
         dietary:
           allOf:
             - $ref: "#/components/schemas/DietaryInput"
@@ -5714,6 +5823,18 @@ components:
                 same for every venue of the instance. An engine without it
                 sends email only where `notificationsEnabled` is true, and
                 drops `notificationsChoice` from a save without saying so.
+            reportsGuestDelay:
+              type: boolean
+              description: |
+                The engine stores `lateMinutes` and returns it with
+                `lateReportedAt` and `lateAcknowledgedAt` (C123). It does not
+                say that anyone at the venue looks: read
+                `lateAcknowledgedAt` for that. The same for every venue of
+                the instance.
+              x-planned:
+                cases: [C123]
+                adr: docs/adr/0043-guest-running-late.md
+                description: Not built. No engine reports it yet.
         notificationsEnabled:
           type: boolean
           description: |
