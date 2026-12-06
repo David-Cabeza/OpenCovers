@@ -50,6 +50,8 @@ describe("venue config and erasure", () => {
         enabled: true,
         noticeAddress: "owner@example.com",
         notificationsEnabled: false,
+        notificationsChoice: "default",
+        emailDefault: expect.objectContaining({ ready: false }),
         resendConfigured: false,
         mailSender: "none",
         fromEmail: "",
@@ -65,8 +67,8 @@ describe("venue config and erasure", () => {
         retentionDays: 400,
         dietaryEnabled: false,
         dietaryValuesHidden: false,
-        contractVersion: "0.6.0",
-        capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true },
+        contractVersion: "0.7.0",
+        capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true },
       },
     });
 
@@ -121,6 +123,13 @@ describe("venue config and erasure", () => {
       enabled: false,
       noticeAddress: "",
       notificationsEnabled: false,
+      notificationsChoice: "default",
+      emailDefault: {
+        ready: false,
+        missing: ["sender", "controllerName", "controllerContact", "privacyNoticeUrl", "confirmation"],
+        confirmedAt: null,
+        digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
       resendConfigured: false,
       mailSender: "none",
       fromEmail: "",
@@ -136,8 +145,8 @@ describe("venue config and erasure", () => {
       retentionDays: 400,
       dietaryEnabled: false,
       dietaryValuesHidden: false,
-      contractVersion: "0.6.0",
-      capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true },
+      contractVersion: "0.7.0",
+      capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true },
     });
 
     const again = await erase(db, "erase", "carlos@example.com");

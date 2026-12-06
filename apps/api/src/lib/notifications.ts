@@ -10,7 +10,7 @@ import { loggable } from "./loggable";
 import { getOnlineBooking } from "./online-booking";
 import { buildEmail, sendEmail, type EmailKind } from "./mailer";
 import { formatTime } from "./time";
-import { venueSender } from "./venue";
+import { guestEmail } from "./guest-email";
 
 export type Db = NodePgDatabase<typeof schema>;
 
@@ -39,7 +39,10 @@ export async function notifyReservation(
     const venue = (
       await db.select().from(venues).where(eq(venues.id, venueId)).limit(1)
     )[0];
-    if (!venue || !venue.notificationsEnabled) return;
+    if (!venue) return;
+    // C115: the effective setting, not the stored switch. Off, or a default that is not ready, sends nothing and says nothing.
+    const mail = await guestEmail(db, venueId, venue);
+    if (!mail.effective) return;
 
     const reservation = (
       await db
@@ -73,7 +76,7 @@ export async function notifyReservation(
     )[0];
     if (already) return;
     // Before the claim and the row below: a mail with no account to leave from is not recorded and uses up no limit.
-    if (!(await venueSender(db, venueId, venue))) {
+    if (!mail.sender) {
       console.warn(`notification ${kind} not sent: missing Resend API key or from address`);
       return;
     }

@@ -150,7 +150,8 @@ import {
 } from "./lib/reservations";
 import { dietaryViews } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
-import { createVenue, erase, getConfig, setConfig } from "./lib/venue";
+import { createVenue, confirmEmailIdentity, erase, getConfig, setConfig } from "./lib/venue";
+import { isNotificationsChoice } from "./lib/guest-email";
 import { effectivePublicZones, LOCALE_CODES, getOnlineBooking, parseOnlineBookingInput, rotateBookingKey, setOnlineBooking } from "./lib/online-booking";
 import {
   etagMatches,
@@ -1543,12 +1544,17 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   if (body.maxActivePerGuestPerDay != null && !isMaxActivePerGuest(body.maxActivePerGuestPerDay)) {
     return error(c, "invalid_request");
   }
+  // C115: only the three choices. `null` is not "never chose": it fails like any other value.
+  if (body.notificationsChoice !== undefined && !isNotificationsChoice(body.notificationsChoice)) {
+    return error(c, "invalid_request");
+  }
   // The range is checked against the stored value inside the save (C111).
   if (body.retentionDays !== undefined && !Number.isInteger(body.retentionDays)) return error(c, "invalid_request");
   const result = await setConfig(db, venueId, {
     enabled: body.enabled,
     noticeAddress: body.noticeAddress,
     notificationsEnabled: typeof body.notificationsEnabled === "boolean" ? body.notificationsEnabled : undefined,
+    notificationsChoice: body.notificationsChoice,
     resendApiKey: typeof body.resendApiKey === "string" ? body.resendApiKey : undefined,
     fromEmail: typeof body.fromEmail === "string" ? body.fromEmail : undefined,
     slotIntervalMinutes: isPosInt(body.slotIntervalMinutes) ? body.slotIntervalMinutes : undefined,
@@ -1567,6 +1573,20 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   }, await creatorId(c));
   if (!result.ok) return error(c, result.code);
   return c.json({ ...result.config, warnings: result.warnings });
+});
+
+// C115: only a staff session of an admin confirms what guest email goes out with. No key of any role does, and no MCP tool.
+app.post("/v1/venues/:venueId/config/email-identity", adminOnly, async (c) => {
+  const staffUserId = await creatorId(c);
+  if (staffUserId === null) return error(c, "forbidden");
+  const body: unknown = await c.req.json().catch(() => null);
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return error(c, "invalid_request");
+  const keys = Object.keys(body);
+  const { digest } = body as Record<string, unknown>;
+  if (keys.length !== 1 || typeof digest !== "string") return error(c, "invalid_request");
+  const result = await confirmEmailIdentity(db, c.req.param("venueId"), staffUserId, digest);
+  if (!result.ok) return error(c, result.code);
+  return c.json(result.config);
 });
 
 app.get("/v1/venues/:venueId/public-profile", async (c) => {

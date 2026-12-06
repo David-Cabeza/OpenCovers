@@ -282,6 +282,10 @@ describe("sandbox provisioning", () => {
 
       const { venueId } = await provisionSandbox(db, account.id);
 
+      // C115: the sandbox chose `on`, so it sends without a confirmation, and records none.
+      const settings = await (await app.request(`/v1/venues/${venueId}/config`, json(cookie))).json();
+      expect(settings).toMatchObject({ notificationsChoice: "on", notificationsEnabled: true, emailDefault: { confirmedAt: null } });
+
       const night = nightOf(now, DEMO_TEMPLATE.config.dayChangeTime, timezone);
       const res = await app.request(
         `/v1/venues/${venueId}/reservations/search?nightStart=${addDays(night, -30)}&nightEnd=${night}&status=booked&status=seated`,
