@@ -6,6 +6,72 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+## 0.2.0 - engine and apps
+
+Tag `v0.2.0`, 2026-12-06. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.1.0` of 2026-11-16. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release. This changelog started on 2026-11-23, so the entries below do not list the changes of 2026-11-16 to 2026-11-23 one by one. The summary and the upgrade notes cover them, from the ADRs and the commit history.
+
+### What is new since 0.1.0
+
+- Guests book online through a widget at `/w/{bookingKey}`, in seven languages, and change or cancel through a self-service link ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)).
+- Guests join a public waitlist from the widget and leave it from a link ([ADR-0021](docs/adr/0021-widget-day-status-zones-waitlist.md), [ADR-0040](docs/adr/0040-the-waitlist-join-no-longer-requires-email-consent.md)).
+- Each venue has a day-change time, and bookings, rules and screens go by service night ([ADR-0031](docs/adr/0031-service-night.md)).
+- Staff and integrators move a `booked` reservation to another date, time or zone, with a `version` check ([ADR-0028](docs/adr/0028-move-a-reservation.md)).
+- Staff reservation and waitlist writes refuse fields and types they do not take ([ADR-0029](docs/adr/0029-contract-rules-for-writes.md)).
+- A venue that is not accepting bookings refuses new ones, and online booking needs the venue's privacy notice ([ADR-0035](docs/adr/0035-a-venue-that-does-not-accept-bookings.md), [ADR-0036](docs/adr/0036-the-guest-is-told-who-the-controller-is.md)).
+- A venue sets how long it keeps guest data ([ADR-0037](docs/adr/0037-a-venue-sets-how-long-it-keeps-guest-data.md)).
+- Guest email is on by default once a venue admin confirms the sender and the controller ([ADR-0041](docs/adr/0041-guest-emails-on-by-default.md)).
+- A guest's late notice is stored and acknowledged by staff ([ADR-0043](docs/adr/0043-guest-running-late.md)).
+- Allergies and diets on a reservation, behind `DIETARY`, off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)).
+- A guest blocklist on hashed contacts, a per-venue booking policy, a public profile with JSON-LD, and a membership audit log ([ADR-0018](docs/adr/0018-guest-blocklist.md), [ADR-0013](docs/adr/0013-booking-policy.md), [ADR-0012](docs/adr/0012-public-profile-jsonld.md), [ADR-0010](docs/adr/0010-membership-audit.md)).
+- A hosted demo mode with one sandbox per visitor ([ADR-0022](docs/adr/0022-hosted-demo-sandbox.md)).
+- The contract has 117 conformance cases: 108 pass and 9 are partial. C117 to C122, the venue logo upload, are specified and not built. The MCP server has 21 tools.
+
+### Upgrading from 0.1.0
+
+Back up the database first. Drizzle migrations have no down step, and some below rewrite rows.
+
+**Database.** `pnpm db:migrate` applies `0027_sparkling_silver_samurai` to `0059_guest_late_notice`, 33 migrations. Most add tables, columns, checks and indexes. These change data:
+
+- `0037_guest_last_visit_not_future` sets a guest's `last_visit_at` that is later than now to now.
+- `0042_demo_audit_fixes`, `0043_demo_lead_normalized` and `0049_noisy_whizzer` fill, then delete, demo lead rows, and drop the `demo_lead` table. An instance without `DEMO_MODE=1` has no rows there.
+- `0053_venues_accept_on_upgrade` sets `enabled` to true on every venue, so a venue that books today keeps booking (C108).
+- `0058_guest_email_default` turns `notifications_enabled` `false` into null, read as `default`, and drops the column's default and `NOT NULL` (C115). No venue sends differently after the upgrade.
+
+`0052_service_night` builds an index on `reservations (venue_id, starts_at)`, which blocks writes to reservations while it runs.
+
+**Environment variables.** None is removed or renamed. New in `.env.example`:
+
+- Required by `compose.prod.yaml`, which refuses to start without it: `BLOCKLIST_KEY`. Outside Compose the API runs on a public development value, so set it in any shared or production environment.
+- Optional: `BLOCKLIST_KEY_PREVIOUS`, `DATABASE_POOL_MAX`, `DATABASE_CONNECTION_TIMEOUT_MS`, `NODE_ENV`, `WIDGET_ADDRESS`, `WIDGET_DIST`, `PUBLIC_CHALLENGE_SECRET`, `PUBLIC_POW_DIFFICULTY`, `MCP_REMOTE`, `DIETARY`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS`, `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN`.
+- Hosted demo only: `DEMO_MODE`, `DEMO_MAX_API_KEYS`, `DEMO_MAX_BLOCKLIST`, `DEMO_MAX_FLOOR_ITEMS`, `DEMO_MAX_GUESTS`, `DEMO_MAX_INVITATIONS`, `DEMO_MAX_NEW_PER_DAY`, `DEMO_MAX_RESERVATIONS`, `DEMO_MAX_RESERVATION_ROWS`, `DEMO_MAX_RESETS_PER_DAY`, `DEMO_MAX_SANDBOXES`, `DEMO_MAX_SERVICES`, `DEMO_MAX_TABLES`, `DEMO_MAX_WAITLIST`, `DEMO_PROVISION_CONCURRENCY`, `DEMO_PROVISION_QUEUE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RATE_LIMIT_MAGIC_LINK`, `RATE_LIMIT_MAGIC_LINK_DAY`, `RATE_LIMIT_MAGIC_LINK_IP`, `RATE_LIMIT_DEMO_CHALLENGE`.
+
+Rebuild the `web` image as well as the API: its Caddyfile changed (see the `/r/waitlist` entry under Fixed).
+
+**Not backwards compatible.** Each of these makes a request that worked on 0.1.0 fail or behave differently.
+
+1. Staff reservation and waitlist writes answer `400 invalid_request` for a field they do not take, a wrong type, `null` where none is allowed, a `partySize` of zero, below zero or over 10000, and a modify whose `date`, `time` or `zone` differs from the booking. This includes `service`, `source`, `guest.guestId`, `guest.principalReference` and `guest.consentRecordedAt`, which the 0.1.0 `openapi.yaml` listed on the create body. A create over 10000 answers `invalid_request` instead of `party_size_too_large` (C94, [ADR-0029](docs/adr/0029-contract-rules-for-writes.md), entry under Breaking).
+2. A venue's `enabled` now blocks. While it is off, an API key's create, walk-in and waitlist seat answer `409 venue_not_accepting`, and the public routes answer `404 venue_not_found`. A new venue starts with it off. Migration `0053` turns it on for existing venues (C108, [ADR-0035](docs/adr/0035-a-venue-that-does-not-accept-bookings.md)).
+3. `PUT /v1/venues/{venueId}/online-booking` answers `409 privacy_notice_required` when it would turn online booking on without `privacyNoticeUrl` (C109, [ADR-0036](docs/adr/0036-the-guest-is-told-who-the-controller-is.md)).
+4. Blocked dates, the booking horizon, the per-guest daily cap and the waitlist count service nights. Every existing venue gets `dayChangeTime` `05:00`, so a booking at 00:30 belongs to the night before. Set `dayChangeTime` to `00:00` to keep calendar days. After midnight `GET /v1/public/{bookingKey}/days` starts on the previous date (C103, C104, C105, [ADR-0031](docs/adr/0031-service-night.md)).
+5. A reservation write that waits more than 5 seconds for another write of the venue answers `503 venue_busy`, retryable, where it waited without limit. A config save that changes `overbookingCeiling` or turns `enabled` off can answer it too ([ADR-0030](docs/adr/0030-table-claims-take-turns.md), C1, C24, C108).
+6. A party size change on a `booked` reservation checks its tables and recomputes its end, and can fail with `no_suitable_table` or `party_size_too_large` (entry under Changed).
+7. Named tables on a create, walk-in or modify must be distinct tables of the venue, or the write answers `invalid_request`. A waitlist seat whose `Idempotency-Key` belongs to another write answers `invalid_request` (commit `c46896f`).
+8. `POST /v1/venues` answers `invalid_request` for a body with `id`, since the server always makes the id, and for a `timezone` that is not a known zone, where 0.1.0 stored UTC (commits `7d63a83`, `ca436af`).
+9. A write under `/v1` made with a session cookie answers `403 forbidden` from an `Origin` outside `BETTER_AUTH_URL` and `TRUSTED_ORIGINS`, and `invalid_request` when its body is not `application/json`. A body over 16 KB under `/v1/public/` or over 256 KB elsewhere answers `invalid_request` (commits `8552cd3`, `b8b4180`, [errors](docs/contract/errors.md)).
+10. Key routes check their input. A new key must be 32 to 256 visible ASCII characters. Registering a key again with another `principal` or `role` answers `409 key_conflict`, and an unknown venue answers `404`, where both answered success. `GET`, `POST` and `DELETE /v1/auth/keys` need an `admin` key with the all-venues grant `*` (C81, entries under Changed and Security).
+11. Floor item routes answer `400 invalid_request` for bad input, and `404 floor_item_not_found` for an unknown item, where they answered `500` or success (C80).
+12. Guest erasure needs the `admin` role ([ADR-0019](docs/adr/0019-erasure-admin-only.md)). Removing a member revokes the API keys that person made in the venue, and their sessions when no membership remains ([ADR-0011](docs/adr/0011-member-removal-revocation.md), C32).
+13. `notificationsEnabled` reads the effective value. An integrator that sends its own guest email should write `notificationsChoice` `off`, or the guest gets two emails once an admin confirms (C115, [ADR-0041](docs/adr/0041-guest-emails-on-by-default.md)).
+14. New error codes a client with a closed list must handle: `beyond_booking_horizon`, `date_blocked`, `guest_booking_limit`, `booking_declined`, `venue_busy`, `venue_not_accepting`, `reservation_changed`, `table_not_found`, `floor_item_not_found`, `key_conflict`, `privacy_notice_required`, `email_identity_changed`, `online_booking_incomplete`, `online_booking_limit`, `public_profile_incomplete`, `self_service_link_invalid`, `self_service_closed`, `waitlist_unavailable`, `blocklist_entry_not_found` and `blocklist_limit_reached`. The reasons of `GET /availability/explain` add `venue_not_accepting`, `beyond_booking_horizon`, `date_blocked` and `guest_booking_limit`. The venue audit log adds the actions `retention_changed` and `email_identity_confirmed`. Every error body carries `retryable` ([errors](docs/contract/errors.md), C34, C111).
+
+Checked and not a break: no route and no response field of the 0.1.0 `openapi.yaml` is removed, and no header became required. `PUT /config` and erasure no longer list `Idempotency-Key`, which they never read.
+
+Check upcoming bookings at times after midnight: the staff app and MCP 0.3.0 could store them on the night before (entries under Fixed).
+
+**Contract version.** `info.version` of `openapi.yaml` goes from `0.1.0` to `0.8.0`. `GET /v1/venues/{venueId}/config` reads it as `contractVersion`, with `capabilities` that say which rules the instance holds to.
+
+**Hosted demo.** The hosted demo runs `main` continuously. A tag is a snapshot of the code, not a deployment.
+
 ### Added
 
 - The hosted demo shows a guest's late notice ([ADR-0043](docs/adr/0043-guest-running-late.md), [ADR-0022](docs/adr/0022-hosted-demo-sandbox.md)). A sandbox built from now on, like `pnpm demo:seed`, has two `booked` reservations of invented guests with a notice: tomorrow's 14:30 says 15 minutes and is unseen, and the 13:30 three nights ahead says 10 minutes and is acknowledged. They are bookings the template already planned, so a sandbox holds no extra rows and the caps are unchanged. The notices go through the engine, so a template outside 1 to 30 minutes fails the build. `pnpm demo:seed` writes them unseen, since an API key cannot acknowledge. A sandbox that already exists is not changed. Instances without `DEMO_MODE=1` do not change.
