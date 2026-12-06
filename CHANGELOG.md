@@ -18,6 +18,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ### Changed
 
+- The Online booking card of the staff app lists all seven widget languages in the hosted demo, as on any instance (ADR-0022, amendment of 2026-12-06). Before, a demo owner could pick only Spanish or English, although a diner could arrive in another language.
 - The hosted demo offers all seven languages, `es`, `en`, `ca`, `fr`, `de`, `it` and `pt`, where it offered only `es` and `en` ([ADR-0022](docs/adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-06). A language ships when its catalog passes the parity test and the translation is checked as faithful. A native review improves it and no longer gates it, and no per-language legal review is needed ([ADR-0024](docs/adr/0024-guest-email-language.md), amendment of 2026-12-06). Guest emails stay in Spanish, the only email catalog.
 - The hosted demo's cap of 150 reservations per sandbox counts only `booked` and `seated` ones, and a new ceiling of 2000 reservations of any status bounds each sandbox (`DEMO_MAX_RESERVATION_ROWS`). The guest cap goes from 100 to 300. Both reservation caps and the guest cap answer `409 demo_limit_reached` with a `kind`, where they answered `409 guest_booking_limit` ([ADR-0022](docs/adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-05).
 - Choosing another venue in the staff app now draws its screen from scratch, so something typed on one venue's screen cannot be saved to another.

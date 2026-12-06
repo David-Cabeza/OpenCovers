@@ -880,16 +880,16 @@ describe("OnlineBookingCard widget language", () => {
     expect(await options()).toEqual(["es", "en", "ca", "fr", "de", "it", "pt"]);
   });
 
-  it("lists only Spanish and English in the hosted demo", async () => {
+  it("lists all seven languages in the hosted demo too", async () => {
     setup({}, { "GET /api/demo/status": { body: { enabled: true, googleEnabled: false } } });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await waitFor(async () => expect(await options()).toEqual(["es", "en"]));
+    expect(await options()).toEqual(["es", "en", "ca", "fr", "de", "it", "pt"]);
   });
 
   it("keeps the waitlist switch usable in the demo too", async () => {
     setup({ waitlistEnabled: true }, { "GET /api/demo/status": { body: { enabled: true, googleEnabled: false } } });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
-    await waitFor(async () => expect(await options()).toEqual(["es", "en"]));
+    await loaded();
     const sw = screen.getByLabelText("Waitlist for full days");
     expect(sw).toBeEnabled();
     expect(sw).toBeChecked();
