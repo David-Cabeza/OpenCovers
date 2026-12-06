@@ -680,3 +680,59 @@ In `es`, in this order:
 `{controllerName}` is the stored `controllerName`, `{controllerContact}` is the contact of C110 as resolved (C115), `{venue}` is the venue's name and `{privacyNoticeUrl}` the stored URL. A block whose field is null is left out. Block 1 needs `controllerName` and, when only the contact is null, reads `Responsable de tus datos: {controllerName}.`; block 5 needs block 1 with its contact, so it needs `controllerName` and the contact, because it points to the contact above; block 6 needs the URL; block 2 reads its variant for a missing venue name. Blocks 3, 4 and 7 are always there. Block 2 replaces the line that said why the guest gets the email. The credit of block 7 is the one the footer has today: its text and link do not change, and it stays the only mention of OpenCovers in the footer.
 
 The footer holds no guest name, note or other typed text (C61), no marketing, and no link beyond the notice URL and the credit. An email sent under a venue with every field set and one with none are both sent, the second with blocks 2, 3, 4 and 7. The footer does not change which emails are sent, the once-per-reservation, kind and version rule, or the limits of C51 and C61. The venue's data are never mixed with another venue's.
+
+## C117. A venue admin uploads a logo and reads it back
+
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP until the engine holds to it.
+
+`PUT /v1/venues/{venueId}/online-booking/logo` with `Content-Type` `image/png` or `image/jpeg`, the raw bytes as the body and an `Idempotency-Key` stores one logo for the venue and answers `200` with `{ "logo" }`. `GET /v1/venues/{venueId}/online-booking` then reads `logo`: `url`, `version`, `contentType`, `width`, `height`, `byteSize`, `sha256` and `source` (`upload`). Before any upload, and after a removal, `logo` is null. The `sha256` is the digest of the stored bytes, which are the bytes after C118 removed their metadata, and `url` is the public address of C120 built from it.
+
+The first upload is `version` 1. The same stored bytes sent again, under the same key or a new one, answer `200` with the same `logo` and change nothing: no new version and no write. A repeat with the same `Idempotency-Key` returns the first answer. A different image raises `version` by one. A key used for another kind of write or another target fails with `invalid_request`, as for every write of the contract. `PUT /online-booking` ignores `logo` and `logoUpload` in its body, and a save of the theme never changes the logo.
+
+## C118. The engine checks the image by its bytes and strips its metadata
+
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+
+The type comes from the bytes: the PNG signature or `FF D8 FF` for a JPEG. The `Content-Type` of the request must be `image/png` or `image/jpeg` and must agree with the bytes. The width and height are read from the `IHDR` chunk of a PNG and the start-of-frame marker of a JPEG. Each failure stores nothing and changes no version:
+
+- A body over 204,800 bytes fails with `logo_too_large`, `413`, even when it is also over the general body limit of the API.
+- Another type (SVG, WebP, GIF, an empty body), a header that does not agree with the bytes, and a file that is cut off, has a bad chunk or marker, or has no image data, fail with `logo_unsupported_type`, `415`.
+- A width or height under 64 or over 1024 fails with `logo_bad_dimensions`, `422`.
+
+What is stored holds no metadata. A PNG keeps `IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND` and the colour chunks `gAMA`, `cHRM`, `sRGB` and `sBIT`, and drops every other chunk, `tEXt`, `iTXt`, `zTXt`, `eXIf`, `tIME` and `iCCP` included. A JPEG keeps the image segments, `APP0` and `APP14` (the colour transform), and drops `APP1` to `APP13`, `APP15` and `COM`, so a photo's GPS position, author and camera are gone. Bytes after the end of the image (`IEND` or `EOI`) are dropped. The engine does not decode or re-encode the pixels. A test sends a file with each dropped part and reads that the stored bytes hold none of them and still decode to the same size.
+
+## C119. Who can upload, and where
+
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+
+Only a staff session of a venue admin writes the logo, with `PUT` or `DELETE`. A staff session of another role fails with `forbidden`. An API key of any role, an `admin` key included, fails with `forbidden` and stores nothing. No MCP tool uploads or removes a logo, and `docs/contract/mcp.md` lists none. A request for another venue fails with `venue_not_found`, as C4 says for every venue route. A staff-session write with an untrusted `Origin` fails as for the other staff writes.
+
+`GET /online-booking` reads `logoUpload`: `uploadAvailable`, `unavailableReason`, `maxBytes` (204800), `minPixels` (64), `maxPixels` (1024), `types` (`image/png`, `image/jpeg`) and `reportContact`. `uploadAvailable` is false, and `unavailableReason` says why, when:
+
+- the instance runs the hosted demo (`DEMO_MODE=1`): `demo`. A demo sandbox shows only the logo of its template, and the API refuses the upload;
+- the instance has no widget host, so no public address can be built: `no_widget_host`;
+- the operator set no `LOGO_TAKEDOWN_CONTACT`, so there is no way to report content: `no_report_contact`.
+
+While it is false, `PUT` fails with `logo_upload_unavailable`, `409`, and stores nothing. `DELETE` still works. The demo refusal holds for a sandbox owner too, and for any value of the other settings. A venue is limited to 20 writes of the logo an hour, accepted or refused, and the 21st fails with `rate_limited`, `429`, with `Retry-After`.
+
+## C120. The public address serves the image and follows a replacement
+
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+
+`GET /w/logo/{publicId}/{sha256}.{png|jpg}` on the widget host answers the stored bytes with the stored `Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: cross-origin`, `Referrer-Policy: no-referrer` and `Cache-Control: public, max-age=31536000, immutable`. It sets no cookie and needs no credentials. `publicId` is random, stable for the venue, and not derived from the venue id, and no answer of this route holds the venue id, the venue's name or any booking.
+
+When the hash is not the current one and the venue has a logo, the answer is `302` to the current address, with a short `Cache-Control`. When the venue has no logo (never uploaded, removed by the venue, or removed by an operator), when the extension does not match the stored type, and when `publicId` is unknown, the answer is `404`, and it is the same `404` for each of them. On the staff host, and on an instance without `WIDGET_ADDRESS`, the route is not served. The route has its own limit `logo_read` and does not use `public_read`. A hosted demo sandbox that was reset or expired answers `404` for its old address.
+
+## C121. The effective logo, the replacement and the removal
+
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+
+The effective logo of a venue is its uploaded logo when it has one, else a valid `theme.logoUrl`, else none. `GET /public/{bookingKey}` fills `theme.logoUrl` with the effective address, so the widget needs no change. `GET /online-booking` still reads `theme.logoUrl` as the venue stored it. A guest email that shows a logo uses the same effective address, as an absolute `https` URL on the widget origin for an upload. A send reads it when the email is built, so the email holds the address that was current then. An instance without a widget origin uses `theme.logoUrl` only.
+
+`DELETE /v1/venues/{venueId}/online-booking/logo` with an `Idempotency-Key` deletes the stored bytes at once and answers `200` with `{ "logo": null, "version" }`. The version rises by one, and a later upload continues from it, so a version is never reused. A `DELETE` on a venue with no uploaded logo answers `200` and changes nothing. After it, the effective logo is `theme.logoUrl` again, or none. Deleting the venue deletes its logo with it. The erasure of a guest (`POST /erasure`) does not touch the logo, because it is data of the venue and not of a guest.
+
+## C122. An operator removes a logo by its public id
+
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+
+The operator command `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID` deletes the stored bytes of the logo with that `publicId`. It needs database access and no HTTP route and no key. After it, the public address answers `404` (C120), the venue reads `logo` null, its `version` rose by one, and the effective logo is `theme.logoUrl` or none. A `publicId` that does not exist, or whose logo is already gone, makes the command exit with a non-zero code and change nothing. Running it twice is safe. It prints the `publicId` and the outcome, and no venue name, id or contact. The command does not stop the venue from uploading again.
