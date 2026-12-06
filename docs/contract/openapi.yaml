@@ -95,10 +95,11 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. Guest email by default (ADR-0041,
-    C115 and C116) is planned this way.
+    C115 and C116) and the venue logo upload (ADR-0042, C117 to C122) are
+    planned this way.
 
-    Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
-    and `/r`, which are served at the root of the widget origin.
+    Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
+    `/w/logo/{publicId}/{file}` and `/r`, which are served at the root of the widget origin.
 
     The routes under `/public/` are the guest-facing booking channel. They
     need no credentials, read no cookie or session, and are not exposed
@@ -3029,6 +3030,135 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /venues/{venueId}/online-booking/logo:
+    put:
+      operationId: venue.setLogo
+      summary: Upload the venue's logo
+      description: |
+        Specified, not built (C117 to C122, ADR-0042). The body is the image
+        itself: `Content-Type` `image/png` or `image/jpeg` and the raw bytes,
+        no JSON and no base64. Only a staff session of a venue admin may call
+        it. An API key of any role, an `admin` key included, fails with
+        `forbidden` and stores nothing, and no MCP tool calls it.
+
+        The engine decides the type from the bytes, never from the header,
+        and the header must agree with them. It checks the limits in
+        `logoUpload` (at most 200 KB, 64 to 1024 pixels on each side, PNG or
+        JPEG), refuses a file it cannot read as a whole image, and stores the
+        image with its metadata removed (C118). What it stores is what
+        `logo` describes and what the public route serves.
+
+        `Idempotency-Key` is required, scoped to the venue like every write
+        of the contract (CLAUDE.md, ADR-0029). A repeat with the same key
+        returns the first answer. The same bytes sent under a new key hash to
+        the stored `sha256` and change nothing: no new `version` and no new
+        row. Any other image replaces the logo and raises `logo.version` by
+        one. The version never goes back, not even after `DELETE`. There is
+        no `If-Match`: the last accepted write wins, and each is a version.
+        `PUT /online-booking` carries neither an idempotency key nor a
+        version in the code today, although this document lists the header
+        there. The logo does not copy that gap.
+
+        A venue's `theme.logoUrl` stays valid. The uploaded logo wins while
+        it exists, and the widget and the guest emails read the effective
+        URL (C121).
+
+        A call while `logoUpload.uploadAvailable` is false fails with
+        `logo_upload_unavailable`, `409`, and stores nothing. A hosted demo
+        sandbox always reads false, and shows only the logo of its template.
+        More than 20 accepted or refused calls per venue in an hour fail with
+        `429` and `rate_limited`. A body over 200 KB fails with
+        `logo_too_large` even when it is over the general body limit.
+        See docs/adr/0042-venue-logo-upload.md.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: { type: string, format: binary }
+          image/jpeg:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The logo as stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [logo]
+                properties:
+                  logo: { $ref: "#/components/schemas/VenueLogo" }
+        "409":
+          description: |
+            `logo_upload_unavailable`: this instance does not take uploads
+            (C119).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: "`logo_too_large`: the body is over 200 KB."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415":
+          description: |
+            `logo_unsupported_type`: not a PNG or a JPEG by its bytes, a
+            header that disagrees with them, or a file that is cut off or
+            malformed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: |
+            `logo_bad_dimensions`: under 64 or over 1024 pixels on a side.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C117, C118, C119, C121]
+        adr: docs/adr/0042-venue-logo-upload.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
+          Read `logoUpload.uploadAvailable` first.
+    delete:
+      operationId: venue.removeLogo
+      summary: Remove the venue's uploaded logo
+      description: |
+        Specified, not built (C121, ADR-0042). Same callers as `PUT`: only a
+        staff session of a venue admin, no key and no MCP tool. It deletes
+        the stored bytes at once. `Idempotency-Key` is required. A venue with
+        no uploaded logo answers `200` and changes nothing. Otherwise the
+        version rises by one and `logo` reads null from then on. The public
+        URL of the removed logo, in an email already sent, answers `404`
+        (C120). `theme.logoUrl`, when the venue set one, is the effective
+        logo again. `DELETE` works while uploads are unavailable, so a venue
+        can always take its image down.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      responses:
+        "200":
+          description: The logo is gone. `version` is the one after this call.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [logo, version]
+                properties:
+                  logo: { type: object, nullable: true, description: Always null. }
+                  version: { type: integer, minimum: 0 }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C121]
+        adr: docs/adr/0042-venue-logo-upload.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
+
   /venues/{venueId}/online-booking/rotate-key:
     post:
       operationId: venue.rotateBookingKey
@@ -3962,6 +4092,74 @@ paths:
           content:
             text/html:
               schema: { type: string }
+
+  /w/logo/{publicId}/{file}:
+    servers:
+      - url: /
+        description: The widget origin (`WIDGET_ADDRESS`), not under `/v1`.
+    get:
+      operationId: widget.logo
+      summary: A venue's uploaded logo, as an image
+      description: |
+        Specified, not built (C120, ADR-0042). Not JSON. `file` is the
+        SHA-256 of the stored bytes in lower-case hexadecimal, a dot, and
+        `png` or `jpg`. `publicId` is a random value that is stable for the
+        venue and says nothing about the venue id. The URL is the one
+        `logo.url` returns, and the one a guest email holds.
+
+        Served only from the `WIDGET_ADDRESS` host, never from the staff
+        app's host, and not at all by a production API without
+        `WIDGET_ADDRESS`. It needs no credentials, reads no cookie and sets
+        none. It is not under `/public/` and does not share the
+        `public_read` limit, because mail image proxies fetch from shared
+        addresses. It has its own limit, `logo_read`.
+
+        The current hash answers `200` with the stored bytes. The headers are
+        fixed: `Content-Type` from the stored row, never from the request,
+        `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+        default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy:
+        cross-origin`, `Referrer-Policy: no-referrer`, and `Cache-Control:
+        public, max-age=31536000, immutable`. A request whose extension does
+        not match the stored type, or whose `publicId` is unknown, answers
+        `404`.
+
+        A hash that is not the current one, for a `publicId` whose venue has
+        a logo, answers `302` to the current URL with a short `Cache-Control`,
+        so an email sent before a replacement shows the new logo. When the
+        venue has removed its logo, or an operator removed it, the answer is
+        `404` with no body that names the venue, and so it is for any
+        `publicId` that never existed. A hosted demo sandbox that was reset
+        or expired answers `404`.
+      security: []
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: file
+          in: path
+          required: true
+          schema: { type: string, example: "0123abcd.png" }
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "302":
+          description: The venue replaced its logo. Follows to the current URL.
+          headers:
+            Location:
+              schema: { type: string }
+        "404":
+          description: No such logo, or it was removed.
+      x-planned:
+        cases: [C120]
+        adr: docs/adr/0042-venue-logo-upload.md
+        description: |
+          Not built. No engine serves this route yet.
 
   /r:
     servers:
@@ -6181,6 +6379,10 @@ components:
             https only, with a host, no credentials and no whitespace or
             control characters. The widget shows it as an image with no
             referrer, and the guest's browser fetches it from that address.
+            A venue that uploaded a logo (C117) has that logo win: the public
+            answer fills this field with the address of the upload (C121),
+            and the stored value read through `/online-booking` does not
+            change.
 
     ThemeColors:
       type: object
@@ -6431,6 +6633,97 @@ components:
             (`PublicConfig.waitlistEnabled` false). Turning it off stops new
             joins only: entries already made and their leave links keep
             working.
+
+        logo:
+          allOf:
+            - $ref: "#/components/schemas/VenueLogo"
+          nullable: true
+          readOnly: true
+          description: |
+            The venue's uploaded logo, or null when it has none (C117). Read
+            only: a `PUT /online-booking` ignores it, and the logo changes
+            only through `PUT` and `DELETE` on `/online-booking/logo`. It
+            sits next to `theme.logoUrl`, which still holds the URL the venue
+            typed, so a save of the theme never stores the URL of an upload.
+          x-planned:
+            cases: [C117]
+            adr: docs/adr/0042-venue-logo-upload.md
+            description: Not built. No engine returns `logo` yet.
+        logoUpload:
+          type: object
+          readOnly: true
+          required: [uploadAvailable, maxBytes, minPixels, maxPixels, types, unavailableReason, reportContact]
+          description: |
+            What the staff app needs to offer the upload and to check a file
+            before it sends it (C119). The same for every venue of the
+            instance.
+          properties:
+            uploadAvailable:
+              type: boolean
+              description: |
+                False in a hosted demo sandbox, on an instance without a
+                widget host (`WIDGET_ADDRESS`) and on one without a contact
+                for content notices (`LOGO_TAKEDOWN_CONTACT`). `PUT` then
+                fails with `logo_upload_unavailable`. `DELETE` still works.
+            unavailableReason:
+              type: string
+              nullable: true
+              enum: [demo, no_widget_host, no_report_contact, null]
+              description: Null when `uploadAvailable` is true.
+            maxBytes: { type: integer, example: 204800 }
+            minPixels: { type: integer, example: 64 }
+            maxPixels: { type: integer, example: 1024 }
+            types:
+              type: array
+              items: { type: string, enum: [image/png, image/jpeg] }
+            reportContact:
+              type: string
+              nullable: true
+              description: |
+                The value of `LOGO_TAKEDOWN_CONTACT`, where anyone can report
+                content, or null when the operator set none. The staff app
+                may show it next to the upload. It is read with an admin
+                session, so it is not on any public route.
+          x-planned:
+            cases: [C119]
+            adr: docs/adr/0042-venue-logo-upload.md
+            description: Not built. No engine returns `logoUpload` yet.
+
+    VenueLogo:
+      type: object
+      required: [url, version, contentType, width, height, byteSize, sha256, source]
+      description: |
+        The logo a venue uploaded, as stored after the engine removed its
+        metadata (C117, ADR-0042).
+      properties:
+        url:
+          type: string
+          format: uri
+          description: |
+            The public address of the image on the widget origin, built from
+            the stored hash. It changes when the image changes. An email
+            sent earlier keeps its old address, which redirects (C120).
+        version:
+          type: integer
+          minimum: 1
+          description: Rises by one at each stored change and never goes back.
+        contentType: { type: string, enum: [image/png, image/jpeg] }
+        width: { type: integer, minimum: 64, maximum: 1024 }
+        height: { type: integer, minimum: 64, maximum: 1024 }
+        byteSize: { type: integer, maximum: 204800 }
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        source:
+          type: string
+          enum: [upload]
+          description: |
+            Always `upload`. A logo that comes from `theme.logoUrl` is not
+            described here.
+      x-planned:
+        cases: [C117]
+        adr: docs/adr/0042-venue-logo-upload.md
+        description: Not built.
 
     OnlineBookingUpdate:
       type: object

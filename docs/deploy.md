@@ -91,6 +91,20 @@ Upgrading an existing stack: nothing changes until you set `WIDGET_ADDRESS`. The
 
 In local development there is no second origin. The staff app's dev server proxies `/w/*` and `/r` to the API, the widget opens at `http://localhost:5173/w/BOOKING_KEY`, and its confirmation links to `http://localhost:5173/r#TOKEN`. `pnpm dev` rebuilds the widget on change.
 
+## Venue logo
+
+Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and not built yet: the engine does not take an upload until its steps land. This section says what an operator will have to set.
+
+A venue admin will upload a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
+
+Your instance hosts images that venues choose, under your domain, so you take notices about them:
+
+1. Set `LOGO_TAKEDOWN_CONTACT` in `.env.prod` to the address where people report content, such as a mailbox you read. Never write it in the repository. Without it, or without `WIDGET_ADDRESS`, the API takes no upload (`logoUpload.uploadAvailable` is false) and the staff app hides the upload. A venue can still delete a logo.
+2. Serve the images from the widget host. The route `/w/logo/...` is under the `/w/*` that Caddy already forwards, so the `Caddyfile` does not change.
+3. To take a logo down, run `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID`, or the same command inside the API container. `PUBLIC_ID` is the first segment after `/w/logo/` in the image address that was reported. The command deletes the stored bytes, and the address then answers `404`. It prints no venue name or contact. It exits with an error when the id does not exist.
+
+The hosted demo takes no logo upload. `DEMO_MODE=1` makes `PUT` fail with `logo_upload_unavailable` and `uploadAvailable` read false, whatever else is set, and a sandbox shows only the logo of its template.
+
 ## Sign-up control
 
 `SIGNUP` decides who can create an account. The API enforces it, so it holds for every client of `/api/auth/*`.
@@ -464,4 +478,5 @@ The API reads these variables regardless of host:
 | `PUBLIC_POW_DIFFICULTY` | no | Proof-of-work bits for a public booking, 0 to 32. Default `12`. `0` turns the proof of work off and keeps the signed challenge. The API logs the effective difficulty at startup, and a warning when it is `0` with `NODE_ENV=production`. See ADR-0017. |
 | `PUBLIC_CHALLENGE_SECRET` | no | Signs the public form challenge, at least 32 characters. Default: a random key per process, which is enough for one API process. Set it when several serve the widget. With `NODE_ENV=production` and no value, the API logs a warning at startup. |
 | `WIDGET_ADDRESS` | no | The booking widget's host, such as `book.example.com`. Caddy and the API both read it. Unset, a production API serves no widget page. It must not share the staff app's host name. See Booking widget. |
+| `LOGO_TAKEDOWN_CONTACT` | no | Where anyone can report an uploaded logo, an email address or a page address. Specified in ADR-0042, not read yet. When built, an instance without it, or without `WIDGET_ADDRESS`, takes no logo upload. Never commit its value. See Venue logo. |
 | `WIDGET_DIST` | no | The widget build the API serves. Default: `apps/widget/dist` in the repository, which the image fills. |

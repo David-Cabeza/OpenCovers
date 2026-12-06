@@ -130,3 +130,14 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 The code `email_identity_changed` is specified by [ADR-0041](../adr/0041-guest-emails-on-by-default.md) and C115, and is not built. It is written as a paragraph and not as a list entry because the drift test of `apps/api/test/error-retry-hint.test.ts` compares the list entries of this file and the `ErrorCode` list of `openapi.yaml` with the registry in `apps/api/src/lib/errors.ts`. The step that builds C115 adds it to the registry (`409`, `retryable` false), to the `ErrorCode` list and here as a list entry, and removes this section.
 
 `email_identity_changed`: the digest sent to `POST /venues/{venueId}/config/email-identity` is not the digest of the sender, the controller, the contact and the notice URL stored now, because one of them changed after the caller read it. Read the configuration again, show the new values, then send the new `emailDefault.digest`. `409`. Nothing changed. Not retryable.
+
+The codes `logo_too_large`, `logo_unsupported_type`, `logo_bad_dimensions` and `logo_upload_unavailable` are specified by [ADR-0042](../adr/0042-venue-logo-upload.md) and C117 to C119, and are not built. They are paragraphs for the same reason. The step that builds them adds each to the registry, to the `ErrorCode` list and here as a list entry, and removes this paragraph.
+
+`logo_too_large`: the body of `PUT /venues/{venueId}/online-booking/logo` is over 204,800 bytes, even when it is also over the general body limit. `413`. Nothing was stored. Not retryable: send a smaller file.
+
+`logo_unsupported_type`: the bytes are not a whole PNG or JPEG, or the `Content-Type` does not agree with them. SVG, WebP and GIF are refused. `415`. Nothing was stored. Not retryable.
+
+`logo_bad_dimensions`: the image is under 64 or over 1024 pixels on a side. `422`. Nothing was stored. Not retryable.
+
+`logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, or has no widget host, or no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
+
