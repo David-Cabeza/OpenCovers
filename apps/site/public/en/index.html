@@ -81,8 +81,8 @@
       <nav class="lang" aria-label="Language"><a href="/" hreflang="es" lang="es">Español</a> · English</nav>
       <h1>OpenCovers</h1>
       <p>OpenCovers is an open source reservation engine for restaurants. It handles availability, bookings, tables and a signed event feed. You use it through an HTTP API or an MCP server.</p>
-      <p>The same engine runs a staff app (agenda, availability, floor plan and setup, in Spanish and English) and a booking widget a venue embeds on its own site, in seven languages (five of them machine-assisted and waiting for native review) and a light or dark look.</p>
-      <p class="muted">Status: pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 108 of the 117 conformance cases pass and 9 are partial. Six more are specified and not built yet (the venue logo upload). The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. Not built yet: payments, SMS and WhatsApp, reminders, a guest screen in the staff app and POS adapters. License: Apache-2.0. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
+      <p>The same engine runs a staff app (agenda, availability, floor plan and settings, in Spanish and English) and a booking widget a venue embeds on its own site, in seven languages (five of them machine-assisted and waiting for native review) and a light or dark look.</p>
+      <p class="muted">Status: pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 108 of the 117 conformance cases pass and 9 are partial. Six more are specified and not built yet (the venue logo upload). The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. Guest emails (Spanish only, provisional text with no professional review) go out once a venue's admin confirms the sender and identity. An integration, such as a chat agent or a concierge, can report that a guest is running late (1 to 30 minutes): the agenda shows it and staff mark it as seen, and the engine does not hold or release the table. Not built yet: payments, SMS and WhatsApp, reminders, a guest screen in the staff app and POS adapters. License: Apache-2.0. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
       <p><a href="https://github.com/David-Cabeza/OpenCovers">Source code on GitHub</a></p>
       <!--demo-link-->
 
@@ -102,7 +102,7 @@
       <h2>MCP server</h2>
       <p>The MCP server exposes 21 tools over stdio: <code>reservation.*</code>, <code>waitlist.*</code> and <code>venue.*</code>. It wraps the HTTP API. It is published on npm as <a href="https://www.npmjs.com/package/@opencovers/mcp">@opencovers/mcp</a> and listed in the official MCP registry as <code>io.github.David-Cabeza/opencovers</code>.</p>
       <pre><code>npx -y @opencovers/mcp</code></pre>
-      <p>Create an agent key in the staff app under Setup, API keys. See the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/mcp.md">MCP contract</a> and the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/apps/mcp/README.md">package README</a>.</p>
+      <p>Create an agent key in the staff app under Settings, API keys. See the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/mcp.md">MCP contract</a> and the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/apps/mcp/README.md">package README</a>.</p>
 
       <h2>Run it locally</h2>
       <p>You need Node.js 22.9 or newer, pnpm and Docker.</p>
@@ -112,7 +112,7 @@ docker compose up -d   # PostgreSQL
 pnpm install
 pnpm db:migrate
 pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
-      <p>Open <code>http://localhost:5173</code>, sign up and create a venue.</p>
+      <p>Open <code>http://localhost:5173</code>, sign up and create a venue. A new venue takes no booking from an API key or a guest until an admin turns on <strong>Accepting reservations</strong> under Settings.</p>
 
       <h2>Roadmap 2027</h2>
       <p>The goal for 2027: a restaurant runs a full service on software it can read, host and leave, and anyone can check that it works. Today no restaurant runs on OpenCovers.</p>
