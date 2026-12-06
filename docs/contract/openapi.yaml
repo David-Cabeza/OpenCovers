@@ -48,6 +48,18 @@ info:
     is sent (C112). An instance that reports it says
     `capabilities.reportsMailSender` in `venue.getConfig` (C97).
 
+    Guest email can be on by default (C115, C116, ADR-0041). A venue chooses
+    `notificationsChoice`: `on`, `off` or `default`. Under `default` the
+    engine sends guest email only after the venue has a sender, a
+    `controllerName`, a contact, a `privacyNoticeUrl`, and a confirmation of
+    those values by a staff session of a venue admin. No key and no MCP tool
+    confirms. `emailDefault` in the venue configuration says what is
+    missing. Every guest email carries the first layer of the data
+    protection information (C116). This is specified and not built: see the
+    `x-planned` entries. The version that builds it is `0.7.0`, and this
+    document says `0.6.0` until then, because the engine reports the version
+    of this document in `contractVersion` (C97).
+
     A `date` and a `time` name a wall-clock time in the venue's time zone.
     On a day the clock changes, a time it skips moves forward by the length
     of the gap, and a time that happens twice is the first of the two: the
@@ -82,7 +94,8 @@ info:
     GAP, or PARTIAL when a first step is built, in
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
-    says, so a client must not send it. Nothing is planned this way today.
+    says, so a client must not send it. Guest email by default (ADR-0041,
+    C115 and C116) is planned this way.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
     and `/r`, which are served at the root of the widget origin.
@@ -1050,6 +1063,13 @@ paths:
         replaced. Each change writes one `retention_changed` row to the audit
         log (C111).
 
+        `notificationsChoice` is `on`, `off` or `default`, and a save without
+        it keeps the stored value. `notificationsEnabled` is the effective
+        value. A write that sends the value the venue already reads changes
+        nothing, and another value sets `on` or `off` (C115). Confirming the
+        sender and the identity is not a field: it is
+        `POST /venues/{venueId}/config/email-identity`.
+
         Takes no `Idempotency-Key`. The body replaces the fields it names,
         so a repeat with the same body sets the same configuration.
 
@@ -1086,6 +1106,61 @@ paths:
                         items: { $ref: "#/components/schemas/ConfigWarning" }
         default:
           $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/config/email-identity:
+    post:
+      operationId: venue.confirmEmailIdentity
+      summary: Confirm the sender and the identity that guest email goes out with
+      description: |
+        Records that a person of the venue has read the sender, the
+        controller, the contact and the notice URL that guest email is about
+        to carry, so `notificationsChoice` `default` can send (C115,
+        ADR-0041). Only a staff session of a venue admin may call it. An API
+        key of any role, an `admin` key included, fails with `forbidden`, and
+        no MCP tool calls it.
+
+        The body is `{ "digest" }`, the `emailDefault.digest` the caller
+        read. When it is the digest of the values stored now, the engine
+        stores who confirmed, when, the digest and the version of the fixed
+        text, and writes one `email_identity_confirmed` row to the audit log
+        in the same transaction. A repeat of the same digest answers `200`
+        and changes nothing, and writes no row. When the digest is not the
+        current one the call fails with `409` and the code
+        `email_identity_changed`, not retryable, and writes nothing: read the
+        configuration again and show the new values. A call while `missing`
+        lists anything besides `confirmation` fails with `invalid_request`
+        and writes nothing. Confirming does not change
+        `notificationsChoice`, so a venue that chose `off` still sends
+        nothing.
+
+        Takes no `Idempotency-Key`. `email_identity_changed` is not in the
+        `ErrorCode` list and in `errors.md` yet: the engine's registry adds
+        it when this is built, and until then this text is its definition.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [digest]
+              additionalProperties: false
+              properties:
+                digest: { type: string }
+      responses:
+        "200":
+          description: The venue configuration after the confirmation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VenueConfig" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C115]
+        adr: docs/adr/0041-guest-emails-on-by-default.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/public-profile:
     get:
@@ -5118,6 +5193,7 @@ components:
               guest_blocked,
               guest_unblocked,
               retention_changed,
+              email_identity_confirmed,
             ]
         actorUserId: { type: string, nullable: true }
         targetUserId:
@@ -5441,6 +5517,87 @@ components:
               description: |
                 The configuration reads `mailSender` (C112). The same for
                 every venue of the instance.
+            defaultsGuestEmail:
+              type: boolean
+              description: |
+                The configuration reads and writes `notificationsChoice`,
+                reads `emailDefault`, and the instance sends guest email
+                under `default` once a venue admin confirmed (C115). The
+                same for every venue of the instance. An engine without it
+                sends email only where `notificationsEnabled` is true, and
+                drops `notificationsChoice` from a save without saying so.
+                Not built: no engine says it yet (x-planned, ADR-0041).
+        notificationsEnabled:
+          type: boolean
+          description: |
+            Whether guest email is sent now: the effective value of
+            `notificationsChoice` (C115). Before an engine builds C115 it is
+            the stored switch. A write of the value the venue already reads
+            changes nothing. Any other value sets `notificationsChoice` to
+            `on` or `off`. When a save sends both fields,
+            `notificationsChoice` wins.
+        notificationsChoice:
+          type: string
+          enum: ["on", "off", default]
+          description: |
+            What the venue chose for guest email (C115). `on` sends. `off`
+            sends nothing, and is what an integrator that sends its own guest
+            email writes. `default` sends only when `emailDefault.ready` is
+            true. A venue that never chose reads `default`. An `admin` key and
+            a staff session of an admin write it. Choosing `default` keeps a
+            stored confirmation. Read `capabilities.defaultsGuestEmail`
+            first: an older engine sends no field and drops it from a save.
+          x-planned:
+            cases: [C115]
+            adr: docs/adr/0041-guest-emails-on-by-default.md
+            description: |
+              Not built. Today the engine stores only `notificationsEnabled`,
+              false for a venue that never set it, and ignores
+              `notificationsChoice`. Do not send it yet.
+        emailDefault:
+          type: object
+          readOnly: true
+          description: |
+            Where the venue stands on sending guest email by default (C115).
+            It is computed whatever `notificationsChoice` says. A `PUT`
+            ignores it. It names nobody: who confirmed is in the audit log.
+          required: [ready, missing, confirmedAt, digest]
+          properties:
+            ready:
+              type: boolean
+              description: True when `missing` is empty.
+            missing:
+              type: array
+              description: |
+                What `default` still needs, in this order: `sender` (no Resend
+                key or sender address, as `mailSender` `none` of C112 without
+                its switch), `controllerName`, `controllerContact` (the
+                contact of C110 is null), `privacyNoticeUrl`, `confirmation`
+                (nobody confirmed the values now stored).
+              items:
+                type: string
+                enum: [sender, controllerName, controllerContact, privacyNoticeUrl, confirmation]
+            confirmedAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: |
+                When the last confirmation was recorded, or null if there is
+                none. It is current only while `missing` lacks
+                `confirmation`.
+            digest:
+              type: string
+              description: |
+                The digest of the values now stored: the account kind
+                (`venue` or `instance`), the venue's `fromEmail` as used,
+                `controllerName`, the contact of C110 as resolved and
+                `privacyNoticeUrl`. The instance's own sender is not in it.
+                Send it to `POST /venues/{venueId}/config/email-identity`
+                to confirm. It changes when any of those values changes.
+          x-planned:
+            cases: [C115]
+            adr: docs/adr/0041-guest-emails-on-by-default.md
+            description: Not built. No engine returns `emailDefault` yet.
         mailSender:
           type: string
           readOnly: true

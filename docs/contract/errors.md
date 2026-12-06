@@ -124,3 +124,9 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 
 - `blocklist_entry_not_found`: the blocklist entry does not exist, or belongs to another venue. Indistinguishable from not found. `404`. Not retryable.
 - `blocklist_limit_reached`: the add would take the venue past 10,000 blocklist entries, so nothing was added. `409`. Not retryable.
+
+## Specified, not in the registry yet
+
+The code `email_identity_changed` is specified by [ADR-0041](../adr/0041-guest-emails-on-by-default.md) and C115, and is not built. It is written as a paragraph and not as a list entry because the drift test of `apps/api/test/error-retry-hint.test.ts` compares the list entries of this file and the `ErrorCode` list of `openapi.yaml` with the registry in `apps/api/src/lib/errors.ts`. The step that builds C115 adds it to the registry (`409`, `retryable` false), to the `ErrorCode` list and here as a list entry, and removes this section.
+
+`email_identity_changed`: the digest sent to `POST /venues/{venueId}/config/email-identity` is not the digest of the sender, the controller, the contact and the notice URL stored now, because one of them changed after the caller read it. Read the configuration again, show the new values, then send the new `emailDefault.digest`. `409`. Nothing changed. Not retryable.
