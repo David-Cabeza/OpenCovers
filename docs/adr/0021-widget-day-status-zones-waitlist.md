@@ -4,7 +4,7 @@
 - Date: 2026-11-19
 - Deciders: David Cabeza
 
-Built so far: stages 1 to 12 of section 7. The public waitlist ships off by default, with provisional wording until the legal review (Q11). The record proposed these features so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow, in that order. It extends [ADR-0017](0017-booking-widget-and-self-service-link.md) and changes some of its rules, listed under Consequences. Open questions for the owner are marked `Q1` to `Q11`.
+Built so far: stages 1 to 12 of section 7. The public waitlist ships off by default, with provisional wording (Q11 no longer waits on a review, see the amendment of 2026-12-06). The record proposed these features so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow, in that order. It extends [ADR-0017](0017-booking-widget-and-self-service-link.md) and changes some of its rules, listed under Consequences. Open questions for the owner are marked `Q1` to `Q11`.
 
 ## Decisions at a glance
 
@@ -50,7 +50,7 @@ Next free conformance id when this record was written: the highest case in `conf
 - **The design rules hold.** One transaction decides availability and booking. The exclusion constraint decides overlap. Every write carries an idempotency key. A booking key reaches one venue. Minimum guest data. Contract and conformance first.
 - **No second check.** A read that predicts a booking must call the same reason functions as the create, so they agree by construction.
 - **Simple by default.** A venue that changes nothing sees today's widget, plus the strip.
-- **No legal text from us.** Notice and consent wording wait for the legal review (ADR-0017 stages 8 and 11, REQ-N4).
+- **No legal text from us.** The engine writes no notice and no consent wording (ADR-0017 stages 8 and 11, REQ-N4). Amended 2026-12-06: nothing waits for a professional review.
 
 ## 1. Day status
 
@@ -276,9 +276,9 @@ Facts only. The status stays Proposed until the owner accepts the record.
 
 - **Q7 (waitlist caps) is built as the proposed default.** The caps are constants: 2 open public entries per contact, 1 per contact per date, 50 per date per venue.
 - **Q8 (booking from an entry) is built as the proposed default.** There is no `booked` status. Staff book with the staff create and then cancel the entry.
-- **Q1 (range of `/days`) and Q11 (legal review) remain open.**
+- **Q1 (range of `/days`) remains open.** Q11 is closed by the amendment of 2026-12-06.
 - **Stage 12 shipped** (`WaitlistJoin.tsx`, `WaitlistPage.tsx`, the date, window and source on the staff waitlist).
-- **The public waitlist is off by default** (`waitlistEnabled: false`). A venue turns it on in Setup. The consent label and the join email text stay provisional until Q11.
+- **The public waitlist is off by default** (`waitlistEnabled: false`). A venue turns it on in Setup. The join email text stays provisional (no professional review).
 
 ## Amendment 2026-11-30: starts after midnight
 
@@ -301,3 +301,13 @@ The owner approved online booking of the starts after midnight on 2026-11-30. Th
 [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md) amends section 3, Q9 and Q11. `emailConsent` may be absent or `true`; any other value is refused. `consent_at` is stored only for `true`. The widget still shows the required box until a later change. Never pre-tick stays.
 
 Both later changes are made: the widget shows no box, and a new hosted demo sandbox has the waitlist on ([ADR-0022](0022-hosted-demo-sandbox.md), amendment of 2026-12-04). This replaces what the stage 12 row of section 6 says about the box and the demo template.
+
+## Amendment 2026-12-06: Q11 closes, and no review gates the text
+
+The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned. No lawyer was consulted. Q11 is closed in this way:
+
+- **Notice link placement.** The widget shows the first layer before the send button, and the notice link when the venue has one ([ADR-0036](0036-the-guest-is-told-who-the-controller-is.md)). Online booking cannot be turned on without `privacyNoticeUrl`.
+- **Consent wording.** The join asks for none ([ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md)).
+- **Pre-ticked boxes.** Never pre-tick stays as the project's design rule. It is not a legal conclusion.
+- **The join email text** stays provisional: written from the law and the AEPD guidance, with no professional review. The venue is responsible for what it sends. The venue that turns the waitlist on owns the choice.
+- The hosted demo's text is the project's own reading, as [`docs/legal-review-waitlist.md`](../legal-review-waitlist.md) says.

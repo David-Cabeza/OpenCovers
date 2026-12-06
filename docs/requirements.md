@@ -162,7 +162,7 @@ Acceptance: turning on without an address fails, clearing the address while on f
 
 ### REQ-N2 Confirmation and reminder
 
-A confirmation and a reminder are sent one time per reservation id and version. They are off per venue until the text and the basis pass legal review.
+A confirmation and a reminder are sent one time per reservation id and version. They are off per venue until the venue turns them on. The texts are provisional: written from the law and the AEPD guidance, with no professional review. The venue is responsible for what it sends.
 
 Acceptance: a retry never sends a second message for the same id and version, and a modification sends one new confirmation.
 
@@ -178,7 +178,7 @@ Each reservation records whether the guest allows being contacted after the visi
 
 Acceptance: a reservation created without consent reads back `unknown`. A create with `granted` reads back `granted` with a recorded time. A modify that changes consent bumps the version once and emits one `modified` event, and the same value changes nothing. Erasure leaves `unknown` and no recorded time.
 
-The legal basis and the consent text shown to guests are pending review. This requirement defines the stored signal only.
+The engine shows no consent text of its own. This requirement defines the stored signal only. A venue or an integration that asks for consent writes its own text and answers for it.
 
 ### REQ-N5 Per-reservation guest rating
 
