@@ -168,7 +168,7 @@ function legalFooter(locale: string, venue: EmailVenue | undefined, about: "book
     why: name ? message(locale, why, { venue: name }) : message(locale, `${why}NoVenue` as EmailMessageId),
     use: message(locale, "footer.use"),
     rights: message(locale, "footer.rights"),
-    ...(contact ? { objection: message(locale, "footer.object") } : {}),
+    ...(controllerName && contact ? { objection: message(locale, "footer.object") } : {}),
     ...(privacyNoticeUrl
       ? { more: { prefix: message(locale, "footer.more", { privacyNoticeUrl: "" }), url: privacyNoticeUrl } }
       : {}),

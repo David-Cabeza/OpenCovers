@@ -81,7 +81,7 @@ describe.each(kinds)("C116 footer in %s", (_name, about, build) => {
   it("leaves out the block of each field that is missing", () => {
     const noName = tail(build(venueWith({ ...all, controllerName: null })));
     expect(noName).not.toContain("Responsable de tus datos");
-    expect(noName).toContain(OBJECT);
+    expect(noName).not.toContain(OBJECT);
     expect(noName).toContain("Más información:");
 
     const noContact = build(venueWith({ ...all, controllerContact: null }));
@@ -89,6 +89,11 @@ describe.each(kinds)("C116 footer in %s", (_name, about, build) => {
     expect(tail(noContact)).not.toContain("Contacto:");
     expect(tail(noContact)).not.toContain("Si el tratamiento");
     expect(noContact.html).not.toContain("Si el tratamiento");
+
+    const noNameWithContact = build(venueWith({ ...all, controllerName: null }));
+    expect(tail(noNameWithContact)).not.toContain("arriba");
+    expect(noNameWithContact.html).not.toContain("arriba");
+    expect(tail(noNameWithContact)).not.toContain("Si el tratamiento");
 
     const noUrl = build(venueWith({ ...all, privacyNoticeUrl: null }));
     expect(tail(noUrl)).not.toContain("Más información");
