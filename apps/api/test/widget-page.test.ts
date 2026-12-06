@@ -163,17 +163,18 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect(await lang(en.key, "?lang=es")).toBe("es");
   });
 
-  it("in the demo offers only es and en, and falls back to the venue's language for the rest", async () => {
+  it("in the demo offers all seven languages, and falls back to the venue's language for an unknown code", async () => {
     const es = await makeVenue();
     vi.stubEnv("DEMO_MODE", "1");
     try {
       const lang = async (query: string) => /<html lang="([^"]*)">/.exec(await (await page(`${es.key}${query}`)).text())?.[1];
       expect(await lang("?lang=en")).toBe("en");
-      expect(await lang("?lang=ca")).toBe("es");
-      expect(await lang("?lang=pt")).toBe("es");
+      expect(await lang("?lang=ca")).toBe("ca");
+      expect(await lang("?lang=pt")).toBe("pt");
+      expect(await lang("?lang=xx")).toBe("es");
       for (const path of ["/r", "/r/waitlist"]) {
         const html = await (await app.request(`${path}?lang=fr`)).text();
-        expect(html).toContain('<html lang="es">');
+        expect(html).toContain('<html lang="fr">');
       }
     } finally {
       vi.unstubAllEnvs();

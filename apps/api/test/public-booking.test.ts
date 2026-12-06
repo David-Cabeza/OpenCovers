@@ -711,11 +711,12 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
     expect(await stored(publicId)).toBeNull();
   });
 
-  it("in the demo refuses the five unreviewed codes and still takes es and en", async () => {
+  it("in the demo takes all seven codes and still refuses others (ADR-0022, amendment of 2026-12-06)", async () => {
     const v = await makeVenue({ seats: [4, 4] });
     vi.stubEnv("DEMO_MODE", "1");
     try {
-      expect((await publicCreate(v, { locale: "ca", guest: { name: "Ana", contact: newContact() } })).res.status).toBe(400);
+      expect((await publicCreate(v, { locale: "xx", guest: { name: "Ana", contact: newContact() } })).res.status).toBe(400);
+      expect((await publicCreate(v, { locale: "ca", guest: { name: "Ana", contact: newContact() } })).res.status).toBe(200);
       expect((await publicCreate(v, { locale: "en", guest: { name: "Ana", contact: newContact() } })).res.status).toBe(200);
     } finally {
       vi.unstubAllEnvs();

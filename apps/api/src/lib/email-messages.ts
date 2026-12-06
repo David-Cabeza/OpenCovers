@@ -1,7 +1,8 @@
-// The text of the emails the engine sends a guest (ADR-0024, stage 2). One catalog per locale, and only
-// locales a native speaker reviewed ship (ADR-0024 Q3): the others are added later, one small PR each, by adding
-// an entry to `EMAIL_CATALOGS`. Every catalog has the same ids and the same {slots} as `es`. Emails to the guest
-// carry no guest name and no typed text (C61), and they are plain text.
+// The text of the emails the engine sends a guest (ADR-0024, stage 2). One catalog per locale. A locale ships when
+// its catalog has an entry in `EMAIL_CATALOGS` and passes the parity test (ADR-0024, amendment of 2026-12-06): a
+// native review improves a catalog and does not gate it. Others are added later, one small PR each. Every catalog
+// has the same ids and the same {slots} as `es`. Emails to the guest carry no guest name and no typed text (C61),
+// and they are plain text.
 
 const es = {
   // Words the booking card and the party size share.

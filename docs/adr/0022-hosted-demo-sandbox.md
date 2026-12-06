@@ -153,6 +153,16 @@ The owner approved both changes. An integrator that creates and cancels bookings
 - **The code.** Both reservation caps and the guest cap answer `409 demo_limit_reached`, as the other caps of a sandbox already did, with `kind` `reservations`, `reservationRows` or `guests`. Before, they answered `409 guest_booking_limit`. This changes the code a caller of a demo instance sees on a staff create, a walk-in, a waitlist seat and a widget booking. A self-hosted instance has no sandbox and does not change.
 - **The guest cap goes from 100 to 300,** by the owner's decision. It still counts every guest record, and cancelling a booking frees none.
 
+## Amendment, 2026-12-06: the demo offers all seven languages
+
+This supersedes the language part of the amendment of 2026-11-21. The demo no longer limits itself to `es` and `en`. A language does not wait for a native review to be shown. It is shown when its catalog passes the parity test and the translation is checked as faithful, which [ADR-0024](0024-guest-email-language.md) now sets for every language (amendment of 2026-12-06). The `ca`, `fr`, `de`, `it` and `pt` widget catalogs pass the parity test of `apps/widget/test/messages.test.ts`. They stay machine-assisted, and a native review improves them.
+
+`enabledLocales()` and the list of reviewed locales are gone. `LOCALE_CODES` in `apps/api/src/lib/online-booking.ts` is the one list, in the demo and outside it. In the demo this now decides, for all seven codes, the widget page `?lang=`, the `/r` and `/r/waitlist` `?lang=`, the venue's `locale`, and a guest's `locale` on a public booking or waitlist entry. A code outside the seven is still refused with the usual validation error.
+
+What a diner sees in `ca`, `fr`, `de`, `it` and `pt`: the widget booking page, the confirmation screen, the `/r` and `/r/waitlist` pages and the not-found page in that language, from the existing catalogs. Guest emails stay in Spanish, because only an `es` email catalog exists (ADR-0024). The sign-in mail stays in Spanish or English. The staff app's language list in Setup is a separate filter in `apps/web`, which the UI session changes.
+
+The privacy and terms pages of the site are not part of this change.
+
 ## Alternatives considered
 
 - **One shared demo venue.** Cheapest, but visitors overwrite each other's data and the venue looks broken after the first hour. A nightly reset would still break live sessions. Rejected.
