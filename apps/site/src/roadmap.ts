@@ -407,7 +407,7 @@ export const today: Today[] = [
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
 ];
 
-export const todayLegend = "102 de los 111 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados.";
+export const todayLegend = "108 de los 117 casos de conformidad pasan y 9 están a medias, y decimos por qué. Otros 6 están especificados y aún no construidos (la subida del logo). Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",
@@ -438,7 +438,7 @@ export const foundingVenues = {
     { h: "Qué pedimos", t: "Dos semanas con dos libros en paralelo. Una persona de contacto y quince minutos a la semana. Permiso para publicar el informe de incidencias, sin datos personales." },
     { h: "Qué no prometemos", t: "Atención a cualquier hora, funciones con fecha, ni que el servicio alojado será gratuito después de 2027. Sí prometemos avisar con tres meses de cualquier cambio, y que la versión que instalas tú seguirá siendo gratuita." },
   ],
-  closing: "No empezaremos hasta que un profesional haya revisado los textos legales y haya un acuerdo firmado. Tu nombre no aparece en ningún sitio sin tu permiso.",
+  closing: "No empezaremos hasta que haya un acuerdo firmado. Los textos legales son provisionales y no los ha revisado ningún abogado, y no prometemos que cumplan ninguna norma. Cuando lo estén, lo diremos aquí. Tu nombre no aparece en ningún sitio sin tu permiso.",
   /** Buzón propio y mensaje preparado (mailto). La web no recoge ni envía datos: lo que se escribe sale del programa de correo de quien escribe. */
   contact: {
     address: "locales@opencovers.dev",
@@ -452,7 +452,7 @@ export const foundingVenues = {
       "Qué te haría más falta para probarlo:",
       "Mejor forma y hora para hablar:",
       "",
-      "Entiendo que OpenCovers está en fase pre-alfa y que no empezaréis hasta tener revisados los textos legales y un acuerdo firmado.",
+      "Entiendo que OpenCovers está en fase pre-alfa y que no empezaréis hasta tener un acuerdo firmado, y que los textos legales son provisionales y no los ha revisado ningún abogado.",
     ].join("\n"),
     note: "Esta página no recoge datos: el botón abre tu programa de correo con un mensaje preparado y lo que escribas sale de tu correo, no de la web. Solo lo leerá el mantenedor y lo usaremos únicamente para responderte sobre este programa. Si prefieres no dar datos del local, escribe solo \"quiero saber más\".",
   },

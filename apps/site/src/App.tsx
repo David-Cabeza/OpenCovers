@@ -109,7 +109,7 @@ export const faqs = [
   {
     t: "Alcance",
     q: "¿Es un CRM o un TPV?",
-    a: "No. OpenCovers es el motor de reservas: disponibilidad, reservas, mesas y eventos. No sustituye a tu TPV ni a tu CRM. Guarda una ficha mínima de cliente por local y más adelante se conectará con tu propia cuenta de pago, siempre abierto a combinarse con lo que ya usas.",
+    a: "No. OpenCovers es el motor de reservas: disponibilidad, reservas, mesas y eventos. No sustituye a tu TPV ni a tu CRM. Guarda una ficha mínima de cliente por local. Hoy no gestiona pagos y está abierto a combinarse con lo que ya usas.",
   },
   {
     t: "Privacidad",
@@ -139,7 +139,7 @@ export const faqs = [
   {
     t: "Pagos",
     q: "¿Y los depósitos y pagos con tarjeta?",
-    a: "Están en la hoja de ruta (fase 12). Cada local conectará su propia cuenta de pago, con Stripe primero y Redsys para España. OpenCovers no cobra comisión ni guarda datos de tarjeta.",
+    a: "Todavía no existen: OpenCovers no cobra depósitos ni pagos. Para 2027 hay prevista una decisión de diseño sobre cómo hacerlo. OpenCovers no cobra comisión ni guarda datos de tarjeta.",
   },
   {
     t: "Precio",
