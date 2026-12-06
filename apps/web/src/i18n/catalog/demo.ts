@@ -77,7 +77,7 @@ export default defineMessages({
     "demo.signIn.preparing": "Preparando tu enlace…",
     "demo.signIn.tryAgainIn": "Inténtalo de nuevo en {seconds} s",
     "demo.signIn.failed": "No se pudo enviar el enlace. Inténtalo de nuevo.",
-    "demo.signIn.invalidEmail": "Ese correo no parece correcto. Revísalo e inténtalo de nuevo.",
+    "demo.signIn.invalidEmail": "Ese email no parece correcto. Revísalo e inténtalo de nuevo.",
     "demo.signIn.or": "o",
     "demo.signIn.emailPlaceholder": "tu@email.com",
     "demo.google": "Continuar con Google",

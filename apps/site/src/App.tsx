@@ -227,7 +227,7 @@ function Hero() {
         </div>
         {DEMO_URL && (
           <p className="status rv" style={{ ...d(220), marginTop: 20 }}>
-            La demo te da un restaurante de prueba con datos inventados. Entras con tu correo o con Google y se borra a los 14 días sin uso.
+            La demo te da un restaurante de prueba con datos inventados. Entras con tu email o con Google y se borra a los 14 días sin uso.
           </p>
         )}
         <p className="status rv" style={d(260)}>Pre-alfa · Apache-2.0 · 21 herramientas MCP</p>

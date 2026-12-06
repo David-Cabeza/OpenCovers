@@ -147,7 +147,7 @@ For 2027:
 - **Launching or announcing a managed cloud.** [ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md) names it as the first paid offer and does not schedule it. In 2027 there is a free instance for up to ten founding venues and a written decision in September. What a venue needs to run a service stays free and open.
 - **"Payments available."** 2027 brings a decision record and, at most, one deposit with one willing venue.
 - **Guest marketing:** segments, campaigns, win-back, birthdays, surveys that route to reviews, gift cards. It conflicts with the rule of storing the minimum.
-- **Allergies and diet with real guests.** The owner decided on 2026-11-26 to build the field as a safety matter, behind a switch that is off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)). It is health data, and since no legal opinion will be sought (2026-12-03) it stays off with real guests.
+- **Allergies and diet with real guests.** The owner decided on 2026-11-26 to build the field behind a switch that is off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)). It is health data, and since no legal opinion will be sought (2026-12-03) it stays off with real guests.
 - **Shared guests across venues, private dining, ticketed events.**
 - **Wallet passes, a theme registry, a PWA, plugins that run code, free-form email templates.** A venue fills its own footer and notice fields.
 - **Our own AI:** voice, no-show prediction, notes. The MCP door lets someone else's agent in.

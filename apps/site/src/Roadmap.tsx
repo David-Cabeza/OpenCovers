@@ -239,7 +239,7 @@ function FoundingVenues() {
           className="btn"
           href={`mailto:${foundingVenues.contact.address}?subject=${encodeURIComponent(foundingVenues.contact.subject)}&body=${encodeURIComponent(foundingVenues.contact.body)}`}
         >
-          Escríbenos desde tu correo
+          Escríbenos desde tu email
         </a>{" "}
         <span className="fine">o a {foundingVenues.contact.address}</span>
       </p>
