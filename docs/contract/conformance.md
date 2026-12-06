@@ -108,7 +108,7 @@ A venue sets `turnTimes` in its config, rows of `upTo` and `minutes` with `upTo`
 
 Every venue route accepts a key or a staff session with a role for that venue, `read`, `write`, or `admin`. A `read` role cannot write anything. A `write` role creates, walks in, modifies, cancels, and moves reservations, including consent and rating, adds, seats, and cancels waitlist entries, and manages webhooks. Changing the venue config, creating, updating, or deleting a service (`POST /v1/venues/{venueId}/services`, `DELETE /v1/venues/{venueId}/services/{name}`), a table (`POST /v1/venues/{venueId}/tables`, `PATCH` and `DELETE /v1/venues/{venueId}/tables/{tableId}`), a floor item (`POST /v1/venues/{venueId}/floor-items`, `PATCH` and `DELETE /v1/venues/{venueId}/floor-items/{itemId}`), or its layout, minting, listing, or revoking API keys (`GET`, `POST`, `DELETE /v1/venues/{venueId}/keys`, and `GET`, `POST`, `DELETE /v1/auth/keys`, which take an all-venues `admin` key and refuse a session), merging or unmerging guests, and erasing guest data need `admin`. A `read` or `write` key or session that tries one fails with `forbidden`, and the config, services, tables, floor items, and keys read back unchanged. A refused erasure leaves the guest data unchanged. A session follows the same rule by its venue role. A `POST`, `PUT`, `PATCH` or `DELETE` under `/v1/`, other than `/v1/public/`, that carries a cookie and no `apikey` fails with `403 forbidden` when it sends an `Origin` that is not `BETTER_AUTH_URL` or a `TRUSTED_ORIGINS` entry, `null` included, and with `invalid_request` when it has a body whose media type is not `application/json`, and it writes nothing. The same write with JSON from a trusted origin, or with no `Origin`, works, and so does a write with no body. Reads, `apikey` requests, whatever their `Origin` and content type, and the public routes are unaffected. A request body over 256 KB fails with `invalid_request` on every route, before authentication, and the API stops reading it at the limit.
 
-Amended by ADR-0043 (C123 built, C124 not built): a `read` role reads the three late fields and cannot set `lateMinutes`. Only a staff session with `write` or `admin` acknowledges a notice, and every API key fails with `forbidden`.
+Amended by ADR-0043 (C123 and C124 built): a `read` role reads the three late fields and cannot set `lateMinutes`. Only a staff session with `write` or `admin` acknowledges a notice, and every API key fails with `forbidden`.
 
 ## C23. Booking note
 
@@ -478,7 +478,7 @@ Every `modified` event, in the feed and in the webhook payload, carries `changed
 
 In `GET /v1/venues/{venueId}/reservations/{reservationId}/trace`, the entry of a `modified` event that changed one of those fields carries `placement`, `{ from, to }`. Each holds `date`, `time`, `service`, `partySize`, `zone` and `tables`, the values before and after that write. Other entries, and entries of events written before the field, have no `placement`. It holds no guest name, contact, note or `dietary`. Retention deletes it with its event, and erasure leaves it. Neither the feed nor a webhook carries it. A `read` role reads it, as it reads the trace.
 
-Amended by ADR-0043 (C123 built, C124 not built): a late notice and its acknowledgement each write one `modified` event with `changed: []`. The set of names in `changed` does not gain a value, and no new event type exists.
+Amended by ADR-0043 (C123 and C124 built): a late notice and its acknowledgement each write one `modified` event with `changed: []`. The set of names in `changed` does not gain a value, and no new event type exists.
 
 ## C92. Checking a move before sending it
 
@@ -755,7 +755,7 @@ The operator command `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID` de
 
 ## C123. A guest's late notice is stored and read
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 2). The acknowledgement (C124) and the MCP tool (C126) are later steps.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout steps 2 and 3). The MCP tool (C126) is a later step.
 
 `ReservationModify.lateMinutes` is an integer from 1 to 30, or `null`. It means minutes after the reserved start, so the expected arrival is the start plus `lateMinutes`. A modify that sends it on a `booked` reservation stores it, sets `lateReportedAt` to the time of the write, clears `lateAcknowledgedAt`, raises the version by one and writes one `modified` event whose `changed` is `[]` and which carries no value. It moves no table, changes no end and sends no email, with `notifyGuest` `true`, `false` or absent. The reservation reads `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` in the read, the list, the search, the agenda and the answer of every staff write. A reservation with no notice reads all three as null. No public route, no event, no webhook body, no guest email and no log line carries them, and the public create and the guest's modify refuse `lateMinutes` with `invalid_request` (C43, C49).
 
@@ -763,7 +763,7 @@ The checks, in the order of C87: the body (C94), a repeat of the key, `reservati
 
 ## C124. Only a staff session acknowledges the notice
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Not built: GAP.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 3).
 
 `POST /v1/venues/{venueId}/reservations/{reservationId}/late/acknowledge` with `{ "version" }` and an `Idempotency-Key` sets `lateAcknowledgedAt`, raises the version by one and writes one `modified` event with `changed: []`, in one transaction, and answers `200` with the reservation. `version` is required and a request without it fails with `invalid_request`. A `version` that is not the stored one, as after a newer notice, fails with `reservation_changed` and writes nothing. A reservation with no notice, or one that is not `booked`, fails with `invalid_transition`. A notice that is already acknowledged answers `200` and changes nothing, with no version. An unknown body field fails with `invalid_request` (C94). The trace shows the entry as a `modify`.
 
@@ -771,7 +771,7 @@ Only a staff session with the `write` or `admin` role may call it. A `read` sess
 
 ## C125. The engine only stores the notice
 
-Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout step 2). The acknowledgement (C124) and the MCP tool (C126) are later steps.
+Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout steps 2 and 3). The MCP tool (C126) is a later step.
 
 A notice changes nothing the engine decides: not availability, not the tables, not the end of the booking, not the pacing, not the status. No timer marks a no-show and no table is released because of it, and no email goes out. It is data on the row, as `reconfirmation` is (C25). It leaves `booked` with the reservation: seating, cancelling and no-show set `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` to null in the same transaction as the status change, with no extra version and no extra event. A moved booking keeps it only as C123 says. Erasure (C5) and retention (C18) leave the three fields null. The three fields are not in any event, in `changed` (C91), in a webhook body, in a guest email, in the guest view, in the calendar file or in a log line, and the trace holds none of them. The set of event types and the names `changed` can hold stay as C91 says. An instance that reports `capabilities.reportsGuestDelay` stores and returns the notice. It does not say that anyone looks, and a client reads `lateAcknowledgedAt` for that. The database refuses a `late_minutes` outside 1 to 30, and a state with an acknowledgement and no notice.
 

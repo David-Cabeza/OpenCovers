@@ -93,9 +93,9 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. The venue logo upload (ADR-0042,
-    C117 to C122) and the acknowledgement and the MCP part of the guest
-    running late (ADR-0043, C124 and C126) are planned this way. The notice
-    itself (C123, C125) is built from `0.8.0`, and an engine says so in
+    C117 to C122) and the MCP part of the guest running late (ADR-0043,
+    C126) are planned this way. The notice and its acknowledgement
+    (C123 to C125) are built from `0.8.0`, and an engine says so in
     `capabilities.reportsGuestDelay`.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
@@ -877,7 +877,7 @@ paths:
       operationId: reservation.acknowledgeLate
       summary: Mark a guest's late notice as seen
       description: |
-        Specified, not built (C124, ADR-0043). Only a staff session with the
+        Built from `0.8.0` (C124, ADR-0043). Only a staff session with the
         `write` or `admin` role may call it. An API key of any role, an
         `admin` key included, fails with `forbidden` and writes nothing, and
         no MCP tool calls it. The body is `{ "version" }`, required: the
@@ -910,11 +910,6 @@ paths:
               schema: { $ref: "#/components/schemas/Reservation" }
         default:
           $ref: "#/components/responses/Error"
-      x-planned:
-        cases: [C124]
-        adr: docs/adr/0043-guest-running-late.md
-        description: |
-          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/waitlist:
     get:
@@ -5075,12 +5070,6 @@ components:
             (ADR-0043, C124). Null until then, and again after a new
             `lateMinutes`. It says someone saw the notice. It does not say
             the table is held.
-          x-planned:
-            cases: [C124]
-            adr: docs/adr/0043-guest-running-late.md
-            description: |
-              The field is returned, always null, from `0.8.0`. Not built:
-              the route that sets it, so no engine acknowledges a notice yet.
         guestLocale:
           type: string
           nullable: true

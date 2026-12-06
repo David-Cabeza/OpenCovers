@@ -1635,6 +1635,73 @@ export async function modifyReservation(
   }
 }
 
+/**
+ * ADR-0043, C124: a staff session saw the guest's late notice. Judged in the order of the modify (C87): the key, the
+ * reservation, `version`, the status, the notice. An acknowledged notice changes nothing and makes no version.
+ */
+export async function acknowledgeLate(
+  db: Db,
+  venueId: string,
+  id: string,
+  version: number,
+  key: string,
+  origin: Origin | null,
+): Promise<WriteResult> {
+  try {
+    const next = await db.transaction(async (tx) => {
+      await boundLockWaits(tx);
+      const existing = await claimKey(tx, venueId, key);
+      if (existing) {
+        if (!["modify", UNCHANGED_MODIFY].includes(existing.kind) || existing.reservationId !== id) {
+          throw new ReservationError("invalid_request");
+        }
+        return existing.version;
+      }
+      const current = (
+        await tx
+          .select()
+          .from(reservations)
+          .where(and(eq(reservations.id, id), eq(reservations.venueId, venueId)))
+          .for("update")
+          .limit(1)
+      )[0];
+      if (!current) throw new ReservationError("reservation_not_found");
+      if (current.version !== version) throw new ReservationError("reservation_changed");
+      if (current.status !== "booked" || current.lateMinutes === null) throw new ReservationError("invalid_transition");
+      if (current.lateAcknowledgedAt !== null) {
+        await tx
+          .insert(idempotencyKeys)
+          .values({ key, venueId, reservationId: id, kind: UNCHANGED_MODIFY, version: current.version });
+        return current.version;
+      }
+      const nextVersion = current.version + 1;
+      const [updated] = await tx
+        .update(reservations)
+        .set({ version: nextVersion, lateAcknowledgedAt: new Date() })
+        .where(eq(reservations.id, id))
+        .returning();
+      await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "modify", version: nextVersion });
+      const venue = (await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
+      const tableIds = (
+        await tx
+          .select({ tableId: tableAllocations.tableId })
+          .from(tableAllocations)
+          .where(eq(tableAllocations.reservationId, id))
+      ).map((t) => t.tableId);
+      const place = placementOf(updated, venue, tableIds);
+      await appendEvents(tx, venueId, [
+        { type: "modified", reservationId: id, version: nextVersion, placement: { from: place, to: place }, origin },
+      ]);
+      return nextVersion;
+    });
+    return { ok: true, id, version: next };
+  } catch (error) {
+    if (isLockFailure(error)) return { ok: false, code: "venue_busy" };
+    if (error instanceof ReservationError) return { ok: false, code: error.code, fields: error.fields };
+    throw error;
+  }
+}
+
 /** A guest cancel (`guest`) also revokes the link in the same transaction and mints none (ADR-0017, Q3). */
 export async function cancelReservation(
   db: Db,
