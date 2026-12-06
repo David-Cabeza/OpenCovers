@@ -55,8 +55,9 @@ info:
     those values by a staff session of a venue admin. No key and no MCP tool
     confirms. `emailDefault` in the venue configuration says what is
     missing. Every guest email carries the first layer of the data
-    protection information (C116). This is specified and not built: see the
-    `x-planned` entries. The version that builds it is `0.7.0`, and this
+    protection information (C116), which is built. The choice, the
+    confirmation and `emailDefault` (C115) are specified and not built: see
+    the `x-planned` entries. The version that builds it is `0.7.0`, and this
     document says `0.6.0` until then, because the engine reports the version
     of this document in `contractVersion` (C97).
 
@@ -95,7 +96,7 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. Guest email by default (ADR-0041,
-    C115 and C116) is planned this way.
+    C115) is planned this way.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`
     and `/r`, which are served at the root of the widget origin.

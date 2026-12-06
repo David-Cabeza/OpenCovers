@@ -79,11 +79,19 @@ const es = {
   "waitlist.leave": "Salir de la lista de espera",
   "waitlist.outro": "Solo te escribimos sobre esta solicitud. Si no la has hecho tú, puedes ignorar este mensaje.",
   "row.window": "Franja",
-  "footer.whyWaitlist": "Recibes este mensaje porque te has apuntado en la lista de espera de {venue}.",
-  "footer.whyWaitlistNoVenue": "Recibes este mensaje porque te has apuntado en una lista de espera.",
   "footer": "Reservas con OpenCovers",
-  "footer.why": "Recibes este mensaje porque has hecho una reserva en {venue}.",
-  "footer.whyNoVenue": "Recibes este mensaje porque has hecho una reserva.",
+  // The first layer of the data protection information in every guest email (C116, ADR-0041). Fixed text: the venue
+  // edits the fields it takes from, never the words. PROVISIONAL, with no professional review.
+  "footer.controller": "Responsable de tus datos: {controllerName}. Contacto: {controllerContact}.",
+  "footer.controllerNoContact": "Responsable de tus datos: {controllerName}.",
+  "footer.why": "Te escribimos porque has hecho una reserva en {venue}. Solo te escribimos sobre esta reserva.",
+  "footer.whyNoVenue": "Te escribimos porque has hecho una reserva. Solo te escribimos sobre esta reserva.",
+  "footer.whyWaitlist": "Te escribimos porque te has apuntado en la lista de espera de {venue}. Solo te escribimos sobre esta solicitud.",
+  "footer.whyWaitlistNoVenue": "Te escribimos porque te has apuntado en una lista de espera. Solo te escribimos sobre esta solicitud.",
+  "footer.use": "Usamos tus datos para gestionar tu reserva y contactarte sobre ella, llevar tu historial con el restaurante y aplicar sus normas de reserva.",
+  "footer.rights": "Puedes pedir al responsable el acceso, la rectificación o la supresión de tus datos, y ejercer tus demás derechos.",
+  "footer.object": "Si el tratamiento se basa en un interés legítimo o público, puedes oponerte en cualquier momento por motivos de tu situación particular. Escribe al contacto de arriba.",
+  "footer.more": "Más información: {privacyNoticeUrl}",
   "footer.notice": "Aviso automático de las reservas de {venue}.",
 } as const;
 

@@ -4,7 +4,7 @@ import { reservations, sentEmails, venues } from "../db/schema";
 import * as schema from "../db/schema";
 import { mailIdentity, mayEmail } from "../demo/limits";
 import { resolveEmailLocale } from "./email-messages";
-import { emailVenue } from "./email-venue";
+import { emailController, emailVenue } from "./email-venue";
 import { icsUid } from "./ics";
 import { loggable } from "./loggable";
 import { getOnlineBooking } from "./online-booking";
@@ -84,7 +84,7 @@ export async function notifyReservation(
     const { subject, text, html, attachments } = buildEmail(
       kind,
       {
-        venue: emailVenue(venue, online?.theme),
+        venue: emailVenue(venue, online?.theme, emailController(venue, online)),
         date: reservation.date,
         time: formatTime(reservation.startsAt, venue.timezone),
         partySize: reservation.partySize,

@@ -1,4 +1,4 @@
-import { renderEmailHtml, renderEmailText, DEFAULT_ACCENT, type EmailBlock, type EmailLayout, type EmailRow } from "./email-layout";
+import { renderEmailHtml, renderEmailText, DEFAULT_ACCENT, type EmailBlock, type EmailLayout, type LegalFooter, type EmailRow } from "./email-layout";
 import {
   EMAIL_CATALOGS,
   formatEmailDay,
@@ -149,6 +149,32 @@ export function noticeName(raw: string | undefined): string {
   return chars.length > MAX_NOTICE_NAME ? `${chars.slice(0, MAX_NOTICE_NAME - 1).join("").trimEnd()}…` : line;
 }
 
+/**
+ * The first layer of C116 for a guest email: blocks 1 to 6, each left out when the venue field it takes is unset.
+ * The fields are shown as stored. The credit (block 7) is the layout's `footer`.
+ */
+function legalFooter(locale: string, venue: EmailVenue | undefined, about: "booking" | "waitlist"): LegalFooter {
+  const name = venue?.name ?? "";
+  const { name: controllerName, contact, privacyNoticeUrl } = venue?.controller ?? { name: null, contact: null, privacyNoticeUrl: null };
+  const why = about === "waitlist" ? "footer.whyWaitlist" : "footer.why";
+  return {
+    ...(controllerName
+      ? {
+          controller: contact
+            ? message(locale, "footer.controller", { controllerName, controllerContact: contact })
+            : message(locale, "footer.controllerNoContact", { controllerName }),
+        }
+      : {}),
+    why: name ? message(locale, why, { venue: name }) : message(locale, `${why}NoVenue` as EmailMessageId),
+    use: message(locale, "footer.use"),
+    rights: message(locale, "footer.rights"),
+    ...(contact ? { objection: message(locale, "footer.object") } : {}),
+    ...(privacyNoticeUrl
+      ? { more: { prefix: message(locale, "footer.more", { privacyNoticeUrl: "" }), url: privacyNoticeUrl } }
+      : {}),
+  };
+}
+
 function brandOf(venue: EmailVenue | undefined): Pick<EmailLayout, "brand" | "accent"> {
   return venue?.name
     ? { brand: { kind: "venue", name: venue.name, ...(venue.logoUrl ? { logoUrl: venue.logoUrl } : {}) }, accent: venue.accent }
@@ -250,13 +276,7 @@ export function buildEmail(
   }
 
   const footerNote =
-    kind === "notice"
-      ? venueName
-        ? message(locale, "footer.notice", { venue: venueName })
-        : undefined
-      : venueName
-        ? message(locale, "footer.why", { venue: venueName })
-        : message(locale, "footer.whyNoVenue");
+    kind === "notice" && venueName ? message(locale, "footer.notice", { venue: venueName }) : undefined;
 
   const layout: EmailLayout = {
     ...brandOf(venue),
@@ -265,6 +285,7 @@ export function buildEmail(
     blocks,
     footer: message(locale, "footer"),
     ...(footerNote ? { footerNote } : {}),
+    ...(kind === "notice" ? {} : { legal: legalFooter(locale, venue, "booking") }),
     lang: locale,
   };
   return {
@@ -301,7 +322,7 @@ export function buildLinkEmail(lines: readonly LinkLine[], requested: string, ve
     heading: message(locale, "link.heading"),
     blocks,
     footer: message(locale, "footer"),
-    footerNote: venueName ? message(locale, "footer.why", { venue: venueName }) : message(locale, "footer.whyNoVenue"),
+    legal: legalFooter(locale, venue, "booking"),
     lang: locale,
   };
   return {
@@ -346,9 +367,7 @@ export function buildWaitlistJoinEmail(mail: WaitlistJoinMail, requested: string
       { kind: "paragraph", text: message(locale, "waitlist.outro") },
     ],
     footer: message(locale, "footer"),
-    footerNote: venueName
-      ? message(locale, "footer.whyWaitlist", { venue: venueName })
-      : message(locale, "footer.whyWaitlistNoVenue"),
+    legal: legalFooter(locale, venue, "waitlist"),
     lang: locale,
   };
   return {

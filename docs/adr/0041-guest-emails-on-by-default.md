@@ -1,10 +1,10 @@
 # ADR-0041: Guest emails are on by default once the venue has confirmed its identity
 
-- Status: Proposed
+- Status: Proposed. Step 2 (C116, the footer) is built; step 3 (C115) is not.
 - Date: 2026-12-06
 - Deciders: David Cabeza (owner)
 
-The owner approved the direction on 2026-12-03 and the five decisions below on 2026-12-06. This record is the contract step only. Nothing in it is built: cases C115 and C116 are GAP in [conformance-status.md](../contract/conformance-status.md) until the API changes of rollout steps 2 and 3 land. The `contractVersion` the engine serves stays `0.6.0` until step 3 builds the capability.
+The owner approved the direction on 2026-12-03 and the five decisions below on 2026-12-06. This record is the contract step only. Step 1 built nothing. Step 2 built C116, the footer. C115 is GAP in [conformance-status.md](../contract/conformance-status.md) until step 3 lands. The `contractVersion` the engine serves stays `0.6.0` until step 3 builds the capability.
 
 ## Context
 
@@ -48,7 +48,7 @@ A change to any of those values makes the confirmation stale, in both save paths
 ### Rollout
 
 1. This record and the contract: ADR-0041, `openapi.yaml`, C115, C116 and the amendments, `guest-emails.md`, REQ-N2. No code. C115 and C116 are GAP.
-2. `feat(api)`: the first layer and the footer in the guest emails. It serves every venue that already sends. It closes C116.
+2. `feat(api)`: the first layer and the footer in the guest emails. It serves every venue that already sends. It closes C116. Built.
 3. `feat(api)`: the migration, the effective rule, the confirmation route, the audit action, the capability, the error code in the registry and the demo template. It closes C115. `contractVersion` becomes `0.7.0` here, with the version of `openapi.yaml`.
 4. `feat(mcp)`: `notificationsChoice` in `venue.setConfig`.
 5. `feat(web)`: Setup shows `missing` and the confirm button. It belongs to the UI session.
