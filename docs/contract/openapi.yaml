@@ -5254,8 +5254,28 @@ components:
       type: object
       minProperties: 1
       additionalProperties: false
+      x-planned:
+        cases: [C123, C125]
+        adr: docs/adr/0043-guest-running-late.md
+        description: |
+          Not built. A `lateMinutes` property is specified (ADR-0043) and is
+          listed in the description below, not in `properties`, until the
+          engine takes it. Do not send it.
       description: |
         Only these fields are taken (C94).
+
+        Specified, not built (ADR-0043, C123): `lateMinutes`, an integer from
+        1 to 30 or `null`. The guest will arrive this many minutes after the
+        reserved start, not minutes from now. Omitted keeps the value. Null
+        removes the notice. Accepted on `booked` only (`invalid_transition`
+        otherwise). A value outside 1 to 30, or one whose expected arrival
+        is already past, fails with `invalid_request` and names `lateMinutes`
+        in `details.fields`. A new value replaces the old one, clears the
+        acknowledgement and raises the version once. It sends no email, with
+        or without `notifyGuest`, and moves nothing. A change of `date` or
+        `time` clears the notice unless the body sends `lateMinutes`. Read
+        `capabilities.reportsGuestDelay` first: an engine without it refuses
+        the field. It joins `properties` when the engine builds it.
 
         `date`, `time` and `zone` move the booking (C83). A value equal,
         character for character, to what a read of the reservation returns
@@ -5317,28 +5337,6 @@ components:
           $ref: "#/components/schemas/Commentary"
         reconfirmation:
           $ref: "#/components/schemas/Reconfirmation"
-        lateMinutes:
-          type: integer
-          minimum: 1
-          maximum: 30
-          nullable: true
-          description: |
-            The guest will arrive this many minutes after the reserved start
-            (ADR-0043, C123). Not minutes from now. Omitted keeps the value.
-            Null removes the notice. Accepted on `booked` only
-            (`invalid_transition` otherwise). A value outside 1 to 30, or one
-            whose expected arrival is already past, fails with
-            `invalid_request` and names `lateMinutes` in `details.fields`. A
-            new value replaces the old one, clears the acknowledgement and
-            raises the version once. It sends no email, with or without
-            `notifyGuest`, and moves nothing. A change of `date` or `time`
-            clears the notice unless this body sends `lateMinutes`. Read
-            `capabilities.reportsGuestDelay` first: an engine without it
-            refuses the field.
-          x-planned:
-            cases: [C123, C125]
-            adr: docs/adr/0043-guest-running-late.md
-            description: Not built. No engine takes `lateMinutes` yet, so do not send it.
         dietary:
           allOf:
             - $ref: "#/components/schemas/DietaryInput"
