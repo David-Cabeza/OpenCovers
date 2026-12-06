@@ -166,7 +166,7 @@ async function build(
       ...template.config,
       enabled: true,
       noticeAddress: ownerEmail,
-      notificationsEnabled: true,
+      notificationsChoice: "on",
     }, userId),
     "config",
   );

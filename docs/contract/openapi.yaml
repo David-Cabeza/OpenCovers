@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -48,18 +48,15 @@ info:
     is sent (C112). An instance that reports it says
     `capabilities.reportsMailSender` in `venue.getConfig` (C97).
 
-    Guest email can be on by default (C115, C116, ADR-0041). A venue chooses
-    `notificationsChoice`: `on`, `off` or `default`. Under `default` the
-    engine sends guest email only after the venue has a sender, a
-    `controllerName`, a contact, a `privacyNoticeUrl`, and a confirmation of
-    those values by a staff session of a venue admin. No key and no MCP tool
-    confirms. `emailDefault` in the venue configuration says what is
-    missing. Every guest email carries the first layer of the data
-    protection information (C116), which is built. The choice, the
-    confirmation and `emailDefault` (C115) are specified and not built: see
-    the `x-planned` entries. The version that builds it is `0.7.0`, and this
-    document says `0.6.0` until then, because the engine reports the version
-    of this document in `contractVersion` (C97).
+    Guest email is on by default once the venue has confirmed (C115, C116,
+    ADR-0041). A venue chooses `notificationsChoice`: `on`, `off` or
+    `default`. Under `default` the engine sends guest email only after the
+    venue has a sender, a `controllerName`, a contact, a `privacyNoticeUrl`,
+    and a confirmation of those values by a staff session of a venue admin.
+    No key and no MCP tool confirms. `emailDefault` in the venue
+    configuration says what is missing. Every guest email carries the first
+    layer of the data protection information (C116). An engine says it holds
+    to the rule in `capabilities.defaultsGuestEmail`, from version `0.7.0`.
 
     A `date` and a `time` name a wall-clock time in the venue's time zone.
     On a day the clock changes, a time it skips moves forward by the length
@@ -95,9 +92,8 @@ info:
     GAP, or PARTIAL when a first step is built, in
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
-    says, so a client must not send it. Guest email by default (ADR-0041,
-    C115) and the venue logo upload (ADR-0042, C117 to C122) are
-    planned this way.
+    says, so a client must not send it. The venue logo upload (ADR-0042,
+    C117 to C122) is planned this way.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
     `/w/logo/{publicId}/{file}` and `/r`, which are served at the root of the widget origin.
@@ -1135,9 +1131,7 @@ paths:
         `notificationsChoice`, so a venue that chose `off` still sends
         nothing.
 
-        Takes no `Idempotency-Key`. `email_identity_changed` is not in the
-        `ErrorCode` list and in `errors.md` yet: the engine's registry adds
-        it when this is built, and until then this text is its definition.
+        Takes no `Idempotency-Key`: the digest makes a repeat harmless.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -1158,11 +1152,6 @@ paths:
               schema: { $ref: "#/components/schemas/VenueConfig" }
         default:
           $ref: "#/components/responses/Error"
-      x-planned:
-        cases: [C115]
-        adr: docs/adr/0041-guest-emails-on-by-default.md
-        description: |
-          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/public-profile:
     get:
@@ -5675,7 +5664,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.6.0"
+          example: "0.7.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
@@ -5725,13 +5714,12 @@ components:
                 same for every venue of the instance. An engine without it
                 sends email only where `notificationsEnabled` is true, and
                 drops `notificationsChoice` from a save without saying so.
-                Not built: no engine says it yet (x-planned, ADR-0041).
         notificationsEnabled:
           type: boolean
           description: |
             Whether guest email is sent now: the effective value of
-            `notificationsChoice` (C115). Before an engine builds C115 it is
-            the stored switch. A write of the value the venue already reads
+            `notificationsChoice` (C115). An engine without
+            `capabilities.defaultsGuestEmail` reads the stored switch. A write of the value the venue already reads
             changes nothing. Any other value sets `notificationsChoice` to
             `on` or `off`. When a save sends both fields,
             `notificationsChoice` wins.
@@ -5746,13 +5734,6 @@ components:
             a staff session of an admin write it. Choosing `default` keeps a
             stored confirmation. Read `capabilities.defaultsGuestEmail`
             first: an older engine sends no field and drops it from a save.
-          x-planned:
-            cases: [C115]
-            adr: docs/adr/0041-guest-emails-on-by-default.md
-            description: |
-              Not built. Today the engine stores only `notificationsEnabled`,
-              false for a venue that never set it, and ignores
-              `notificationsChoice`. Do not send it yet.
         emailDefault:
           type: object
           readOnly: true
@@ -5793,10 +5774,6 @@ components:
                 `privacyNoticeUrl`. The instance's own sender is not in it.
                 Send it to `POST /venues/{venueId}/config/email-identity`
                 to confirm. It changes when any of those values changes.
-          x-planned:
-            cases: [C115]
-            adr: docs/adr/0041-guest-emails-on-by-default.md
-            description: Not built. No engine returns `emailDefault` yet.
         mailSender:
           type: string
           readOnly: true
@@ -7509,6 +7486,7 @@ components:
         - last_admin
         - online_booking_incomplete
         - privacy_notice_required
+        - email_identity_changed
         - online_booking_limit
         - self_service_link_invalid
         - self_service_closed

@@ -34,7 +34,14 @@ export const venues = pgTable("venues", {
   timezone: text("timezone").notNull().default("UTC"),
   enabled: boolean("enabled").notNull().default(false),
   noticeAddress: text("notice_address").notNull().default(""),
-  notificationsEnabled: boolean("notifications_enabled").notNull().default(false),
+  // Null is `default` (ADR-0041, C115): `true` is `on`, `false` is `off`. Read the effective value through `lib/guest-email`.
+  notificationsEnabled: boolean("notifications_enabled"),
+  // The last confirmation of the sender and the identity guest email goes out with (C115). Account id with no FK, as
+  // `actorUserId` of the audit log.
+  emailConfirmedBy: text("email_confirmed_by"),
+  emailConfirmedAt: timestamp("email_confirmed_at", { withTimezone: true }),
+  emailConfirmedDigest: text("email_confirmed_digest"),
+  emailConfirmedTemplate: text("email_confirmed_template"),
   resendApiKey: text("resend_api_key"),
   fromEmail: text("from_email").notNull().default(""),
   slotIntervalMinutes: integer("slot_interval_minutes").notNull().default(15),
@@ -540,6 +547,7 @@ export const membershipAudit = pgTable(
         | "guest_blocked"
         | "guest_unblocked"
         | "retention_changed"
+        | "email_identity_confirmed"
       >()
       .notNull(),
     actorUserId: text("actor_user_id"),
@@ -555,7 +563,7 @@ export const membershipAudit = pgTable(
     index("idx_membership_audit_venue").on(t.venueId, t.occurredAt),
     check(
       "membership_audit_action",
-      sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed')`,
+      sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed', 'email_identity_confirmed')`,
     ),
   ],
 );

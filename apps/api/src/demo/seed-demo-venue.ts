@@ -214,7 +214,7 @@ if (any) {
 }
 
 if (waitlistEnabled) {
-  must(await api("PUT", `${V}/config`, { body: { notificationsEnabled: true } }), "email on");
+  must(await api("PUT", `${V}/config`, { body: { notificationsChoice: "on" } }), "email on");
   soft(await api("PUT", `${V}/online-booking`, { body: { waitlistEnabled } }), "public waitlist");
 }
 
