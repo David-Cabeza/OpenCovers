@@ -81,6 +81,8 @@ Reads return `guest.guestId` when the reservation is linked to a guest record of
 
 `venue.getConfig` returns `mailSender`, whose mail account the venue's mail leaves through: `venue`, `instance` or `none` when nothing is sent (C112). It carries no key.
 
+`venue.getConfig` returns `notificationsChoice` (`on`, `off` or `default`), `notificationsEnabled`, which is the effective value, and `emailDefault` (`ready`, `missing`, `confirmedAt`, `digest`), and `capabilities.defaultsGuestEmail` says whether the instance holds to them ([ADR-0041](../adr/0041-guest-emails-on-by-default.md), C115). `venue.setConfig` accepts `notificationsChoice` with an `admin` key. No tool confirms the sender and the identity: `POST /venues/{venueId}/config/email-identity` takes only a staff session of a venue admin, so an agent cannot turn guest email on under `default`, and tell the person to confirm it in the staff app. An agent that belongs to an integrator that sends its own guest email writes `notificationsChoice` `off`. Not built: C115 is specified and not built, and version 0.6.0 of the package does not take `notificationsChoice`.
+
 `venue.getConfig` returns `retentionDays`, how many days the venue keeps guest data. `venue.setConfig` does not take it: only a staff session of a venue admin changes it, and over HTTP a key that sends another value gets `forbidden` (C111).
 
 `reservation.status` with `seated` needs the reservation to hold at least one table. A booking without tables fails with `table_required`, and the tool returns `API error 409: table_required`. Assign a table with `reservation.modify` first. A table that another booking holds fails with `slot_taken`.
