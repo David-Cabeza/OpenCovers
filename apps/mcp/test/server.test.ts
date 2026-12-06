@@ -617,3 +617,48 @@ describe("guest running late through reservation.modify (C126)", () => {
     );
   });
 });
+
+describe("notificationsChoice in venue.setConfig (ADR-0041, C115)", () => {
+  it("sends each value unchanged to PUT config and omits it when absent", async () => {
+    for (const notificationsChoice of ["on", "off", "default"]) {
+      const res = await client.callTool({ name: "venue.setConfig", arguments: { venueId: "v", notificationsChoice } });
+      expect(res.isError).toBeFalsy();
+      expect(sent.at(-1)?.path).toBe("/v1/venues/v/config");
+      expect(bodies.at(-1)).toMatchObject({ notificationsChoice });
+    }
+    await client.callTool({ name: "venue.setConfig", arguments: { venueId: "v", enabled: true } });
+    expect(bodies.at(-1)).not.toHaveProperty("notificationsChoice");
+  });
+
+  it("refuses any other value before calling the API", async () => {
+    const before = sent.length;
+    for (const notificationsChoice of ["ON", "auto", "", true, null, 1]) {
+      const res = await client.callTool({ name: "venue.setConfig", arguments: { venueId: "v", notificationsChoice } }).catch((e) => e);
+      expect(res instanceof Error || (res as { isError?: boolean }).isError, String(notificationsChoice)).toBeTruthy();
+    }
+    expect(sent.length).toBe(before);
+  });
+
+  it("reads the config as the API returns it", async () => {
+    const res = await client.callTool({ name: "venue.getConfig", arguments: { venueId: "v" } });
+    expect(res.isError).toBeFalsy();
+    expect(sent.at(-1)?.path).toBe("/v1/venues/v/config");
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === "venue.getConfig")?.description ?? "";
+    expect(description).toContain("emailDefault");
+    expect(description).toContain("capabilities.defaultsGuestEmail");
+  });
+
+  it("says no tool confirms the identity and that an integrator writes off, with 21 tools", async () => {
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(21);
+    const set = tools.find((t) => t.name === "venue.setConfig")!;
+    const description = set.description ?? "";
+    expect(description).toContain("No tool confirms");
+    expect(description).toContain("staff app");
+    expect(description).toContain("notificationsChoice off");
+    expect(description).toContain("admin key");
+    const props = (set.inputSchema as { properties: Record<string, { enum?: string[] }> }).properties;
+    expect(props.notificationsChoice.enum).toEqual(["on", "off", "default"]);
+  });
+});
