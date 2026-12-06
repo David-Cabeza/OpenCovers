@@ -8,7 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ## 0.2.0 - engine and apps
 
-Tag `v0.2.0`, 2026-12-06. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.1.0` of 2026-11-16. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release. This changelog started on 2026-11-23, so the entries below do not list the changes of 2026-11-16 to 2026-11-23 one by one. The summary and the upgrade notes cover them, from the ADRs and the commit history.
+Tag `v0.2.0`, 2026-12-07. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.1.0` of 2026-11-16. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release. This changelog started on 2026-11-23, so the entries below do not list the changes of 2026-11-16 to 2026-11-23 one by one. The summary and the upgrade notes cover them, from the ADRs and the commit history.
 
 ### What is new since 0.1.0
 
