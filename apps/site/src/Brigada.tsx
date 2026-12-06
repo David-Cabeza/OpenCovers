@@ -66,11 +66,12 @@ export function Brigada() {
                 <span className="n"><i />{t.name}</span>
                 <small>{t.first}</small>
                 <p>{t.who}</p>
+                {t.idle && <p className="idle">Sin tareas abiertas ahora.</p>}
               </>
             );
             return (
               <li key={t.key} className="rv" style={d((i % 2) * 80)}>
-                {href ? <a href={href} aria-label={`${t.name}: ${t.first}. Ver tareas abiertas`}>{body}</a> : <div className="static">{body}</div>}
+                {href ? <a href={href} aria-label={`${t.name}: ${t.first}. ${t.idle ? "Sin tareas abiertas ahora" : "Ver tareas abiertas"}`}>{body}</a> : <div className="static">{body}</div>}
               </li>
             );
           })}

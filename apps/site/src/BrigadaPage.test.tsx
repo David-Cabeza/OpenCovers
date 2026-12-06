@@ -25,6 +25,9 @@ describe("brigada page", () => {
       expect(q).toContain("label:brigada");
       expect(q).toContain(label);
     });
+    // Two tracks have no open task today and say so, in text.
+    const idle = cards.filter((li) => li.querySelector(".idle")).map((li) => li.querySelector(".n")?.textContent);
+    expect(idle).toEqual(["Sala digital", "Sala"]);
     // Legal has no public task list and no mailbox meant for it: plain text, no link.
     expect(cards[7].querySelector("a")).toBeNull();
     const hrefs = [...section.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
