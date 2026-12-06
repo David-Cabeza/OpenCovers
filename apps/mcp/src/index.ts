@@ -592,7 +592,8 @@ export function createServer(): McpServer {
     "venue.getConfig",
     {
       title: "Get venue config",
-      description: "Read whether a venue accepts reservations and its notice address.",
+      description:
+        "Read whether a venue accepts reservations and its notice address. Also returns the guest email state: notificationsChoice (on, off or default), notificationsEnabled (the effective value), emailDefault (ready, missing, confirmedAt, digest) and capabilities.defaultsGuestEmail.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({ venueId: venueIdSchema }),
     },
@@ -610,13 +611,17 @@ export function createServer(): McpServer {
     {
       title: "Set venue config",
       description:
-        "Enable or disable reservations and set the notice address. Enabling requires a notice address. Takes no idempotency key. A retry with the same values sets the same configuration.",
+        "Enable or disable reservations and set the notice address. Enabling requires a notice address. notificationsChoice (on, off or default) needs an admin key. No tool confirms the venue's sender and identity: under default, guest email starts only after a venue admin confirms them in the staff app, so ask the person to confirm there. If the integrator sends its own guest email, write notificationsChoice off so the guest does not get two. Takes no idempotency key. A retry with the same values sets the same configuration.",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
         enabled: z.boolean().optional(),
         noticeAddress: z.string().optional(),
         notificationsEnabled: z.boolean().optional(),
+        notificationsChoice: z
+          .enum(["on", "off", "default"])
+          .optional()
+          .describe("Guest email: on always sends, off never sends, default sends once a venue admin has confirmed the sender and identity in the staff app. Needs an admin key."),
         resendApiKey: z.string().optional(),
         fromEmail: z.string().optional(),
         slotIntervalMinutes: z.number().int().nonnegative().optional(),
@@ -664,7 +669,7 @@ export function createServer(): McpServer {
           .describe("Dates (YYYY-MM-DD) or { from, to } ranges, inclusive, of nights in the venue time zone on which no bookings are taken. A night runs past midnight until the venue's day-change time. Replaces the list. An empty list clears it."),
       }),
     },
-    async ({ venueId, enabled, noticeAddress, notificationsEnabled, resendApiKey, fromEmail, slotIntervalMinutes, leadTimeMinutes, lastSeatingOffsetMinutes, phoneCountry, overbookingCeiling, maxAdvanceDays, maxActivePerGuestPerDay, blockedDates }) => {
+    async ({ venueId, enabled, noticeAddress, notificationsEnabled, notificationsChoice, resendApiKey, fromEmail, slotIntervalMinutes, leadTimeMinutes, lastSeatingOffsetMinutes, phoneCountry, overbookingCeiling, maxAdvanceDays, maxActivePerGuestPerDay, blockedDates }) => {
       try {
         return ok(
           await request(`/v1/venues/${venueId}/config`, {
@@ -673,6 +678,7 @@ export function createServer(): McpServer {
               enabled,
               noticeAddress,
               notificationsEnabled,
+              notificationsChoice,
               resendApiKey,
               fromEmail,
               slotIntervalMinutes,

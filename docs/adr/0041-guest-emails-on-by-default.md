@@ -50,7 +50,7 @@ A change to any of those values makes the confirmation stale, in both save paths
 1. This record and the contract: ADR-0041, `openapi.yaml`, C115, C116 and the amendments, `guest-emails.md`, REQ-N2. No code. C115 and C116 are GAP.
 2. `feat(api)`: the first layer and the footer in the guest emails. It serves every venue that already sends. It closes C116. Built.
 3. `feat(api)`: the migration, the effective rule, the confirmation route, the audit action, the capability, the error code in the registry and the demo template. It closes C115. `contractVersion` becomes `0.7.0` here, with the version of `openapi.yaml`.
-4. `feat(mcp)`: `notificationsChoice` in `venue.setConfig`.
+4. `feat(mcp)`: `notificationsChoice` in `venue.setConfig`. Built; it ships in the package release after 0.6.0.
 5. `feat(web)`: Setup shows `missing` and the confirm button. It belongs to the UI session.
 
 `info.version` of `openapi.yaml` stayed `0.6.0` in step 1, and step 3 raised it with `contractVersion`. A test of the API reads it and compares it with the `contractVersion` the engine serves, so raising it before step 3 would fail the build without a code change. The contract text names the version step 3 raises it to. The code `email_identity_changed` was documented outside the lists the registry test compares, and step 3 moved it into them.
