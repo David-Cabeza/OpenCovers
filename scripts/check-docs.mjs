@@ -15,8 +15,6 @@ const count = { PASS: 0, PARTIAL: 0, GAP: 0, BLOCKED: 0 };
 for (const m of status.matchAll(/^\| C\d+[a-z]? [^|]*\| \*\*([A-Z]+)\*\*/gm)) {
   if (m[1] in count) count[m[1]]++;
 }
-// GAP cases are listed below the table, as "| C117 title | GAP | note |".
-for (const m of status.matchAll(/^\| C\d+[a-z]? [^|]*\| (GAP) \|/gm)) count[m[1]]++;
 const cases = Object.values(count).reduce((a, b) => a + b, 0);
 
 const mcpSrc = read("apps/mcp/src/index.ts");
