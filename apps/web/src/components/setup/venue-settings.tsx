@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
+import { EmailChoiceField, EmailDefaultCard } from "./email-default";
 import { MailAccountNotice, mailAccountOf } from "./mail-account";
 import { parseRetentionDays, RETENTION_MAX, RETENTION_MIN, RetentionField, ShortenRetentionDialog } from "./retention";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -21,7 +22,7 @@ import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import { api, type ConfigWarning, type Role, type VenueConfig } from "@/lib/api";
+import { api, type ConfigWarning, type EmailChoice, type Role, type VenueConfig } from "@/lib/api";
 import { useDemoStatus } from "@/lib/demo";
 
 export const OVERBOOKING_MAX = 1000;
@@ -48,6 +49,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const [enabled, setEnabled] = useState(false);
   const [noticeAddress, setNoticeAddress] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [notificationsChoice, setNotificationsChoice] = useState<EmailChoice>("default");
   const [fromEmail, setFromEmail] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
   const [slotIntervalMinutes, setSlotIntervalMinutes] = useState("15");
@@ -73,6 +75,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       data.enabled,
       data.noticeAddress,
       data.notificationsEnabled,
+      data.notificationsChoice,
       data.fromEmail,
       data.slotIntervalMinutes,
       data.leadTimeMinutes,
@@ -87,6 +90,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       setEnabled(data.enabled);
       setNoticeAddress(data.noticeAddress);
       setNotificationsEnabled(data.notificationsEnabled);
+      setNotificationsChoice(data.notificationsChoice ?? "default");
       setFromEmail(data.fromEmail);
       setResendApiKey("");
       setSlotIntervalMinutes(String(data.slotIntervalMinutes));
@@ -104,6 +108,11 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
     setShortening(null);
   }, [venueId]);
 
+  const defaultsGuestEmail = data?.capabilities?.defaultsGuestEmail === true;
+  // The digest of a confirmation covers what is stored, so a change not yet saved has to be saved first.
+  const emailUnsaved =
+    data !== undefined &&
+    (notificationsChoice !== (data.notificationsChoice ?? "default") || fromEmail !== data.fromEmail || resendApiKey !== "");
   const storedRetention = isAdmin && data?.capabilities?.acceptsRetentionDays ? data.retentionDays : undefined;
 
   const save = useMutation({
@@ -167,7 +176,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       body: {
         enabled,
         noticeAddress,
-        notificationsEnabled,
+        ...(defaultsGuestEmail ? { notificationsChoice } : { notificationsEnabled }),
         fromEmail,
         resendApiKey: resendApiKey !== "" ? resendApiKey : undefined,
         slotIntervalMinutes: Number(slotIntervalMinutes) || 0,
@@ -248,15 +257,30 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
             </Group>
 
             <Group title={t("setup.venue.email")} description={t("setup.venue.emailDescription")}>
-              <StatusPanel
-                id="notifications"
-                label={t("setup.venue.confirmations")}
-                description={t("setup.venue.confirmationsDescription")}
-                live={data?.notificationsEnabled ?? false}
-                checked={notificationsEnabled}
-                onCheckedChange={setNotificationsEnabled}
-                onLabel={t("setup.status.on")}
-              />
+              {data && defaultsGuestEmail ? (
+                <>
+                  <EmailChoiceField value={notificationsChoice} onChange={setNotificationsChoice} />
+                  <EmailDefaultCard
+                    config={data}
+                    venueId={venueId}
+                    isAdmin={isAdmin}
+                    unsaved={emailUnsaved}
+                    sandbox={demo?.enabled === true}
+                    showSandbox={!mailAccount}
+                    disabled={saving || removeKey.isPending}
+                  />
+                </>
+              ) : (
+                <StatusPanel
+                  id="notifications"
+                  label={t("setup.venue.confirmations")}
+                  description={t("setup.venue.confirmationsDescription")}
+                  live={data?.notificationsEnabled ?? false}
+                  checked={notificationsEnabled}
+                  onCheckedChange={setNotificationsEnabled}
+                  onLabel={t("setup.status.on")}
+                />
+              )}
 
               {mailAccount && <MailAccountNotice account={mailAccount} />}
 
