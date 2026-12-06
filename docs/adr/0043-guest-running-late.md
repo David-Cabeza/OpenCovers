@@ -1,10 +1,10 @@
 # ADR-0043: A guest says they are running late
 
-- Status: Proposed
+- Status: Accepted. Rollout steps 2, 3, 4, 5 and 6 are built.
 - Date: 2026-12-06
 - Deciders: David Cabeza (owner)
 
-The owner approved the choices below on 2026-12-06. This record is the contract step only. Rollout step 2 is built (C123, C125, contract version 0.8.0). C124 and C126 are GAP in [conformance-status.md](../contract/conformance-status.md) until steps 3 and 4 land.
+The owner approved the choices below on 2026-12-06. Cases C123 to C126 are built and PASS in [conformance-status.md](../contract/conformance-status.md): the engine and the contract version 0.8.0 (step 2), the acknowledge route (step 3) and the MCP server (step 4). The staff app shows the notice and lets staff mark it seen (step 5), and the demo template seeds one unseen and one acknowledged notice (step 6).
 
 ## Context
 
