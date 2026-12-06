@@ -93,10 +93,24 @@ export interface Service {
 
 export type MailSender = "venue" | "instance" | "none";
 
+/** What a venue chose for guest email (C115). `default` sends once an admin confirmed the sender and identity. */
+export type EmailChoice = "on" | "off" | "default";
+export type EmailDefaultMissing = "sender" | "controllerName" | "controllerContact" | "privacyNoticeUrl" | "confirmation";
+
 export interface VenueConfig {
   enabled: boolean;
   noticeAddress: string;
+  /** Whether guest email is sent now: the effective value of `notificationsChoice` (C115). */
   notificationsEnabled: boolean;
+  /** What the venue chose. Only an instance with `capabilities.defaultsGuestEmail` sends it. */
+  notificationsChoice?: EmailChoice;
+  /** Read only. Where the venue stands on sending guest email by default (C115). */
+  emailDefault?: {
+    ready: boolean;
+    missing: EmailDefaultMissing[];
+    confirmedAt: string | null;
+    digest: string;
+  };
   resendConfigured: boolean;
   /** Read only: whose Resend account this venue's mail leaves through, or `none` (C112). */
   mailSender?: MailSender;
@@ -126,6 +140,8 @@ export interface VenueConfig {
     reportsMailSender?: boolean;
     /** The config reads and writes `retentionDays` (C111). */
     acceptsRetentionDays?: boolean;
+    /** The config reads and writes `notificationsChoice` and reads `emailDefault` (C115). */
+    defaultsGuestEmail?: boolean;
   };
 }
 
@@ -428,6 +444,7 @@ export const api = {
       enabled?: boolean;
       noticeAddress?: string;
       notificationsEnabled?: boolean;
+      notificationsChoice?: EmailChoice;
       resendApiKey?: string;
       fromEmail?: string;
       slotIntervalMinutes?: number;
@@ -444,6 +461,13 @@ export const api = {
     request<VenueConfig & { warnings?: ConfigWarning[] }>(`/v1/venues/${venueId}/config`, {
       method: "PUT",
       body: JSON.stringify(body),
+    }),
+
+  /** Admin staff session only. 409 `email_identity_changed` means the digest is old: read the config again (C115). */
+  confirmEmailIdentity: (venueId: string, digest: string) =>
+    request<VenueConfig>(`/v1/venues/${venueId}/config/email-identity`, {
+      method: "POST",
+      body: JSON.stringify({ digest }),
     }),
 
   getPublicProfile: (venueId: string) =>
