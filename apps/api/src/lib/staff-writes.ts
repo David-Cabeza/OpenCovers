@@ -63,6 +63,9 @@ export const MODIFY_FIELDS = {
   notifyGuest: optional(flag),
 };
 
+// ADR-0043, C124: the acknowledgement names the version the person saw, and nothing else.
+export const ACKNOWLEDGE_LATE_FIELDS = { version: integer(1, Number.MAX_SAFE_INTEGER) };
+
 export const STATUS_FIELDS = { status: oneOf(["seated", "attended", "no_show"] as const) };
 
 export const WAITLIST_ADD_FIELDS = { partySize, zone: optional(anyText), guest: optionalObject(contactFields) };

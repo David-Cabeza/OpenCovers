@@ -121,6 +121,7 @@ import {
 } from "./lib/catalog";
 import { checkFields, checkNoFields, parseBody, text, type FieldProblem } from "./lib/body";
 import {
+  ACKNOWLEDGE_LATE_FIELDS,
   CREATE_FIELDS,
   MODIFY_FIELDS,
   STATUS_FIELDS,
@@ -142,6 +143,7 @@ import {
   listByDate,
   listByNights,
   listByPrincipal,
+  acknowledgeLate,
   modifyReservation,
   type Reservation,
   searchReservations,
@@ -1092,6 +1094,17 @@ app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
     void notifyReservation(db, venueId, result.id, result.version, "confirmation");
   }
   return writeResponse(c, result, venueId);
+});
+
+// ADR-0043, C124: only a staff session acknowledges a guest's late notice. A key of any role fails, an admin key too.
+app.post("/v1/venues/:venueId/reservations/:id/late/acknowledge", staffSessionOnly, async (c) => {
+  const venueId = c.req.param("venueId");
+  const id = c.req.param("id");
+  const key = c.req.header("Idempotency-Key");
+  if (!key) return error(c, "invalid_request");
+  const body = checkFields(await c.req.json().catch(() => undefined), ACKNOWLEDGE_LATE_FIELDS);
+  if (!body.ok) return invalidBody(c, body.fields);
+  return writeResponse(c, await acknowledgeLate(db, venueId, id, body.value.version, key, c.get("origin")), venueId);
 });
 
 app.post("/v1/venues/:venueId/reservations/:id/cancel", async (c) => {
