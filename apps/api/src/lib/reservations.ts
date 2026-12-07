@@ -33,6 +33,7 @@ import {
   nightOf,
   nightsBounds,
   formatTime,
+  gridMinutes,
   isCalendarDate,
   isoWeekday,
   localDateTime,
@@ -601,8 +602,10 @@ function timeReasons(
     const interval = venue.slotIntervalMinutes;
     const lastSeating = end - venue.lastSeatingOffsetMinutes;
     if (!request.walkIn && (minute - start) % interval !== 0) {
-      const previous = minute - ((minute - start) % interval);
-      const next = previous + interval;
+      // A stored interval that is not a positive integer gives no grid: no time is on it, and none is next.
+      const grid = Number.isInteger(interval) && interval > 0;
+      const previous = grid ? minute - ((minute - start) % interval) : start;
+      const next = grid ? previous + interval : end;
       reasons.push({
         code: "outside_hours",
         message: "The time is not on the slot grid.",
@@ -2035,7 +2038,7 @@ export async function getPacing(
     .map((service) => {
       const { start, end } = serviceWindow(service.openStart, service.openEnd);
       const slots: { time: string; at: Date }[] = [];
-      for (let m = start; m < end; m += venue.slotIntervalMinutes) {
+      for (const m of gridMinutes(start, end, venue.slotIntervalMinutes)) {
         slots.push({ time: toTime(m % (24 * 60)), at: slotTimestamp(date, m, venue.timezone) });
       }
       return { service: service.name, slots };
@@ -2088,7 +2091,7 @@ async function gridAvailability(
     if (!servesDate(service, date)) continue;
     const { start, end } = serviceWindow(service.openStart, service.openEnd);
     const slots: GridSlot[] = [];
-    for (let m = start; m < end; m += venue.slotIntervalMinutes) {
+    for (const m of gridMinutes(start, end, venue.slotIntervalMinutes)) {
       const query: SlotQuery = {
         date: addDays(date, Math.floor(m / (24 * 60))),
         time: toTime(m % (24 * 60)),

@@ -190,6 +190,14 @@ describe("opencovers MCP server", () => {
     expect(schema.properties.overbookingCeiling).toMatchObject({ minimum: 0, maximum: 1000 });
   });
 
+  it("sets the slot interval from 5 to 240 in venue.setConfig", async () => {
+    const { tools } = await client.listTools();
+    const schema = tools.find((t) => t.name === "venue.setConfig")?.inputSchema as {
+      properties: Record<string, { minimum?: number; maximum?: number }>;
+    };
+    expect(schema.properties.slotIntervalMinutes).toMatchObject({ minimum: 5, maximum: 240 });
+  });
+
   it("sets the booking policy in venue.setConfig", async () => {
     const { tools } = await client.listTools();
     const schema = tools.find((t) => t.name === "venue.setConfig")?.inputSchema as {

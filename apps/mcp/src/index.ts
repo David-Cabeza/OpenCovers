@@ -624,7 +624,13 @@ export function createServer(): McpServer {
           .describe("Guest email: on always sends, off never sends, default sends once a venue admin has confirmed the sender and identity in the staff app. Needs an admin key."),
         resendApiKey: z.string().optional(),
         fromEmail: z.string().optional(),
-        slotIntervalMinutes: z.number().int().nonnegative().optional(),
+        slotIntervalMinutes: z
+          .number()
+          .int()
+          .min(5)
+          .max(240)
+          .optional()
+          .describe("Minutes between two bookable times, from 5 to 240."),
         leadTimeMinutes: z.number().int().nonnegative().optional(),
         lastSeatingOffsetMinutes: z.number().int().nonnegative().optional(),
         phoneCountry: z

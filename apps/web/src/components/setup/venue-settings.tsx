@@ -29,6 +29,15 @@ export const OVERBOOKING_MAX = 1000;
 /** `00:00` to `08:00`, both included (C99). */
 const DAY_CHANGE = /^(0[0-7]:[0-5]\d|08:00)$/;
 
+export const SLOT_INTERVAL_MIN = 5;
+export const SLOT_INTERVAL_MAX = 240;
+
+function parseSlotInterval(value: string): number | null {
+  if (!/^\d+$/.test(value.trim())) return null;
+  const n = Number(value);
+  return n >= SLOT_INTERVAL_MIN && n <= SLOT_INTERVAL_MAX ? n : null;
+}
+
 function parseCeiling(value: string): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
   const n = Number(value);
@@ -161,6 +170,11 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   function submit() {
     const ceiling = parseCeiling(overbookingCeiling);
     if (ceiling === null) return void toast.error(t("setup.venue.ceilingInvalid", { max: OVERBOOKING_MAX }));
+    // A stored value outside the range is left out unless it is changed: the engine keeps it.
+    const interval = parseSlotInterval(slotIntervalMinutes);
+    if (interval === null && slotIntervalMinutes !== String(data?.slotIntervalMinutes)) {
+      return void toast.error(t("setup.venue.slotIntervalInvalid", { min: SLOT_INTERVAL_MIN, max: SLOT_INTERVAL_MAX }));
+    }
     // Sent only when changed: only an admin may set it.
     const dayChanged = isAdmin && data?.dayChangeTime !== undefined && dayChangeTime !== data.dayChangeTime;
     if (dayChanged && !DAY_CHANGE.test(dayChangeTime)) return void toast.error(t("setup.venue.dayChangeInvalid"));
@@ -179,7 +193,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
         ...(defaultsGuestEmail ? { notificationsChoice } : { notificationsEnabled }),
         fromEmail,
         resendApiKey: resendApiKey !== "" ? resendApiKey : undefined,
-        slotIntervalMinutes: Number(slotIntervalMinutes) || 0,
+        slotIntervalMinutes: interval ?? undefined,
         leadTimeMinutes: Number(leadTimeMinutes) || 0,
         lastSeatingOffsetMinutes: Number(lastSeatingOffsetMinutes) || 0,
         overbookingCeiling: ceiling,
@@ -332,7 +346,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   <Input
                     id="slot-interval"
                     type="number"
-                    min={5}
+                    min={SLOT_INTERVAL_MIN}
+                    max={SLOT_INTERVAL_MAX}
                     value={slotIntervalMinutes}
                     onChange={(e) => setSlotIntervalMinutes(e.target.value)}
                   />
