@@ -133,7 +133,7 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 - `logo_too_large`: the body of `PUT /venues/{venueId}/online-booking/logo` is over 204,800 bytes, even when it is also over the general body limit. `413`. Nothing was stored. Send a smaller file. Not retryable.
 - `logo_unsupported_type`: the bytes are not a whole PNG or JPEG, or the `Content-Type` does not agree with them. SVG, WebP and GIF are refused. `415`. Nothing was stored. Not retryable.
 - `logo_bad_dimensions`: the image is under 64 or over 1024 pixels on a side. `422`. Nothing was stored. Not retryable.
-- `logo_upload_unavailable`: this instance takes no logo upload because it has no widget host. `GET /online-booking` says so in `logoUpload.unavailableReason`. The hosted demo and an instance without `LOGO_TAKEDOWN_CONTACT` will answer it too, in step 4 of ADR-0042, which is not built. `409`. Nothing was stored. Not retryable.
+- `logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, it has no widget host, or its operator set no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
 
 ## Late notice
 

@@ -7,6 +7,7 @@
 // `config.dayChangeTime` is on the calendar date after its night. Every guest is invented and uses an example.com
 // address.
 
+import { readFileSync } from "node:fs";
 import type { DietaryValue } from "../lib/dietary";
 import { addDays, nightOf, toTimestamp } from "../lib/time";
 
@@ -103,6 +104,11 @@ export interface DemoTemplate {
    */
   lateNotices: { day: number; time: string; minutes: number; acknowledged: boolean }[];
   pendingInvitation: { role: "read"; email: string };
+  /**
+   * The restaurant's logo, a PNG (ADR-0042). The hosted demo refuses uploads, so a sandbox shows only this one, stored
+   * as an upload when the sandbox is built.
+   */
+  logo: Uint8Array;
 }
 
 export const DEMO_TEMPLATE: DemoTemplate = {
@@ -229,6 +235,7 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { day: 3, time: "13:30", minutes: 10, acknowledged: true },
   ],
   pendingInvitation: { role: "read", email: "sala@example.com" },
+  logo: readFileSync(new URL("./template-logo.png", import.meta.url)),
 };
 
 export function templateServices(template: DemoTemplate, allDay: boolean): ServiceTemplate[] {

@@ -719,7 +719,7 @@ What is stored holds no metadata. A PNG keeps `IHDR`, `PLTE`, `tRNS`, `IDAT`, `I
 
 ## C119. Who can upload, and where
 
-Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). PARTIAL: rollout step 2 built the guards, the limit, `logoUpload` and the reason `no_widget_host`. The reasons `demo` and `no_report_contact`, and `reportContact`, are step 4.
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Built in `apps/api` (ADR-0042, rollout steps 2 and 4).
 
 Only a staff session of a venue admin writes the logo, with `PUT` or `DELETE`. A staff session of another role fails with `forbidden`. An API key of any role, an `admin` key included, fails with `forbidden` and stores nothing. No MCP tool uploads or removes a logo, and `docs/contract/mcp.md` lists none. A request for another venue fails with `venue_not_found`, as C4 says for every venue route. A staff-session write with an untrusted `Origin` fails as for the other staff writes.
 
@@ -728,6 +728,8 @@ Only a staff session of a venue admin writes the logo, with `PUT` or `DELETE`. A
 - the instance runs the hosted demo (`DEMO_MODE=1`): `demo`. A demo sandbox shows only the logo of its template, and the API refuses the upload;
 - the instance has no widget host, so no public address can be built: `no_widget_host`;
 - the operator set no `LOGO_TAKEDOWN_CONTACT`, so there is no way to report content: `no_report_contact`.
+
+When more than one holds, `unavailableReason` is the first of this list. `reportContact` is the value of `LOGO_TAKEDOWN_CONTACT`, or null when it is unset or blank.
 
 While it is false, `PUT` fails with `logo_upload_unavailable`, `409`, and stores nothing. `DELETE` still works. The demo refusal holds for a sandbox owner too, and for any value of the other settings. A venue is limited to 20 writes of the logo an hour, accepted or refused, and the 21st fails with `rate_limited`, `429`, with `Retry-After`.
 
@@ -749,7 +751,7 @@ The effective logo of a venue is its uploaded logo when it has one, else a valid
 
 ## C122. An operator removes a logo by its public id
 
-Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). PARTIAL: rollout step 4 built the command. The `404` of the public address and the effective logo after it are C120 and C121, step 3.
 
 The operator command `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID` deletes the stored bytes of the logo with that `publicId`. It needs database access and no HTTP route and no key. After it, the public address answers `404` (C120), the venue reads `logo` null, its `version` rose by one, and the effective logo is `theme.logoUrl` or none. A `publicId` that does not exist, or whose logo is already gone, makes the command exit with a non-zero code and change nothing. Running it twice is safe. It prints the `publicId` and the outcome, and no venue name, id or contact. The command does not stop the venue from uploading again.
 

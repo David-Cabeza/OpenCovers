@@ -1,5 +1,5 @@
 // C119: a production API without WIDGET_ADDRESS has no origin to build a logo's address from, so it takes no upload.
-// The removal still works. The demo and LOGO_TAKEDOWN_CONTACT reasons are step 4 of ADR-0042.
+// The removal still works. The other reasons are in venue-logo-availability.test.ts.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { png } from "./logo-files";

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { idempotencyKeys, venueLogos } from "../db/schema";
+import { demoMode } from "../demo/settings";
 import { claimKey } from "./idempotency";
 import { LOGO_MAX_BYTES, LOGO_MAX_PIXELS, LOGO_MIN_PIXELS, LOGO_TYPES, type LogoImage, type LogoType } from "./logo-image";
 import type { Db, DbTx } from "./venue";
@@ -37,11 +38,19 @@ const SET = "logo_set";
 const REMOVE = "logo_remove";
 
 /**
- * Whether this instance takes uploads. Step 2 of ADR-0042 knows one reason, no widget origin to build the address
- * from. The demo refusal and `LOGO_TAKEDOWN_CONTACT` are step 4.
+ * Whether this instance takes uploads (C119). One reason is given, the first that holds: the hosted demo refuses
+ * whatever else is set, an instance with no widget origin has no address to serve the logo at, and one with no
+ * `LOGO_TAKEDOWN_CONTACT` has no way for anyone to report it.
  */
-export function logoUpload(widgetOrigin: string | null): LogoUpload {
-  const unavailableReason = widgetOrigin === null ? "no_widget_host" : null;
+export function logoUpload(widgetOrigin: string | null, env: Record<string, string | undefined> = process.env): LogoUpload {
+  const reportContact = env.LOGO_TAKEDOWN_CONTACT?.trim() || null;
+  const unavailableReason = demoMode(env)
+    ? "demo"
+    : widgetOrigin === null
+      ? "no_widget_host"
+      : reportContact === null
+        ? "no_report_contact"
+        : null;
   return {
     uploadAvailable: unavailableReason === null,
     unavailableReason,
@@ -49,7 +58,7 @@ export function logoUpload(widgetOrigin: string | null): LogoUpload {
     minPixels: LOGO_MIN_PIXELS,
     maxPixels: LOGO_MAX_PIXELS,
     types: LOGO_TYPES,
-    reportContact: null,
+    reportContact,
   };
 }
 
@@ -125,6 +134,12 @@ export async function setLogo(
   });
 }
 
+/** Deletes the stored bytes and raises the version. The row stays, so the version never goes back. */
+async function emptyLogo(tx: DbTx, venueId: string, version: number) {
+  const empty = { bytes: null, contentType: null, sha256: null, width: null, height: null, byteSize: null };
+  await tx.update(venueLogos).set({ ...empty, version, updatedAt: new Date() }).where(eq(venueLogos.venueId, venueId));
+}
+
 /** Empties the logo and raises its version. A venue with no logo changes nothing. `version` is 0 when none ever was. */
 export async function removeLogo(db: Db, venueId: string, key: string): Promise<{ ok: true; version: number } | KeyMisuse> {
   return db.transaction(async (tx) => {
@@ -138,10 +153,25 @@ export async function removeLogo(db: Db, venueId: string, key: string): Promise<
     let version = current?.version ?? 0;
     if (current?.sha256) {
       version += 1;
-      const empty = { bytes: null, contentType: null, sha256: null, width: null, height: null, byteSize: null };
-      await tx.update(venueLogos).set({ ...empty, version, updatedAt: new Date() }).where(eq(venueLogos.venueId, venueId));
+      await emptyLogo(tx, venueId, version);
     }
     await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: "logo", kind: REMOVE, version });
     return { ok: true, version } as const;
+  });
+}
+
+/**
+ * The operator's takedown by public id (C122). False when no logo has that id or it is already gone, and then
+ * nothing changes. The venue may upload again.
+ */
+export async function takeDownLogo(db: Db, publicId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [found] = await tx.select({ venueId: venueLogos.venueId }).from(venueLogos).where(eq(venueLogos.publicId, publicId));
+    if (!found) return false;
+    await lockLogo(tx, found.venueId);
+    const current = await row(tx, found.venueId);
+    if (!current?.sha256) return false;
+    await emptyLogo(tx, found.venueId, current.version + 1);
+    return true;
   });
 }

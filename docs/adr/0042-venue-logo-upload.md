@@ -4,7 +4,7 @@
 - Date: 2026-12-06
 - Deciders: David Cabeza (owner)
 
-The owner approved the six choices below on 2026-12-06. Step 2 of the Rollout is built, with contract version 0.9.0: C117 and C118 pass, C119 and C121 are partial, and C120 and C122 are GAP in [conformance-status.md](../contract/conformance-status.md) until steps 3 and 4 land.
+The owner approved the six choices below on 2026-12-06. Steps 2 and 4 of the Rollout are built, with contract version 0.9.0: C117 to C119 pass, C121 and C122 are partial, and C120 is GAP in [conformance-status.md](../contract/conformance-status.md) until step 3 lands. When more than one reason refuses an upload, `logoUpload.unavailableReason` names the first of `demo`, `no_widget_host` and `no_report_contact`: the demo refuses whatever else is set, and an instance with no address to serve a logo at is refused before one with no contact for notices about it.
 
 ## Context
 

@@ -102,7 +102,7 @@ const withKey = (key: string, venueId: string) => app.request(`/v1/venues/${venu
 /** Rows each venue-scoped table holds for `venueId`, plus the venue row, its grants and its memberships. */
 async function held(venueId: string): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
-  for (const table of [...VENUE_TABLES_IN_DELETE_ORDER, "grants", "venue_memberships", "invitations", "venue_online_booking"]) {
+  for (const table of [...VENUE_TABLES_IN_DELETE_ORDER, "grants", "venue_memberships", "invitations", "venue_online_booking", "venue_logos"]) {
     const res = await db.execute<{ n: string }>(sql`SELECT count(*) AS n FROM ${sql.identifier(table)} WHERE venue_id = ${venueId}`);
     out[table] = Number(res.rows[0]!.n);
   }
@@ -179,6 +179,28 @@ describe("POST /api/demo/reset", () => {
     await check(v);
     await resetOk(v);
     await check(v);
+  });
+
+  it("gives a sandbox the template's logo, refuses its owner's upload with demo, and a reset brings a new one (ADR-0042)", async () => {
+    const v = await visitor();
+    const read = async () => (await (await app.request(`/v1/venues/${v.venueId}/online-booking`, staff(v))).json()) as any;
+    const first = await read();
+    expect(first.logo).toMatchObject({ version: 1, contentType: "image/png", width: 256, height: 256, source: "upload" });
+    expect(first.logoUpload).toMatchObject({ uploadAvailable: false, unavailableReason: "demo" });
+
+    const put = await app.request(`/v1/venues/${v.venueId}/online-booking/logo`, {
+      method: "PUT",
+      headers: { cookie: v.cookie, origin: ORIGIN, "content-type": "image/png", "Idempotency-Key": "logo-upload" },
+      body: DEMO_TEMPLATE.logo,
+    });
+    expect(put.status).toBe(409);
+    expect(((await put.json()) as any).code).toBe("logo_upload_unavailable");
+    expect((await read()).logo).toEqual(first.logo);
+
+    const old = v.venueId;
+    await resetOk(v);
+    await nothingLeft(old);
+    expect((await read()).logo).toMatchObject({ version: 1, sha256: first.logo.sha256 });
   });
 
   it("leaves every other sandbox as it was", async () => {

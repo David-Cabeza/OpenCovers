@@ -106,7 +106,7 @@ describe("C117 an admin uploads a logo and reads it back", () => {
       minPixels: 64,
       maxPixels: 1024,
       types: ["image/png", "image/jpeg"],
-      reportContact: null,
+      reportContact: "abuse@example.com",
     });
   });
 

@@ -3104,9 +3104,9 @@ paths:
 
         A call while `logoUpload.uploadAvailable` is false fails with
         `logo_upload_unavailable`, `409`, and stores nothing. A hosted demo
-        sandbox always reads false, and shows only the logo of its template
-        (step 4 of ADR-0042, not built: until then only an instance without
-        a widget host reads false).
+        sandbox always reads false, and shows only the logo of its template.
+        So does an instance without a widget host or without
+        `LOGO_TAKEDOWN_CONTACT`.
         More than 20 accepted or refused calls per venue in an hour fail with
         `429` and `rate_limited`. A body over 200 KB fails with
         `logo_too_large` even when it is over the general body limit.
@@ -6731,9 +6731,7 @@ components:
           description: |
             What the staff app needs to offer the upload and to check a file
             before it sends it (C119). The same for every venue of the
-            instance. Built from `0.9.0`, except the reasons `demo` and
-            `no_report_contact` and the value of `reportContact`, which
-            step 4 of ADR-0042 builds. Until then `reportContact` is null.
+            instance. Built from `0.9.0`.
           properties:
             uploadAvailable:
               type: boolean
@@ -6742,12 +6740,14 @@ components:
                 widget host (`WIDGET_ADDRESS`) and on one without a contact
                 for content notices (`LOGO_TAKEDOWN_CONTACT`). `PUT` then
                 fails with `logo_upload_unavailable`. `DELETE` still works.
-                Only the widget host is checked before step 4 of ADR-0042.
             unavailableReason:
               type: string
               nullable: true
               enum: [demo, no_widget_host, no_report_contact, null]
-              description: Null when `uploadAvailable` is true.
+              description: |
+                Null when `uploadAvailable` is true. When more than one
+                reason holds, the first of `demo`, `no_widget_host` and
+                `no_report_contact`.
             maxBytes: { type: integer, example: 204800 }
             minPixels: { type: integer, example: 64 }
             maxPixels: { type: integer, example: 1024 }

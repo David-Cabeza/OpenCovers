@@ -52,6 +52,8 @@ services:
       PUBLIC_CHALLENGE_SECRET: ${PUBLIC_CHALLENGE_SECRET:-}
       # Unset, the API serves no widget page. Set, it serves it only for requests to that host (ADR-0017, Q1).
       WIDGET_ADDRESS: ${WIDGET_ADDRESS:-}
+      # Where content notices about uploaded logos go (ADR-0042). Unset, the API takes no logo upload.
+      LOGO_TAKEDOWN_CONTACT: ${LOGO_TAKEDOWN_CONTACT:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
     healthcheck:
