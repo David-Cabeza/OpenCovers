@@ -699,7 +699,7 @@ The footer holds no guest name, note or other typed text (C61), no marketing, an
 
 ## C117. A venue admin uploads a logo and reads it back
 
-Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP until the engine holds to it.
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Built in `apps/api` (ADR-0042, rollout step 2). The public address in `url` is served by step 3 (C120).
 
 `PUT /v1/venues/{venueId}/online-booking/logo` with `Content-Type` `image/png` or `image/jpeg`, the raw bytes as the body and an `Idempotency-Key` stores one logo for the venue and answers `200` with `{ "logo" }`. `GET /v1/venues/{venueId}/online-booking` then reads `logo`: `url`, `version`, `contentType`, `width`, `height`, `byteSize`, `sha256` and `source` (`upload`). Before any upload, and after a removal, `logo` is null. The `sha256` is the digest of the stored bytes, which are the bytes after C118 removed their metadata, and `url` is the public address of C120 built from it.
 
@@ -707,7 +707,7 @@ The first upload is `version` 1. The same stored bytes sent again, under the sam
 
 ## C118. The engine checks the image by its bytes and strips its metadata
 
-Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Built in `apps/api` (ADR-0042, rollout step 2).
 
 The type comes from the bytes: the PNG signature or `FF D8 FF` for a JPEG. The `Content-Type` of the request must be `image/png` or `image/jpeg` and must agree with the bytes. The width and height are read from the `IHDR` chunk of a PNG and the start-of-frame marker of a JPEG. Each failure stores nothing and changes no version:
 
@@ -719,7 +719,7 @@ What is stored holds no metadata. A PNG keeps `IHDR`, `PLTE`, `tRNS`, `IDAT`, `I
 
 ## C119. Who can upload, and where
 
-Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). PARTIAL: rollout step 2 built the guards, the limit, `logoUpload` and the reason `no_widget_host`. The reasons `demo` and `no_report_contact`, and `reportContact`, are step 4.
 
 Only a staff session of a venue admin writes the logo, with `PUT` or `DELETE`. A staff session of another role fails with `forbidden`. An API key of any role, an `admin` key included, fails with `forbidden` and stores nothing. No MCP tool uploads or removes a logo, and `docs/contract/mcp.md` lists none. A request for another venue fails with `venue_not_found`, as C4 says for every venue route. A staff-session write with an untrusted `Origin` fails as for the other staff writes.
 
@@ -741,7 +741,7 @@ When the hash is not the current one and the venue has a logo, the answer is `30
 
 ## C121. The effective logo, the replacement and the removal
 
-Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). Not built: GAP.
+Specified in [ADR-0042](../adr/0042-venue-logo-upload.md). PARTIAL: rollout step 2 built the `DELETE` route. The effective logo in the public config and the guest emails is step 3.
 
 The effective logo of a venue is its uploaded logo when it has one, else a valid `theme.logoUrl`, else none. `GET /public/{bookingKey}` fills `theme.logoUrl` with the effective address, so the widget needs no change. `GET /online-booking` still reads `theme.logoUrl` as the venue stored it. A guest email that shows a logo uses the same effective address, as an absolute `https` URL on the widget origin for an upload. A send reads it when the email is built, so the email holds the address that was current then. An instance without a widget origin uses `theme.logoUrl` only.
 

@@ -13,6 +13,7 @@ import {
   bigserial,
   boolean,
   check,
+  customType,
   date,
   doublePrecision,
   index,
@@ -674,6 +675,42 @@ export const venueOnlineBooking = pgTable(
       "venue_online_booking_privacy_url",
       sql`${t.privacyNoticeUrl} IS NULL OR (${t.privacyNoticeUrl} ~* '^https://[^/?#@[:space:][:cntrl:]]' AND ${t.privacyNoticeUrl} !~ '[[:space:][:cntrl:]]' AND char_length(${t.privacyNoticeUrl}) <= 2048)`,
     ),
+  ],
+);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+// ADR-0042: a venue's uploaded logo, one row per venue. A removal empties the image columns and keeps the row, so
+// `version` never goes back to 1. The bytes are the stored file after the metadata was stripped (C118).
+export const venueLogos = pgTable(
+  "venue_logos",
+  {
+    venueId: text("venue_id")
+      .primaryKey()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    publicId: text("public_id").notNull(),
+    bytes: bytea("bytes"),
+    contentType: text("content_type"),
+    sha256: text("sha256"),
+    width: integer("width"),
+    height: integer("height"),
+    byteSize: integer("byte_size"),
+    version: integer("version").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("uq_venue_logos_public_id").on(t.publicId),
+    check("venue_logos_public_id", sql`${t.publicId} ~ '^[A-Za-z0-9_-]{22}$'`),
+    check("venue_logos_version", sql`${t.version} >= 1`),
+    // All six image columns are set, or none is (a removed logo). Each check below passes on null.
+    check(
+      "venue_logos_image",
+      sql`num_nulls(${t.bytes}, ${t.contentType}, ${t.sha256}, ${t.width}, ${t.height}, ${t.byteSize}) IN (0, 6)`,
+    ),
+    check("venue_logos_content_type", sql`${t.contentType} IN ('image/png', 'image/jpeg')`),
+    check("venue_logos_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check("venue_logos_pixels", sql`${t.width} BETWEEN 64 AND 1024 AND ${t.height} BETWEEN 64 AND 1024`),
+    check("venue_logos_byte_size", sql`${t.byteSize} BETWEEN 1 AND 204800 AND ${t.byteSize} = octet_length(${t.bytes})`),
   ],
 );
 

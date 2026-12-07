@@ -3,6 +3,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { isIP } from "node:net";
 import { normalizeEmail } from "../demo/normalize";
 import { ERRORS, errorBody } from "./errors";
+import { LOGO_PATH } from "./logo-image";
 import { mcpRemoteEnabled } from "./mcp-remote";
 
 export const RULE_NAMES = [
@@ -21,6 +22,7 @@ export const RULE_NAMES = [
   "demo_challenge",
   "oauth_authorize",
   "oauth_token",
+  "logo_write",
 ] as const;
 export type RuleName = (typeof RULE_NAMES)[number];
 
@@ -51,6 +53,8 @@ export const DEFAULT_RULES: Rules = {
   // of one hosting service share addresses. The authorization page is a GET that anyone can send.
   oauth_authorize: { max: 30, windowMs: 15 * 60_000 },
   oauth_token: { max: 60, windowMs: 15 * 60_000 },
+  // ADR-0042, C119: a venue uploads its logo at most 20 times an hour, accepted or refused, in a bucket of its own.
+  logo_write: { max: 20, windowMs: 60 * 60_000 },
 };
 
 export interface RateLimitConfig {
@@ -83,6 +87,7 @@ const RULE_ENV: Record<RuleName, string> = {
   demo_challenge: "RATE_LIMIT_DEMO_CHALLENGE",
   oauth_authorize: "RATE_LIMIT_OAUTH_AUTHORIZE",
   oauth_token: "RATE_LIMIT_OAUTH_TOKEN",
+  logo_write: "RATE_LIMIT_LOGO_WRITE",
 };
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
@@ -98,6 +103,8 @@ const REFUNDED_ON: Partial<Record<RuleName, ReadonlySet<number>>> = {
   magic_link: new Set([400, 403, 404, 429]),
   magic_link_day: new Set([400, 403, 404, 429]),
   magic_link_ip: new Set([400, 403, 404, 429]),
+  // Kept per venue, so a caller who may not write the logo must not spend the venue's budget.
+  logo_write: new Set([401, 403, 404]),
 };
 const MAGIC_LINK_RULES: RuleName[] = ["auth", "magic_link", "magic_link_day", "magic_link_ip"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -193,6 +200,7 @@ export function rulesFor(method: string, rawPath: string, hasInvitationToken: bo
     return path === "/api/auth/sign-in/magic-link" ? MAGIC_LINK_RULES : ["auth"];
   }
   if (path === "/api/demo/magic-link-challenge") return ["demo_challenge"];
+  if (method.toUpperCase() === "PUT" && LOGO_PATH.test(path)) return ["logo_write"];
   return [];
 }
 
@@ -345,6 +353,7 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
     }
     const subjectOf = (name: RuleName) => {
       if (name === "public_venue") return `venue:${bookingKeyOf(c.req.path)}`;
+      if (name === "logo_write") return `venue:${LOGO_PATH.exec(normalizePath(c.req.path))?.[1]}`;
       if (name === "magic_link" || name === "magic_link_day") return `mail:${address}`;
       return client;
     };

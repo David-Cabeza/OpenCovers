@@ -93,7 +93,7 @@ In local development there is no second origin. The staff app's dev server proxi
 
 ## Venue logo
 
-Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and not built yet: the engine does not take an upload until its steps land. This section says what an operator will have to set.
+Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in part. The API takes an upload and a removal from a venue admin's staff session (step 2), and checks only `WIDGET_ADDRESS` before it does. The image route (step 3), `LOGO_TAKEDOWN_CONTACT`, the demo refusal and `logo:remove` (step 4) are not built yet. This section says what an operator will have to set.
 
 A venue admin will upload a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
 
@@ -187,6 +187,7 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=on` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=on` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
+| `RATE_LIMIT_LOGO_WRITE` | `20/1h` | `PUT /v1/venues/{venueId}/online-booking/logo`, per venue, accepted or refused ([ADR-0042](adr/0042-venue-logo-upload.md)). A call refused for its credentials, its role or its venue does not count. |
 
 A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value stops the API at startup and names the variable. An empty value means the default.
 
