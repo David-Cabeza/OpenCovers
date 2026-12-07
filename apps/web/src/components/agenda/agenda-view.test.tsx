@@ -483,18 +483,18 @@ describe("AgendaView day in the address", () => {
   });
 
   it("opens the day in ?date and writes the new day when navigating", async () => {
-    window.history.replaceState(null, "", "/?date=2026-12-06");
+    window.history.replaceState(null, "", "/?date=2030-03-05");
     const api = mockApi({ [AGENDA]: () => ({ body: { reservations: [] } }) });
     const user = userEvent.setup();
     renderWithApp(<AgendaView venueId="v1" />);
 
     await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda")).toHaveLength(1));
-    expect(api.calls("GET", "/v1/venues/v1/agenda")[0].path).toContain("night=2026-12-06");
+    expect(api.calls("GET", "/v1/venues/v1/agenda")[0].path).toContain("night=2030-03-05");
 
     await user.click(screen.getByRole("button", { name: "Next day" }));
 
-    await waitFor(() => expect(window.location.search).toBe("?date=2026-12-07"));
-    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda").at(-1)?.path).toContain("night=2026-12-07"));
+    await waitFor(() => expect(window.location.search).toBe("?date=2030-03-06"));
+    await waitFor(() => expect(api.calls("GET", "/v1/venues/v1/agenda").at(-1)?.path).toContain("night=2030-03-06"));
   });
 });
 
