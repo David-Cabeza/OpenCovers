@@ -93,7 +93,7 @@ In local development there is no second origin. The staff app's dev server proxi
 
 ## Venue logo
 
-Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in part. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, and `logo:remove` works. The image route that serves the logo to the emails and the widget (step 3) and the Settings card (step 5) are not built yet.
+Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in the API. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, serves the image at `/w/logo/...` on the widget host, puts it in the guest emails and the widget in place of the theme's logo URL, and `logo:remove` works. The Settings card of the staff app (step 5) is not built yet.
 
 A venue admin will upload a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
 
@@ -190,6 +190,7 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=on` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=on` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
 | `RATE_LIMIT_LOGO_WRITE` | `20/1h` | `PUT /v1/venues/{venueId}/online-booking/logo`, per venue, accepted or refused ([ADR-0042](adr/0042-venue-logo-upload.md)). A call refused for its credentials, its role or its venue does not count. |
+| `RATE_LIMIT_LOGO_READ` | `3000/15m` | `GET` and `HEAD` of `/w/logo/{publicId}/{file}`, per address, apart from `RATE_LIMIT_PUBLIC_READ`. High because mail image proxies fetch for many recipients from few addresses ([ADR-0042](adr/0042-venue-logo-upload.md)). |
 
 A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value stops the API at startup and names the variable. An empty value means the default.
 
