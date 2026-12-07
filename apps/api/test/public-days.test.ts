@@ -250,8 +250,10 @@ describe("C63 public day status", () => {
     }
     expect((await days(v, "partySize=2")).res.status).toBe(200);
     expect((await days(v, "partySize=6")).res.status).toBe(200);
-    // Availability answers an empty list for the same small party, the days route does not.
-    expect(await times(v, addDays(today(), 3), 1)).toMatchObject({ times: [], reason: null });
+    // Availability refuses the same small party, as the days route does (C127).
+    const refused = await get(`/v1/public/${v.key}/availability?date=${addDays(today(), 3)}&partySize=1`);
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).code).toBe("invalid_request");
   });
 
   it("from in the past gives outside_window before today, and a range past the horizon is outside_window from there", async () => {

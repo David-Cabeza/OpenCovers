@@ -454,7 +454,9 @@ app.get("/v1/public/:bookingKey/availability", async (c) => {
   const rawParty = c.req.query("partySize") ?? "";
   if (!isPublicDate(date) || !/^[1-9]\d{0,5}$/.test(rawParty)) return error(c, "invalid_request");
   const partySize = Number(rawParty);
-  const { publicZones, showServiceNames } = target.settings;
+  const { publicZones, showServiceNames, minPartySize, maxPartySize } = target.settings;
+  // As `/days` (C63): the config publishes the limits, so a party outside them is a malformed request.
+  if (partySize < minPartySize || partySize > maxPartySize) return error(c, "invalid_request");
   // A venue with nothing stored takes the old path: no extra query, no extra evaluation, the same answer (C66).
   const zones = await effectivePublicZones(db, target.venue.id, publicZones);
   const zone = c.req.query("zone");
@@ -1251,7 +1253,7 @@ app.get("/v1/venues/:venueId/availability", async (c) => {
   const partySizeRaw = c.req.query("partySize");
   if (!date || !isDate(date) || !partySizeRaw) return error(c, "invalid_request");
   const partySize = parseInt(partySizeRaw, 10);
-  if (Number.isNaN(partySize)) return error(c, "invalid_request");
+  if (Number.isNaN(partySize) || partySize < 1) return error(c, "invalid_request");
   const availability = await getAvailability(
     db,
     venueId,

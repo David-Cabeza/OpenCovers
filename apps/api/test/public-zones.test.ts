@@ -264,7 +264,7 @@ describe("C66 availability", () => {
   it("is byte for byte the old answer without public zones and service names", async () => {
     const a = await makeVenue();
     const b = await makeVenue();
-    for (const party of [1, 2, 4, 6, 8, 9]) {
+    for (const party of [1, 2, 4, 6, 8]) {
       const ta = await (await availability(a, party)).text();
       expect(ta).toBe(await (await availability(b, party)).text());
       expect(Object.keys(JSON.parse(ta)).sort()).toEqual(["date", "partySize", "reason", "times"]);

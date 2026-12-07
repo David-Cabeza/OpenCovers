@@ -28,6 +28,7 @@ import { ratingColumns, type Rating } from "./rating";
 import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
+import { pickCombination } from "./table-combination";
 import {
   addDays,
   nightOf,
@@ -951,43 +952,6 @@ async function claimOverbookRoom(
     .from(venues)
     .where(eq(venues.id, venueId));
   return hasOverbookRoom(tx, venueId, ceiling, startsAt, endsAt, covers, exceptId);
-}
-
-function pickCombination(
-  free: { id: string; seats: number }[],
-  partySize: number,
-): string[] | null {
-  const sorted = [...free].sort((a, b) => a.seats - b.seats);
-  const state: { best: { id: string; seats: number }[] | null; seats: number } = {
-    best: null,
-    seats: Number.POSITIVE_INFINITY,
-  };
-
-  (function search(
-    start: number,
-    chosen: { id: string; seats: number }[],
-    total: number,
-  ) {
-    if (state.best && chosen.length > state.best.length) return;
-    if (total >= partySize) {
-      if (
-        state.best === null ||
-        chosen.length < state.best.length ||
-        (chosen.length === state.best.length && total < state.seats)
-      ) {
-        state.best = chosen.slice();
-        state.seats = total;
-      }
-      return;
-    }
-    for (let i = start; i < sorted.length; i++) {
-      chosen.push(sorted[i]);
-      search(i + 1, chosen, total + sorted[i].seats);
-      chosen.pop();
-    }
-  })(0, [], 0);
-
-  return state.best ? state.best.map((t) => t.id) : null;
 }
 
 function toReservation(
