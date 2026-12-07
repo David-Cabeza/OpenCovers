@@ -57,9 +57,19 @@ export function instantOrNow(date: string | undefined, time: string | undefined,
   return { date: on, time: time ?? local.time, at };
 }
 
+const DAY_MINUTES = 24 * 60;
+
+/** `HH:MM` from `00:00` to `23:59`: what a service time or a request time may be. */
+export function isClockTime(value: unknown): value is string {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/** Minutes since midnight of an `HH:MM` time, `24:00` included. Anything else is NaN. */
 export function toMinutes(time: string): number {
-  const [h, m] = time.split(":").map(Number);
-  return h * 60 + m;
+  const match = /^(\d{2}):([0-5]\d)$/.exec(time);
+  if (!match) return Number.NaN;
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+  return minutes <= DAY_MINUTES ? minutes : Number.NaN;
 }
 
 export function formatTime(instant: Date, timezone = "UTC"): string {
@@ -81,20 +91,33 @@ export function toTime(minutes: number): string {
 }
 
 // Returns a service window in absolute minutes where end > start, adding 24h
-// when the service crosses midnight (e.g. 18:00–01:00).
+// when the service crosses midnight (e.g. 18:00–01:00). A stored time that is
+// not `HH:MM` gives an empty window, so the service covers no time and has no slots.
 export function serviceWindow(openStart: string, openEnd: string): { start: number; end: number } {
   const start = toMinutes(openStart);
   let end = toMinutes(openEnd);
-  if (end <= start) end += 24 * 60;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return { start: 0, end: 0 };
+  if (end <= start) end += DAY_MINUTES;
   return { start, end };
 }
 
 // Maps a minute-of-day into the same frame as `start`, so a time after midnight
 // lands after the start (start <= m < start + 24h).
 export function normalizeMinute(minute: number, start: number): number {
-  let m = minute;
-  while (m < start) m += 24 * 60;
-  return m;
+  if (!Number.isFinite(minute) || !Number.isFinite(start) || minute >= start) return minute;
+  return minute + Math.ceil((start - minute) / DAY_MINUTES) * DAY_MINUTES;
+}
+
+/**
+ * The slot grid of a window: every `step` minutes from `start` while before `end`.
+ * A window that is not finite or a step that is not a positive integer gives no
+ * slots, and a grid never holds more than one slot per minute of a day.
+ */
+export function gridMinutes(start: number, end: number, step: number): number[] {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isInteger(step) || step < 1) return [];
+  const minutes: number[] = [];
+  for (let m = start; m < end && minutes.length < DAY_MINUTES; m += step) minutes.push(m);
+  return minutes;
 }
 
 export function localDateTime(instant: Date, timezone = "UTC"): { date: string; time: string } {
@@ -151,11 +174,7 @@ export function generateSlots(
   intervalMinutes: number,
 ): string[] {
   const { start, end } = serviceWindow(openStart, openEnd);
-  const slots: string[] = [];
-  for (let m = start; m < end; m += intervalMinutes) {
-    slots.push(toTime(m % (24 * 60)));
-  }
-  return slots;
+  return gridMinutes(start, end, intervalMinutes).map((m) => toTime(m % DAY_MINUTES));
 }
 
 // How far the zone's wall clock is ahead of UTC at an instant on a whole second.

@@ -129,6 +129,42 @@ describe("VenueSettings overbooking ceiling", () => {
     expect(puts).toHaveLength(0);
   });
 
+  it.each(["", "0", "4", "241", "7.5"])("does not send an invalid slot interval (%s)", async (value) => {
+    const user = userEvent.setup();
+    const puts = mockApi(() => json(CONFIG));
+    renderSettings("admin");
+
+    await ceilingInput();
+    const input = screen.getByLabelText("Slot interval");
+    await user.clear(input);
+    if (value) await user.type(input, value);
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(
+      await screen.findByText("The slot interval must be a whole number of minutes from 5 to 240."),
+    ).toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+  });
+
+  it("leaves out a stored slot interval outside the range when it is not changed", async () => {
+    const user = userEvent.setup();
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "PUT") puts.push(JSON.parse(String(init.body)));
+        return json({ ...CONFIG, slotIntervalMinutes: 1 });
+      }),
+    );
+    renderSettings("admin");
+
+    await waitFor(() => expect(screen.getByLabelText("Slot interval")).toHaveValue(1));
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).not.toHaveProperty("slotIntervalMinutes");
+  });
+
   it("shows a friendly message when the API answers 403", async () => {
     const user = userEvent.setup();
     mockApi(() => json({ code: "forbidden", message: "forbidden" }, 403));
