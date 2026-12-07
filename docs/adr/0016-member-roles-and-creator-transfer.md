@@ -83,3 +83,11 @@ No new codes. `forbidden`, `unauthorized`, `invalid_request`, `member_not_found`
 - **A deferred unique constraint to swap in one `UPDATE`.** Rejected. It needs a hand-written migration that `pnpm db:generate` does not produce. Two ordered updates inside one transaction are enough.
 - **No audit for the transfer.** Considered, since the log is per venue. Rejected because a change of who controls the instance should leave a trace, and the shared venues are the natural home.
 - **A new `owner` venue role.** Rejected. The mark is about the instance, and a role would change `adminOnly`, invitations and the last-admin rule.
+
+## Amendment 2026-12-07: losing admin revokes the invitations the member issued
+
+A redemption raises an existing lower role to the invitation's role, so an admin who kept an `admin` invitation they issued could undo their own demotion. The amendment of the same date to [ADR-0011](0011-member-removal-revocation.md) revokes such invitations on removal. A role change from `admin` to `write` or `read` now does the same, in its transaction: every invitation of the venue whose `invited_by` is the member and that is not redeemed, not revoked and not expired gets `revoked_at`, with one `invite_revoked` audit row each, the admin who made the change as actor. A redemption of one of them fails with `invalid_invitation`.
+
+The response stays `{ member }`. A role change never reported what it touched, and keys and sessions stay out of reach on a demotion, as stated above, so a single count would be incomplete. The audit log holds one row per revoked invitation, and the invitation list shows them as `revoked`.
+
+A promotion, a no-op, and a change between `write` and `read` revoke nothing: those members could not issue invitations in their current role, and from this amendment on, any they issued as admin are revoked when they lose it. A pending invitation left by a demotion made before it is not revoked retroactively; it expires within 336 hours of its creation, or an admin revokes it. The limit for an invitation whose inviter account was deleted is the one ADR-0011 states. Demoting an admin still does not revoke the `admin` keys they made.

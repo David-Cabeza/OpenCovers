@@ -1,5 +1,5 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { apiKeys, grants, session, user, venueMemberships, webhookEndpoints } from "../db/schema";
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
+import { apiKeys, grants, invitations, session, user, venueMemberships, webhookEndpoints } from "../db/schema";
 import { recordMembershipAudit } from "./membership-audit";
 import type { Db, Role } from "./memberships";
 
@@ -23,6 +23,41 @@ export async function listMembers(db: Db, venueId: string): Promise<MemberView[]
     .where(eq(venueMemberships.venueId, venueId))
     .orderBy(asc(user.email), asc(user.id));
   return rows.map((r) => ({ ...r, role: r.role as Role }));
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+// Pending invitations the person issued in this venue are revoked, the same as an admin revoking each one, so a
+// person who loses admin cannot restore it with a token they kept. An invitation whose inviter account was deleted
+// has a null invited_by and is not reached (ADR-0011).
+async function revokeIssuedInvitations(
+  tx: Tx,
+  venueId: string,
+  actorId: string,
+  targetId: string,
+): Promise<number> {
+  const revoked = await tx
+    .update(invitations)
+    .set({ revokedAt: sql`now()` })
+    .where(
+      and(
+        eq(invitations.venueId, venueId),
+        eq(invitations.invitedBy, targetId),
+        isNull(invitations.redeemedAt),
+        isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, sql`now()`),
+      ),
+    )
+    .returning({ id: invitations.id, role: invitations.role });
+  for (const row of revoked) {
+    await recordMembershipAudit(tx, venueId, {
+      action: "invite_revoked",
+      actorUserId: actorId,
+      invitationId: row.id,
+      role: row.role as Role,
+    });
+  }
+  return revoked.length;
 }
 
 export type ChangeRoleResult =
@@ -66,6 +101,7 @@ export async function changeMemberRole(
       targetUserId: targetId,
       role,
     });
+    if (target.role === "admin") await revokeIssuedInvitations(tx, venueId, actorId, targetId);
     return { ok: true, member: { userId: targetId, role }, changed: true };
   });
 }
@@ -74,7 +110,7 @@ export type RemoveResult =
   | {
       ok: true;
       member: { userId: string; role: Role };
-      revoked: { keys: number; sessions: number; webhooksFlagged: number };
+      revoked: { keys: number; sessions: number; webhooksFlagged: number; invitations: number };
     }
   | { ok: false; code: "venue_not_found" | "member_not_found" | "last_admin" };
 
@@ -151,10 +187,17 @@ export async function removeMember(
       )
       .returning({ id: webhookEndpoints.id });
 
+    const invitationsRevoked = await revokeIssuedInvitations(tx, venueId, actorId, targetId);
+
     return {
       ok: true,
       member: { userId: targetId, role: target.role as Role },
-      revoked: { keys: mine.length, sessions: sessionsRevoked, webhooksFlagged: flagged.length },
+      revoked: {
+        keys: mine.length,
+        sessions: sessionsRevoked,
+        webhooksFlagged: flagged.length,
+        invitations: invitationsRevoked,
+      },
     };
   });
 }

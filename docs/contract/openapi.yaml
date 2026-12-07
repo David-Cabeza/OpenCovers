@@ -2516,7 +2516,10 @@ paths:
         A `userId` that is unknown, or is a member of another venue only,
         fails with `member_not_found`. A role outside the three fails with
         `invalid_request`. A change writes one `role_changed` row to the
-        membership audit log with the new role. Keys the person made, and
+        membership audit log with the new role. A change that takes `admin`
+        away also revokes the pending invitations the person issued in this
+        venue, in the same transaction, with an `invite_revoked` row for
+        each. The response does not count them. Keys the person made, and
         their sessions, are not touched. See ADR-0016.
       parameters:
         - $ref: "#/components/parameters/venueId"
@@ -2565,9 +2568,12 @@ paths:
         last membership (and keeps them when they still belong to another
         venue, because a session belongs to the account), and sets
         `creatorDepartedAt` on the webhook endpoints they made, which keep
-        delivering. A failure anywhere rolls all of it back. Keys, endpoints,
-        and sessions made before ADR-0011 have no recorded creator and are not
-        reached.
+        delivering. It also revokes the pending invitations the person issued
+        in this venue, as `invitation.revoke` does, and writes an
+        `invite_revoked` audit row for each. A failure anywhere rolls all of
+        it back. Keys, endpoints, and sessions made before ADR-0011 have no
+        recorded creator and are not reached, nor are invitations whose
+        inviter account was deleted.
 
         A venue always keeps at least one `admin`. A removal that would leave
         none, including an admin removing themselves, fails with
@@ -2602,11 +2608,15 @@ paths:
                       role: { $ref: "#/components/schemas/Role" }
                   revoked:
                     type: object
-                    required: [keys, sessions, webhooksFlagged]
+                    required: [keys, sessions, webhooksFlagged, invitations]
                     properties:
                       keys: { type: integer, minimum: 0 }
                       sessions: { type: integer, minimum: 0 }
                       webhooksFlagged: { type: integer, minimum: 0 }
+                      invitations:
+                        type: integer
+                        minimum: 0
+                        description: Pending invitations the person issued in this venue that the removal revoked (C32).
         default:
           $ref: "#/components/responses/Error"
 
