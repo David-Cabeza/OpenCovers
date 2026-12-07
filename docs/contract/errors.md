@@ -6,7 +6,7 @@ Every error response is `{"code": "...", "message": "...", "retryable": true|fal
 
 ## Request errors
 
-- `invalid_request`: the request is malformed or fails validation. A body over 16 KB under `/v1/public/` or over 256 KB elsewhere gets it, and so does a staff write made with a session cookie whose body is not `application/json`. A staff reservation or waitlist write also gets it for a field it does not take, a wrong type, a number out of range, a body that is not a JSON object, malformed JSON or a missing body (C94). A modify that changes the date or the time without `version` gets it too, with the problem `missing` on the path `version` (C87). Its `details.fields` lists `{ "path", "problem" }`, with `problem` one of `unknown`, `missing`, `invalid` or `unchangeable`. It names fields and never repeats a sent value. `details` is absent when no single field is at fault, such as a body that is not an object. No route answers `unchangeable` today. Not retryable.
+- `invalid_request`: the request is malformed or fails validation. A body over 16 KB under `/v1/public/` or over 256 KB elsewhere gets it, and so does a staff write made with a session cookie whose body is not `application/json`. The logo upload has its own size limit (`logo_too_large`) and takes an image body: with a session cookie it gets `invalid_request` only for a type a page can send without a CORS preflight (`text/plain`, `application/x-www-form-urlencoded`, `multipart/form-data`) or a body with no type. A staff reservation or waitlist write also gets it for a field it does not take, a wrong type, a number out of range, a body that is not a JSON object, malformed JSON or a missing body (C94). A modify that changes the date or the time without `version` gets it too, with the problem `missing` on the path `version` (C87). Its `details.fields` lists `{ "path", "problem" }`, with `problem` one of `unknown`, `missing`, `invalid` or `unchangeable`. It names fields and never repeats a sent value. `details` is absent when no single field is at fault, such as a body that is not an object. No route answers `unchangeable` today. Not retryable.
 - `venue_not_found`: the venue does not exist, or the caller cannot see it. Indistinguishable from not found. Not retryable.
 - `reservation_not_found`: the reservation does not exist, or the caller cannot see it. Not retryable.
 - `waitlist_entry_not_found`: the waitlist entry does not exist, or the caller cannot see it. Not retryable.
@@ -37,7 +37,7 @@ The guest-facing routes under `/v1/public/` and the `online-booking` settings. S
 
 ## Rate limiting
 
-- `rate_limited`: the caller sent too many requests of a limited kind. The response is `429` with a `Retry-After` header in whole seconds, the wait before retrying. The body is the same whatever the request named. The limited calls are sign-in and other writes under `/api/auth`, sign-up, invitation redemption, venue creation, and every request under `/v1/public/` (rules `public_read`, `public_booking`, `public_venue` and `self_service`). See [ADR-0007](../adr/0007-rate-limiting.md) and [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). Retryable.
+- `rate_limited`: the caller sent too many requests of a limited kind. The response is `429` with a `Retry-After` header in whole seconds, the wait before retrying. The body is the same whatever the request named. The limited calls are sign-in and other writes under `/api/auth`, sign-up, invitation redemption, venue creation, and every request under `/v1/public/` (rules `public_read`, `public_booking`, `public_venue` and `self_service`). The logo upload is limited per venue, 20 an hour, accepted or refused (rule `logo_write`, C119). See [ADR-0007](../adr/0007-rate-limiting.md) and [ADR-0017](../adr/0017-booking-widget-and-self-service-link.md). Retryable.
 
 ## Availability and allocation
 
@@ -126,16 +126,15 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 - `blocklist_entry_not_found`: the blocklist entry does not exist, or belongs to another venue. Indistinguishable from not found. `404`. Not retryable.
 - `blocklist_limit_reached`: the add would take the venue past 10,000 blocklist entries, so nothing was added. `409`. Not retryable.
 
-## Specified, not in the registry yet
+## Venue logo
 
-The codes `logo_too_large`, `logo_unsupported_type`, `logo_bad_dimensions` and `logo_upload_unavailable` are specified by [ADR-0042](../adr/0042-venue-logo-upload.md) and C117 to C119, and are not built. They are paragraphs for the same reason. The step that builds them adds each to the registry, to the `ErrorCode` list and here as a list entry, and removes this paragraph.
+`PUT /venues/{venueId}/online-booking/logo` of [ADR-0042](../adr/0042-venue-logo-upload.md) (C117 to C119). Built from contract version `0.9.0`.
 
-`logo_too_large`: the body of `PUT /venues/{venueId}/online-booking/logo` is over 204,800 bytes, even when it is also over the general body limit. `413`. Nothing was stored. Not retryable: send a smaller file.
+- `logo_too_large`: the body of `PUT /venues/{venueId}/online-booking/logo` is over 204,800 bytes, even when it is also over the general body limit. `413`. Nothing was stored. Send a smaller file. Not retryable.
+- `logo_unsupported_type`: the bytes are not a whole PNG or JPEG, or the `Content-Type` does not agree with them. SVG, WebP and GIF are refused. `415`. Nothing was stored. Not retryable.
+- `logo_bad_dimensions`: the image is under 64 or over 1024 pixels on a side. `422`. Nothing was stored. Not retryable.
+- `logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, it has no widget host, or its operator set no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
 
-`logo_unsupported_type`: the bytes are not a whole PNG or JPEG, or the `Content-Type` does not agree with them. SVG, WebP and GIF are refused. `415`. Nothing was stored. Not retryable.
-
-`logo_bad_dimensions`: the image is under 64 or over 1024 pixels on a side. `422`. Nothing was stored. Not retryable.
-
-`logo_upload_unavailable`: this instance takes no logo upload: it runs the hosted demo, or has no widget host, or no `LOGO_TAKEDOWN_CONTACT`. `GET /online-booking` says which in `logoUpload.unavailableReason`. `409`. Nothing was stored. Not retryable.
+## Late notice
 
 The late notice of [ADR-0043](../adr/0043-guest-running-late.md) (C123 to C126) adds no code. A `lateMinutes` outside 1 to 30, one that is not an integer, and one whose expected arrival is already past, all fail with `invalid_request` and name `lateMinutes` in `details.fields`, with no value. An API key that calls the acknowledge route gets `forbidden`, and the route answers `reservation_changed` for a stale `version` and `invalid_transition` for no notice or a reservation that is not `booked`. The refusals of `lateMinutes` and the acknowledge route are built from contract version `0.8.0` (C123, C124).

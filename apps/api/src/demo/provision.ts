@@ -5,6 +5,8 @@ import { eq, sql } from "drizzle-orm";
 import { demoSandboxes, user } from "../db/schema";
 import { addFloorItem } from "../lib/floor-items";
 import { createInvitation } from "../lib/invitations";
+import { setLogo } from "../lib/logo";
+import { readLogo } from "../lib/logo-image";
 import { getOnlineBooking, parseOnlineBookingInput, setOnlineBooking } from "../lib/online-booking";
 import { parseProfileInput, setProfile } from "../lib/public-profile";
 import {
@@ -254,6 +256,11 @@ async function build(
     `demo-${venueId}-walk-in`,
   );
   await createInvitation(db, venueId, userId, template.pendingInvitation);
+
+  // The upload route refuses the demo (C119), so the template's logo is stored here, through the same reader.
+  const logo = readLogo(template.logo, "image/png");
+  if (!logo.ok) throw new Error(`demo sandbox: the template's logo is invalid: ${logo.code}`);
+  must(await setLogo(db, venueId, `demo-${venueId}-logo`, logo.image, null), "logo");
 
   return online.settings.bookingKey;
 }

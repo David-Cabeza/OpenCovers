@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -72,12 +72,16 @@ info:
     docs/adr/0017-booking-widget-and-self-service-link.md and
     docs/adr/0021-widget-day-status-zones-waitlist.md: `public_read`,
     `public_booking`, `public_venue`, `self_service` and `public_days`.
+    The logo upload is limited per venue by `logo_write` (C119).
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
     fails with `invalid_request`. A write made with a staff session
     cookie, not a key, fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
-    body is not `application/json`.
+    body is not `application/json`. The logo upload is the exception: its
+    body is the image, up to 200 KB (`logo_too_large`), and it refuses
+    with `invalid_request` only a type a page can send without a CORS
+    preflight.
 
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number
@@ -92,8 +96,11 @@ info:
     GAP, or PARTIAL when a first step is built, in
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
-    says, so a client must not send it. The venue logo upload (ADR-0042,
-    C117 to C122) is planned this way. The notice, its acknowledgement
+    says, so a client must not send it. The venue logo of ADR-0042 is
+    built in part from `0.9.0`: the upload, its removal and the `logo` and
+    `logoUpload` fields (C117, C118, and C119 and C121 in part). Its
+    public address (C120), the effective logo in the widget and the emails
+    (C121) and the operator's removal (C122) are planned this way. The notice, its acknowledgement
     and the MCP part (C123 to C126) are built from `0.8.0`, and an engine says so in
     `capabilities.reportsGuestDelay`.
 
@@ -3066,7 +3073,8 @@ paths:
       operationId: venue.setLogo
       summary: Upload the venue's logo
       description: |
-        Specified, not built (C117 to C122, ADR-0042). The body is the image
+        Built from `0.9.0` (C117 to C119, ADR-0042). The public address in
+        `logo.url` is served from a later step (C120). The body is the image
         itself: `Content-Type` `image/png` or `image/jpeg` and the raw bytes,
         no JSON and no base64. Only a staff session of a venue admin may call
         it. An API key of any role, an `admin` key included, fails with
@@ -3097,6 +3105,8 @@ paths:
         A call while `logoUpload.uploadAvailable` is false fails with
         `logo_upload_unavailable`, `409`, and stores nothing. A hosted demo
         sandbox always reads false, and shows only the logo of its template.
+        So does an instance without a widget host or without
+        `LOGO_TAKEDOWN_CONTACT`.
         More than 20 accepted or refused calls per venue in an hour fail with
         `429` and `rate_limited`. A body over 200 KB fails with
         `logo_too_large` even when it is over the general body limit.
@@ -3149,17 +3159,11 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         default:
           $ref: "#/components/responses/Error"
-      x-planned:
-        cases: [C117, C118, C119, C121]
-        adr: docs/adr/0042-venue-logo-upload.md
-        description: |
-          Not built. No engine serves this route yet, so do not call it.
-          Read `logoUpload.uploadAvailable` first.
     delete:
       operationId: venue.removeLogo
       summary: Remove the venue's uploaded logo
       description: |
-        Specified, not built (C121, ADR-0042). Same callers as `PUT`: only a
+        Built from `0.9.0` (C121, ADR-0042). Same callers as `PUT`: only a
         staff session of a venue admin, no key and no MCP tool. It deletes
         the stored bytes at once. `Idempotency-Key` is required. A venue with
         no uploaded logo answers `200` and changes nothing. Otherwise the
@@ -3184,11 +3188,6 @@ paths:
                   version: { type: integer, minimum: 0 }
         default:
           $ref: "#/components/responses/Error"
-      x-planned:
-        cases: [C121]
-        adr: docs/adr/0042-venue-logo-upload.md
-        description: |
-          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/online-booking/rotate-key:
     post:
@@ -5755,7 +5754,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.8.0"
+          example: "0.9.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
@@ -6511,6 +6510,8 @@ components:
         - publicZones
         - showServiceNames
         - waitlistEnabled
+        - logo
+        - logoUpload
       properties:
         enabled:
           type: boolean
@@ -6722,10 +6723,7 @@ components:
             only through `PUT` and `DELETE` on `/online-booking/logo`. It
             sits next to `theme.logoUrl`, which still holds the URL the venue
             typed, so a save of the theme never stores the URL of an upload.
-          x-planned:
-            cases: [C117]
-            adr: docs/adr/0042-venue-logo-upload.md
-            description: Not built. No engine returns `logo` yet.
+            Built from `0.9.0`.
         logoUpload:
           type: object
           readOnly: true
@@ -6733,7 +6731,7 @@ components:
           description: |
             What the staff app needs to offer the upload and to check a file
             before it sends it (C119). The same for every venue of the
-            instance.
+            instance. Built from `0.9.0`.
           properties:
             uploadAvailable:
               type: boolean
@@ -6746,7 +6744,10 @@ components:
               type: string
               nullable: true
               enum: [demo, no_widget_host, no_report_contact, null]
-              description: Null when `uploadAvailable` is true.
+              description: |
+                Null when `uploadAvailable` is true. When more than one
+                reason holds, the first of `demo`, `no_widget_host` and
+                `no_report_contact`.
             maxBytes: { type: integer, example: 204800 }
             minPixels: { type: integer, example: 64 }
             maxPixels: { type: integer, example: 1024 }
@@ -6761,10 +6762,6 @@ components:
                 content, or null when the operator set none. The staff app
                 may show it next to the upload. It is read with an admin
                 session, so it is not on any public route.
-          x-planned:
-            cases: [C119]
-            adr: docs/adr/0042-venue-logo-upload.md
-            description: Not built. No engine returns `logoUpload` yet.
 
     VenueLogo:
       type: object
@@ -6776,10 +6773,13 @@ components:
         url:
           type: string
           format: uri
+          nullable: true
           description: |
             The public address of the image on the widget origin, built from
             the stored hash. It changes when the image changes. An email
             sent earlier keeps its old address, which redirects (C120).
+            Null on an instance that has no widget origin, where a logo
+            stored earlier keeps its data and can be removed.
         version:
           type: integer
           minimum: 1
@@ -6797,10 +6797,6 @@ components:
           description: |
             Always `upload`. A logo that comes from `theme.logoUrl` is not
             described here.
-      x-planned:
-        cases: [C117]
-        adr: docs/adr/0042-venue-logo-upload.md
-        description: Not built.
 
     OnlineBookingUpdate:
       type: object
@@ -6809,7 +6805,7 @@ components:
         A partial update of `OnlineBooking`. Absent fields keep their value,
         `null` resets a nullable field, and `theme: null` resets the theme
         to the built-in defaults. A `theme` object replaces the stored one.
-        `bookingKey` is ignored.
+        `bookingKey`, `logo` and `logoUpload` are ignored (C117).
       properties:
         enabled: { type: boolean }
         allowedOrigins: { type: array, maxItems: 10, items: { type: string } }
@@ -7591,3 +7587,7 @@ components:
         - self_service_closed
         - reservation_changed
         - waitlist_unavailable
+        - logo_too_large
+        - logo_unsupported_type
+        - logo_bad_dimensions
+        - logo_upload_unavailable

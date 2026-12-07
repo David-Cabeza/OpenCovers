@@ -421,6 +421,13 @@
       "when": 1796582157118,
       "tag": "0059_guest_late_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796600509373,
+      "tag": "0060_venue_logos",
+      "breakpoints": true
     }
   ]
 }

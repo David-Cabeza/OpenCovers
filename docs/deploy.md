@@ -93,17 +93,19 @@ In local development there is no second origin. The staff app's dev server proxi
 
 ## Venue logo
 
-Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and not built yet: the engine does not take an upload until its steps land. This section says what an operator will have to set.
+Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in part. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, and `logo:remove` works. The image route that serves the logo to the emails and the widget (step 3) and the Settings card (step 5) are not built yet.
 
 A venue admin will upload a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
 
 Your instance hosts images that venues choose, under your domain, so you take notices about them:
 
-1. Set `LOGO_TAKEDOWN_CONTACT` in `.env.prod` to the address where people report content, such as a mailbox you read. Never write it in the repository. Without it, or without `WIDGET_ADDRESS`, the API takes no upload (`logoUpload.uploadAvailable` is false) and the staff app hides the upload. A venue can still delete a logo.
+1. Set `LOGO_TAKEDOWN_CONTACT` in `.env.prod` to the address where people report content, such as a mailbox you read. Never write it in the repository. Without it, or without `WIDGET_ADDRESS`, the API takes no upload (`logoUpload.uploadAvailable` is false) and the staff app hides the upload. A venue can still delete a logo. With it, `GET /online-booking` reads the value in `logoUpload.reportContact`, for the venue's admins only.
 2. Serve the images from the widget host. The route `/w/logo/...` is under the `/w/*` that Caddy already forwards, so the `Caddyfile` does not change.
-3. To take a logo down, run `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID`, or the same command inside the API container. `PUBLIC_ID` is the first segment after `/w/logo/` in the image address that was reported. The command deletes the stored bytes, and the address then answers `404`. It prints no venue name or contact. It exits with an error when the id does not exist.
+3. To take a logo down, run `pnpm --filter @opencovers/api logo:remove -- PUBLIC_ID`, or the same command inside the API container. `PUBLIC_ID` is the first segment after `/w/logo/` in the image address that was reported. The command deletes the stored bytes, and the address then answers `404`. It prints the id and a count, `1 logo removed`, and no venue name or contact. It exits with an error, and changes nothing, when no logo has that id or it is already removed, so running it twice is safe. The venue can upload again.
 
-The hosted demo takes no logo upload. `DEMO_MODE=1` makes `PUT` fail with `logo_upload_unavailable` and `uploadAvailable` read false, whatever else is set, and a sandbox shows only the logo of its template.
+The hosted demo takes no logo upload. `DEMO_MODE=1` makes `PUT` fail with `logo_upload_unavailable` and `uploadAvailable` read false, whatever else is set, and a sandbox gets only the logo of its template, stored when the sandbox is built.
+
+When more than one reason holds, `logoUpload.unavailableReason` names the first of `demo`, `no_widget_host` and `no_report_contact`.
 
 ## Sign-up control
 
@@ -187,6 +189,7 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=on` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=on` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
+| `RATE_LIMIT_LOGO_WRITE` | `20/1h` | `PUT /v1/venues/{venueId}/online-booking/logo`, per venue, accepted or refused ([ADR-0042](adr/0042-venue-logo-upload.md)). A call refused for its credentials, its role or its venue does not count. |
 
 A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value stops the API at startup and names the variable. An empty value means the default.
 
@@ -478,5 +481,5 @@ The API reads these variables regardless of host:
 | `PUBLIC_POW_DIFFICULTY` | no | Proof-of-work bits for a public booking, 0 to 32. Default `12`. `0` turns the proof of work off and keeps the signed challenge. The API logs the effective difficulty at startup, and a warning when it is `0` with `NODE_ENV=production`. See ADR-0017. |
 | `PUBLIC_CHALLENGE_SECRET` | no | Signs the public form challenge, at least 32 characters. Default: a random key per process, which is enough for one API process. Set it when several serve the widget. With `NODE_ENV=production` and no value, the API logs a warning at startup. |
 | `WIDGET_ADDRESS` | no | The booking widget's host, such as `book.example.com`. Caddy and the API both read it. Unset, a production API serves no widget page. It must not share the staff app's host name. See Booking widget. |
-| `LOGO_TAKEDOWN_CONTACT` | no | Where anyone can report an uploaded logo, an email address or a page address. Specified in ADR-0042, not read yet. When built, an instance without it, or without `WIDGET_ADDRESS`, takes no logo upload. Never commit its value. See Venue logo. |
+| `LOGO_TAKEDOWN_CONTACT` | no | Where anyone can report an uploaded logo, an email address or a page address (ADR-0042). An instance without it, or without `WIDGET_ADDRESS`, takes no logo upload. Never commit its value. See Venue logo. |
 | `WIDGET_DIST` | no | The widget build the API serves. Default: `apps/widget/dist` in the repository, which the image fills. |

@@ -68,7 +68,15 @@ export const ERRORS = {
   privacy_notice_required: { status: 409, retryable: false },
   // The digest sent to confirm the email identity is not the one stored now (ADR-0041, C115).
   email_identity_changed: { status: 409, retryable: false },
-} as const satisfies Record<string, { status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503; retryable: boolean }>;
+  // The venue logo upload of ADR-0042 (C118, C119).
+  logo_too_large: { status: 413, retryable: false },
+  logo_unsupported_type: { status: 415, retryable: false },
+  logo_bad_dimensions: { status: 422, retryable: false },
+  logo_upload_unavailable: { status: 409, retryable: false },
+} as const satisfies Record<
+  string,
+  { status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 422 | 429 | 500 | 503; retryable: boolean }
+>;
 
 export type ErrorCode = keyof typeof ERRORS;
 

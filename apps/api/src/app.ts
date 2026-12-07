@@ -154,6 +154,8 @@ import { dietaryViews } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
 import { createVenue, confirmEmailIdentity, erase, getConfig, setConfig } from "./lib/venue";
 import { isNotificationsChoice } from "./lib/guest-email";
+import { getLogo, logoUpload, removeLogo, setLogo } from "./lib/logo";
+import { LOGO_MAX_BYTES, LOGO_PATH, readLogo } from "./lib/logo-image";
 import { effectivePublicZones, LOCALE_CODES, getOnlineBooking, parseOnlineBookingInput, rotateBookingKey, setOnlineBooking } from "./lib/online-booking";
 import {
   etagMatches,
@@ -224,7 +226,9 @@ app.use("*", createRateLimiter(rateLimitConfigFromEnv()).middleware);
 // 2 KB and the staff app's (a config with 366 blocked date ranges) about 20 KB.
 const bodyTooLarge = (c: any) => error(c, "invalid_request");
 app.use("/v1/public/*", bodyLimit({ maxSize: 16 * 1024, onError: bodyTooLarge }));
-app.use("*", bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge }));
+// The logo upload has its own limit and code (ADR-0042, C118), set on its route.
+const generalBodyLimit = bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge });
+app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
@@ -1625,25 +1629,63 @@ app.put("/v1/venues/:venueId/public-profile", adminOnly, async (c) => {
   return c.json(result.profile);
 });
 
+/** The online booking settings with the venue's uploaded logo and what an upload takes (C117, C119). */
+async function withLogo<T extends object>(settings: T, venueId: string) {
+  return { ...settings, logo: await getLogo(db, venueId, linkOrigin), logoUpload: logoUpload(linkOrigin) };
+}
+
 app.get("/v1/venues/:venueId/online-booking", async (c) => {
-  const settings = await getOnlineBooking(db, c.req.param("venueId"));
+  const venueId = c.req.param("venueId");
+  const settings = await getOnlineBooking(db, venueId);
   if (!settings) return error(c, "venue_not_found");
-  return c.json(settings);
+  return c.json(await withLogo(settings, venueId));
 });
 
 app.put("/v1/venues/:venueId/online-booking", adminOnly, async (c) => {
+  const venueId = c.req.param("venueId");
   const body = await c.req.json().catch(() => null);
   const input = parseOnlineBookingInput(body);
   if (!input) return error(c, "invalid_request");
-  const result = await setOnlineBooking(db, c.req.param("venueId"), input);
+  const result = await setOnlineBooking(db, venueId, input);
   if (!result.ok) return error(c, result.code);
-  return c.json({ ...result.settings, warnings: result.warnings });
+  return c.json(await withLogo({ ...result.settings, warnings: result.warnings }, venueId));
 });
 
 app.post("/v1/venues/:venueId/online-booking/rotate-key", adminOnly, async (c) => {
-  const result = await rotateBookingKey(db, c.req.param("venueId"));
+  const venueId = c.req.param("venueId");
+  const result = await rotateBookingKey(db, venueId);
   if (!result.ok) return error(c, result.code);
-  return c.json(result.settings);
+  return c.json(await withLogo(result.settings, venueId));
+});
+
+// ADR-0042: only the staff session of a venue admin writes the logo. The body is the image itself, up to 200 KB.
+const logoBodyLimit = bodyLimit({ maxSize: LOGO_MAX_BYTES, onError: (c) => error(c, "logo_too_large") });
+
+app.put(
+  "/v1/venues/:venueId/online-booking/logo",
+  adminOnly,
+  staffSessionOnly,
+  async (c, next) => {
+    if (!logoUpload(linkOrigin).uploadAvailable) return error(c, "logo_upload_unavailable");
+    return logoBodyLimit(c, next);
+  },
+  async (c) => {
+    const key = c.req.header("Idempotency-Key");
+    if (!key) return error(c, "invalid_request");
+    const read = readLogo(new Uint8Array(await c.req.arrayBuffer()), c.req.header("content-type"));
+    if (!read.ok) return error(c, read.code);
+    const result = await setLogo(db, c.req.param("venueId"), key, read.image, linkOrigin);
+    if (!result.ok) return error(c, result.code);
+    return c.json({ logo: result.logo });
+  },
+);
+
+app.delete("/v1/venues/:venueId/online-booking/logo", adminOnly, staffSessionOnly, async (c) => {
+  const key = c.req.header("Idempotency-Key");
+  if (!key) return error(c, "invalid_request");
+  const result = await removeLogo(db, c.req.param("venueId"), key);
+  if (!result.ok) return error(c, result.code);
+  return c.json({ logo: null, version: result.version });
 });
 
 app.get("/v1/venues/:venueId/webhooks", async (c) => {

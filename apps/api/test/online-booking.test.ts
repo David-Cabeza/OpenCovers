@@ -82,6 +82,16 @@ describe("online booking settings", () => {
         publicZones: [],
         showServiceNames: false,
         waitlistEnabled: false,
+        logo: null,
+        logoUpload: {
+          uploadAvailable: true,
+          unavailableReason: null,
+          maxBytes: 204800,
+          minPixels: 64,
+          maxPixels: 1024,
+          types: ["image/png", "image/jpeg"],
+          reportContact: "abuse@example.com",
+        },
       });
     }
     expect(await db.select().from(venueOnlineBooking)).toHaveLength(0);
@@ -100,7 +110,8 @@ describe("online booking settings", () => {
     expect(Object.keys(saved).sort()).toEqual([...required, "warnings"].sort());
     expect(saved.warnings).toEqual([]);
     const updateProps = schemaBlock("OnlineBookingUpdate");
-    for (const k of required.filter((k) => k !== "bookingKey")) expect(updateProps).toContain(`${k}:`);
+    // The key and the logo are read only (C117): a save does not take them.
+    for (const k of required.filter((k) => !["bookingKey", "logo", "logoUpload"].includes(k))) expect(updateProps).toContain(`${k}:`);
   });
 
   it("round-trips every field and keeps the rest on a partial update", async () => {
@@ -134,10 +145,11 @@ describe("online booking settings", () => {
     };
     const res = await put("oa", "oa-admin", full);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ...full, bookingKey: null, warnings: [] });
-    expect(await read()).toEqual({ ...full, bookingKey: null });
+    const logo = { logo: null, logoUpload: expect.objectContaining({ uploadAvailable: true }) };
+    expect(await res.json()).toEqual({ ...full, bookingKey: null, warnings: [], ...logo });
+    expect(await read()).toEqual({ ...full, bookingKey: null, ...logo });
     await put("oa", "oa-admin", { maxPartySize: 10 });
-    expect(await read()).toEqual({ ...full, maxPartySize: 10, bookingKey: null });
+    expect(await read()).toEqual({ ...full, maxPartySize: 10, bookingKey: null, ...logo });
   });
 
   it("null resets the nullable fields and the theme", async () => {

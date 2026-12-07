@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { ERRORS, errorBody, type ErrorCode } from "./errors";
+import { LOGO_PATH } from "./logo-image";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -15,8 +16,18 @@ function declaresBody(headers: Headers): boolean {
   return Number(headers.get("content-length") ?? 0) > 0 || headers.has("transfer-encoding");
 }
 
-function isJson(contentType: string): boolean {
-  return contentType.split(";")[0]!.trim().toLowerCase() === "application/json";
+const mediaType = (contentType: string) => contentType.split(";")[0]!.trim().toLowerCase();
+
+/** The types a page on another site can send without a CORS preflight (Fetch standard, CORS-safelisted). */
+const SIMPLE_TYPES = new Set(["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]);
+
+/**
+ * JSON, or, on the logo route whose body is the image itself (ADR-0042), any type that needs a preflight. That route
+ * answers a type it does not take itself (C118).
+ */
+function acceptsType(path: string, contentType: string): boolean {
+  const type = mediaType(contentType);
+  return type === "application/json" || (LOGO_PATH.test(path) && !SIMPLE_TYPES.has(type));
 }
 
 /**
@@ -41,7 +52,7 @@ export function staffOriginGuard(trustedOrigins: readonly string[]): MiddlewareH
     const origin = headers.get("origin");
     if (origin !== null && !trusted.has(origin)) return refuse(c, "forbidden");
     const contentType = headers.get("content-type");
-    if (contentType === null ? declaresBody(headers) : !isJson(contentType)) return refuse(c, "invalid_request");
+    if (contentType === null ? declaresBody(headers) : !acceptsType(c.req.path, contentType)) return refuse(c, "invalid_request");
     return next();
   };
 }
