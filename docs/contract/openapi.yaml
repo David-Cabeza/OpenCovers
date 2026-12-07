@@ -1091,7 +1091,9 @@ paths:
         `invalid_request`. A `maxAdvanceDays` that is not null or an integer
         from 0 to 1000, a `maxActivePerGuestPerDay` that is not null or an
         integer from 1 to 100, and a `blockedDates` that is not a list of at
-        most 366 valid dates or ranges also fail with `invalid_request`.
+        most 366 valid dates or ranges also fail with `invalid_request`. So
+        does a `slotIntervalMinutes` that is not an integer from 5 to 240, and
+        then none of the fields is saved (C8).
         Admin only. Any other role fails with `forbidden`. A policy change
         never cancels or alters a booking that already exists.
 
@@ -1325,7 +1327,11 @@ paths:
         opens, so the part of an overnight service after midnight follows the
         weekday of the previous date. Availability omits a service on a day it
         does not serve, and a create for a time only that service covers fails
-        with `outside_hours`, walk-ins included. Admin only. Any other
+        with `outside_hours`, walk-ins included. `openStart` and `openEnd`
+        are wall-clock times `HH:MM` from `00:00` to `23:59`. An `openEnd` at
+        or before `openStart` closes after midnight, and equal times make a
+        24-hour service. Any other value fails with `invalid_request` and
+        stores nothing (C8). Admin only. Any other
         role fails with `forbidden`. Not exposed through MCP.
       parameters:
         - $ref: "#/components/parameters/venueId"
@@ -1338,8 +1344,8 @@ paths:
               required: [name, openStart, openEnd]
               properties:
                 name: { type: string, minLength: 1 }
-                openStart: { type: string, example: "19:00" }
-                openEnd: { type: string, example: "23:00" }
+                openStart: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", example: "19:00" }
+                openEnd: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", example: "23:00" }
                 minPartySize: { type: integer, minimum: 1, nullable: true }
                 maxPartySize: { type: integer, minimum: 1, nullable: true }
                 days: { $ref: "#/components/schemas/ServiceDays" }
@@ -5944,6 +5950,18 @@ components:
             - { upTo: 2, minutes: 90 }
             - { upTo: 4, minutes: 120 }
             - { upTo: 8, minutes: 150 }
+        slotIntervalMinutes:
+          type: integer
+          minimum: 5
+          maximum: 240
+          default: 15
+          description: |
+            Minutes between two times of the slot grid, counted from the
+            opening of each service. A write outside 5 to 240 fails with
+            `invalid_request` (C8). A value stored before the range was
+            enforced reads back as stored. When it is not a positive integer
+            the venue's grid has no times, so availability and pacing list
+            none, and a create off the grid fails with `outside_hours`.
         overbookingCeiling:
           type: integer
           minimum: 0

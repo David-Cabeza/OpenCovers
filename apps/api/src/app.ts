@@ -176,7 +176,7 @@ import {
   type GuestWrite,
 } from "./lib/guests";
 import { toCountryCode } from "./lib/contact";
-import { isDayChangeTime, isMaxActivePerGuest, isMaxAdvanceDays, parseBlockedDates } from "./lib/booking-policy";
+import { isDayChangeTime, isMaxActivePerGuest, isMaxAdvanceDays, isSlotInterval, parseBlockedDates } from "./lib/booking-policy";
 import { parseTurnTimes } from "./lib/turn-times";
 import { notifyReservation } from "./lib/notifications";
 import {
@@ -195,7 +195,7 @@ import {
   webhookPolicyFromEnv,
 } from "./lib/webhooks";
 import { ERRORS, errorBody, invalidBodyError, type ErrorCode } from "./lib/errors";
-import { addDays, isCalendarDate, isValidTimeZone, nightOf } from "./lib/time";
+import { addDays, isCalendarDate, isClockTime, isValidTimeZone, nightOf } from "./lib/time";
 import {
   addWaitlist,
   cancelWaitlist,
@@ -1389,8 +1389,8 @@ app.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
     typeof body.name !== "string" ||
     body.name === "" ||
     body.name.length > MAX_SERVICE_PATH_LENGTH ||
-    typeof body.openStart !== "string" ||
-    typeof body.openEnd !== "string" ||
+    !isClockTime(body.openStart) ||
+    !isClockTime(body.openEnd) ||
     !isPartyLimit(body.minPartySize) ||
     !isPartyLimit(body.maxPartySize) ||
     (body.days !== undefined && parseDays(body.days) === null)
@@ -1593,6 +1593,9 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   }
   // The range is checked against the stored value inside the save (C111).
   if (body.retentionDays !== undefined && !Number.isInteger(body.retentionDays)) return error(c, "invalid_request");
+  if (body.slotIntervalMinutes !== undefined && !isSlotInterval(body.slotIntervalMinutes)) {
+    return error(c, "invalid_request");
+  }
   const result = await setConfig(db, venueId, {
     enabled: body.enabled,
     noticeAddress: body.noticeAddress,
@@ -1600,7 +1603,7 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
     notificationsChoice: body.notificationsChoice,
     resendApiKey: typeof body.resendApiKey === "string" ? body.resendApiKey : undefined,
     fromEmail: typeof body.fromEmail === "string" ? body.fromEmail : undefined,
-    slotIntervalMinutes: isPosInt(body.slotIntervalMinutes) ? body.slotIntervalMinutes : undefined,
+    slotIntervalMinutes: body.slotIntervalMinutes,
     leadTimeMinutes: isPosInt(body.leadTimeMinutes) ? body.leadTimeMinutes : undefined,
     lastSeatingOffsetMinutes: isPosInt(body.lastSeatingOffsetMinutes)
       ? body.lastSeatingOffsetMinutes
