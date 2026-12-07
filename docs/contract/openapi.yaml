@@ -3328,13 +3328,16 @@ paths:
         A start earlier than now, in the venue's time zone, is never listed,
         even when the lead time is 0 (C62). A date with no bookable time, a
         blocked night, a date already gone, a date past the horizon, and a
-        party outside the online limits give an empty list, not an error.
+        party inside the online limits that no service takes give an empty
+        list, not an error.
         When the list is empty, `reason` is `past_date` for a date before
         the current night (C100, C103) and `beyond_horizon` for a date past
         the current night plus the online horizon, so a
         client can word its message; it is `null` for any other empty
         answer. A malformed date or a `partySize` that is not an
-        integer of at least 1 fails with `invalid_request`. It takes no
+        integer of at least 1 fails with `invalid_request`, and so does a
+        `partySize` outside the online party limits, as on `public.days`
+        (C127): the config already publishes them. It takes no
         contact, so it cannot tell whether a contact holds bookings, and it
         does not apply the per-contact caps or the guest blocklist. An
         unknown or disabled key gives `venue_not_found` as
@@ -3444,9 +3447,8 @@ paths:
         `invalid_request`.
 
         A `partySize` outside the online party limits fails with
-        `invalid_request`. This differs from `public.availability`, which
-        answers an empty list for such a party (C42). The config already
-        publishes the limits, so the error reveals nothing, and a strip of
+        `invalid_request`, as on `public.availability` (C127). The config
+        already publishes the limits, so the error reveals nothing, and a strip of
         `full` days would offer a waitlist the guest cannot join. A party
         inside the online limits that no service takes gets `full` on the
         dates the venue serves online, as availability gives it no time.

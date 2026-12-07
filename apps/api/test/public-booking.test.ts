@@ -239,7 +239,47 @@ describe("C42 public availability", () => {
     expect(answer.times).toEqual([...answer.times].sort());
     expect(answer.times).toHaveLength(12);
     expect((await (await availability(v.key, SUNDAY, 2)).json()).times).toEqual([]);
-    expect((await (await availability(v.key, SATURDAY, 5)).json()).times).toEqual([]);
+  });
+
+  it("refuses a party outside the online limits, as /days does (C127)", async () => {
+    const v = await makeVenue({ settings: { weekdays: [6], minPartySize: 2, maxPartySize: 4 } });
+    for (const party of [1, 5, 999999]) {
+      const res = await availability(v.key, SATURDAY, party);
+      expect([party, res.status]).toEqual([party, 400]);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.text()).toBe(INVALID);
+    }
+    for (const party of [2, 4]) {
+      expect((await availability(v.key, SATURDAY, party)).status).toBe(200);
+    }
+  });
+
+  it("refuses a staff availability party below 1 (C127)", async () => {
+    const v = await makeVenue();
+    const staff = (party: string) =>
+      app.request(`/v1/venues/${v.id}/availability?date=${SATURDAY}&partySize=${party}`, { headers: { apikey: v.admin } });
+    for (const party of ["0", "-3", "x"]) {
+      const res = await staff(party);
+      expect([party, res.status, (await res.json()).code]).toEqual([party, 400, "invalid_request"]);
+    }
+    expect((await staff("2")).status).toBe(200);
+  });
+
+  it("seats a party across many equal tables, and answers when none fits (C127)", async () => {
+    const v = await makeVenue({ seats: Array.from({ length: 40 }, () => 1), settings: { maxPartySize: 20 } });
+    const started = performance.now();
+    const staff = (party: number) =>
+      app.request(`/v1/venues/${v.id}/availability?date=${SATURDAY}&partySize=${party}`, { headers: { apikey: v.admin } });
+    expect((await staff(20)).status).toBe(200);
+    expect((await availability(v.key, SATURDAY, 20)).status).toBe(200);
+    const created = await staffCreate(v, { date: SATURDAY, time: "20:00", partySize: 20 });
+    expect(created.status).toBe(200);
+    expect((await created.json()).tables).toHaveLength(20);
+    const full = await staff(21);
+    expect(full.status).toBe(200);
+    const at20 = (await full.json()).availability.dinner.find((s: { time: string }) => s.time === "20:00");
+    expect(at20.available).toBe(false);
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 
   it("refuses a malformed date or party size", async () => {
@@ -264,7 +304,7 @@ describe("C42 public availability", () => {
   it("agrees with the create over a grid of times and party sizes", async () => {
     const v = await makeVenue({ seats: [2, 4], settings: { maxPartySize: 4 } });
     await staffCreate(v, { date: SATURDAY, time: "21:00", partySize: 4 });
-    for (const party of [1, 3, 5]) {
+    for (const party of [1, 3, 4]) {
       const listed = new Set<string>((await (await availability(v.key, SATURDAY, party)).json()).times);
       for (const time of ["19:45", "20:00", "20:30", "21:00", "21:15", "22:45"]) {
         const probe = await makeProbe(v, time, party);
