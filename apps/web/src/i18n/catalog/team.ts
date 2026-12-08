@@ -17,13 +17,14 @@ export default defineMessages({
     "team.members.removeFailed": "Could not remove the member.",
     "team.remove.title": "Remove member",
     "team.remove.description":
-      "{email} will lose access to this venue on their next request. Their account and other venues are not affected. API keys they created in this venue are revoked, and webhooks they created are flagged for review.",
+      "{email} will lose access to this venue on their next request. Their account and other venues are not affected. API keys they created in this venue are revoked, and webhooks they created are flagged for review. Pending invitations they sent are revoked.",
     "team.removal.simple": "Member removed",
     "team.removal.withParts": "Member removed. {parts}.",
     "team.removal.nothing": "Member removed. Nothing else to revoke.",
     "team.removal.keys": { one: "{count} API key revoked", other: "{count} API keys revoked" },
     "team.removal.sessions": { one: "{count} session ended", other: "{count} sessions ended" },
     "team.removal.webhooks": { one: "{count} webhook flagged for review", other: "{count} webhooks flagged for review" },
+    "team.removal.invitations": { one: "{count} pending invitation revoked", other: "{count} pending invitations revoked" },
 
     "team.invitations.title": "Invitations",
     "team.invitations.description": "OpenCovers sends no email, so you pass the token or link on yourself.",
@@ -68,6 +69,7 @@ export default defineMessages({
 
     "team.role.of": "Role of {email}",
     "team.role.updated": "Role updated",
+    "team.role.demoted": "Role updated. Any pending invitations they had sent were revoked.",
     "team.role.failed": "Could not change the role.",
     "team.creator.title": "Make venue creator",
     "team.creator.aria": "Make {email} the venue creator",
@@ -119,13 +121,14 @@ export default defineMessages({
     "team.members.removeFailed": "No se pudo quitar al miembro.",
     "team.remove.title": "Quitar miembro",
     "team.remove.description":
-      "{email} perderá el acceso a este local en su próxima petición. Su cuenta y sus otros locales no se ven afectados. Las claves de API que creó en este local se revocan y los webhooks que creó se marcan para revisión.",
+      "{email} perderá el acceso a este local en su próxima petición. Su cuenta y sus otros locales no se ven afectados. Las claves de API que creó en este local se revocan y los webhooks que creó se marcan para revisión. Las invitaciones pendientes que haya enviado se revocan.",
     "team.removal.simple": "Miembro quitado",
     "team.removal.withParts": "Miembro quitado. {parts}.",
     "team.removal.nothing": "Miembro quitado. No había nada más que revocar.",
     "team.removal.keys": { one: "{count} clave de API revocada", other: "{count} claves de API revocadas" },
     "team.removal.sessions": { one: "{count} sesión cerrada", other: "{count} sesiones cerradas" },
     "team.removal.webhooks": { one: "{count} webhook marcado para revisión", other: "{count} webhooks marcados para revisión" },
+    "team.removal.invitations": { one: "{count} invitación pendiente revocada", other: "{count} invitaciones pendientes revocadas" },
 
     "team.invitations.title": "Invitaciones",
     "team.invitations.description": "OpenCovers no envía emails, así que tienes que pasar tú el token o el enlace.",
@@ -170,6 +173,7 @@ export default defineMessages({
 
     "team.role.of": "Rol de {email}",
     "team.role.updated": "Rol actualizado",
+    "team.role.demoted": "Rol actualizado. Se han revocado las invitaciones pendientes que hubiera enviado.",
     "team.role.failed": "No se pudo cambiar el rol.",
     "team.creator.title": "Hacer creador de locales",
     "team.creator.aria": "Hacer a {email} creador de locales",

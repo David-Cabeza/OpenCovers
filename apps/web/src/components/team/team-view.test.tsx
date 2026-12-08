@@ -91,6 +91,67 @@ describe("TeamView", () => {
     );
   });
 
+  it("says in the removal dialog that pending invitations are revoked", async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole("button", { name: "Remove bo@example.com" }));
+    expect(
+      within(await screen.findByRole("dialog")).getByText(/Pending invitations they sent are revoked\./),
+    ).toBeInTheDocument();
+  });
+
+  it("reports the invitations a removal revoked", async () => {
+    const { user } = setup({
+      "DELETE /v1/venues/v1/members/u2": {
+        body: {
+          member: { userId: "u2", role: "write" },
+          revoked: { keys: 0, sessions: 1, webhooksFlagged: 0, invitations: 3 },
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Remove bo@example.com" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }),
+    );
+    expect(
+      await screen.findByText("Member removed. 1 session ended, 3 pending invitations revoked."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about invitations when the removal revoked none", async () => {
+    const { user } = setup({
+      "DELETE /v1/venues/v1/members/u2": {
+        body: {
+          member: { userId: "u2", role: "write" },
+          revoked: { keys: 0, sessions: 1, webhooksFlagged: 0, invitations: 0 },
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Remove bo@example.com" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }),
+    );
+    expect(await screen.findByText("Member removed. 1 session ended.")).toBeInTheDocument();
+  });
+
+  it("says pending invitations were revoked when an admin is demoted", async () => {
+    const { user } = setup({
+      "PATCH /v1/venues/v1/members/u1": { body: { member: { userId: "u1", role: "write" } } },
+    });
+    await user.selectOptions(await screen.findByLabelText("Role of ana@example.com"), "write");
+    expect(
+      await screen.findByText("Role updated. Any pending invitations they had sent were revoked."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not mention invitations when a non-admin changes role", async () => {
+    const { user } = setup({
+      "PATCH /v1/venues/v1/members/u2": { body: { member: { userId: "u2", role: "read" } } },
+    });
+    await user.selectOptions(await screen.findByLabelText("Role of bo@example.com"), "read");
+    expect(await screen.findByText("Role updated")).toBeInTheDocument();
+    expect(screen.queryByText(/pending invitations/)).not.toBeInTheDocument();
+  });
+
   it("surfaces the last_admin error", async () => {
     const { user } = setup({
       "DELETE /v1/venues/v1/members/u1": { status: 409, body: { code: "last_admin" } },
@@ -114,6 +175,7 @@ describe("TeamView", () => {
     );
     expect(api.calls("PATCH", "/v1/venues/v1/members/u2")[0].body).toEqual({ role: "admin" });
     expect(await screen.findByText("Role updated")).toBeInTheDocument();
+    expect(screen.queryByText(/pending invitations/)).not.toBeInTheDocument();
   });
 
   it("surfaces last_admin when demoting the only admin", async () => {

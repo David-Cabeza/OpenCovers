@@ -31,7 +31,7 @@ function setup(audit: Parameters<typeof mockApi>[0][string]) {
     "DELETE /v1/venues/v1/members/u2": {
       body: {
         member: { userId: "u2", role: "write" },
-        revoked: { keys: 2, sessions: 1, webhooksFlagged: 1 },
+        revoked: { keys: 2, sessions: 1, webhooksFlagged: 1, invitations: 0 },
       },
     },
   });

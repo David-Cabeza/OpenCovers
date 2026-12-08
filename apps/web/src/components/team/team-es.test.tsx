@@ -44,7 +44,7 @@ describe("Team in Spanish", () => {
       "GET /v1/venues/v1/invitations": { body: { invitations: [INVITATION] } },
       "GET /v1/venues/v1/audit": { body: { entries: [ENTRY], nextCursor: null } },
       "DELETE /v1/venues/v1/members/u2": {
-        body: { member: { userId: "u2", role: "write" }, revoked: { keys: 2, sessions: 1, webhooksFlagged: 1 } },
+        body: { member: { userId: "u2", role: "write" }, revoked: { keys: 2, sessions: 1, webhooksFlagged: 1, invitations: 2 } },
       },
     });
     const user = userEvent.setup();
@@ -62,13 +62,16 @@ describe("Team in Spanish", () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Quitar" }));
     expect(
       await screen.findByText(
-        "Miembro quitado. 2 claves de API revocadas, 1 sesión cerrada, 1 webhook marcado para revisión.",
+        "Miembro quitado. 2 claves de API revocadas, 1 sesión cerrada, 1 webhook marcado para revisión, 2 invitaciones pendientes revocadas.",
       ),
     ).toBeInTheDocument();
   });
 
   it("builds the removal message as a whole sentence", () => {
-    expect(removalMessage({ keys: 0, sessions: 0, webhooksFlagged: 0 })).toBe(
+    expect(removalMessage({ keys: 0, sessions: 0, webhooksFlagged: 0, invitations: 1 })).toBe(
+      "Miembro quitado. 1 invitación pendiente revocada.",
+    );
+    expect(removalMessage({ keys: 0, sessions: 0, webhooksFlagged: 0, invitations: 0 })).toBe(
       "Miembro quitado. No había nada más que revocar.",
     );
     expect(removalMessage(undefined)).toBe("Miembro quitado");
