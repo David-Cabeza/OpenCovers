@@ -91,6 +91,14 @@ async function existingSandbox(db: Db, userId: string): Promise<Sandbox | null> 
 }
 
 /**
+ * One provisioner per account at a time, held to the end of `tx`. Whatever decides that an account has no sandbox
+ * (demo/cleanup.ts) takes it too, so it waits for a build in flight and then sees its `demo_sandbox` row.
+ */
+export async function lockAccountSandbox(tx: Db, userId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`demo-sandbox:${userId}`}, 0))`);
+}
+
+/**
  * Gives `userId` a sandbox, or returns the one they have and restarts its expiry.
  *
  * The whole build (venue, admin membership, template, and the `demo_sandbox` row that marks it) runs on ONE
@@ -104,8 +112,7 @@ export async function provisionSandbox(db: Db, userId: string, options: Provisio
   return inSlot(() =>
     db.transaction(async (guard) => {
       const tx = guard as unknown as Db;
-      // One provisioner per account at a time.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`demo-sandbox:${userId}`}, 0))`);
+      await lockAccountSandbox(tx, userId);
       const again = await existingSandbox(tx, userId);
       if (again) return again;
       return createSandbox(tx, userId, options);
