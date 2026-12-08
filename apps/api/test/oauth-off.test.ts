@@ -3,15 +3,19 @@ import app from "../src/app";
 import { mcpRemoteEnabled } from "../src/lib/mcp-remote";
 
 const SECRET = "s".repeat(32);
-const READY = { MCP_REMOTE: "on", BETTER_AUTH_URL: "https://book.example.com", BETTER_AUTH_SECRET: SECRET };
+const READY = { MCP_REMOTE: "experimental", BETTER_AUTH_URL: "https://book.example.com", BETTER_AUTH_SECRET: SECRET };
 
 describe("remote MCP switch", () => {
-  it("is off unless MCP_REMOTE is on, and refuses any other value", () => {
+  it("is off unless MCP_REMOTE is experimental, and refuses any other value", () => {
     expect(mcpRemoteEnabled({})).toBe(false);
     expect(mcpRemoteEnabled({ MCP_REMOTE: "" })).toBe(false);
     expect(mcpRemoteEnabled({ MCP_REMOTE: "off" })).toBe(false);
     expect(mcpRemoteEnabled(READY)).toBe(true);
     expect(() => mcpRemoteEnabled({ ...READY, MCP_REMOTE: "true" })).toThrow(/MCP_REMOTE/);
+  });
+
+  it("refuses on until the /mcp endpoint exists, and names the opt-in", () => {
+    expect(() => mcpRemoteEnabled({ ...READY, MCP_REMOTE: "on" })).toThrow(/MCP_REMOTE=experimental/);
   });
 
   it("checks nothing else while off, so an instance that never turns it on starts as before", () => {

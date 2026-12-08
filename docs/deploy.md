@@ -187,8 +187,8 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_PUBLIC_VENUE` | `100/1h` | The same routes, per booking key, all addresses together. Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched. |
 | `RATE_LIMIT_PUBLIC_SELF_SERVICE` | `60/15m` | Every `/v1/public/self-service` request, per client address. |
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
-| `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=on` only. `GET /api/auth/oauth2/authorize`, per client address. |
-| `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=on` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
+| `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=experimental` only. `GET /api/auth/oauth2/authorize`, per client address. |
+| `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=experimental` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
 | `RATE_LIMIT_LOGO_WRITE` | `20/1h` | `PUT /v1/venues/{venueId}/online-booking/logo`, per venue, accepted or refused ([ADR-0042](adr/0042-venue-logo-upload.md)). A call refused for its credentials, its role or its venue does not count. |
 | `RATE_LIMIT_LOGO_READ` | `3000/15m` | `GET` and `HEAD` of `/w/logo/{publicId}/{file}`, per address, apart from `RATE_LIMIT_PUBLIC_READ`. High because mail image proxies fetch for many recipients from few addresses ([ADR-0042](adr/0042-venue-logo-upload.md)). |
 
@@ -268,7 +268,7 @@ The hosted demo is meant for people trying the product. A partner can test a cli
 - **The owner can reset the sandbox.** The venue id, the widget key and every API key change, so a client starts over with the new ones.
 - **A sandbox takes bookings from its keys** while **Accepting reservations** is on, as it is when the sandbox is built. With it off a key's create answers `409 venue_not_accepting`.
 - **No webhooks.** A sandbox venue refuses them (`apps/api/src/demo/limits.ts`). Poll the agenda or the reservation events instead.
-- **No remote MCP.** The API refuses to start with `MCP_REMOTE=on` and `DEMO_MODE=1`. The stdio package `@opencovers/mcp` works against the demo.
+- **No remote MCP.** The API refuses to start with `MCP_REMOTE=experimental` and `DEMO_MODE=1`. The stdio package `@opencovers/mcp` works against the demo.
 - **Allergies and diets are on, for invented data only.** The venue config reads `dietaryEnabled: true` in every sandbox, so `dietary` is accepted on create, walk-in and modify ([ADR-0027](adr/0027-allergies-and-dietary-needs.md)). Never send a real allergy or other health data. The MCP tools do not take the field, and a reservation or agenda read through them returns it. Sandboxes built before the switch was turned on hold no sample values.
 - **Keys.** The owner creates `read` or `write` keys in Setup, Developers. A key cannot be `admin`. The header is `apikey`. The sandbox caps above apply, including 10 API keys.
 - **Mail goes only to the sandbox owner.** A guest with another address gets nothing.
@@ -468,8 +468,8 @@ The API reads these variables regardless of host:
 | `RATE_LIMIT` | no | `on` or `off`. Default `on` in `compose.prod.yaml`. See Rate limiting. |
 | `TRUST_PROXY` | no | `false` (default) or `true`. See Rate limiting. |
 | `RATE_LIMIT_AUTH`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
-| `MCP_REMOTE` | no | `on` or `off` (default). On, the API runs the OAuth authorization server only (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The `/mcp` endpoint does not exist yet (issue #67, parts 2 and 3), so a remote MCP client cannot connect. An authorization request must name a scope and the `/mcp` resource, never skips consent and is refused to an account that is a member of no venue. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, and refuses `DEMO_MODE=1`. Set it for the `web` service too. |
-| `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=on` only. Budgets as `max/window`. See Rate limiting. |
+| `MCP_REMOTE` | no | `experimental` or `off` (default). `on` is refused until the `/mcp` endpoint is built, so the API does not start with it. Experimental, the API runs the OAuth authorization server only (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The `/mcp` endpoint does not exist yet (issue #67, parts 2 and 3), so a remote MCP client cannot connect. An authorization request must name a scope and the `/mcp` resource, never skips consent and is refused to an account that is a member of no venue. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, and refuses `DEMO_MODE=1`. Set it for the `web` service too. |
+| `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=experimental` only. Budgets as `max/window`. See Rate limiting. |
 | `DEMO_MODE` | no | `1` runs the hosted demo, `0` or unset does not. See Hosted demo. |
 | `DIETARY` | no | `on` or `off` (default). Any other value stops the API at startup. On, reservations take allergies and diets (ADR-0027, C82). It is health data: do not turn it on for real guests before the legal review. `compose.demo.yaml` defaults it to `on`, for invented data only; every other stack defaults to `off`. Off, stored values are kept and hidden, the API logs at startup how many reservations hold one, and a venue's config reads `dietaryValuesHidden: true` while a current or upcoming booking holds one. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Demo mode only. Both or neither. See Hosted demo. |

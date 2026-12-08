@@ -50,7 +50,7 @@ export const DEFAULT_RULES: Rules = {
   magic_link_day: { max: 5, windowMs: 24 * 3_600_000 },
   magic_link_ip: { max: 10, windowMs: 3_600_000 },
   demo_challenge: { max: 60, windowMs: 3_600_000 },
-  // MCP_REMOTE=on only (ADR-0014). The token endpoint has its own budget, apart from the sign-in one, because agents
+  // MCP_REMOTE=experimental only (ADR-0014). The token endpoint has its own budget, apart from the sign-in one, because agents
   // of one hosting service share addresses. The authorization page is a GET that anyone can send.
   oauth_authorize: { max: 30, windowMs: 15 * 60_000 },
   oauth_token: { max: 60, windowMs: 15 * 60_000 },
@@ -65,7 +65,7 @@ export interface RateLimitConfig {
   enabled: boolean;
   trustProxy: boolean;
   rules: Rules;
-  /** MCP_REMOTE=on. Off, the OAuth paths are counted as they always were. */
+  /** MCP_REMOTE=experimental. Off, the OAuth paths are counted as they always were. */
   oauth?: boolean;
 }
 
