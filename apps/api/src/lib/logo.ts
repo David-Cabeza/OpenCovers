@@ -5,8 +5,9 @@ import { demoMode } from "../demo/settings";
 import { claimKey } from "./idempotency";
 import { LOGO_MAX_BYTES, LOGO_MAX_PIXELS, LOGO_MIN_PIXELS, LOGO_TYPES, type LogoImage, type LogoType } from "./logo-image";
 import type { Db, DbTx } from "./venue";
+import { widgetOrigin, widgetServingFromEnv } from "./widget-page";
 
-// A venue's uploaded logo (ADR-0042, C117, C119, C121). Only the staff session of a venue admin reaches these writes.
+// A venue's uploaded logo (ADR-0042, C117, C119 to C122). Only the staff session of a venue admin reaches these writes.
 
 /** What a write stored, the `logo` of the answer without its address. */
 interface StoredLogo {
@@ -62,9 +63,14 @@ export function logoUpload(widgetOrigin: string | null, env: Record<string, stri
   };
 }
 
+const EXTENSION: Record<LogoType, "png" | "jpg"> = { "image/png": "png", "image/jpeg": "jpg" };
+
+/** The path of C120, served on the widget origin. */
+const logoPath = (publicId: string, sha256: string, type: LogoType) => `/w/logo/${publicId}/${sha256}.${EXTENSION[type]}`;
+
 function described(publicId: string, stored: StoredLogo, widgetOrigin: string | null): VenueLogo {
-  const file = `${stored.sha256}.${stored.contentType === "image/png" ? "png" : "jpg"}`;
-  return { url: widgetOrigin && `${widgetOrigin}/w/logo/${publicId}/${file}`, ...stored, source: "upload" };
+  const url = widgetOrigin && `${widgetOrigin}${logoPath(publicId, stored.sha256, stored.contentType)}`;
+  return { url, ...stored, source: "upload" };
 }
 
 const columns = {
@@ -87,6 +93,44 @@ export async function getLogo(db: Db, venueId: string, widgetOrigin: string | nu
   if (!r || r.sha256 === null) return null;
   const { publicId, ...stored } = r;
   return described(publicId, stored as StoredLogo, widgetOrigin);
+}
+
+/**
+ * The logo a guest sees (C121): the upload, else the venue's own `theme.logoUrl`, else none. Only an `https` address
+ * counts, so an upload on an instance whose widget origin is plain `http` (local development) leaves the theme's.
+ */
+export function effectiveLogoUrl(theme: { logoUrl?: string } | undefined, logo: VenueLogo | null): string | undefined {
+  return [logo?.url, theme?.logoUrl].find((url): url is string => !!url && /^https:\/\/\S+$/.test(url));
+}
+
+/** The uploaded logo as a guest's widget or email reads it now, on this instance's widget origin. */
+export const guestLogo = (db: Db, venueId: string) => getLogo(db, venueId, widgetOrigin(widgetServingFromEnv()));
+
+export type LogoFile =
+  | { kind: "image"; bytes: Buffer; contentType: LogoType }
+  | { kind: "moved"; path: string }
+  | { kind: "none" };
+
+const PUBLIC_ID = /^[A-Za-z0-9_-]{22}$/;
+const FILE = /^([0-9a-f]{64})\.(png|jpg)$/;
+
+/**
+ * What `/w/logo/{publicId}/{file}` answers (C120). The current hash with its own extension is the image. Another
+ * hash moves to the current address whatever its extension, so an email sent before a PNG replaced a JPEG still
+ * follows. Everything else is `none`: a name of another shape, an unknown id, a removed logo, and the current hash
+ * with the other extension.
+ */
+export async function logoFile(db: Db, publicId: string, file: string): Promise<LogoFile> {
+  const name = FILE.exec(file);
+  if (!PUBLIC_ID.test(publicId) || !name) return { kind: "none" };
+  const [found] = await db
+    .select({ bytes: venueLogos.bytes, contentType: venueLogos.contentType, sha256: venueLogos.sha256 })
+    .from(venueLogos)
+    .where(eq(venueLogos.publicId, publicId));
+  if (!found?.bytes || !found.sha256) return { kind: "none" };
+  const contentType = found.contentType as LogoType;
+  if (name[1] !== found.sha256) return { kind: "moved", path: logoPath(publicId, found.sha256, contentType) };
+  return name[2] === EXTENSION[contentType] ? { kind: "image", bytes: found.bytes, contentType } : { kind: "none" };
 }
 
 /** One logo write of a venue at a time, taken before the idempotency key. */

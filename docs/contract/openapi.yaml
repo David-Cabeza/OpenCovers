@@ -97,10 +97,9 @@ info:
     docs/contract/conformance-status.md. Until they pass, a
     conforming engine refuses or ignores what the entry lists, as its text
     says, so a client must not send it. The venue logo of ADR-0042 is
-    built in part from `0.9.0`: the upload, its removal and the `logo` and
-    `logoUpload` fields (C117, C118, and C119 and C121 in part). Its
-    public address (C120), the effective logo in the widget and the emails
-    (C121) and the operator's removal (C122) are planned this way. The notice, its acknowledgement
+    built from `0.9.0`: the upload, its removal, the `logo` and
+    `logoUpload` fields, the public address, the effective logo in the
+    widget and the emails, and the operator's removal (C117 to C122). The notice, its acknowledgement
     and the MCP part (C123 to C126) are built from `0.8.0`, and an engine says so in
     `capabilities.reportsGuestDelay`.
 
@@ -3090,7 +3089,7 @@ paths:
       summary: Upload the venue's logo
       description: |
         Built from `0.9.0` (C117 to C119, ADR-0042). The public address in
-        `logo.url` is served from a later step (C120). The body is the image
+        `logo.url` is served at `/w/logo/{publicId}/{file}` (C120). The body is the image
         itself: `Content-Type` `image/png` or `image/jpeg` and the raw bytes,
         no JSON and no base64. Only a staff session of a venue admin may call
         it. An API key of any role, an `admin` key included, fails with
@@ -4149,35 +4148,41 @@ paths:
       operationId: widget.logo
       summary: A venue's uploaded logo, as an image
       description: |
-        Specified, not built (C120, ADR-0042). Not JSON. `file` is the
+        Built from `0.9.0` (C120, ADR-0042). Not JSON. `file` is the
         SHA-256 of the stored bytes in lower-case hexadecimal, a dot, and
         `png` or `jpg`. `publicId` is a random value that is stable for the
         venue and says nothing about the venue id. The URL is the one
-        `logo.url` returns, and the one a guest email holds.
+        `logo.url` returns, and the one a guest email holds. `HEAD` answers
+        as `GET` does, with no body.
 
         Served only from the `WIDGET_ADDRESS` host, never from the staff
         app's host, and not at all by a production API without
         `WIDGET_ADDRESS`. It needs no credentials, reads no cookie and sets
         none. It is not under `/public/` and does not share the
         `public_read` limit, because mail image proxies fetch from shared
-        addresses. It has its own limit, `logo_read`.
+        addresses. It has its own limit, `logo_read`: 3000 reads in 15
+        minutes per client address by default (`RATE_LIMIT_LOGO_READ`), then
+        `429` with `rate_limited`.
 
         The current hash answers `200` with the stored bytes. The headers are
         fixed: `Content-Type` from the stored row, never from the request,
         `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
         default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy:
         cross-origin`, `Referrer-Policy: no-referrer`, and `Cache-Control:
-        public, max-age=31536000, immutable`. A request whose extension does
-        not match the stored type, or whose `publicId` is unknown, answers
-        `404`.
+        public, max-age=31536000, immutable`. The current hash with the
+        extension of the other type answers `404`.
 
         A hash that is not the current one, for a `publicId` whose venue has
-        a logo, answers `302` to the current URL with a short `Cache-Control`,
-        so an email sent before a replacement shows the new logo. When the
-        venue has removed its logo, or an operator removed it, the answer is
-        `404` with no body that names the venue, and so it is for any
-        `publicId` that never existed. A hosted demo sandbox that was reset
-        or expired answers `404`.
+        a logo, answers `302` with a short `Cache-Control` (`public,
+        max-age=300`) and a `Location` that is the path of the current URL on
+        the same host, whatever the extension of the old one, so an email
+        sent before a replacement, even of a JPEG by a PNG, shows the new
+        logo. When the venue has removed its logo, or an operator removed it,
+        the answer is `404` with no body that names the venue, and so it is
+        for any `publicId` that never existed and for a `file` that is not 64
+        lower-case hexadecimal digits, a dot and `png` or `jpg`. Every `404`
+        is the same plain text. A hosted demo sandbox that was reset or
+        expired answers `404`.
       security: []
       parameters:
         - name: publicId
@@ -4203,11 +4208,6 @@ paths:
               schema: { type: string }
         "404":
           description: No such logo, or it was removed.
-      x-planned:
-        cases: [C120]
-        adr: docs/adr/0042-venue-logo-upload.md
-        description: |
-          Not built. No engine serves this route yet.
 
   /r:
     servers:
@@ -6485,10 +6485,10 @@ components:
             https only, with a host, no credentials and no whitespace or
             control characters. The widget shows it as an image with no
             referrer, and the guest's browser fetches it from that address.
-            A venue that uploaded a logo (C117) has that logo win: the public
-            answer fills this field with the address of the upload (C121),
-            and the stored value read through `/online-booking` does not
-            change.
+            A venue that uploaded a logo (C117) has that logo win: every
+            public answer that holds `venue` (`PublicVenue`) fills this field
+            with the `https` address of the upload (C121), and the stored
+            value read through `/online-booking` does not change.
 
     ThemeColors:
       type: object

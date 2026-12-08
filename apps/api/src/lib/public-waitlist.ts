@@ -8,6 +8,7 @@ import { resolveEmailLocale } from "./email-messages";
 import { emailController, emailVenue } from "./email-venue";
 import { claimKey } from "./idempotency";
 import { canResend } from "./link-resend";
+import { guestLogo } from "./logo";
 import { buildWaitlistJoinEmail, sendEmail } from "./mailer";
 import { LOCALE_CODES } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
@@ -284,7 +285,7 @@ export async function waitlistGuestView(db: Db, target: PublicVenue, entryId: st
   const date = entry?.date;
   if (!entry || !date) return null;
   return {
-    venue: venueView(target),
+    venue: await venueView(db, target),
     date,
     window: entry.windowStart && entry.windowEnd ? { from: entry.windowStart, to: entry.windowEnd } : null,
     partySize: entry.partySize,
@@ -357,7 +358,7 @@ export async function sendJoinEmail(
     const { subject, text, html } = buildWaitlistJoinEmail(
       { date: input.date, window: input.window, partySize: input.partySize, url: leaveUrl(origin, token, input.locale ?? settings.locale) },
       resolveEmailLocale(input.locale, settings.locale),
-      emailVenue(venue, settings.theme, emailController(venue, settings)),
+      emailVenue(venue, settings.theme, emailController(venue, settings), await guestLogo(db, venue.id)),
     );
     const identity = await mailIdentity(db, venue.id, venue);
     await sendEmail(identity.apiKey, identity.from, input.contact, subject, text, html);

@@ -4,6 +4,7 @@ import { mailIdentity, mayEmail } from "../demo/limits";
 import { resolveEmailLocale } from "./email-messages";
 import { normalizeContact } from "./contact";
 import { emailController, emailVenue } from "./email-venue";
+import { guestLogo } from "./logo";
 import { buildLinkEmail, sendEmail, type LinkLine } from "./mailer";
 import type { PublicVenue } from "./public-booking";
 import { rotateLink } from "./self-service";
@@ -108,7 +109,7 @@ export async function resendLinks(db: Db, { venue, settings }: PublicVenue, emai
       return lines.length > 0 ? { to, lines, textLocale } : null;
     });
     if (!mail) return;
-    const { subject, text, html } = buildLinkEmail(mail.lines, resolveEmailLocale(mail.textLocale, settings.locale), emailVenue(venue, settings.theme, emailController(venue, settings)));
+    const { subject, text, html } = buildLinkEmail(mail.lines, resolveEmailLocale(mail.textLocale, settings.locale), emailVenue(venue, settings.theme, emailController(venue, settings), await guestLogo(db, venue.id)));
     const identity = await mailIdentity(db, venue.id, venue);
     await sendEmail(identity.apiKey, identity.from, mail.to, subject, text, html);
   } catch (err) {

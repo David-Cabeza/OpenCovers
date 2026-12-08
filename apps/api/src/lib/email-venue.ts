@@ -3,6 +3,7 @@
 // A guest's own text is never part of it.
 
 import { accentFor, type EmailAccent } from "./email-layout";
+import { effectiveLogoUrl, type VenueLogo } from "./logo";
 import type { Theme } from "./online-booking";
 import { publicAddress } from "./public-booking";
 
@@ -13,7 +14,7 @@ export interface EmailVenue {
   /** A plain map search URL for the address, with no tracking parameters. */
   mapUrl?: string;
   phone?: { display: string; href: string };
-  /** An https logo URL from the venue's theme. */
+  /** The effective logo (C121): the uploaded one, else the theme's, and only an https URL. */
   logoUrl?: string;
   accent: EmailAccent;
   /** What the venue stored about who answers for a guest's data (C110), for the first layer of C116. Null when unset. */
@@ -37,15 +38,15 @@ interface VenueRow {
 
 const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
 
-/** The venue facts for an email, from its row and the theme of its online-booking settings. */
-export function emailVenue(row: VenueRow, theme: Theme = {}, controller?: EmailController): EmailVenue {
+/** The venue facts for an email, from its row, the theme of its online-booking settings and its uploaded logo. */
+export function emailVenue(row: VenueRow, theme: Theme = {}, controller?: EmailController, upload: VenueLogo | null = null): EmailVenue {
   const name = clean(row.name);
   const street = clean(row.publicStreet);
   const town = [clean(row.publicPostalCode), clean(row.publicLocality)].filter(Boolean).join(" ");
   const address = [street, town].filter(Boolean).join(", ");
   const phone = clean(row.publicPhone);
   const tel = phone.replace(/[^0-9+]/g, "");
-  const logo = theme.logoUrl && /^https:\/\/\S+$/.test(theme.logoUrl) ? theme.logoUrl : undefined;
+  const logo = effectiveLogoUrl(theme, upload);
   return {
     name,
     ...(address ? { address, mapUrl: mapSearchUrl([name, address].filter(Boolean).join(", ")) } : {}),

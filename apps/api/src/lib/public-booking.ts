@@ -3,6 +3,7 @@ import { reservations, services, venueOnlineBooking, venues } from "../db/schema
 import { isCommentary } from "./commentary";
 import { normalizeContact, venueCountry } from "./contact";
 import { findKey } from "./idempotency";
+import { effectiveLogoUrl, guestLogo } from "./logo";
 import { effectivePublicZones, getOnlineBooking, LOCALE_CODES, type OnlineBooking, type Theme } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
 import { applyChannel, type OnlineRules } from "./reservations";
@@ -116,11 +117,14 @@ export function publicAddress(venue: VenueRow): string | null {
   return city ? `${street}, ${city}` : street;
 }
 
-export function venueView({ venue, settings }: PublicVenue) {
+/** `theme.logoUrl` holds the effective logo (C121), so the widget shows an upload with no change of its own. */
+export async function venueView(db: Db, { venue, settings }: PublicVenue) {
+  const { logoUrl: _stored, ...theme } = settings.theme;
+  const logoUrl = effectiveLogoUrl(settings.theme, await guestLogo(db, venue.id));
   return {
     name: venue.name,
     locale: settings.locale,
-    theme: settings.theme,
+    theme: logoUrl ? { ...theme, logoUrl } : theme,
     phone: venue.publicPhone,
     address: publicAddress(venue),
   };
@@ -150,7 +154,7 @@ export async function publicConfig(db: Db, target: PublicVenue, challenge: FormC
   );
   const weekdays = [...new Set(online.serviceRows.flatMap((s) => s.days))].sort((a, b) => a - b);
   return {
-    venue: venueView(target),
+    venue: await venueView(db, target),
     minPartySize: settings.minPartySize,
     maxPartySize: settings.maxPartySize,
     weekdays,
@@ -264,7 +268,7 @@ export async function guestView(db: Db, target: PublicVenue, reservationId: stri
   )[0];
   if (!row) return null;
   return {
-    venue: venueView(target),
+    venue: await venueView(db, target),
     date: row.date,
     time: formatTime(row.startsAt, target.venue.timezone),
     partySize: row.partySize,

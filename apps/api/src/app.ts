@@ -154,7 +154,7 @@ import { dietaryViews } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
 import { createVenue, confirmEmailIdentity, erase, getConfig, setConfig } from "./lib/venue";
 import { isNotificationsChoice } from "./lib/guest-email";
-import { getLogo, logoUpload, removeLogo, setLogo } from "./lib/logo";
+import { getLogo, logoFile, logoUpload, removeLogo, setLogo } from "./lib/logo";
 import { LOGO_MAX_BYTES, LOGO_PATH, readLogo } from "./lib/logo-image";
 import { effectivePublicZones, LOCALE_CODES, getOnlineBooking, parseOnlineBookingInput, rotateBookingKey, setOnlineBooking } from "./lib/online-booking";
 import {
@@ -603,6 +603,29 @@ app.get("/w/assets/:file", (c) => {
     "Content-Type": asset.type,
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
+  });
+});
+
+// A venue's uploaded logo (ADR-0042, C120), on the widget host only. The type comes from the stored row. A mail
+// client or a page on any origin may load it, and nothing it holds can run. An old hash follows the replacement
+// with a short cache, so an email sent before it shows the current logo.
+const LOGO_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; sandbox",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+  "Referrer-Policy": "no-referrer",
+};
+app.get("/w/logo/:publicId/:file", async (c) => {
+  if (!servesWidgetOn(widgetServing, c.req.url)) return widgetFileNotFound(c);
+  const found = await logoFile(db, c.req.param("publicId"), c.req.param("file"));
+  if (found.kind === "moved") {
+    return c.body(null, 302, { ...LOGO_HEADERS, Location: found.path, "Cache-Control": "public, max-age=300" });
+  }
+  if (found.kind === "none") return widgetFileNotFound(c);
+  return c.body(new Uint8Array(found.bytes), 200, {
+    ...LOGO_HEADERS,
+    "Content-Type": found.contentType,
+    "Cache-Control": "public, max-age=31536000, immutable",
   });
 });
 

@@ -96,6 +96,7 @@ describe("rateLimitConfigFromEnv", () => {
       oauth_authorize: { max: 30, windowMs: 15 * 60_000 },
       oauth_token: { max: 60, windowMs: 15 * 60_000 },
       logo_write: { max: 20, windowMs: 60 * 60_000 },
+      logo_read: { max: 3000, windowMs: 15 * 60_000 },
     });
   });
 
@@ -608,6 +609,17 @@ describe("public routes (C52)", () => {
     expect((await call(app, "GET", "/v1/public/waitlist-entry", { ip: "203.0.113.130" })).status).toBe(200);
     expect((await call(app, "POST", "/v1/public/self-service/cancel", { ip: "203.0.113.130" })).status).toBe(200);
     expect((await call(app, "POST", "/v1/public/waitlist-entry/leave", { ip: "203.0.113.130" })).status).toBe(429);
+  });
+
+  it("limits the public logo per address with logo_read only, never public_read (C120)", async () => {
+    const LOGO = `/w/logo/${"A".repeat(22)}/${"0".repeat(64)}.png`;
+    expect(rulesFor("GET", LOGO, false)).toEqual(["logo_read"]);
+    expect(rulesFor("HEAD", LOGO, false)).toEqual(["logo_read"]);
+    expect(rulesFor("POST", LOGO, false)).toEqual([]);
+    const { app } = build({ ...TRUST, RATE_LIMIT_LOGO_READ: "2/1m", RATE_LIMIT_PUBLIC_READ: "1/1m" });
+    expect(await statuses(3, () => call(app, "GET", LOGO, { ip: "203.0.113.140" }))).toEqual([200, 200, 429]);
+    expect((await call(app, "GET", LOGO, { ip: "203.0.113.141" })).status).toBe(200);
+    expect((await call(app, "GET", "/v1/public/x", { ip: "203.0.113.140" })).status).toBe(200);
   });
 
   it("leaves the JSON-LD route, the widget page and staff routes to their own rules", async () => {

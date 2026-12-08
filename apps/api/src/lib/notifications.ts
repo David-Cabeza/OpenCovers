@@ -7,6 +7,7 @@ import { resolveEmailLocale } from "./email-messages";
 import { emailController, emailVenue } from "./email-venue";
 import { icsUid } from "./ics";
 import { loggable } from "./loggable";
+import { guestLogo } from "./logo";
 import { getOnlineBooking } from "./online-booking";
 import { buildEmail, sendEmail, type EmailKind } from "./mailer";
 import { formatTime } from "./time";
@@ -87,7 +88,7 @@ export async function notifyReservation(
     const { subject, text, html, attachments } = buildEmail(
       kind,
       {
-        venue: emailVenue(venue, online?.theme, emailController(venue, online)),
+        venue: emailVenue(venue, online?.theme, emailController(venue, online), await guestLogo(db, venueId)),
         date: reservation.date,
         time: formatTime(reservation.startsAt, venue.timezone),
         partySize: reservation.partySize,

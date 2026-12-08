@@ -23,6 +23,7 @@ export const RULE_NAMES = [
   "oauth_authorize",
   "oauth_token",
   "logo_write",
+  "logo_read",
 ] as const;
 export type RuleName = (typeof RULE_NAMES)[number];
 
@@ -55,6 +56,9 @@ export const DEFAULT_RULES: Rules = {
   oauth_token: { max: 60, windowMs: 15 * 60_000 },
   // ADR-0042, C119: a venue uploads its logo at most 20 times an hour, accepted or refused, in a bucket of its own.
   logo_write: { max: 20, windowMs: 60 * 60_000 },
+  // ADR-0042, C120: the public logo, per address. Mail image proxies (Gmail, Apple Mail) fetch for many recipients from
+  // few addresses, so it is ten times `public_read`. Each read is one indexed row of at most 200 KB.
+  logo_read: { max: 3000, windowMs: 15 * 60_000 },
 };
 
 export interface RateLimitConfig {
@@ -88,6 +92,7 @@ const RULE_ENV: Record<RuleName, string> = {
   oauth_authorize: "RATE_LIMIT_OAUTH_AUTHORIZE",
   oauth_token: "RATE_LIMIT_OAUTH_TOKEN",
   logo_write: "RATE_LIMIT_LOGO_WRITE",
+  logo_read: "RATE_LIMIT_LOGO_READ",
 };
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
@@ -190,6 +195,7 @@ export function rulesFor(method: string, rawPath: string, hasInvitationToken: bo
   if (path.startsWith("/v1/public/")) return publicRules(method.toUpperCase(), path);
   if (oauth && path === "/api/auth/oauth2/authorize" && READS.has(method.toUpperCase())) return ["oauth_authorize"];
   if (oauth && path === "/api/auth/oauth2/token" && method.toUpperCase() === "POST") return ["oauth_token"];
+  if (path.startsWith("/w/logo/") && READS.has(method.toUpperCase())) return ["logo_read"];
   if (SAFE_METHODS.has(method.toUpperCase())) return [];
   if (path === "/v1/invitations/redeem" || path === "/v1/invitations/check") return ["invitation"];
   if (path === "/v1/venues" && method.toUpperCase() === "POST") return ["venue_creation"];
