@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "../db/schema";
 import { idempotencyKeys, reservations, selfServiceLinks } from "../db/schema";
@@ -138,7 +139,7 @@ export async function deleteLinks(tx: DbTx, venueId: string, reservationIds: str
   if (reservationIds.length === 0) return;
   await tx
     .delete(selfServiceLinks)
-    .where(and(eq(selfServiceLinks.venueId, venueId), inArray(selfServiceLinks.reservationId, reservationIds)));
+    .where(and(eq(selfServiceLinks.venueId, venueId), anyOf(selfServiceLinks.reservationId, reservationIds)));
 }
 
 export async function deleteLapsedLinks(db: Db, now: Date): Promise<void> {

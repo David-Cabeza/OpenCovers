@@ -1,4 +1,5 @@
 import { and, count, eq, gt, gte, inArray, lt, lte, max, ne, notExists, sql } from "drizzle-orm";
+import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   events,
@@ -1000,7 +1001,7 @@ async function withTables(
   const allocations = await db
     .select({ reservationId: tableAllocations.reservationId, tableId: tableAllocations.tableId })
     .from(tableAllocations)
-    .where(inArray(tableAllocations.reservationId, rows.map((r) => r.id)));
+    .where(anyOf(tableAllocations.reservationId, rows.map((r) => r.id)));
   const byReservation = new Map<string, string[]>();
   for (const a of allocations) {
     const held = byReservation.get(a.reservationId) ?? [];

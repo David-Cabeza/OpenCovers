@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { anyOf } from "./any-of";
 import { guestBlocklist, guests, reservations, venues } from "../db/schema";
 import {
   blocklistHash,
@@ -100,18 +101,28 @@ export async function findBlocklistEntries(
   venueId: string,
   digests: readonly BlocklistDigest[],
 ): Promise<BlocklistEntry[]> {
+  return (await entriesByDigest(db, venueId, digests)).map(({ hash: _hash, ...entry }) => entry);
+}
+
+/**
+ * The entries matching the digests, with their hash. The digests travel as two array parameters: a guest's merged
+ * family can hold more contacts than a statement can bind one by one.
+ */
+async function entriesByDigest(
+  db: Pick<Db, "select">,
+  venueId: string,
+  digests: readonly BlocklistDigest[],
+): Promise<(BlocklistEntry & { hash: string })[]> {
   if (digests.length === 0) return [];
+  const keyIds = sql.param(digests.map((d) => d.keyId));
+  const hashes = sql.param(digests.map((d) => d.hash));
   return db
-    .select(ENTRY)
+    .select({ ...ENTRY, hash: guestBlocklist.hash })
     .from(guestBlocklist)
     .where(
       and(
         eq(guestBlocklist.venueId, venueId),
-        or(
-          ...digests.map((d) =>
-            and(eq(guestBlocklist.keyId, d.keyId), eq(guestBlocklist.hash, d.hash)),
-          ),
-        ),
+        sql`(${guestBlocklist.keyId}, ${guestBlocklist.hash}) in (select * from unnest(${keyIds}::text[], ${hashes}::text[]))`,
       ),
     );
 }
@@ -262,7 +273,7 @@ async function resolveSubject(db: Pick<Db, "select">, venue: Venue, subject: Blo
       .where(
         and(
           eq(guests.venueId, venue.id),
-          or(inArray(guests.id, frontier), inArray(guests.mergedInto, frontier)),
+          or(anyOf(guests.id, frontier), anyOf(guests.mergedInto, frontier)),
         ),
       );
     const fresh = rows.filter((g) => !seen.has(g.id));
@@ -306,10 +317,15 @@ export async function addToBlocklist(
 
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`blocklist:${venueId}`}, 0))`);
     const found: { key: ContactKey; existing: BlocklistEntry | null }[] = [];
-    for (const key of resolved.keys) {
-      const [existing] = await findBlocklistEntries(tx, venueId, blocklistDigests(keyring, venueId, key));
-      found.push({ key, existing: existing ?? null });
-    }
+    // One lookup for every contact: a merged family can bring thousands.
+    const digestsByKey = resolved.keys.map((key) => blocklistDigests(keyring, venueId, key));
+    const listed = new Map(
+      (await entriesByDigest(tx, venueId, digestsByKey.flat())).map(({ hash, ...entry }) => [`${entry.keyId}:${hash}`, entry]),
+    );
+    resolved.keys.forEach((key, i) => {
+      const hit = digestsByKey[i].find((d) => listed.has(`${d.keyId}:${d.hash}`));
+      found.push({ key, existing: hit ? (listed.get(`${hit.keyId}:${hit.hash}`) as BlocklistEntry) : null });
+    });
     const missing = found.filter((f) => f.existing === null).length;
     if (missing > 0) {
       const [{ held }] = await tx
@@ -344,7 +360,7 @@ export async function addToBlocklist(
       .where(
         and(
           eq(reservations.venueId, venueId),
-          inArray(reservations.guestId, resolved.guestIds),
+          anyOf(reservations.guestId, resolved.guestIds),
           eq(reservations.status, "booked"),
           eq(reservations.erased, false),
         ),
