@@ -266,7 +266,7 @@ docs/        the contract, ADRs, and requirements
 - A venue's data is isolated. A request for another venue returns not found.
 - The engine takes a booking without a CRM or a memory platform.
 - The engine stores the minimum guest data a booking needs.
-- Erasure returns counts and keeps hashes, not personal values.
+- Erasure returns counts, keeps hashes, and seals the erased values in a blocked store that only an operator command reads, for the blocking period ([ADR-0045](docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md)).
 - The contract and the conformance cases come before the implementation.
 
 ## Hosted demo

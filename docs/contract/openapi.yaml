@@ -38,6 +38,18 @@ info:
     says `capabilities.acceptsRetentionDays` in `venue.getConfig` (C97). One
     without the field drops `retentionDays` from a save without saying so.
 
+    Erasure and retention block what they clear before they clear it
+    (ADR-0045, C129 to C136, planned). The engine seals each value with a
+    public key in the same transaction and keeps it for the venue's
+    `blockingYears`, from 1 to 6 years and 3 unless set, then destroys it.
+    No route and no MCP tool returns a sealed value: only an operator
+    command with the private key opens it, to answer a court or an
+    authority. A change or removal of a booking note or of `dietary` seals
+    the old value too. The erasure answer says when the sealed copy is
+    destroyed, in `blockedUntil`. The hosted demo, and an instance with
+    `BLOCKING=off`, seal nothing. An instance that holds to this says
+    `capabilities.acceptsBlockingYears` in `venue.getConfig` (C97).
+
     A reservation write that waits 5 seconds for another write of the venue
     gives up with 503 and the code `venue_busy`. Nothing was written, so
     send it again with the same `Idempotency-Key` (C1). A config save that
@@ -101,7 +113,10 @@ info:
     `logoUpload` fields, the public address, the effective logo in the
     widget and the emails, and the operator's removal (C117 to C122). The notice, its acknowledgement
     and the MCP part (C123 to C126) are built from `0.8.0`, and an engine says so in
-    `capabilities.reportsGuestDelay`.
+    `capabilities.reportsGuestDelay`. Blocking erased data (ADR-0045, C129
+    to C136) is planned this way: `blockedUntil`, `blockingYears` and
+    `capabilities.acceptsBlockingYears` are `x-planned`, and the version
+    stays `0.11.0` until the engine builds them.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -1125,6 +1140,16 @@ paths:
         running, so once it has answered nothing is deleted by the period it
         replaced. Each change writes one `retention_changed` row to the audit
         log (C111).
+
+        `blockingYears` is planned (ADR-0045, C133): an integer from 1 to 6,
+        and a save without it keeps the stored value. Another value fails
+        with `invalid_request`. Only a staff session changes it, with the
+        rules of `retentionDays`: an API key, an `admin` key included, that
+        sends a value other than the stored one fails with `forbidden`, and
+        none of its fields is saved. A change applies to data blocked after
+        the save. What is already sealed keeps its date. Until built, an
+        engine drops the field from a save, so read
+        `capabilities.acceptsBlockingYears` first.
 
         `notificationsChoice` is `on`, `off` or `default`, and a save without
         it keeps the stored value. `notificationsEnabled` is the effective
@@ -2167,9 +2192,22 @@ paths:
       summary: Erase personal data by guest id or by principal
       description: |
         Admin only. Any other role fails with `forbidden`, and nothing is
-        erased. Erasure is irreversible, so a leaked `write` key cannot
-        destroy guest data. Retention runs inside the engine and is not
-        affected.
+        erased. No route brings erased data back, so a leaked `write` key
+        cannot take guest data out of use. Retention runs inside the engine
+        and is not affected.
+
+        Planned (ADR-0045, C129): erasure blocks before it clears. In the
+        same transaction the engine seals every value it clears, with a
+        public key whose private half is not on the server, and keeps the
+        sealed copy until `blockedUntil` in the answer, the venue's
+        `blockingYears` after the erasure. Then the retention job destroys
+        it (C132). No route and no MCP tool returns a sealed value. Only an
+        operator command opens it, with the private key, a venue and a
+        reason, to answer a court, the public prosecutor or a data
+        protection authority (C135). If sealing fails, nothing is cleared.
+        The hosted demo and an instance with `BLOCKING=off` seal nothing,
+        and `blockedUntil` is null there (C134, C136). Until built, the
+        engine clears without sealing and sends no `blockedUntil`.
 
         Erasure returns counts. For each erased reservation the event feed
         emits an `erased` event carrying a tombstone hash. Erasure also resets
@@ -5876,6 +5914,19 @@ components:
                 say that anyone at the venue looks: read
                 `lateAcknowledgedAt` for that. The same for every venue of
                 the instance.
+            acceptsBlockingYears:
+              type: boolean
+              description: |
+                The configuration reads and writes `blockingYears`, only a
+                staff session changes it (C133), and the erasure answer
+                carries `blockedUntil` (C129). The same for every venue of
+                the instance. It does not say that this instance seals: an
+                instance with `BLOCKING=off`, and the hosted demo, answer
+                `blockedUntil` null.
+              x-planned:
+                cases: [C129, C133]
+                adr: docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md
+                description: Not built. No engine reports it yet.
         notificationsEnabled:
           type: boolean
           description: |
@@ -6122,6 +6173,25 @@ components:
             that value, and a `PUT` that sends it back is accepted. An engine
             older than the field drops it from a save, so read
             `capabilities.acceptsRetentionDays` first.
+        blockingYears:
+          type: integer
+          minimum: 1
+          maximum: 6
+          example: 3
+          description: |
+            How many years the venue keeps guest data it erased or that
+            expired, sealed and unreadable, before the engine destroys it
+            (ADR-0045, C133), 3 for a venue that never set it. It counts from
+            the moment each value is sealed, and a change applies only to
+            data sealed after it. It carries no `default`, as
+            `retentionDays` does not. Only a staff session of a venue admin
+            changes it: a key that sends another value than the stored one
+            gets `forbidden`. A `PUT` without it keeps the stored value.
+            Read `capabilities.acceptsBlockingYears` first.
+          x-planned:
+            cases: [C133]
+            adr: docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md
+            description: Not built. No engine reads or stores `blockingYears` yet, so do not send it.
 
     ConfigWarning:
       type: object
@@ -6452,6 +6522,20 @@ components:
             erasure deleted or the contact it was given, and that stay in
             place. A repeat that deletes no guest and was given no contact
             reports 0.
+        blockedUntil:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When the engine destroys the sealed copy of what this erasure
+            cleared: the time of the erasure plus the venue's
+            `blockingYears` (ADR-0045, C129). Null when the erasure sealed
+            nothing, as a repeat that clears nothing more, and always null
+            in the hosted demo and on an instance with `BLOCKING=off`.
+          x-planned:
+            cases: [C129, C134, C136]
+            adr: docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md
+            description: Not built. No engine returns `blockedUntil` yet.
 
     ConfirmationMode:
       type: string
