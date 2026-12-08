@@ -21,7 +21,7 @@
     "better-auth": "1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
-    "libphonenumber-js": "^1.13.17",
+    "libphonenumber-js": "^1.13.18",
     "pg": "^8.23.1",
     "tsx": "^4.23.15"
   },
