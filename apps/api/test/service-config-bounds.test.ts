@@ -1,5 +1,5 @@
-import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
@@ -15,10 +15,55 @@ const QUICK = 5000;
 
 let counter = 0;
 
-async function seedVenue(id: string, svc: Record<string, unknown>[], slotIntervalMinutes = 15) {
-  await db.insert(venues).values({ enabled: true, id, timezone: "Europe/Madrid", name: `Venue ${id}`, slotIntervalMinutes });
+const CLOCK = `'^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'`;
+// The checks of migration 0063. A row they refuse is stored here as an instance kept it from before them: the check
+// is dropped for the insert and added back NOT VALID, as the migration leaves it when a stored row breaks it.
+const CHECKS = {
+  services_open_start: { table: "services", rule: `open_start ~ ${CLOCK}` },
+  services_open_end: { table: "services", rule: `open_end ~ ${CLOCK}` },
+  venues_slot_interval: { table: "venues", rule: "slot_interval_minutes BETWEEN 1 AND 240" },
+} as const;
+type CheckName = keyof typeof CHECKS;
+
+async function bypassing<T>(names: CheckName[], write: () => Promise<T>): Promise<T> {
+  for (const name of names) await db.execute(sql.raw(`ALTER TABLE ${CHECKS[name].table} DROP CONSTRAINT ${name}`));
+  try {
+    return await write();
+  } finally {
+    for (const name of names) {
+      const { table, rule } = CHECKS[name];
+      await db.execute(sql.raw(`ALTER TABLE ${table} ADD CONSTRAINT ${name} CHECK (${rule}) NOT VALID`));
+    }
+  }
+}
+
+/** The check a direct write breaks, or undefined when the row is stored. */
+async function violation(write: () => Promise<unknown>): Promise<string | undefined> {
+  try {
+    await write();
+  } catch (e) {
+    const err = e as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+    expect(err.cause?.code ?? err.code).toBe("23514");
+    return err.cause?.constraint ?? err.constraint ?? "unknown";
+  }
+  return undefined;
+}
+
+async function seedVenue(
+  id: string,
+  svc: Record<string, unknown>[],
+  slotIntervalMinutes = 15,
+  bypass: CheckName[] = [],
+) {
+  await bypassing(
+    bypass.filter((name) => name === "venues_slot_interval"),
+    () => db.insert(venues).values({ enabled: true, id, timezone: "Europe/Madrid", name: `Venue ${id}`, slotIntervalMinutes }),
+  );
   if (svc.length > 0) {
-    await db.insert(services).values(svc.map((s) => ({ venueId: id, ...s })) as (typeof services.$inferInsert)[]);
+    await bypassing(
+      bypass.filter((name) => name !== "venues_slot_interval"),
+      () => db.insert(services).values(svc.map((s) => ({ venueId: id, ...s })) as (typeof services.$inferInsert)[]),
+    );
   }
   await db.insert(tables).values({ id: "1", venueId: id, name: "T1", seats: 4 });
   await addKey(db, `admin-${id}`, "owner", [id], "admin");
@@ -40,11 +85,22 @@ async function storedInterval(venueId: string) {
   return (await db.select().from(venues).where(eq(venues.id, venueId)))[0].slotIntervalMinutes;
 }
 
-beforeAll(async () => {
-  await migrateDb();
-  await db.execute(
+const truncate = () =>
+  db.execute(
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
+
+beforeAll(async () => {
+  await migrateDb();
+  await truncate();
+});
+
+// The bad rows go, and the checks are valid again for the files that run after this one.
+afterAll(async () => {
+  await truncate();
+  for (const name of Object.keys(CHECKS) as CheckName[]) {
+    await db.execute(sql.raw(`ALTER TABLE ${CHECKS[name].table} VALIDATE CONSTRAINT ${name}`));
+  }
 });
 
 afterEach(() => {
@@ -142,6 +198,52 @@ describe("a service time and the slot interval are bounded on write (C8)", () =>
   });
 });
 
+describe("the database refuses a service time or a slot interval the engine cannot use (C8)", () => {
+  it("has the three checks, validated by the migration on clean rows", async () => {
+    const rows = await db.execute<{ conname: string; convalidated: boolean }>(
+      sql`SELECT conname, convalidated FROM pg_constraint WHERE conname IN ('services_open_start', 'services_open_end', 'venues_slot_interval') ORDER BY conname`,
+    );
+    expect(rows.rows).toEqual([
+      { conname: "services_open_end", convalidated: true },
+      { conname: "services_open_start", convalidated: true },
+      { conname: "venues_slot_interval", convalidated: true },
+    ]);
+  });
+
+  it("refuses a slot interval outside 1 to 240 written straight to the table", async () => {
+    const insert = (id: string, slotIntervalMinutes: number) => () =>
+      db.insert(venues).values({ id, timezone: "UTC", name: id, slotIntervalMinutes });
+    for (const value of [0, -15, 241, 100000]) {
+      expect(await violation(insert(`db-interval-${value}`, value)), String(value)).toBe("venues_slot_interval");
+    }
+    // 1 to 4 are below what the API takes but the engine reads them, and instances stored them before C8.
+    for (const value of [1, 5, 240]) expect(await violation(insert(`db-interval-${value}`, value))).toBeUndefined();
+    expect(
+      await violation(() => db.update(venues).set({ slotIntervalMinutes: 0 }).where(eq(venues.id, "db-interval-5"))),
+    ).toBe("venues_slot_interval");
+    expect(await storedInterval("db-interval-5")).toBe(5);
+  });
+
+  it("refuses a service time that is not HH:MM from 00:00 to 24:00 written straight to the table", async () => {
+    await db.insert(venues).values({ id: "db-times", timezone: "UTC", name: "db-times" });
+    let n = 0;
+    const insert = (openStart: string, openEnd: string) => () =>
+      db.insert(services).values({ venueId: "db-times", name: `s${++n}`, openStart, openEnd });
+    for (const bad of ["Infinity:00", "9:00", "19:00:00", "24:01", "25:00", "12:60", "1e3:00", "", "noon"]) {
+      expect(await violation(insert(bad, "23:00")), `start ${bad}`).toBe("services_open_start");
+      expect(await violation(insert("13:00", bad)), `end ${bad}`).toBe("services_open_end");
+    }
+    for (const [start, end] of [["00:00", "23:59"], ["20:00", "01:00"], ["13:00", "24:00"]]) {
+      expect(await violation(insert(start, end)), `${start}-${end}`).toBeUndefined();
+    }
+    await db.insert(services).values({ venueId: "db-times", name: "lunch", openStart: "13:00", openEnd: "16:00" });
+    const broken = await violation(() =>
+      db.update(services).set({ openEnd: "24:30" }).where(and(eq(services.venueId, "db-times"), eq(services.name, "lunch"))),
+    );
+    expect(broken).toBe("services_open_end");
+  });
+});
+
 describe("a bad value already stored makes the reads answer (C8)", () => {
   it(
     "answers availability, the explanation and pacing over a service time that is not HH:MM",
@@ -151,7 +253,7 @@ describe("a bad value already stored makes the reads answer (C8)", () => {
         { name: "lunch", openStart: "13:00", openEnd: "16:30" },
         { name: "broken", openStart: "Infinity:00", openEnd: "23:00" },
         { name: "broken-end", openStart: "20:00", openEnd: "Infinity:00" },
-      ]);
+      ], 15, ["services_open_start", "services_open_end"]);
 
       const availability = await call("sb-stored-time", `/availability?date=${DAY}&partySize=2`);
       expect(availability.status).toBe(200);
@@ -181,7 +283,7 @@ describe("a bad value already stored makes the reads answer (C8)", () => {
     "answers availability, the explanation and pacing over a slot interval of 0",
     async () => {
       setClock();
-      await seedVenue("sb-stored-zero", [{ name: "dinner", openStart: "20:00", openEnd: "23:00" }], 0);
+      await seedVenue("sb-stored-zero", [{ name: "dinner", openStart: "20:00", openEnd: "23:00" }], 0, ["venues_slot_interval"]);
 
       const availability = await call("sb-stored-zero", `/availability?date=${DAY}&partySize=2`);
       expect(availability.status).toBe(200);
