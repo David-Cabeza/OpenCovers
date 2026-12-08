@@ -307,14 +307,15 @@ export const events = pgTable(
 
 /**
  * The last number a venue handed out in each of its series (ADR-0044). Only `appendEvents` writes the `events` row.
- * Never pruned, so a venue never reuses a number after retention deletes its events; deleted with the venue.
+ * Never pruned, so a venue never reuses a number after retention deletes its events. The demo purge deletes it with
+ * the sandbox's events (demo/purge.ts).
  */
 export const venueSequences = pgTable(
   "venue_sequences",
   {
-    venueId: text("venue_id")
-      .notNull()
-      .references(() => venues.id, { onDelete: "cascade" }),
+    // No foreign key, as on `events.venue_id`: the counter lives exactly as long as the venue's events. A row that
+    // went while events remained would restart the numbers at 1 and collide with them.
+    venueId: text("venue_id").notNull(),
     name: text("name").notNull(),
     lastValue: bigint("last_value", { mode: "number" }).notNull(),
   },

@@ -85,7 +85,7 @@ function reader(venueId: string) {
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
-    sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE sent_emails, waitlist, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
   await installParkTrigger();
 });

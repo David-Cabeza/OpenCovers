@@ -1,5 +1,5 @@
 {
-  "id": "9793073c-daf9-40ca-a5f4-310065a4d823",
+  "id": "f20ede77-1ab8-45e2-ba69-4763401ae624",
   "prevId": "7552d83b-7da2-4e11-a1ff-c7cf4f1ba2a7",
   "version": "7",
   "dialect": "postgresql",
@@ -3975,21 +3975,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "venue_sequences_venue_id_venues_id_fk": {
-          "name": "venue_sequences_venue_id_venues_id_fk",
-          "tableFrom": "venue_sequences",
-          "tableTo": "venues",
-          "columnsFrom": [
-            "venue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {
         "venue_sequences_venue_id_name_pk": {
           "name": "venue_sequences_venue_id_name_pk",

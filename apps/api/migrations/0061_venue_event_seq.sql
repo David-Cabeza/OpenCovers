@@ -9,7 +9,6 @@ CREATE TABLE "venue_sequences" (
 	CONSTRAINT "venue_sequences_name" CHECK ("venue_sequences"."name" IN ('events', 'audit'))
 );
 --> statement-breakpoint
-ALTER TABLE "venue_sequences" ADD CONSTRAINT "venue_sequences_venue_id_venues_id_fk" FOREIGN KEY ("venue_id") REFERENCES "public"."venues"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 -- Every existing event keeps its number: its seq is its id.
 ALTER TABLE "events" ADD COLUMN "seq" bigint;--> statement-breakpoint
 UPDATE "events" SET "seq" = "id";--> statement-breakpoint
