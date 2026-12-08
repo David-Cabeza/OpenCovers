@@ -101,6 +101,10 @@ Built in package version 0.7.0 ([ADR-0043](../adr/0043-guest-running-late.md), C
 
 The MCP server is scoped per agent key. A key sees only the venues it is granted, and the grant limits which tool ids it may call.
 
+## Reading the event feed
+
+`reservation.events` passes `cursor` and `limit` unchanged to `GET /venues/{venueId}/events` and returns its answer. The cursor is opaque and belongs to one venue: send the `nextCursor` of the previous answer for the same venue, as it came. A cursor of another venue, or a malformed one, fails with `invalid_request`, and one older than the venue's retention with `expired_cursor`. Event ids count only the venue's own events, so a write at another venue changes no id or cursor of this one (C128, [ADR-0044](../adr/0044-a-venue-numbers-its-own-events.md)). The ids grow, but consecutive numbers are not promised. The tool and parameter descriptions say so from the next package release after 0.7.0; the tool count stays at 21.
+
 ## Finding the venue and reading the floor
 
 `venue.list` takes no argument and returns the venues the key holds a grant for, each with `id`, `name`, `timezone`, `enabled` and the key's `role` (C106, [ADR-0033](../adr/0033-key-venue-discovery.md)). A key granted every venue (`*`) lists every venue of the instance. Its description tells the assistant to call it first, and every `venueId` argument says to take the id from it and never to guess one from a venue's name. The server's MCP `instructions` say the same. A venue the user names that is not in the list is one the key does not reach, and a call with a guessed id fails with `API error 404: venue_not_found (not retryable)`.
