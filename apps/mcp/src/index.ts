@@ -539,11 +539,20 @@ export function createServer(): McpServer {
     "reservation.events",
     {
       title: "Reservation events",
-      description: "Read the reservation event feed for a venue, from a cursor.",
+      description:
+        "Read the reservation event feed for a venue, from a cursor. Event ids count only this venue's events, " +
+        "so a write at another venue never changes them. Pass the nextCursor of the previous answer to read on.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
-        cursor: z.string().optional(),
+        cursor: z
+          .string()
+          .optional()
+          .describe(
+            "The nextCursor of the previous answer for this same venue, passed unchanged. It is opaque and belongs " +
+              "to one venue: another venue's cursor fails with invalid_request, and one older than retention " +
+              "with expired_cursor.",
+          ),
         limit: z.number().int().positive().optional(),
       }),
     },
