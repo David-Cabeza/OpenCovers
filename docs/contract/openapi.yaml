@@ -2131,7 +2131,8 @@ paths:
       summary: Register a webhook endpoint
       description: |
         The URL must be https, carry no credentials, and resolve only to
-        public addresses, otherwise it fails with `webhook_url_rejected`. A
+        globally reachable addresses (docs/contract/webhooks.md lists the
+        blocked ranges), otherwise it fails with `webhook_url_rejected`. A
         venue has at most 5 endpoints, and a sixth fails with
         `webhook_limit_reached`. The endpoint receives only events written
         after it was registered, each as a signed POST of `WebhookPayload`.
