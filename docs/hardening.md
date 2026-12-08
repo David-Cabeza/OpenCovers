@@ -225,7 +225,7 @@ Close these before you serve real guests, or accept the risk knowingly.
    - Public creates, waitlist joins and link resends (10 per hour per address).
    - The same calls per booking key, all addresses together (100 per hour). Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched.
    - Every `/v1/public/self-service` and waitlist-entry request (60 per 15 minutes).
-   - With `MCP_REMOTE=on`, the OAuth authorize (30 per 15 minutes) and token (60 per 15 minutes) calls.
+   - With `MCP_REMOTE=experimental`, the OAuth authorize (30 per 15 minutes) and token (60 per 15 minutes) calls.
 
    A refused call returns `429` with `rate_limited` and `Retry-After`, the same whatever the request names. Reads outside `/v1/public`, `/health` and CORS preflights are never limited. What is **not** covered:
    - Every other `/v1` route, including reservation writes made with a key, key creation and webhooks. A leaked key is not slowed down.

@@ -298,3 +298,7 @@ A review of the remote path found the plugin defaults that "Consent screen" says
 An error goes to the client's `redirect_uri` only when the client is stored and the URI is one of its registered URIs, exactly. Otherwise it goes to the server's error page (RFC 6749 section 4.1.2.1), and no metadata document is fetched for a refused request.
 
 The test suite also runs Better Auth's Origin check, which the library skips under a test runner: `createAuth` takes `disableOriginCheck: false`, and the tests refuse a cross-origin consent `POST` and one with no `Origin` with `403`.
+
+## Amendment 2026-12-08: the switch takes `experimental` until `/mcp` exists
+
+Until part 3 builds the `/mcp` endpoint, `MCP_REMOTE=on` stops the API at startup with a message that names the opt-in, and `MCP_REMOTE=experimental` turns on what is built: the authorization server, its metadata and its rate rules, with every startup check of Shape. Caddy forwards the remote MCP paths only with `experimental`. The reason is the security review of 2026-12-08: with the switch on, none of the resource-side protections of this record run yet (the membership check on every call, the 90-day grant cap, the audit rows, the `mcp_call` limit), and the staff app has no consent screen. When part 3 ships, `on` becomes the value again and `experimental` is removed.

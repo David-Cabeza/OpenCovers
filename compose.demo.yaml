@@ -72,7 +72,7 @@ services:
       RATE_LIMIT_PUBLIC_VENUE: ${RATE_LIMIT_PUBLIC_VENUE:-}
       RATE_LIMIT_PUBLIC_SELF_SERVICE: ${RATE_LIMIT_PUBLIC_SELF_SERVICE:-}
       RATE_LIMIT_PUBLIC_DAYS: ${RATE_LIMIT_PUBLIC_DAYS:-}
-      # Remote MCP (ADR-0014). The API refuses to start with MCP_REMOTE=on and DEMO_MODE=1, so the demo keeps it off.
+      # Remote MCP (ADR-0014). The API refuses to start with MCP_REMOTE=experimental and DEMO_MODE=1, so the demo keeps it off.
       MCP_REMOTE: ${MCP_REMOTE:-off}
       # Allergies and diets on a reservation (ADR-0027, decision 4): on here, for invented data only. Every other
       # stack defaults to off, and no instance with real guests may turn it on.

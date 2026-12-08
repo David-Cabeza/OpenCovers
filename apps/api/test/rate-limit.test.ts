@@ -465,8 +465,8 @@ describe("what is limited", () => {
     expect(() => rateLimitConfigFromEnv({ RATE_LIMIT_VENUE_CREATION: "0/1h" })).toThrow(/RATE_LIMIT_VENUE_CREATION/);
   });
 
-  describe("with MCP_REMOTE=on (ADR-0014)", () => {
-    const OAUTH = { ...TRUST, MCP_REMOTE: "on", BETTER_AUTH_SECRET: "s".repeat(32) };
+  describe("with MCP_REMOTE=experimental (ADR-0014)", () => {
+    const OAUTH = { ...TRUST, MCP_REMOTE: "experimental", BETTER_AUTH_SECRET: "s".repeat(32) };
     const AUTHORIZE = "/api/auth/oauth2/authorize?response_type=code&client_id=https://agent.example/c";
     const TOKEN = "/api/auth/oauth2/token";
 

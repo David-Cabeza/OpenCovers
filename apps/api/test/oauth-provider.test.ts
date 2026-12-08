@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
-  process.env.MCP_REMOTE = "on";
+  process.env.MCP_REMOTE = "experimental";
   process.env.BETTER_AUTH_SECRET = "oauth-provider-test-secret-0123456789";
 });
 
