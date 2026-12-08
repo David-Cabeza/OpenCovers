@@ -4,7 +4,7 @@
 - Date: 2026-12-08
 - Deciders: David Cabeza
 
-The owner approved the direction on 2026-12-08: each venue numbers its own events, and that number is the public id and the cursor. The open questions at the end need an answer before this record is accepted. Nothing in this record is built.
+The owner approved the direction on 2026-12-08: each venue numbers its own events, and that number is the public id and the cursor. The same day the owner chose to keep every current number and count forward from it, rather than renumber from 1, and to treat the membership audit log in the same series. Nothing in this record is built.
 
 ## Context
 
@@ -39,9 +39,9 @@ Decision drivers:
 
 ### The number
 
-`events` gains `seq bigint not null`, with a unique index on `(venue_id, seq)`. `seq` is the venue's number for the event. It starts at 1 for a new venue and goes up by one per event, with no gaps, because it is assigned inside the writing transaction and a rollback gives its numbers back.
+`events` gains `seq bigint not null`, with a unique index on `(venue_id, seq)`. `seq` is the venue's number for the event and the only one the API shows. `events.id` stays as the primary key and is never returned again. Nothing outside the engine reads it.
 
-`events.id` stays as the primary key and is never returned again. Nothing outside the engine reads it.
+Every event that exists at the upgrade keeps its number: its `seq` is its current `id`. Events written after the upgrade are numbered by their venue alone, one up per event, with no gaps, because the number is assigned inside the writing transaction and a rollback gives it back. A venue created after the upgrade starts at 1.
 
 A new table holds the last number handed out:
 
@@ -66,41 +66,52 @@ The rows then get `seq = last_value - count + n`, where `n` is the ordinal the i
 
 `seq` is the public id everywhere the table above lists: `events[].id` of the feed and of `reservation.events`, the webhook body `id` and `OpenCovers-Event-Id`, `lastError`, and `eventId` of the trace. The feed reads `where venue_id = $1 and seq > $after order by seq`, served by the new unique index. A webhook endpoint stores a `seq` in `last_event_id`, a new endpoint starts at the venue's current `last_value`, and `venues.events_watermark` holds the highest `seq` that retention pruned. `pruneEvents` and the `expired_cursor` check compare `seq` with it as they compare `id` today.
 
+### Where an existing venue starts counting
+
+The counter of every venue that exists at the upgrade starts at the value the instance-wide sequence `events_id_seq` has reached, not at the venue's own highest id. A cursor, an endpoint's `last_event_id` or a reader's "highest id seen" may hold any number the instance has issued: an empty page or a new endpoint can carry a position taken from the instance. Starting each counter above all of them means no stored or remembered position can sit ahead of a venue's next event, so nothing is skipped and nothing repeats.
+
+The cost is one jump in each venue's numbers at the upgrade, which shows where the instance counter stood at that moment. It is a single figure, of the kind the same reader could already see before the upgrade, and nothing after it counts other venues.
+
 ### The cursor
 
-The feed cursor becomes `{venueId}:e{seq}`. The letter makes a cursor issued before the upgrade, `{venueId}:{id}`, easy to tell apart. An old cursor fails with `expired_cursor`, the code a reader already handles by starting again from the latest events (`errors.md`, and the staff app's message). No new error code, so the closed list of codes does not change. A cursor of another venue or a malformed one still fails with `invalid_request`.
+The feed cursor keeps its shape, `{venueId}:{seq}`. A cursor issued before the upgrade holds an old id, which is now the `seq` of the same event, so it keeps working and the reader continues where it stopped. `expired_cursor` keeps its meaning (the cursor is older than retention). A cursor of another venue or a malformed one still fails with `invalid_request`. No error code and no cursor format changes.
 
 ### The audit log
 
-`membership_audit` gets the same treatment, with the `audit` row of `venue_sequences`. `seq` becomes `entries[].id`, and the cursor becomes `{venueId}:a{seq}`. An old audit cursor fails with `invalid_request`, as a malformed one does today. Only an admin reads this log and the staff app follows a cursor within one page view, so nothing outlives the upgrade.
+`membership_audit` gets the same treatment, with the `audit` row of `venue_sequences`: existing rows keep their number as `seq`, each venue's counter starts at the value `membership_audit_id_seq` has reached, and `seq` becomes `entries[].id` and the number in the cursor, whose shape stays `{venueId}:{seq}`. An audit cursor from before the upgrade keeps working.
 
 The audit has no lock of its own today, and it does not need commit order: it is read newest first and C32 asks only that following `nextCursor` visits every entry once. The upsert on the `audit` row serializes a venue's audit writes until commit. The audit writes of one transaction go through one helper, called after every other lock of the transaction and before the events lock, so a holder of the `audit` row waits at most on the events lock, whose holder waits on nothing. Membership changes are rare, so the queue is short.
 
-### The migration and backfill
+### The migration
 
-One migration, made with `pnpm db:generate` and completed with the backfill before it is first applied. The API image runs `pnpm db:migrate` before it starts, so the old process is gone. The migration still locks `events`, `membership_audit` and `webhook_endpoints` against writes until it commits.
+One migration, made with `pnpm db:generate` and completed by hand before it is first applied. The API image runs `pnpm db:migrate` before it starts, so the old process is gone. The migration locks `events` and `membership_audit` against writes until it commits.
 
-1. Add `events.seq` and `membership_audit.seq`, nullable.
-2. Number the existing rows per venue in their current id order: `row_number() over (partition by venue_id order by id)`. Within a venue the id order is the commit order (ADR-0026), so the new numbers keep it.
-3. Translate every stored id to the venue's new number: an id `x` becomes the highest `seq` of the venue among rows with `id <= x`, or 0 when there is none. This applies to `webhook_endpoints.last_event_id` and `venues.events_watermark`. An endpoint keeps its exact place: the next event it is sent is the one it would have been sent before. A watermark keeps its meaning, the last number that was pruned. A venue whose events were all pruned starts again at 0, and its next event is 1.
-4. Fill `venue_sequences` with the highest `seq` per venue and name.
-5. Set both columns `not null` and create the unique indexes `(venue_id, seq)`.
+1. Add `events.seq` and `membership_audit.seq`, nullable, and set `seq = id` on every row.
+2. Create `venue_sequences` and give every existing venue an `events` row and an `audit` row, at the current values of `events_id_seq` and `membership_audit_id_seq`.
+3. Set both columns `not null` and create the unique indexes `(venue_id, seq)`.
+
+No stored cursor is rewritten: `webhook_endpoints.last_event_id`, `venues.events_watermark` and `lastError` already hold numbers that are valid `seq` values.
 
 Rolling the code back after this migration is not safe: older code inserts no `seq`. A rollback restores the backup.
 
 ### Compatibility
 
-- **Webhook endpoints.** Step 3 moves their stored cursors, so delivery resumes at the right event, with no loss and no repeat.
-- **`lastError` already stored.** It names old ids until the next error replaces it. The migration sets it to null on every endpoint whose `failures` is 0, and leaves a failing endpoint's message, which the next attempt rewrites.
-- **Pull readers holding a cursor.** Their next call fails with `expired_cursor` and they start again from the latest events, as after a long outage. The reasoning is in the open questions: a window that still translated old cursors would keep the instance-wide counter readable for as long as it lasts.
-- **Readers that remember the highest id they processed.** `webhooks.md` suggests this for deduplication. After the upgrade the numbers of a venue are much lower, so such a reader would drop every new event as already seen. The release notes tell readers to reset what they stored when they upgrade. This is the main cost of renumbering, and the first open question.
-- **Contract version.** The id values, the cursor shape and the old cursors' answer change, so `info.version` goes up by a minor, marked breaking in the changelog, as ADR-0023's amendment did while the project is pre-alpha. The MCP package passes the cursor through and needs no new version; its tool description and `docs/contract/mcp.md` say the cursor is opaque and belongs to one venue.
+Nothing a reader holds stops working.
+
+- **Webhook endpoints** resume at the event they would have been sent next, with no loss and no repeat.
+- **Pull readers holding a cursor** continue from it.
+- **Readers that remember the highest id they processed**, as `webhooks.md` suggests for deduplication, keep working: a venue's numbers after the upgrade are all higher than any number issued before it.
+- **Contract version.** The meaning of the ids changes and the shapes do not, so `info.version` goes up by a minor that is not breaking. The changelog says that ids now count only the venue's writes and that a venue's numbers jump once at the upgrade. The MCP package passes the cursor through and needs no new version; its tool description and `docs/contract/mcp.md` say the cursor is opaque and belongs to one venue.
+
+### Gaps
+
+The engine produces consecutive numbers for events written after the upgrade, but the contract does not promise them. A venue's history still holds the old gaps and the jump at the upgrade until retention prunes them, so a reader could not rely on the rule for those events, and leaving it out keeps room to change the counter later. C11 keeps its no-gap rule for the reader: a reader never skips a committed event.
 
 ### What else it touches
 
 - **The hosted demo.** A reset or an expiry deletes the sandbox's venue (`purgeVenue`), and `venue_sequences` goes with it by its cascade, so `VENUE_TABLES_IN_DELETE_ORDER` does not list it and the test that compares that list with the schema stays green. A new sandbox has a new venue id and starts at 1. Sandboxes send no webhooks (ADR-0022). This record adds no screen and no setting, so the demo template does not change.
 - **Erasure.** Tombstones and the blanked rows do not change. The `erased` events that `erase` and the retention sweep append last (ADR-0026) are numbered like any other, in one call, so a long erasure still holds the lock only for its final insert and commit.
-- **Retention.** `pruneEvents` deletes by `occurred_at` as today and stores the highest pruned `seq` as the watermark. `venue_sequences` is not pruned, so a venue never reuses a number after its events are pruned, which `max(seq) + 1` alone would do. Membership audit retention deletes rows and never touches the counter either.
+- **Retention.** `pruneEvents` deletes by `occurred_at` as today and stores the highest pruned `seq` as the watermark. `venue_sequences` is not pruned, so a venue never reuses a number after its events are pruned. Membership audit retention deletes rows and never touches the counter either.
 - **Idempotent replays.** A replay writes no event and returns the stored result. No write answer carries an event id, so nothing changes there.
 - **The events-insert test of ADR-0026** (`apps/api/test/events-commit-order.test.ts`, "event writes go through the one helper") stays and still finds only `events.ts`. It gains two checks: no other file under `src/` writes `venue_sequences`, and two venues writing in turn each read numbers 1 to n. Four tests insert events with raw SQL or `db.insert` and set no `seq` (`event-origin`, `move-history-upgrade`, `retention-setting`, `demo-reset`). They will go through `appendEvents` or set `seq` themselves.
 
@@ -109,29 +120,26 @@ Rolling the code back after this migration is not safe: older code inserts no `s
 Each step is one pull request on `main`:
 
 1. This record. No code, no contract change.
-2. Events: the migration and backfill, `appendEvents`, the feed and its new cursor, webhooks, the trace, retention, the contract and its version, the changelog upgrade note, and the tests. C11, C13, C15, C65 and the new case below. The contract changes in this step, with the code, as CLAUDE.md asks.
-3. The membership audit: its `seq`, the helper, the audit cursor, C32 and the audit part of the new case.
+2. Events: the migration, `appendEvents`, the feed, webhooks, the trace, retention, the contract and its version, the changelog note, and the tests. C11, C15, C65 and the new case below. The contract changes in this step, with the code, as CLAUDE.md asks.
+3. The membership audit: its `seq`, the helper, C32 and the audit part of the new case.
 4. The MCP tool description and `docs/contract/mcp.md`. No new tool, so the count stays at 21.
 
 ## Conformance
 
 The contract files are not edited in this pull request. Step 2 and step 3 change them:
 
-- **C11 Event feed.** Ids are numbered per venue from 1, and a write of another venue changes no id or cursor of this one. The no-gap rule stays. If the second open question is answered yes, it also says that ids follow each other by one after the oldest retained event.
-- **C13 Cursor expiry.** Adds: a cursor issued before the upgrade fails with `expired_cursor`.
+- **C11 Event feed.** A venue's ids grow only with that venue's writes: a write of another venue changes no id or cursor of this one. The no-gap rule for the reader stays. Consecutive numbers are not promised.
 - **C15 Webhooks.** The body `id`, `OpenCovers-Event-Id` and the numbers in `lastError` are the venue's numbers. An endpoint that existed before the upgrade gets, after it, the event it would have been sent next.
-- **C32 Member removal revocation and audit read.** `id` and the cursor are numbered per venue. An audit cursor from before the upgrade fails with `invalid_request`.
+- **C32 Member removal revocation and audit read.** `id` and the cursor number count only the venue's audit entries.
 - **C65 Reservation trace.** `eventId` is the venue's number, the same as the feed's `id`.
-- **New case, the next free number (C128 today): a venue's numbers do not count other venues.** Two venues write in turn. Each reads ids 1 to n in its feed, its webhook deliveries, its traces and its audit log, the same as if it were alone on the instance.
-- `openapi.yaml`: the descriptions of `Event.id`, `TraceEntry.eventId`, `MembershipAuditEntry.id`, and the `cursor` parameters of the events and audit routes. `webhooks.md`: the delivery, deduplication and retention sections. `errors.md`: `expired_cursor` also covers a cursor from before the upgrade. `conformance-status.md` follows the cases.
+- **New case, the next free number when step 2 opens: a venue's numbers do not count other venues.** Two venues created on the same instance write in turn. Each reads ids 1 to n in its feed, its webhook deliveries, its traces and its audit log, the same as if it were alone on the instance.
+- `openapi.yaml`: the descriptions of `Event.id`, `TraceEntry.eventId`, `MembershipAuditEntry.id`, and the `cursor` parameters of the events and audit routes. `webhooks.md`: the delivery and deduplication sections. `conformance-status.md` follows the cases.
 
 ## Consequences
 
-Easier: an event id says nothing about other venues, on the demo or on a shared instance. A reader can see that it missed nothing when the next id is its last one plus one. A sandbox starts at 1, so a reset looks the same each time.
+Easier: an event id written after the upgrade says nothing about other venues, on the demo or on a shared instance. A sandbox starts at 1, so a reset looks the same each time. No reader has to start again.
 
-Harder: one more table, a migration that rewrites stored cursors, and an upgrade that asks pull readers and some webhook receivers to start again. A venue's event writes take one more row update under the lock. The audit log, which had no lock, now serializes a venue's writes.
-
-We accept that a reader's old cursor stops working once, while the project is pre-alpha.
+Harder: one more table and a migration. A venue's event writes take one more row update under the lock. The audit log, which had no lock, now serializes a venue's writes. Existing venues keep their old gaps until retention prunes them, and their numbers jump once at the upgrade.
 
 ## Alternatives considered
 
@@ -140,11 +148,4 @@ We accept that a reader's old cursor stops working once, while the project is pr
 - **A database sequence per venue.** Each venue creation would be DDL, and every demo sandbox would create and drop a sequence, filling the catalog. `nextval` is not rolled back, so numbers would have gaps, and the ADR-0026 lock would still be needed for commit order. Rejected.
 - **`max(seq) + 1` under the lock, with no counter table.** No new table and no row update, only a read of the unique index. Retention can delete every event of a venue, after which `max` would restart and reuse numbers that readers have already seen, so it would have to read `greatest(max(seq), events_watermark)` in the same statement. That works, but it ties correctness to the watermark staying right. The counter makes reuse impossible for the cost of one upsert. A close second.
 - **A counter column on `venues`.** That row is locked by other writes (`createWebhook` takes it `for update`, `purgeVenue` too), so the events lock holder could wait on it, against ADR-0026's lock order. Rejected for the separate table.
-- **Keep the current values and number forward.** See the first open question.
-
-## Open questions for the owner
-
-1. **Renumber from 1, or keep the current numbers and count forward?** The approved direction renumbers. The other way keeps every existing `seq` equal to the current `id` and numbers each venue's new events from its own highest one. Every current id, cursor, stored webhook position and receiver's "highest id seen" stays valid, so the backfill becomes `seq = id`, step 3 of the migration goes away, the cursor needs no new shape, no reader has to start again, and the version change is not breaking. Numbers written after the upgrade count only the venue. What stays visible is the old gaps, which the same reader has already seen, until retention prunes them. This record recommends keeping the current numbers, unless a clean start at 1 is worth the forced restart.
-2. **Promise numbers that follow each other by one?** The engine will produce them. Promising them in C11 lets a reader detect a gap. Not promising them leaves room to change the counter later.
-3. **Old cursors: `expired_cursor` at once, or a transition window?** A window would translate an old cursor through the internal id. Anyone could then send made-up old cursors and learn where the instance-wide counter stood at each of their own events, so the window keeps the effect this record removes. This record recommends no window. If the answer to question 1 is to keep the current numbers, the question goes away.
-4. **The audit log in the same series, or later?** It has the same shape and far fewer writes. This record puts it in step 3.
+- **Renumber every venue from 1.** A clean history with no old gaps. Rejected by the owner on 2026-12-08: every stored webhook position and pull cursor would have to be rewritten or expire, and a receiver that remembers the highest id it saw would drop every new event as already processed. Keeping the numbers costs only gaps that readers have already seen.
