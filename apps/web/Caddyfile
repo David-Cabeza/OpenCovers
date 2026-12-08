@@ -6,11 +6,13 @@
 		max_size 1MiB
 	}
 
+	# img-src names the widget host because the venue logo lives there (/w/logo/..., ADR-0042) and the Settings card
+	# shows it. Without WIDGET_ADDRESS it names widget.invalid, a host that never resolves, as the widget block does.
 	header {
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "DENY"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: {$WIDGET_ADDRESS:http://widget.invalid}; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		-Server
 	}
 
