@@ -84,7 +84,8 @@ info:
     docs/adr/0017-booking-widget-and-self-service-link.md and
     docs/adr/0021-widget-day-status-zones-waitlist.md: `public_read`,
     `public_booking`, `public_venue`, `self_service` and `public_days`.
-    The logo upload is limited per venue by `logo_write` (C119).
+    The logo upload is limited per venue by `logo_write` (C119), counting
+    only requests from a staff session of the venue's admin.
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
     fails with `invalid_request`. A write made with a staff session

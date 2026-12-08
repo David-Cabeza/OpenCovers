@@ -761,7 +761,7 @@ Only a staff session of a venue admin writes the logo, with `PUT` or `DELETE`. A
 
 When more than one holds, `unavailableReason` is the first of this list. `reportContact` is the value of `LOGO_TAKEDOWN_CONTACT`, or null when it is unset or blank.
 
-While it is false, `PUT` fails with `logo_upload_unavailable`, `409`, and stores nothing. `DELETE` still works. The demo refusal holds for a sandbox owner too, and for any value of the other settings. A venue is limited to 20 writes of the logo an hour, accepted or refused, and the 21st fails with `rate_limited`, `429`, with `Retry-After`.
+While it is false, `PUT` fails with `logo_upload_unavailable`, `409`, and stores nothing. `DELETE` still works. The demo refusal holds for a sandbox owner too, and for any value of the other settings. A venue is limited to 20 writes of the logo an hour, accepted or refused, and the 21st fails with `rate_limited`, `429`, with `Retry-After`. Only a `PUT` from a staff session of the venue's admin counts: a request refused before that, for a missing session, another role, a key, another venue or the staff origin guard, does not spend the venue's budget.
 
 ## C120. The public address serves the image and follows a replacement
 
