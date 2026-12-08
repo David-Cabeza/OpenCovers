@@ -52,7 +52,7 @@ export interface AuditPage {
 
 export interface RemovedMember {
   member: { userId: string; role: Role };
-  revoked: { keys: number; sessions: number; webhooksFlagged: number };
+  revoked: { keys: number; sessions: number; webhooksFlagged: number; invitations: number };
 }
 
 export type InvitationStatus = "pending" | "redeemed" | "revoked" | "expired";

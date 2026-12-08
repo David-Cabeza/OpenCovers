@@ -21,8 +21,9 @@ export function RoleSelect({ venueId, member }: { venueId: string; member: Membe
   const t = useT();
   const queryClient = useQueryClient();
   const change = useMutation({
-    mutationFn: (role: Role) => api.changeMemberRole(venueId, member.userId, role),
-    onSuccess: () => toast.success(t("team.role.updated")),
+    mutationFn: ({ to }: { from: Role; to: Role }) => api.changeMemberRole(venueId, member.userId, to),
+    onSuccess: (_, { from, to }) =>
+      toast.success(t(from === "admin" && to !== "admin" ? "team.role.demoted" : "team.role.updated")),
     onError: (err) => toast.error(errorMessage(err, t("team.role.failed"))),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["members", venueId] }),
   });
@@ -32,7 +33,7 @@ export function RoleSelect({ venueId, member }: { venueId: string; member: Membe
       aria-label={t("team.role.of", { email: member.email })}
       value={member.role}
       disabled={change.isPending}
-      onChange={(e) => change.mutate(e.target.value as Role)}
+      onChange={(e) => change.mutate({ from: member.role, to: e.target.value as Role })}
       className="h-8 rounded-md max-sm:h-11 coarse:h-11 border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
     >
       {ROLES.map((r) => (
