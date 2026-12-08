@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import app from "./app";
 import { db } from "./db/client";
 import { mcpRemote } from "./lib/auth";
+import { blocking, describeBlocking } from "./lib/blocking";
 import { blocklistKeys } from "./lib/blocklist";
 import { countStoredDietary, dietaryEnabled } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
@@ -30,6 +31,7 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(`opencovers api listening on port ${info.port} (sign-up: ${signup}, trust proxy: ${rateLimit.trustProxy}, remote MCP: ${mcpRemote ? "on" : "off"})`);
   console.log(describeDemo(demo));
   console.log(dietaryLine);
+  console.log(describeBlocking(blocking));
   console.log(describeRateLimit(rateLimit));
   console.log(describeWidgetServing(widgetServingFromEnv()));
   console.log(challenge.line);

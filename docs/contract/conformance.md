@@ -530,7 +530,7 @@ A `date`, `time` or `zone` of a modify that is the exact value a read of the res
 
 Amended by ADR-0043 (C123): `capabilities` gains `reportsGuestDelay`, true when the engine stores and returns the late notice.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C133), not built: `capabilities` gains `acceptsBlockingYears`, true when the configuration reads and writes `blockingYears` and the erasure answer carries `blockedUntil`. One without it sends no `blockedUntil` and drops `blockingYears` from a save without saying so.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C133), built in part: `capabilities` gains `acceptsBlockingYears`, true when the configuration reads and writes `blockingYears` and the erasure answer carries `blockedUntil`. One without it sends no `blockedUntil` and drops `blockingYears` from a save without saying so. Rollout step 2 reports it with `blockingYears` (C133). Until step 3 builds C129 the erasure answer carries no `blockedUntil`, which a client reads as null: nothing is sealed yet.
 
 ## C98. Booking online after midnight
 
@@ -851,7 +851,7 @@ Each sealed row has a destroy date: the moment it was sealed plus the venue's `b
 
 ## C133. The blocking period
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045, rollout step 2). The Settings field of the staff app is step 6.
 
 `GET /v1/venues/{venueId}/config`, and the answer of its `PUT`, read `blockingYears`, an integer, 3 for a venue that never set it. Any role and a session read it. A `PUT` of a staff session of a venue `admin` stores an integer from 1 to 6, both included, and the next read returns it. A `PUT` without the field keeps it. A value outside the range, a number with a fraction, a string, a boolean, `null` and any other type fail with `invalid_request` and change nothing. A `read` or `write` session or key fails with `forbidden`, as on every field of the config. An API key, an `admin` key included, that sends a value other than the stored one fails with `forbidden`, and no field of its body is saved. A key that sends the stored value succeeds and saves its other fields. No MCP tool takes the field. A change applies to what is sealed after it, writes no audit row, and changes no destroy date already set. `capabilities.acceptsBlockingYears` is true (C97). Other venues are untouched.
 
@@ -869,6 +869,6 @@ Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroye
 
 ## C136. The blocking switch
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` in part (ADR-0045, rollout step 2): the switch, the key and the startup checks. What erasure answers and what is destroyed with it off wait for step 3 (C129, C132).
 
 `BLOCKING` unset or `on` turns blocking on, and `off` turns it off. Any other value stops the API at startup. With it on and `NODE_ENV=production`, the API refuses to start without `BLOCKING_PUBLIC_KEY`, or with a value that is not an X25519 public key, unless `DEMO_MODE=1` (C134). Outside production and without a key, the engine seals with a development key pair whose private half is in the source, so that data is not protected. With it off, nothing is sealed, erasure answers `blockedUntil` null, and the rows already sealed are still destroyed on their date (C132). `capabilities.acceptsBlockingYears` reads the same on and off, and `blockingYears` is read and written either way.

@@ -32,7 +32,7 @@ openssl rand -base64 32   # paste into BETTER_AUTH_SECRET
 docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
 ```
 
-Set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env.prod`. The stack refuses to start without them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
+Set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env.prod`. The stack refuses to start without them. Set `BLOCKING_PUBLIC_KEY` too, as [Blocking key](#blocking-key) says, or `BLOCKING=off`: the API refuses to start without one of them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
 
 To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https://app.example.com`. Caddy then gets a certificate on its own. Ports 80 and 443 must reach the machine. Use `HTTP_PORT` and `HTTPS_PORT` to publish other ports. Where those ports are taken or closed, and the data is invented, see [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel).
 
@@ -106,6 +106,19 @@ Your instance hosts images that venues choose, under your domain, so you take no
 The hosted demo takes no logo upload. `DEMO_MODE=1` makes `PUT` fail with `logo_upload_unavailable` and `uploadAvailable` read false, whatever else is set, and a sandbox gets only the logo of its template, stored when the sandbox is built.
 
 When more than one reason holds, `logoUpload.unavailableReason` names the first of `demo`, `no_widget_host` and `no_report_contact`.
+
+## Blocking key
+
+Spain's LOPDGDD (art. 32) asks a controller to block erased data before it destroys it. With `BLOCKING` on, the default, the engine will seal the guest values that erasure and retention clear, in a table of the same database, and destroy them after the venue's `blockingYears`, 3 unless a venue admin sets 1 to 6 ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md)). The API holds only the public half of a key pair, so neither the server nor a dump opens what is sealed. Only an operator command with the private half will. The store, the key and the period are built. The sealing of erasure and retention and the command come in later steps of the ADR.
+
+Make the pair on a machine you trust, not on the server:
+
+```sh
+openssl genpkey -algorithm X25519 -out blocking-private.pem
+openssl pkey -in blocking-private.pem -pubout -outform DER | base64 -w0   # paste into BLOCKING_PUBLIC_KEY
+```
+
+Keep `blocking-private.pem` in a password manager, off the server and out of backups, and delete the file. Losing it makes what is sealed unreadable for good. With `BLOCKING` on and `NODE_ENV=production`, which the API image sets, the API refuses to start without the public key or with a value that is not an X25519 public key, and it logs the key's id at startup. An instance whose law does not ask for blocking sets `BLOCKING=off`. The hosted demo (`DEMO_MODE=1`) seals nothing and needs no key.
 
 ## Sign-up control
 
@@ -389,7 +402,7 @@ It builds on `compose.prod.yaml` and changes this:
 | Path of a request | Cloudflare (HTTPS), `cloudflared`, `web` (Caddy, plain HTTP on port 80), `api`. `cloudflared` shares a network with `web` only. |
 | Visitor address | Caddy runs `compose.tunnel.Caddyfile`: the shipped `apps/web/Caddyfile` plus `Cf-Connecting-Ip` trusted from `cloudflared`'s fixed address, `10.213.34.2`, and from no other. The API gets that address in `X-Forwarded-For` and counts rate limits per visitor. |
 | Fixed settings | `SITE_ADDRESS=:80`, no widget host, `DIETARY=off`, no demo mode, `API_UPSTREAM` and `TUNNEL_HOP`. |
-| Required in `.env.tunnel` | `PUBLIC_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `HTTP_PORT` and `HTTPS_PORT`. |
+| Required in `.env.tunnel` | `PUBLIC_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`, and `BLOCKING_PUBLIC_KEY` (see [Blocking key](#blocking-key)) or `BLOCKING=off`. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `HTTP_PORT` and `HTTPS_PORT`. |
 
 The stack was rehearsed on a development machine with an HTTPS proxy standing in for Cloudflare. It has not run behind a real tunnel. The dashboard names below come from Cloudflare's documentation on 2026-12-02 and were not tried. You need Docker with a Compose plugin that knows the `!reset` tag (checked with 2.40.3) and a domain whose zone is on Cloudflare.
 
@@ -472,6 +485,8 @@ The API reads these variables regardless of host:
 | `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=experimental` only. Budgets as `max/window`. See Rate limiting. |
 | `DEMO_MODE` | no | `1` runs the hosted demo, `0` or unset does not. See Hosted demo. |
 | `DIETARY` | no | `on` or `off` (default). Any other value stops the API at startup. On, reservations take allergies and diets (ADR-0027, C82). It is health data: do not turn it on for real guests before the legal review. `compose.demo.yaml` defaults it to `on`, for invented data only; every other stack defaults to `off`. Off, stored values are kept and hidden, the API logs at startup how many reservations hold one, and a venue's config reads `dietaryValuesHidden: true` while a current or upcoming booking holds one. |
+| `BLOCKING` | no | `on` (default) or `off`. Any other value stops the API at startup. On, the engine seals the guest values that erasure and retention clear and keeps them for the venue's `blockingYears`, for Spain's LOPDGDD art. 32 (ADR-0045, C136). Set `off` where the law does not ask for it. `DEMO_MODE=1` seals nothing whatever it says. |
+| `BLOCKING_PUBLIC_KEY` | with `BLOCKING` on in production | The public half of an X25519 key pair, base64 of its DER encoding. See Blocking key. With `BLOCKING` on and `NODE_ENV=production` the API refuses to start without it, or with a value that is not such a key, unless `DEMO_MODE=1`. Outside production a development pair stands in, whose private half is in the source, so nothing it seals is protected. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Demo mode only. Both or neither. See Hosted demo. |
 | `DEMO_MAX_RESERVATIONS`, `DEMO_MAX_RESERVATION_ROWS`, `DEMO_MAX_GUESTS`, `DEMO_MAX_WAITLIST`, `DEMO_MAX_TABLES`, `DEMO_MAX_SERVICES`, `DEMO_MAX_FLOOR_ITEMS`, `DEMO_MAX_INVITATIONS`, `DEMO_MAX_API_KEYS`, `DEMO_MAX_BLOCKLIST` | no | Demo mode only. Caps per sandbox, defaults 150, 2000, 300, 60, 40, 8, 40, 20, 10, 50. |
 | `DEMO_MAX_RESETS_PER_DAY` | no | Demo mode only. Times one account may reset its demo in 24 hours (default 3). |

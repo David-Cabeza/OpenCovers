@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { BlockedReason, BlockedSubjectKind } from "../lib/blocking";
 import type { BlocklistReason } from "../lib/blocklist";
 import type { Consent } from "../lib/consent";
 import type { StoredDietary } from "../lib/dietary";
@@ -28,6 +29,8 @@ import {
 } from "drizzle-orm/pg-core";
 
 export const DEFAULT_RETENTION_DAYS = 400;
+/** ADR-0045, C133: the years a sealed copy is kept before it is destroyed, for a venue that never set its own. */
+export const DEFAULT_BLOCKING_YEARS = 3;
 
 export const venues = pgTable("venues", {
   id: text("id").primaryKey(),
@@ -50,6 +53,7 @@ export const venues = pgTable("venues", {
   lastSeatingOffsetMinutes: integer("last_seating_offset_minutes").notNull().default(0),
   eventsWatermark: bigint("events_watermark", { mode: "number" }).notNull().default(0),
   retentionDays: integer("retention_days").notNull().default(DEFAULT_RETENTION_DAYS),
+  blockingYears: integer("blocking_years").notNull().default(DEFAULT_BLOCKING_YEARS),
   phoneCountry: text("phone_country"),
   turnTimes: jsonb("turn_times").$type<TurnTime[]>().notNull().default([]),
   overbookingCeiling: integer("overbooking_ceiling").notNull().default(0),
@@ -76,6 +80,7 @@ export const venues = pgTable("venues", {
   check("venues_day_change_time", sql`${t.dayChangeTime} ~ '^(0[0-7]:[0-5][0-9]|08:00)$'`),
   // The API takes 5 to 240 (C8). The check also keeps 1 to 4, which the API took before and the engine reads, and
   // refuses 0, a negative step or a step past 240 written by any path.
+  check("venues_blocking_years", sql`${t.blockingYears} BETWEEN 1 AND 6`),
   check("venues_slot_interval", sql`${t.slotIntervalMinutes} BETWEEN 1 AND 240`),
   check("venues_max_advance_days", sql`${t.maxAdvanceDays} IS NULL OR (${t.maxAdvanceDays} >= 0 AND ${t.maxAdvanceDays} <= 1000)`),
   check(
@@ -748,6 +753,58 @@ export const venueLogos = pgTable(
     check("venue_logos_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check("venue_logos_pixels", sql`${t.width} BETWEEN 64 AND 1024 AND ${t.height} BETWEEN 64 AND 1024`),
     check("venue_logos_byte_size", sql`${t.byteSize} BETWEEN 1 AND 204800 AND ${t.byteSize} = octet_length(${t.bytes})`),
+  ],
+);
+
+// ADR-0045: guest values sealed before erasure, retention or a change clears them (LOPDGDD art. 32). No column holds a
+// value in clear: only the private key, which the server never holds, opens `sealed`. RESTRICT keeps a venue with
+// sealed rows from being deleted, so a removal has to deliver and destroy them first (decision 14).
+export const blockedData = pgTable(
+  "blocked_data",
+  {
+    id: text("id").primaryKey(),
+    venueId: text("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "restrict" }),
+    subjectKind: text("subject_kind").$type<BlockedSubjectKind>().notNull(),
+    subjectId: text("subject_id").notNull(),
+    reason: text("reason").$type<BlockedReason>().notNull(),
+    blockedAt: timestamp("blocked_at", { withTimezone: true }).notNull(),
+    destroyAfter: timestamp("destroy_after", { withTimezone: true }).notNull(),
+    keyId: text("key_id").notNull(),
+    sealed: bytea("sealed").notNull(),
+  },
+  (t) => [
+    index("idx_blocked_data_venue_destroy").on(t.venueId, t.destroyAfter),
+    check(
+      "blocked_data_subject_kind",
+      sql`${t.subjectKind} IN ('reservation', 'guest', 'waitlist', 'blocklist', 'merge_state')`,
+    ),
+    check("blocked_data_reason", sql`${t.reason} IN ('erasure', 'retention', 'rectification', 'withdrawal')`),
+    check("blocked_data_dates", sql`${t.destroyAfter} > ${t.blockedAt}`),
+    check("blocked_data_key_id", sql`${t.keyId} ~ '^[0-9a-f]{16}$'`),
+  ],
+);
+
+// ADR-0045: one row for each run of the operator's export that opened sealed rows (C135). It holds no value.
+export const blockedDataAccess = pgTable(
+  "blocked_data_access",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    venueId: text("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "restrict" }),
+    // The reference of the request the export answers.
+    reason: text("reason").notNull(),
+    // The `--subject` filter, null when the export opened every row of the venue.
+    subjectId: text("subject_id"),
+    rowsOpened: integer("rows_opened").notNull(),
+    accessedAt: timestamp("accessed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_blocked_data_access_venue").on(t.venueId, t.accessedAt),
+    check("blocked_data_access_reason", sql`char_length(btrim(${t.reason})) BETWEEN 1 AND 500`),
+    check("blocked_data_access_rows", sql`${t.rowsOpened} >= 1`),
   ],
 );
 

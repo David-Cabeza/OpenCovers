@@ -21,6 +21,9 @@ export const VENUE_TABLES_IN_DELETE_ORDER = [
   "floor_items",
   "tables",
   "services",
+  // A sandbox seals nothing (ADR-0045, C134), so these hold no row of one. They do not cascade, so they are listed.
+  "blocked_data_access",
+  "blocked_data",
 ] as const;
 
 /**
