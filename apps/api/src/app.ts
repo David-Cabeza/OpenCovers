@@ -1609,6 +1609,7 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   }
   // The range is checked against the stored value inside the save (C111).
   if (body.retentionDays !== undefined && !Number.isInteger(body.retentionDays)) return error(c, "invalid_request");
+  if (body.blockingYears !== undefined && !Number.isInteger(body.blockingYears)) return error(c, "invalid_request");
   if (body.slotIntervalMinutes !== undefined && !isSlotInterval(body.slotIntervalMinutes)) {
     return error(c, "invalid_request");
   }
@@ -1632,6 +1633,7 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
     blockedDates,
     dayChangeTime: body.dayChangeTime,
     retentionDays: body.retentionDays,
+    blockingYears: body.blockingYears,
   }, await creatorId(c));
   if (!result.ok) return error(c, result.code);
   return c.json({ ...result.config, warnings: result.warnings });

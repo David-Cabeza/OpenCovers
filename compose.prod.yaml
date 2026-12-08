@@ -27,6 +27,9 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env.prod. Generate one with openssl rand -base64 32}
       BLOCKLIST_KEY: ${BLOCKLIST_KEY:?Set BLOCKLIST_KEY in .env.prod. Generate one with openssl rand -base64 32}
       BLOCKLIST_KEY_PREVIOUS: ${BLOCKLIST_KEY_PREVIOUS:-}
+      # Blocking erased guest data (ADR-0045). With BLOCKING on, the API refuses to start without the public key.
+      BLOCKING: ${BLOCKING:-on}
+      BLOCKING_PUBLIC_KEY: ${BLOCKING_PUBLIC_KEY:-}
       BETTER_AUTH_URL: ${PUBLIC_URL:-http://localhost}
       TRUSTED_ORIGINS: ${PUBLIC_URL:-http://localhost}
       SIGNUP: ${SIGNUP:-first-user}
