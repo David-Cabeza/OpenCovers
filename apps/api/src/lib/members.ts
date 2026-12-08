@@ -1,5 +1,16 @@
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
-import { apiKeys, grants, invitations, session, user, venueMemberships, webhookEndpoints } from "../db/schema";
+import {
+  apiKeys,
+  grants,
+  invitations,
+  oauthAccessToken,
+  oauthConsent,
+  oauthRefreshToken,
+  session,
+  user,
+  venueMemberships,
+  webhookEndpoints,
+} from "../db/schema";
 import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import type { Db, Role } from "./memberships";
 
@@ -165,6 +176,17 @@ export async function removeMember(
       ? 0
       : (await tx.delete(session).where(eq(session.userId, targetId)).returning({ id: session.id }))
           .length;
+
+    // OAuth grants for remote agents (ADR-0014) go with the sessions. The tokens'
+    // session_id is ON DELETE SET NULL, so deleting the sessions alone would leave
+    // them working. Access tokens go first, because they reference refresh tokens.
+    // When the person keeps another venue their grants stay: there is no per-venue
+    // grant table yet, so a grant cannot be narrowed to the venues that remain.
+    if (!stillMember) {
+      await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, targetId));
+      await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, targetId));
+      await tx.delete(oauthConsent).where(eq(oauthConsent.userId, targetId));
+    }
 
     // Webhooks keep delivering. Mark them so an admin can review.
     const flagged = await tx

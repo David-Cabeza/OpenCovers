@@ -284,3 +284,7 @@ A review of part 1 (#92) found this ADR and the code apart in six places. The co
 - **Refresh token reuse.** The Tokens section said the grant is revoked with an audit row, the amendment after part 1 said every token of the client for that person is deleted. The Tokens section now says what the plugin does, what part 2 adds, and that the plugin keeps its consent row.
 
 It also adds the `oauth_authorize` rate rule, and refuses `MCP_REMOTE=on` without HTTPS and a real secret, or with demo mode (Shape). Refusing demo mode can be undone: allowing it needs a decision on magic link sign-in and the consent screen.
+
+## Amendment 2026-12-08: grant revocation on member removal
+
+A review of the remote path found that member removal deleted the person's sessions with a plain delete and touched no OAuth table. The tokens' `session_id` is `ON DELETE SET NULL`, so the access token and the refresh token kept working, and the refresh chain never ended. Built now, ahead of the grant table: when the removal leaves the person with no membership, the same transaction deletes all their `oauth_access_token`, `oauth_refresh_token` and `oauth_consent` rows. When the person keeps another venue, their tokens stay, because no per-venue grant row exists to narrow; the per-call membership check in part 3 is what refuses the removed venue. The `agentGrants` count is not built: the contract's removal response does not have it yet, and it comes with the grant table and the contract change of part 2.
