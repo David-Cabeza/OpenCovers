@@ -1860,15 +1860,16 @@ export async function listByNights(
   return withTables(db, inRange, venue);
 }
 
-export async function getEvents(db: Db, venueId: string, afterId: number, limit: number) {
+/** A venue's events after `afterSeq`. `id` is the venue's own number, `seq`; `events.id` is never shown (ADR-0044). */
+export async function getEvents(db: Db, venueId: string, afterSeq: number, limit: number) {
   const rows = await db
     .select()
     .from(events)
-    .where(and(eq(events.venueId, venueId), gt(events.id, afterId)))
-    .orderBy(events.id)
+    .where(and(eq(events.venueId, venueId), gt(events.seq, afterSeq)))
+    .orderBy(events.seq)
     .limit(limit);
   return rows.map((r) => ({
-    id: r.id,
+    id: r.seq,
     type: r.type,
     reservationId: r.reservationId,
     version: r.version,
@@ -1885,13 +1886,13 @@ export async function getEventsWatermark(db: Db, venueId: string): Promise<numbe
 
 export async function pruneEvents(db: Pick<Db, "select" | "delete" | "update">, venueId: string, cutoff: Date): Promise<void> {
   const old = and(eq(events.venueId, venueId), lt(events.occurredAt, cutoff));
-  // The id is aggregated here: a shortened retention period can make one prune larger than a spread into Math.max.
-  const [{ maxId }] = await db.select({ maxId: max(events.id) }).from(events).where(old);
-  if (maxId === null) return;
+  // The number is aggregated here: a shortened retention period can make one prune larger than a spread into Math.max.
+  const [{ maxSeq }] = await db.select({ maxSeq: max(events.seq) }).from(events).where(old);
+  if (maxSeq === null) return;
   await db.delete(events).where(old);
   await db
     .update(venues)
-    .set({ eventsWatermark: maxId })
+    .set({ eventsWatermark: maxSeq })
     .where(eq(venues.id, venueId));
 }
 

@@ -4,7 +4,7 @@ import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { and, asc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { sandboxWebhooksBlocked } from "../demo/limits";
-import { events, venues, webhookEndpoints } from "../db/schema";
+import { venueSequences, venues, webhookEndpoints } from "../db/schema";
 import { getEvents, getEventsWatermark, type Db } from "./reservations";
 import {
   checkTarget,
@@ -131,17 +131,18 @@ export async function createWebhook(
       .where(eq(webhookEndpoints.venueId, venueId));
     if (count >= MAX_WEBHOOKS_PER_VENUE) return { ok: false, code: "webhook_limit_reached" } as const;
 
-    const [{ maxId }] = await tx
-      .select({ maxId: sql<number>`coalesce(max(${events.id}), 0)`.mapWith(Number) })
-      .from(events)
-      .where(eq(events.venueId, venueId));
+    // A new endpoint starts after the venue's last number handed out (ADR-0044). Read only: appendEvents writes it.
+    const [counter] = await tx
+      .select({ lastValue: venueSequences.lastValue })
+      .from(venueSequences)
+      .where(and(eq(venueSequences.venueId, venueId), eq(venueSequences.name, "events")));
 
     await tx.insert(webhookEndpoints).values({
       id,
       venueId,
       url,
       secret,
-      lastEventId: Math.max(maxId, venue.watermark),
+      lastEventId: Math.max(counter?.lastValue ?? 0, venue.watermark),
       createdBy,
     });
     return { ok: true, webhook: { id, url, enabled: true, secret } } as const;

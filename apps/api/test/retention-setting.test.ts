@@ -296,8 +296,8 @@ describe("a lowered period", () => {
     await db.execute(sql`TRUNCATE TABLE venues, events CASCADE`);
     const v = await makeVenue();
     await db.execute(sql`
-      insert into events (venue_id, type, reservation_id, version, occurred_at)
-      select ${v.id}, 'created', 'r', 1, now() - interval '100 days' from generate_series(1, 200000)`);
+      insert into events (venue_id, seq, type, reservation_id, version, occurred_at)
+      select ${v.id}, n, 'created', 'r', 1, now() - interval '100 days' from generate_series(1, 200000) as n`);
     expect((await put(v, v.staff, { retentionDays: 30 })).status).toBe(200);
     await runRetention(db);
     expect((await db.select({ n: count() }).from(events).where(eq(events.venueId, v.id)))[0].n).toBe(0);

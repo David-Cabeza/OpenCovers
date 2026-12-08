@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { events, reservations, services, tables, venues } from "../src/db/schema";
+import { appendEvents } from "../src/lib/events";
 import {
   cancelReservation,
   createReservation,
@@ -26,7 +27,7 @@ import {
   waitUntil,
 } from "./event-park";
 
-// C11: a cursor reader never skips an event. Event ids come from one sequence and a row is visible only at commit,
+// C11: a cursor reader never skips an event. A venue's numbers are handed out by its writers and a row is visible only at commit,
 // so these tests hold a writer between its event insert and its commit and check that no later event of the same
 // venue becomes visible first.
 
@@ -57,9 +58,10 @@ async function book(venueId: string, table: number, n: number, key: string, orig
   return res.id;
 }
 
+/** The venue's numbers, as the feed shows them (ADR-0044). */
 async function allEventIds(venueId: string) {
-  return (await db.select({ id: events.id }).from(events).where(eq(events.venueId, venueId)).orderBy(events.id)).map(
-    (e) => e.id,
+  return (await db.select({ seq: events.seq }).from(events).where(eq(events.venueId, venueId)).orderBy(events.seq)).map(
+    (e) => e.seq,
   );
 }
 
@@ -283,5 +285,59 @@ describe("event writes", () => {
       (f) => f.endsWith(".ts") && /\.insert\(\s*events\b|insert\s+into\s+events\b/i.test(readFileSync(new URL(f, dir), "utf8")),
     );
     expect(writers).toEqual(["events.ts"]);
+  });
+
+  it("are the only writer of a venue's events counter", () => {
+    const root = new URL("../src/", import.meta.url);
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+    const writers = files.filter((f) =>
+      /\.(insert|update|delete)\(\s*venueSequences\b|(insert\s+into|update|delete\s+from)\s+venue_sequences\b/i.test(
+        readFileSync(new URL(f, root), "utf8"),
+      ),
+    );
+    expect(writers).toEqual(["lib/events.ts"]);
+  });
+});
+
+describe("a venue's numbers (ADR-0044)", () => {
+  it("count only that venue's writes: two venues writing in turn each read 1 to n", async () => {
+    await seedVenue("seq-a");
+    await seedVenue("seq-b");
+    for (let i = 0; i < 4; i++) {
+      await book("seq-a", 1, 100 + i, `seq-a-${i}`);
+      await book("seq-b", 1, 100 + i, `seq-b-${i}`);
+    }
+    await book("seq-a", 2, 100, "seq-a-last");
+    for (const [venueId, n] of [["seq-a", 5], ["seq-b", 4]] as const) {
+      const feed = reader(venueId);
+      await feed.poll();
+      expect(feed.seen).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    }
+  });
+
+  it("numbers one call's rows in their order, and a rolled-back write gives its numbers back", async () => {
+    await seedVenue("seq-c");
+    const id = await book("seq-c", 1, 200, "seq-c-1");
+    await expect(
+      db.transaction(async (tx) => {
+        await appendEvents(tx, "seq-c", [
+          { type: "modified", reservationId: id, version: 2 },
+          { type: "modified", reservationId: id, version: 3 },
+        ]);
+        throw new Error("roll back");
+      }),
+    ).rejects.toThrow("roll back");
+    await db.transaction((tx) =>
+      appendEvents(tx, "seq-c", [
+        { type: "modified", reservationId: id, version: 2 },
+        { type: "cancelled", reservationId: id, version: 3 },
+      ]),
+    );
+    const page = await getEvents(db, "seq-c", 0, 10);
+    expect(page.map((e) => [e.id, e.type, e.version])).toEqual([
+      [1, "created", 1],
+      [2, "modified", 2],
+      [3, "cancelled", 3],
+    ]);
   });
 });

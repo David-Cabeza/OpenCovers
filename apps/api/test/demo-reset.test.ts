@@ -11,6 +11,7 @@ import { resetSandbox } from "../src/demo/reset";
 import { demoSettings } from "../src/demo/settings";
 import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
 import { createAuth } from "../src/lib/auth";
+import { appendEvents } from "../src/lib/events";
 import { solve } from "../src/lib/public-challenge";
 import { nightOf } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
@@ -416,9 +417,7 @@ describe("POST /api/demo/reset", () => {
       await tx.execute(sql`SELECT 1 FROM reservations WHERE id = ${booking!.id} FOR UPDATE`);
       pending = Promise.resolve(reset(v, old));
       await new Promise((resolve) => setTimeout(resolve, 300));
-      await tx.execute(
-        sql`INSERT INTO events (venue_id, type, reservation_id, version) VALUES (${old}, 'cancelled', ${booking!.id}, 99)`,
-      );
+      await appendEvents(tx, old, [{ type: "cancelled", reservationId: booking!.id, version: 99 }]);
     });
     expect((await pending).status).toBe(200);
     await nothingLeft(old);
