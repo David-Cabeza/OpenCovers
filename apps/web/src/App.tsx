@@ -7,10 +7,18 @@ import { Dashboard } from "@/components/dashboard";
 import { isAppPath, NotFound } from "@/components/not-found";
 import { authClient } from "@/lib/auth-client";
 import { takeInviteToken } from "@/lib/invite-link";
+import { forgetAccount } from "@/lib/sign-out";
 
 export default function App({ inviteToken = null }: { inviteToken?: string | null }) {
   const { data: session, isPending, error, refetch } = authClient.useSession();
   const [token, setToken] = useState(inviteToken);
+  // Another account signed in on this tab: drop the last one's data before anything below can read it.
+  const userId = session?.user.id ?? null;
+  const [lastUserId, setLastUserId] = useState(userId);
+  if (userId && userId !== lastUserId) {
+    setLastUserId(userId);
+    forgetAccount();
+  }
   // An invitation opens from any path, as it always has.
   const [unknownPath, setUnknownPath] = useState(() => !inviteToken && !isAppPath(window.location.pathname));
 

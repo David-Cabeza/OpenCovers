@@ -15,8 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { authClient } from "@/lib/auth-client";
 import { useVenues } from "@/hooks/use-venues";
+import { signOut } from "@/lib/sign-out";
 import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/ui-store";
 import { LanguageSelect } from "./language-select";
@@ -71,7 +71,7 @@ export function Topbar({ email, onMenu }: { email?: string; onMenu?: () => void 
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>{email}</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => authClient.signOut()}>
+              <DropdownMenuItem onSelect={() => void signOut()}>
                 {t("layout.topbar.signOut")}
               </DropdownMenuItem>
             </DropdownMenuContent>
