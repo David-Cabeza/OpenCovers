@@ -161,6 +161,7 @@ Every path ends access on the next call, because every call reads the token, the
 - **A venue admin.** A venue `admin` with a staff session lists and revokes every grant on the venue, as for keys. The route sits behind `adminOnly` and `staffSessionOnly`.
 - **The client.** The token revocation endpoint (RFC 7009) revokes a refresh token and its grant.
 - **Member removal.** ADR-0011's removal transaction also deletes the person's grants for that venue, and the response's `revoked` gains a count `agentGrants`. When it was the person's last membership, all their grants go with their sessions.
+  - *Built 2026-12-08, ahead of the grant table:* when the removal leaves no membership, the same transaction deletes all the person's `oauth_access_token`, `oauth_refresh_token` and `oauth_consent` rows. Deleting only the sessions was not enough, because the tokens' `session_id` is `ON DELETE SET NULL` and the refresh token kept working. A person who keeps another venue keeps their tokens until the per-venue grant rows exist. `agentGrants` is not built: the contract's removal response does not have it yet.
 - **Account deletion.** Grants cascade with the account.
 - **Refresh token reuse.** Revokes the whole grant, see Tokens.
 
