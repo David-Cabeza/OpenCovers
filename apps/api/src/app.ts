@@ -220,7 +220,8 @@ app.use("/v1/public/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
 });
 
-app.use("*", createRateLimiter(rateLimitConfigFromEnv()).middleware);
+const rateLimiter = createRateLimiter(rateLimitConfigFromEnv());
+app.use("*", rateLimiter.middleware);
 
 // Below the limiter, so an oversized body still spends the caller's budget. The widget's largest body is about
 // 2 KB and the staff app's (a config with 366 blocked date ranges) about 20 KB.
@@ -1695,6 +1696,8 @@ app.put(
   "/v1/venues/:venueId/online-booking/logo",
   adminOnly,
   staffSessionOnly,
+  // Charged here, not in the global limiter, so only the venue admin's own session spends the venue's budget.
+  rateLimiter.routeRule("logo_write", (c) => `venue:${c.req.param("venueId")}`),
   async (c, next) => {
     if (!logoUpload(linkOrigin).uploadAvailable) return error(c, "logo_upload_unavailable");
     return logoBodyLimit(c, next);

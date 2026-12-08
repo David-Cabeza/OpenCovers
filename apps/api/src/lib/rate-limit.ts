@@ -1,9 +1,8 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler, Next } from "hono";
 import { isIP } from "node:net";
 import { normalizeEmail } from "../demo/normalize";
 import { ERRORS, errorBody } from "./errors";
-import { LOGO_PATH } from "./logo-image";
 import { mcpRemoteEnabled } from "./mcp-remote";
 
 export const RULE_NAMES = [
@@ -55,6 +54,7 @@ export const DEFAULT_RULES: Rules = {
   oauth_authorize: { max: 30, windowMs: 15 * 60_000 },
   oauth_token: { max: 60, windowMs: 15 * 60_000 },
   // ADR-0042, C119: a venue uploads its logo at most 20 times an hour, accepted or refused, in a bucket of its own.
+  // Charged by the route (`routeRule`) once the request is known to come from the venue admin's staff session.
   logo_write: { max: 20, windowMs: 60 * 60_000 },
   // ADR-0042, C120: the public logo, per address. Mail image proxies (Gmail, Apple Mail) fetch for many recipients from
   // few addresses, so it is ten times `public_read`. Each read is one indexed row of at most 200 KB.
@@ -108,8 +108,6 @@ const REFUNDED_ON: Partial<Record<RuleName, ReadonlySet<number>>> = {
   magic_link: new Set([400, 403, 404, 429]),
   magic_link_day: new Set([400, 403, 404, 429]),
   magic_link_ip: new Set([400, 403, 404, 429]),
-  // Kept per venue, so a caller who may not write the logo must not spend the venue's budget.
-  logo_write: new Set([401, 403, 404]),
 };
 const MAGIC_LINK_RULES: RuleName[] = ["auth", "magic_link", "magic_link_day", "magic_link_ip"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -206,7 +204,6 @@ export function rulesFor(method: string, rawPath: string, hasInvitationToken: bo
     return path === "/api/auth/sign-in/magic-link" ? MAGIC_LINK_RULES : ["auth"];
   }
   if (path === "/api/demo/magic-link-challenge") return ["demo_challenge"];
-  if (method.toUpperCase() === "PUT" && LOGO_PATH.test(path)) return ["logo_write"];
   return [];
 }
 
@@ -359,10 +356,13 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
     }
     const subjectOf = (name: RuleName) => {
       if (name === "public_venue") return `venue:${bookingKeyOf(c.req.path)}`;
-      if (name === "logo_write") return `venue:${LOGO_PATH.exec(normalizePath(c.req.path))?.[1]}`;
       if (name === "magic_link" || name === "magic_link_day") return `mail:${address}`;
       return client;
     };
+    return charge(c, next, names, subjectOf);
+  };
+
+  async function charge(c: Context, next: Next, names: RuleName[], subjectOf: (name: RuleName) => string) {
     const { retryAfter, charges } = consume(names, subjectOf, now());
     if (retryAfter === 0) {
       await next();
@@ -376,7 +376,19 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
       ERRORS.rate_limited.status,
       { "Retry-After": String(retryAfter) },
     );
-  };
+  }
 
-  return { middleware, size: () => RULE_NAMES.reduce((sum, name) => sum + tables[name].size, 0) };
+  /**
+   * One rule charged by a route, after the middleware that decides who may call it. `logo_write` is kept per venue,
+   * so a request refused before that point (no session, another role, a key, the staff origin guard) must not spend
+   * it: anyone with a cookie header could otherwise lock a venue's admins out of their upload (C119).
+   */
+  function routeRule(name: RuleName, subjectOf: (c: Context) => string): MiddlewareHandler {
+    return async (c, next) => {
+      if (!config.enabled) return next();
+      return charge(c, next, [name], () => subjectOf(c));
+    };
+  }
+
+  return { middleware, routeRule, size: () => RULE_NAMES.reduce((sum, name) => sum + tables[name].size, 0) };
 }

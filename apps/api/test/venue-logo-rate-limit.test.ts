@@ -1,5 +1,6 @@
 // C119: a venue writes its logo a limited number of times an hour, accepted or refused, in a bucket of its own.
-// A caller who may not write the logo does not spend it, and the removal is not counted.
+// Only the venue admin's staff session spends it: a caller refused before that (no session, a junk cookie refused by
+// the staff origin guard, another role, a key) does not, and the removal is not counted.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { png } from "./logo-files";
@@ -26,7 +27,7 @@ let counter = 0;
 beforeAll(async () => {
   await migrateDb();
   await db.execute(sql`TRUNCATE TABLE account, session, verification, "user", venue_memberships, idempotency_keys, venues RESTART IDENTITY CASCADE`);
-  for (const id of ["limit-a", "limit-b"]) await db.insert(venues).values({ id, name: id, timezone: "Europe/Madrid" });
+  for (const id of ["limit-a", "limit-b", "limit-c"]) await db.insert(venues).values({ id, name: id, timezone: "Europe/Madrid" });
 });
 
 async function session(venue: string, role: "write" | "admin") {
@@ -62,4 +63,17 @@ it("refuses the fourth write of a venue's hour with rate_limited, counting refus
   expect((await write("limit-a", admin)).status).toBe(429);
   expect((await write("limit-a", admin, "DELETE")).status).toBe(200);
   expect((await write("limit-b", await session("limit-b", "admin"))).status).toBe(200);
+});
+
+it("does not let callers refused before authorization spend the venue's budget", async () => {
+  const path = "/v1/venues/limit-c/online-booking/logo";
+  const flood = (headers: Record<string, string>, body: BodyInit = "x") =>
+    app.request(path, { method: "PUT", headers: { "x-forwarded-for": `198.51.100.${++counter}`, ...headers }, body });
+  // Any cookie header and a body type a page can send cross-site: the staff origin guard answers 400.
+  for (let i = 0; i < 5; i++) expect((await flood({ cookie: "junk=1", "content-type": "text/plain" })).status).toBe(400);
+  for (let i = 0; i < 5; i++) expect((await flood({ "content-type": "image/png" })).status).toBe(401);
+  for (let i = 0; i < 5; i++) {
+    expect((await flood({ cookie: "junk=1", "content-type": "image/png", origin: "https://evil.example" })).status).toBe(403);
+  }
+  expect((await write("limit-c", await session("limit-c", "admin"))).status).toBe(200);
 });
