@@ -20,23 +20,45 @@ export const resolveHost: ResolveHost = async (hostname) => {
   return results.map((r) => ({ address: r.address, family: r.family === 6 ? 6 : 4 }));
 };
 
+// Every range of the IANA IPv4 and IPv6 special-purpose address registries
+// that is not globally reachable, plus deprecated ones that relay to or embed
+// other addresses (6to4, Teredo, site-local). A range marked globally
+// reachable there (AS112, AMT, the anycast PCP and TURN addresses, ORCHIDv2,
+// the well-known NAT64 prefix itself) is left open.
 const BLOCKED_V4: [string, number][] = [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.168.0.0", 16],
-  ["224.0.0.0", 4],
-  ["240.0.0.0", 4],
+  ["0.0.0.0", 8], // "this network"
+  ["10.0.0.0", 8], // private
+  ["100.64.0.0", 10], // carrier-grade NAT
+  ["127.0.0.0", 8], // loopback
+  ["169.254.0.0", 16], // link-local, cloud metadata
+  ["172.16.0.0", 12], // private
+  ["192.0.0.0", 24], // IETF protocol assignments (DS-Lite, NAT64 discovery)
+  ["192.0.2.0", 24], // documentation (TEST-NET-1)
+  ["192.88.99.0", 24], // deprecated 6to4 relay anycast
+  ["192.168.0.0", 16], // private
+  ["198.18.0.0", 15], // benchmarking
+  ["198.51.100.0", 24], // documentation (TEST-NET-2)
+  ["203.0.113.0", 24], // documentation (TEST-NET-3)
+  ["224.0.0.0", 4], // multicast
+  ["240.0.0.0", 4], // reserved, limited broadcast
 ];
 
 const BLOCKED_V6: [string, number][] = [
-  ["::", 96],
-  ["fc00::", 7],
-  ["fe80::", 10],
-  ["ff00::", 8],
+  ["::", 96], // unspecified, loopback, deprecated IPv4-compatible
+  ["64:ff9b:1::", 48], // local-use NAT64
+  ["100::", 64], // discard-only
+  ["100:0:0:1::", 64], // dummy prefix
+  ["2001::", 32], // Teredo, which embeds an IPv4 address
+  ["2001:2::", 48], // benchmarking
+  ["2001:10::", 28], // deprecated ORCHID
+  ["2001:db8::", 32], // documentation
+  ["2002::", 16], // 6to4, which embeds an IPv4 address
+  ["3fff::", 20], // documentation
+  ["5f00::", 16], // segment routing (SRv6) SIDs
+  ["fc00::", 7], // unique local
+  ["fe80::", 10], // link-local
+  ["fec0::", 10], // deprecated site-local
+  ["ff00::", 8], // multicast
 ];
 
 // An IPv6 address can embed an IPv4 one (mapped ::ffff:a.b.c.d, NAT64
