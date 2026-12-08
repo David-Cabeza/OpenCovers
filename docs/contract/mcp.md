@@ -28,6 +28,8 @@ The MCP server implements this catalog. It wraps the HTTP API and is scoped per 
 
 Each tool id is the `operationId` of its path in `openapi.yaml`, for example `reservation.walk_in` for `POST /venues/{venueId}/reservations/walk-in`. `GET /venues/{venueId}/pacing` (`reservation.pacing`) and `GET /venues/{venueId}/tables` (`venue.listTables`) have no MCP tool; `venue.floor` returns the same tables with their state.
 
+Every `venueId` and `id` argument is one path segment. The server encodes it with `encodeURIComponent` before it builds the path, so an argument can only name a venue, reservation or waitlist entry and never selects another route. From the package version after 0.7.0 the tool schemas also refuse, before calling the API, an empty value, one over 200 characters, one that holds `/`, `\`, `?`, `#`, `%`, a space or a control character, and the values `.` and `..`. The refusal is an input validation error that names the argument and never its value. Ids the API issues (UUIDs) and seeded ids such as `v-1` pass unchanged.
+
 ## Tool hints
 
 Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitly. A client that sees a write tool without `destructiveHint: false` must treat it as destructive, so none is left to the default. `idempotentHint` is true when the same call, key included, has no further effect. A write tool generates a fresh key when the caller omits it, so a retry is only idempotent when the caller passes the key back.
