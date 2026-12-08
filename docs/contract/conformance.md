@@ -36,7 +36,7 @@ Erasure by guest id returns the counts of erased reservations, guest records, an
 
 Amended by ADR-0043 (C125): erasure sets `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` to null with the other per-booking signals.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129), not built: with blocking on, "no personal value remains" means that no route, MCP tool, event, webhook, email or log line returns one, and that no value remains in clear in the database. The values the erasure clears are sealed in the same transaction, kept until `blockedUntil` in the answer, and then destroyed (C132). The counts do not change.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129), built in its rollout step 3: with blocking on, "no personal value remains" means that no route, MCP tool, event, webhook, email or log line returns one, and that no value remains in clear in the database. The values the erasure clears are sealed in the same transaction, kept until `blockedUntil` in the answer, and then destroyed (C132). The counts do not change.
 
 ## C6. Notice address
 
@@ -102,13 +102,13 @@ A guest whose latest visit is older than the venue's retention period, with no v
 
 Amended by ADR-0043 (C125): the retention job clears the three late fields of a reservation it anonymizes, though they are already null once it has left `booked`.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C130), not built: retention seals each value it clears, in the step that clears it, and the expired record holds no email, phone or name in clear. The sealed copy is destroyed after the venue's `blockingYears` (C132).
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C130), built in its rollout step 3: retention seals each value it clears, in the step that clears it, and the expired record holds no email, phone or name in clear. The sealed copy is destroyed after the venue's `blockingYears` (C132).
 
 ## C19. Guest merge
 
 A key or session that can read the venue lists its guests by latest visit, then id, and pages through them with a cursor without gaps or repeats. It filters by a normalized contact or a name prefix. A guest merged into another or cleared by retention is not listed, and reading it fails with `guest_not_found`, as does a guest id of another venue. Reading a guest returns its visit count, first and latest visit, and the ids and statuses of the reservations it holds. Only an admin merges and unmerges, and a `read` or `write` key fails with `forbidden`. Merging B into A moves every reservation of B to A in one transaction, sets A's latest visit to the later of the two, and keeps B merged into A. Repeating the Idempotency-Key applies the merge once. Merging a guest into itself fails with `invalid_request`, a guest of another venue or a cleared guest fails with `guest_not_found`, and a source or target already merged fails with `guest_merged`, so A into B after B into A is rejected. A later booking with B's contact links to A. Unmerging B returns exactly the reservations moved at merge time, leaves later ones with A, and recomputes A's latest visit. A second unmerge and an unmerge of a guest never merged fail with `guest_not_merged`. Erasure by guest id, erasure by principal, and retention leave no personal value of the guests involved in the guest audit, and the merge can no longer be undone.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C130), not built: erasure and retention seal the prior state of a merge before they clear it, so the guest audit holds no personal value in clear and no route returns one.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C130), built in its rollout step 3: erasure and retention seal the prior state of a merge before they clear it, so the guest audit holds no personal value in clear and no route returns one.
 
 ## C20. Availability explanation
 
@@ -280,13 +280,13 @@ The public channel takes a name, one contact, the party size, the date and time,
 
 A venue `admin` with a staff session manages the venue's guest blocklist through `/v1/venues/{venueId}/blocklist`: add, list, `lookup`, and delete by id. A `read` or `write` session, and a key of any role, an `admin` key included, fail with `forbidden` on all four and change nothing. A request with no credentials fails with `unauthorized`, and a caller outside the venue fails with `venue_not_found`. An add takes `guestId` or `contact` in the body, exactly one, and an optional `reason` of `no_show`, `late_cancellation`, `conduct`, or `other`. A `contact` is normalized as a booking contact is, with the venue's default country, and stored only as a keyed hash. A contact that does not normalize, a reason outside the codes, both fields or neither fail with `invalid_request` and add nothing. A `guestId` adds one entry per email and phone of that guest and of every guest merged into it, and the response carries `bookedReservations`, the count of those guests' reservations still `booked`. A guest of another venue, a guest merged into another, and an unknown guest fail with `guest_not_found`. Two spellings of one contact are one entry. An add of an entry that exists returns it with `created: false` and its original reason, and writes no audit row. Each entry shows `id`, `kind`, `reason`, `createdBy`, the admin's account id, `createdAt`, `expiresAt`, which is `createdAt` plus the venue's `retentionDays`, and `active`, false when the entry was made under a key that is no longer configured. The list is newest first, with `limit` from 1 to 200, default 50, and following `nextCursor` visits every entry once, ties on `createdAt` included. A bad `limit`, a malformed cursor, and a cursor from another venue fail with `invalid_request`. A lookup by `guestId` or `contact` returns the matching entries of this venue only, or none. A delete returns the entry it removed, and an unknown id and an entry of another venue fail with `blocklist_entry_not_found`, the same answer, so a second delete fails with it too. A venue holds at most 10,000 entries. An add that would pass the limit fails with `blocklist_limit_reached` and adds nothing, an add of an entry that exists still succeeds at the limit, and of concurrent adds for the last place exactly one succeeds. Each entry created writes one `guest_blocked` row to the membership audit log and each delete one `guest_unblocked` row, in the same transaction, with the admin as actor and `blocklistEntryId`, and no contact, hash, guest id, or reason. No stored entry holds a clear contact. No response, the add, list, lookup, delete, and audit read included, holds a contact or a hash, the contact the caller sent included. A contact is never accepted in a URL: these routes fail with `invalid_request` on any query parameter other than `limit` and `cursor` on the list. Entries, cursors, lookups, and deletes of one venue never touch another. No MCP tool reaches these routes.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C130), not built: an admin's removal of an entry seals it before deleting it, with its kind, keyed hash, reason, author and dates.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C130), built in its rollout step 3: an admin's removal of an entry seals it before deleting it, with its kind, keyed hash, reason, author and dates.
 
 ## C57. Guest blocklist on create, erasure and retention
 
 A create whose contact matches an entry of the venue's guest blocklist (C56), under the current key or the previous one during a rotation, fails with `booking_declined` (409, not retryable). The body is `{ code, message, retryable }` and nothing else. Any spelling of the contact that normalizes to the same email or phone is refused. A staff session is refused like a key, an admin's included. The check runs last, after the per-guest cap and the table search or overbooking room: a blocked contact at a closed time, on a blocked date, at its daily cap, with no table free, with a named table already taken, or with a party too large gets the same code as any other contact, and gets `booking_declined` only where the booking would otherwise be made, overbooking room included. A declined create leaves no reservation, table allocation, guest record, guest audit row, idempotency key, event or email, so the same `Idempotency-Key` books once an admin removes the entry. A repeat of a create that succeeded before the entry was added returns the same booking, and adding an entry never changes or cancels an existing booking. A walk-in and a seat from the waitlist are never refused, and a staff add to the waitlist is not checked. The public waitlist join is checked, last, as C72 says (ADR-0021, Q10). A create with no contact, or with one that does not normalize, is not checked. An entry of another venue never refuses a create, even one stored with this venue's hash. A create racing an add either books or is declined, never both, and once the add returns, a new create for that contact is declined. Availability and the explanation never read the list: they answer the same with the list present or absent, so a blocked contact can get `booking_declined` at a time they show as free, as C35 allows for the cap. Erasure by guest id, by contact or by principal deletes no blocklist entry, and its response adds `blocklistEntriesKept`, the number of the venue's entries that match the email or phone of a guest record it deleted, merged guests included, or the contact it was given. Entries of another venue are not counted. A repeat of an erasure by guest id deletes nothing and reports 0. Retention deletes an entry on its first run after the entry's `expiresAt`, which is `createdAt` plus the venue's `retentionDays`, in bounded batches, and writes no audit row. Younger entries stay, each venue uses its own period, other venues are untouched, and overlapping runs delete each entry once.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C130), not built: retention seals an expired entry before deleting it. Erasure still deletes no entry and seals none.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C130), built in its rollout step 3: retention seals an expired entry before deleting it. Erasure still deletes no entry and seals none.
 
 ## C58. Idempotency key on every reservation and waitlist write
 
@@ -400,7 +400,7 @@ A waitlist token is `<linkId>.<secret>`, the format of C47: a lower-case UUID, a
 
 Retention deletes an entry with `source` `widget` on its first run after the end of the entry's night (C105), in any status, with its link, so its token then fails with `self_service_link_invalid`. An entry of a later night stays. Entries with a null `date` keep the rule of C18, deleted once older than the venue's retention period, and that rule still deletes any entry older than the period. Retention runs per venue in bounded batches, a second run changes nothing, overlapping runs delete each entry once, and other venues are untouched. Erasure by guest id deletes the venue's waitlist entries whose contact normalizes to the guest's keys, public entries included, with their links and any stored consent time, and counts them in `erasedWaitlistEntries` (C5); the tokens then fail with `self_service_link_invalid`, the leave replay included. A public join writes no guest record, so the entries of a guest who only joined the waitlist are reached by the contact fallback of C5, which erases them the same way. Erasure by principal does not reach waitlist entries, as before. An erasure reaches no entry of another venue or another contact. No public route erases data, and the leave is not an erasure: a left entry keeps its data until retention deletes it. Waitlist writes, public or staff, emit no event, so erasure and retention emit none for an entry either.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C130), not built: erasure and retention seal each waitlist entry, public or staff, before deleting it, with its name, contact and consent time. The link is deleted and not sealed.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C130), built in its rollout step 3: erasure and retention seal each waitlist entry, public or staff, before deleting it, with its name, contact and consent time. The link is deleted and not sealed.
 
 ## C79. Table route input
 
@@ -530,7 +530,7 @@ A `date`, `time` or `zone` of a modify that is the exact value a read of the res
 
 Amended by ADR-0043 (C123): `capabilities` gains `reportsGuestDelay`, true when the engine stores and returns the late notice.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C133), built in part: `capabilities` gains `acceptsBlockingYears`, true when the configuration reads and writes `blockingYears` and the erasure answer carries `blockedUntil`. One without it sends no `blockedUntil` and drops `blockingYears` from a save without saying so. Rollout step 2 reports it with `blockingYears` (C133). Until step 3 builds C129 the erasure answer carries no `blockedUntil`, which a client reads as null: nothing is sealed yet.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, C133), built: `capabilities` gains `acceptsBlockingYears`, true when the configuration reads and writes `blockingYears` and the erasure answer carries `blockedUntil`. One without it sends no `blockedUntil` and drops `blockingYears` from a save without saying so. Rollout step 2 reported it with `blockingYears` (C133) before the erasure answer carried `blockedUntil`: an engine of contract `0.11.0` sends none, which a client reads as null, since it sealed nothing.
 
 ## C98. Booking online after midnight
 
@@ -827,13 +827,13 @@ Two venues created on the same instance write in turn. Each reads ids 1 to n in 
 
 ## C129. Erasure blocks before it clears
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045, rollout step 3).
 
 With blocking on (C136) and outside the demo (C134), an erasure by guest id, by contact through the deprecated fallback, or by principal answers the counts of C5 and `blockedUntil`, the time of the erasure plus the venue's `blockingYears` (C133). In the same transaction as it clears, it seals the values it clears: one sealed row per reservation it blanks, guest record it deletes (merged guests included), waitlist entry it deletes, and merge audit entry whose prior state it clears. Afterwards the reads of C5, C19 and C78 answer as before, and no route, MCP tool, event, webhook, email or log line carries a sealed value. A scan of the database for the erased name, email, phone, note and dietary note finds none in clear. Opening the venue's sealed rows with the private key (C135) gives back each value as it was before the erasure. A failure to seal rolls the erasure back: nothing is cleared or sealed, the call fails, and a second call erases as the first would have. A repeat that clears nothing more seals nothing and answers `blockedUntil` null. The blocklist entries the erasure keeps (C57) are not sealed. An erasure seals nothing of another venue. `reservation.erasure` in MCP returns `blockedUntil` with the counts.
 
 ## C130. Retention and blocklist removal block what they clear
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045, rollout step 3).
 
 With blocking on and outside the demo, each retention step seals what it clears, in the transaction of that step, as C129 seals: a guest record that expires with its reservations (C18), a reservation with no guest record that expires, a waitlist entry older than the period, an entry of the public waitlist join on the first run after its night (C78), a blocklist entry after its `expiresAt` (C57), and the prior state of every merge audit entry about an expired guest. An admin's removal of a blocklist entry (C56) seals the entry too. Each sealed row is destroyed the venue's `blockingYears` after the run that sealed it (C132). A second run seals nothing more, overlapping runs seal each value once, a step that fails to seal clears nothing and is tried again on the next run, and other venues are untouched. The event prune and the membership audit prune seal nothing: they hold no guest value.
 
@@ -845,7 +845,7 @@ With blocking on and outside the demo, a modify that changes `commentary` to ano
 
 ## C132. Sealed data is destroyed on its date
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045, rollout step 3).
 
 Each sealed row has a destroy date: the moment it was sealed plus the venue's `blockingYears` at that moment. The retention job deletes it on its first run after that date, per venue, in bounded batches. A row before its date stays. A second run deletes nothing more, overlapping runs delete each row once, and other venues are untouched. A later change of `blockingYears` changes no date already set. Rows sealed before an instance turned `BLOCKING=off` are still destroyed on their date. After that, the export (C135) returns nothing for them.
 
@@ -857,7 +857,7 @@ Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroye
 
 ## C134. The demo seals nothing
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045, rollout step 3).
 
 With `DEMO_MODE=1`, erasure, retention, a change of the note or of `dietary`, the removal of a blocklist entry and the purge of an unused sandbox seal nothing, and the store holds no row of a sandbox. Erasure answers the counts of C5 with `blockedUntil` null. The demo needs no `BLOCKING_PUBLIC_KEY`, whatever `BLOCKING` says.
 
@@ -869,6 +869,6 @@ Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroye
 
 ## C136. The blocking switch
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` in part (ADR-0045, rollout step 2): the switch, the key and the startup checks. What erasure answers and what is destroyed with it off wait for step 3 (C129, C132).
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045): the switch, the key and the startup checks in rollout step 2, and what erasure answers and what is destroyed with it off in step 3 (C129, C132).
 
 `BLOCKING` unset or `on` turns blocking on, and `off` turns it off. Any other value stops the API at startup. With it on and `NODE_ENV=production`, the API refuses to start without `BLOCKING_PUBLIC_KEY`, or with a value that is not an X25519 public key, unless `DEMO_MODE=1` (C134). Outside production and without a key, the engine seals with a development key pair whose private half is in the source, so that data is not protected. With it off, nothing is sealed, erasure answers `blockedUntil` null, and the rows already sealed are still destroyed on their date (C132). `capabilities.acceptsBlockingYears` reads the same on and off, and `blockingYears` is read and written either way.

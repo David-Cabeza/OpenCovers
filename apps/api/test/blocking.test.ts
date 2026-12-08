@@ -49,8 +49,11 @@ async function venue(blockingYears?: number) {
   return id;
 }
 
+const sealOne = (tx: Parameters<typeof seal>[0], { subjectId, ...group }: BlockedSubject, settings: Blocking) =>
+  seal(tx, group, [{ subjectId, values }], settings);
+
 const sealIn = (venueId: string, settings: Blocking, s = subject(venueId)) =>
-  db.transaction((tx) => seal(tx, s, values, settings));
+  db.transaction((tx) => sealOne(tx, s, settings));
 
 beforeAll(async () => {
   await migrateDb();
@@ -142,7 +145,7 @@ describe("sealing (ADR-0045)", () => {
     const settings = blockingFromEnv({});
     await expect(
       db.transaction(async (tx) => {
-        await seal(tx, subject(v), values, settings);
+        await sealOne(tx, subject(v), settings);
         throw new Error("the clear failed");
       }),
     ).rejects.toThrow("the clear failed");

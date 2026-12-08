@@ -68,7 +68,7 @@ describe("venue config and erasure", () => {
         blockingYears: 3,
         dietaryEnabled: false,
         dietaryValuesHidden: false,
-        contractVersion: "0.11.0",
+        contractVersion: "0.12.0",
         capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true, reportsGuestDelay: true, acceptsBlockingYears: true },
       },
     });
@@ -117,7 +117,7 @@ describe("venue config and erasure", () => {
     if (!created.ok) throw new Error("create failed");
 
     const res = await erase(db, "erase", "carlos@example.com");
-    expect(res).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
+    expect(res).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
 
     const config = await getConfig(db, "erase");
     expect(config).toEqual({
@@ -147,12 +147,12 @@ describe("venue config and erasure", () => {
       blockingYears: 3,
       dietaryEnabled: false,
       dietaryValuesHidden: false,
-      contractVersion: "0.11.0",
+      contractVersion: "0.12.0",
       capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true, reportsGuestDelay: true, acceptsBlockingYears: true },
     });
 
     const again = await erase(db, "erase", "carlos@example.com");
-    expect(again).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
+    expect(again).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null });
   });
 
   it("lists tables for a venue over the API", async () => {

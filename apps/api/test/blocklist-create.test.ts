@@ -410,13 +410,13 @@ describe("erasure", () => {
     const k = nextKey();
     const res = await erase(v, { guestId: byEmail.body.guest.guestId }, k);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ erasedReservations: 2, erasedGuests: 2, erasedWaitlistEntries: 0, blocklistEntriesKept: 2 });
+    expect(res.body).toEqual({ erasedReservations: 2, erasedGuests: 2, erasedWaitlistEntries: 0, blocklistEntriesKept: 2, blockedUntil: expect.anything() });
     expect(await db.select({ c: count() }).from(guestBlocklist).where(eq(guestBlocklist.venueId, v.id))).toEqual([{ c: 3 }]);
     expectDeclined(await createFor(v, BLOCKED, { time: "23:00" }));
 
     const replay = await erase(v, { guestId: byEmail.body.guest.guestId }, k);
     expect(replay.status).toBe(200);
-    expect(replay.body).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
+    expect(replay.body).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null });
   });
 
   it("counts the entry matching a contact it was given, and none of another venue", async () => {
@@ -431,6 +431,7 @@ describe("erasure", () => {
       erasedGuests: 0,
       erasedWaitlistEntries: 0,
       blocklistEntriesKept: 1,
+      blockedUntil: null,
     });
   });
 

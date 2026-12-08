@@ -128,7 +128,7 @@ describe("blockingYears in the venue config (C133)", () => {
     const other = await makeVenue();
     const settings = blockingFromEnv({});
     const sealOne = (subjectId: string) =>
-      db.transaction((tx) => seal(tx, { venueId: v.id, subjectKind: "guest", subjectId, reason: "retention" }, {}, settings));
+      db.transaction((tx) => seal(tx, { venueId: v.id, subjectKind: "guest", reason: "retention" }, [{ subjectId, values: {} }], settings));
     const before = await sealOne("g-before");
     expect((await put(v, v.staff, { blockingYears: 6 })).status).toBe(200);
     const after = await sealOne("g-after");

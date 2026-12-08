@@ -514,7 +514,7 @@ describe("where the value never goes", () => {
     expectNoValue(mail);
     expectNoValue(attachments.map((a) => Buffer.from(a.content, "base64").toString("utf8")));
     const erased = await (await v.post("/erasure", { guestId: guest.contact }, { key: v.keys.admin })).json();
-    expect(erased).toEqual({ erasedReservations: 2, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
+    expect(erased).toEqual({ erasedReservations: 2, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
     const feed = await v.read("/events?limit=1000");
     expect(feed.events.filter((e: { type: string }) => e.type === "erased")).toHaveLength(2);
     expectNoValue(feed);
@@ -812,7 +812,7 @@ describe("erasure and retention", () => {
       process.env.DIETARY = flag;
 
       const byGuest = await (await v.post("/erasure", { guestId: `erase-${flag}@example.com` }, { key: v.keys.admin })).json();
-      expect(byGuest).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 });
+      expect(byGuest).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
       expect(await v.stored(linked.id)).toBeNull();
       expect(await v.stored(unlinked.id)).not.toBeNull();
 
