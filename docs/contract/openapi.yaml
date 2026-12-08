@@ -114,9 +114,10 @@ info:
     widget and the emails, and the operator's removal (C117 to C122). The notice, its acknowledgement
     and the MCP part (C123 to C126) are built from `0.8.0`, and an engine says so in
     `capabilities.reportsGuestDelay`. Blocking erased data (ADR-0045, C129
-    to C136) is planned this way: `blockedUntil`, `blockingYears` and
-    `capabilities.acceptsBlockingYears` are `x-planned`, and the version
-    stays `0.11.0` until the engine builds them.
+    to C136) is planned this way. `blockingYears` and
+    `capabilities.acceptsBlockingYears` are built (C133), and
+    `blockedUntil` and the erasure part of the capability stay `x-planned`.
+    The version stays `0.11.0` until the engine builds them.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -5924,9 +5925,9 @@ components:
                 instance with `BLOCKING=off`, and the hosted demo, answer
                 `blockedUntil` null.
               x-planned:
-                cases: [C129, C133]
+                cases: [C129]
                 adr: docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md
-                description: Not built. No engine reports it yet.
+                description: Built in part. An engine reports it once the configuration reads and writes `blockingYears` (C133). Until C129 is built the erasure answer carries no `blockedUntil`, so read a missing one as null.
         notificationsEnabled:
           type: boolean
           description: |
@@ -6188,10 +6189,6 @@ components:
             changes it: a key that sends another value than the stored one
             gets `forbidden`. A `PUT` without it keeps the stored value.
             Read `capabilities.acceptsBlockingYears` first.
-          x-planned:
-            cases: [C133]
-            adr: docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md
-            description: Not built. No engine reads or stores `blockingYears` yet, so do not send it.
 
     ConfigWarning:
       type: object

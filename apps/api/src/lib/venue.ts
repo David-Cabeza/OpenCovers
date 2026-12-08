@@ -58,11 +58,15 @@ const SUPPORT = {
     defaultsGuestEmail: true,
     /** A modify takes `lateMinutes` and a reservation reads the three late fields. It does not say anyone looks (C123). */
     reportsGuestDelay: true,
+    /** The config reads and writes `blockingYears`, and only a staff admin changes it (C133). */
+    acceptsBlockingYears: true,
   },
 } as const;
 
 const MIN_RETENTION_DAYS = 30;
 const MAX_RETENTION_DAYS = 1095;
+const MIN_BLOCKING_YEARS = 1;
+const MAX_BLOCKING_YEARS = 6;
 
 export type MailSender = "venue" | "instance" | "none";
 
@@ -99,6 +103,8 @@ export interface VenueConfig {
   blockedDates: DateRange[];
   dayChangeTime: string;
   retentionDays: number;
+  /** Years a sealed copy is kept before it is destroyed (ADR-0045, C133). */
+  blockingYears: number;
   /** Read only: the instance switch `DIETARY`, the same for every venue (ADR-0027). */
   dietaryEnabled: boolean;
   /** Read only: values of this venue's current and upcoming bookings exist and no read returns them (C82). */
@@ -175,6 +181,7 @@ export async function getConfig(db: Db, venueId: string): Promise<VenueConfig | 
     blockedDates: venue.blockedDates,
     dayChangeTime: venue.dayChangeTime,
     retentionDays: venue.retentionDays,
+    blockingYears: venue.blockingYears,
     dietaryEnabled: dietaryEnabled(),
     dietaryValuesHidden: await dietaryValuesHidden(db, venueId, venue),
     ...SUPPORT,
@@ -207,8 +214,9 @@ export async function setConfig(
     blockedDates?: DateRange[];
     dayChangeTime?: string;
     retentionDays?: number;
+    blockingYears?: number;
   },
-  /** The account of the staff session behind the save. Null for an API key, which cannot change `retentionDays`. */
+  /** The account of the staff session behind the save. Null for an API key, which cannot change `retentionDays` or `blockingYears`. */
   staffUserId: string | null = null,
 ): Promise<ConfigResult> {
   // The merge reads every column and writes every column back, so two updates to different fields would lose one.
@@ -241,6 +249,14 @@ export async function setConfig(
         retentionDaysFrom: venue.retentionDays,
         retentionDaysTo: retentionDays,
       };
+    }
+    // C133: as `retentionDays`, compared under the row lock, and with no audit row: it destroys nothing already sealed.
+    const blockingYears = input.blockingYears ?? venue.blockingYears;
+    if (blockingYears !== venue.blockingYears) {
+      if (blockingYears < MIN_BLOCKING_YEARS || blockingYears > MAX_BLOCKING_YEARS) {
+        return { ok: false, code: "invalid_request" };
+      }
+      if (staffUserId === null) return { ok: false, code: "forbidden" };
     }
     const slotIntervalMinutes = input.slotIntervalMinutes ?? venue.slotIntervalMinutes;
     const leadTimeMinutes = input.leadTimeMinutes ?? venue.leadTimeMinutes;
@@ -299,6 +315,7 @@ export async function setConfig(
         blockedDates,
         dayChangeTime,
         retentionDays,
+        blockingYears,
       })
       .where(eq(venues.id, venueId));
     if (retentionChange) await recordMembershipAudit(tx, venueId, [retentionChange]);
@@ -330,6 +347,7 @@ export async function setConfig(
         blockedDates,
         dayChangeTime,
         retentionDays,
+        blockingYears,
         dietaryEnabled: dietaryEnabled(),
         dietaryValuesHidden: await dietaryValuesHidden(tx, venueId, { timezone: venue.timezone, dayChangeTime }),
         ...SUPPORT,
