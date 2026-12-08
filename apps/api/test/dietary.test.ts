@@ -22,6 +22,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { reservations, sentEmails, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { loggable } from "../src/lib/loggable";
 import { auth } from "../src/lib/auth";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { runRetention } from "../src/lib/retention";
@@ -639,13 +640,22 @@ describe("where the value never goes", () => {
       expect(res.status).toBe(400);
       expect(await res.text()).not.toContain("qj7");
     }
-    expect(logged).toHaveLength(0);
-    // A route that still fails on a body that does not parse reports it, without the text.
+    // The config refuses it too, and nothing is logged.
     const config = await v.call("PUT", "/config", broken, { key: v.keys.admin });
-    expect(config.status).toBe(500);
-    expect(logged).toHaveLength(1);
-    expect(logText()).toContain("SyntaxError");
-    expect(logText()).not.toContain("qj7");
+    expect(config.status).toBe(400);
+    expect(await config.text()).not.toContain("qj7");
+    expect(logged).toHaveLength(0);
+    // An error a route lets through to onError is logged through `loggable`, which keeps the parse error's class and
+    // drops the text it quotes.
+    let parseError: unknown;
+    try {
+      JSON.parse(broken);
+    } catch (err) {
+      parseError = err;
+    }
+    const reported = JSON.stringify(loggable(parseError));
+    expect(reported).toContain("SyntaxError");
+    expect(reported).not.toContain("qj7");
   });
 });
 

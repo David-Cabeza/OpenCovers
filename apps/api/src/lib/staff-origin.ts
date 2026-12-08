@@ -33,7 +33,7 @@ function acceptsType(path: string, contentType: string): boolean {
 /**
  * Refuses a staff write that a browser could send from another site with the staff session cookie: one from an
  * Origin outside `trustedOrigins`, or one with a body that is not JSON, which a page can send without a CORS
- * preflight. A request with an `apikey` header or no cookie carries no ambient credential and passes, and so does
+ * preflight. A request with a non-empty `apikey` header or no cookie carries no ambient credential and passes, and so does
  * everything under `/v1/public/`, which reads no cookie.
  */
 export function staffOriginGuard(trustedOrigins: readonly string[]): MiddlewareHandler {
@@ -44,7 +44,8 @@ export function staffOriginGuard(trustedOrigins: readonly string[]): MiddlewareH
     if (
       SAFE_METHODS.has(c.req.method) ||
       c.req.path.startsWith("/v1/public/") ||
-      headers.has("apikey") ||
+      // Non-empty only: the routes read an empty `apikey` as no key and fall back to the session cookie.
+      Boolean(headers.get("apikey")) ||
       !headers.has("cookie")
     ) {
       return next();
