@@ -7,6 +7,7 @@
 import { and, eq, lt, notExists, sql } from "drizzle-orm";
 import { demoSandboxes, session, user } from "../db/schema";
 import type { Db } from "../lib/venue";
+import { lockAccountSandbox } from "./provision";
 import { purgeVenue } from "./purge";
 import { SANDBOX_TTL_DAYS } from "./settings";
 
@@ -71,7 +72,8 @@ export async function cleanupExpiredSandboxes(
     );
   let orphanAccounts = 0;
   for (const { id } of orphans) {
-    if (await db.transaction((tx) => deleteAccount(tx as unknown as Db, id))) orphanAccounts += 1;
+    // Rechecked under the build lock: a sign-in since the list may be building its sandbox right now.
+    if (await deleteSandboxlessAccount(db, id)) orphanAccounts += 1;
   }
 
   return { sandboxes, accounts, orphanAccounts };
@@ -80,10 +82,15 @@ export async function cleanupExpiredSandboxes(
 /**
  * Deletes an account that never got a sandbox (a refused or failed first sign-in), with its sessions. Does nothing
  * for an account that owns a sandbox, or that belongs to a venue that is not a sandbox.
+ *
+ * It waits for a build of the same account in flight (the provisioner's lock), so it reads that build's committed
+ * `demo_sandbox` row. Without the wait, the delete would cascade the new row away and leave a venue with no marker,
+ * which the startup guard refuses and nothing can purge.
  */
 export async function deleteSandboxlessAccount(db: Db, userId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
+    await lockAccountSandbox(t, userId);
     const [own] = await t.select({ id: demoSandboxes.userId }).from(demoSandboxes).where(eq(demoSandboxes.userId, userId));
     if (own) return false;
     return deleteAccount(t, userId);
