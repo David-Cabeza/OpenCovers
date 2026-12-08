@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { apiKeys, grants, invitations, session, user, venueMemberships, webhookEndpoints } from "../db/schema";
-import { recordMembershipAudit } from "./membership-audit";
+import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import type { Db, Role } from "./memberships";
 
 export interface MemberView {
@@ -29,13 +29,14 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // Pending invitations the person issued in this venue are revoked, the same as an admin revoking each one, so a
 // person who loses admin cannot restore it with a token they kept. An invitation whose inviter account was deleted
-// has a null invited_by and is not reached (ADR-0011).
+// has a null invited_by and is not reached (ADR-0011). It returns one audit entry per revoked invitation, for the
+// caller to write with its own entries in one call after its last row lock (ADR-0044).
 async function revokeIssuedInvitations(
   tx: Tx,
   venueId: string,
   actorId: string,
   targetId: string,
-): Promise<number> {
+): Promise<MembershipAuditEntry[]> {
   const revoked = await tx
     .update(invitations)
     .set({ revokedAt: sql`now()` })
@@ -49,15 +50,12 @@ async function revokeIssuedInvitations(
       ),
     )
     .returning({ id: invitations.id, role: invitations.role });
-  for (const row of revoked) {
-    await recordMembershipAudit(tx, venueId, {
-      action: "invite_revoked",
-      actorUserId: actorId,
-      invitationId: row.id,
-      role: row.role as Role,
-    });
-  }
-  return revoked.length;
+  return revoked.map((row) => ({
+    action: "invite_revoked",
+    actorUserId: actorId,
+    invitationId: row.id,
+    role: row.role as Role,
+  }));
 }
 
 export type ChangeRoleResult =
@@ -95,13 +93,13 @@ export async function changeMemberRole(
       .update(venueMemberships)
       .set({ role })
       .where(and(eq(venueMemberships.venueId, venueId), eq(venueMemberships.userId, targetId)));
-    await recordMembershipAudit(tx, venueId, {
-      action: "role_changed",
-      actorUserId: actorId,
-      targetUserId: targetId,
-      role,
-    });
-    if (target.role === "admin") await revokeIssuedInvitations(tx, venueId, actorId, targetId);
+    const revokedInvitations =
+      target.role === "admin" ? await revokeIssuedInvitations(tx, venueId, actorId, targetId) : [];
+    // The audit entries go last, after every row lock of the transaction (ADR-0044).
+    await recordMembershipAudit(tx, venueId, [
+      { action: "role_changed", actorUserId: actorId, targetUserId: targetId, role },
+      ...revokedInvitations,
+    ]);
     return { ok: true, member: { userId: targetId, role }, changed: true };
   });
 }
@@ -142,12 +140,6 @@ export async function removeMember(
     await tx
       .delete(venueMemberships)
       .where(and(eq(venueMemberships.venueId, venueId), eq(venueMemberships.userId, targetId)));
-    await recordMembershipAudit(tx, venueId, {
-      action: "member_removed",
-      actorUserId: actorId,
-      targetUserId: targetId,
-      role: target.role as Role,
-    });
 
     // Keys this person minted for this venue lose this venue's grant, the same
     // as an admin revoking them. A key with no grant left is deleted.
@@ -187,7 +179,13 @@ export async function removeMember(
       )
       .returning({ id: webhookEndpoints.id });
 
-    const invitationsRevoked = await revokeIssuedInvitations(tx, venueId, actorId, targetId);
+    const revokedInvitations = await revokeIssuedInvitations(tx, venueId, actorId, targetId);
+
+    // The audit entries go last, after every row lock of the transaction (ADR-0044).
+    await recordMembershipAudit(tx, venueId, [
+      { action: "member_removed", actorUserId: actorId, targetUserId: targetId, role: target.role as Role },
+      ...revokedInvitations,
+    ]);
 
     return {
       ok: true,
@@ -196,7 +194,7 @@ export async function removeMember(
         keys: mine.length,
         sessions: sessionsRevoked,
         webhooksFlagged: flagged.length,
-        invitations: invitationsRevoked,
+        invitations: revokedInvitations.length,
       },
     };
   });

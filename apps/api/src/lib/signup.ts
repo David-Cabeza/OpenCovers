@@ -96,12 +96,12 @@ export async function transferCreator(
 
     await tx.update(user).set({ firstSignup: false }).where(eq(user.id, actorId));
     await tx.update(user).set({ firstSignup: true }).where(eq(user.id, targetId));
-    for (const { venueId } of shared) {
-      await recordMembershipAudit(tx, venueId, {
-        action: "creator_transferred",
-        actorUserId: actorId,
-        targetUserId: targetId,
-      });
+    // One audit call per venue, in venue id order, so two transactions never take the venues' audit counters in
+    // opposite orders (ADR-0044).
+    for (const venueId of shared.map((s) => s.venueId).sort()) {
+      await recordMembershipAudit(tx, venueId, [
+        { action: "creator_transferred", actorUserId: actorId, targetUserId: targetId },
+      ]);
     }
     return { ok: true, creator: { userId: targetId }, changed: true };
   });

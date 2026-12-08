@@ -566,10 +566,13 @@ export const invitations = pgTable(
 export const membershipAudit = pgTable(
   "membership_audit",
   {
+    // The primary key only, never returned (ADR-0044): `seq` is the entry's public id.
     id: bigserial("id", { mode: "number" }).primaryKey(),
     venueId: text("venue_id")
       .notNull()
       .references(() => venues.id, { onDelete: "cascade" }),
+    // The venue's own number for the entry, from its `audit` row in `venue_sequences` (ADR-0044).
+    seq: bigint("seq", { mode: "number" }).notNull(),
     action: text("action")
       .$type<
         | "invited"
@@ -595,6 +598,7 @@ export const membershipAudit = pgTable(
   },
   (t) => [
     index("idx_membership_audit_venue").on(t.venueId, t.occurredAt),
+    uniqueIndex("uq_membership_audit_venue_seq").on(t.venueId, t.seq),
     check(
       "membership_audit_action",
       sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed', 'email_identity_confirmed')`,

@@ -301,7 +301,7 @@ export async function setConfig(
         retentionDays,
       })
       .where(eq(venues.id, venueId));
-    if (retentionChange) await recordMembershipAudit(tx, venueId, retentionChange);
+    if (retentionChange) await recordMembershipAudit(tx, venueId, [retentionChange]);
     const warnings = [
       ...(await serviceCrossingWarnings(tx, venueId, dayChangeTime)),
       ...(await movedNightWarnings(tx, venueId, venue.timezone, venue.dayChangeTime, dayChangeTime)),
@@ -367,7 +367,7 @@ export async function confirmEmailIdentity(db: Db, venueId: string, staffUserId:
         emailConfirmedTemplate: EMAIL_TEMPLATE,
       })
       .where(eq(venues.id, venueId));
-    await recordMembershipAudit(tx, venueId, { action: "email_identity_confirmed", actorUserId: staffUserId });
+    await recordMembershipAudit(tx, venueId, [{ action: "email_identity_confirmed", actorUserId: staffUserId }]);
     return { ok: true, config: (await getConfig(tx as unknown as Db, venueId))! };
   });
   return save.catch((error): ConfirmResult => {

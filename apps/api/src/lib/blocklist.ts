@@ -10,7 +10,7 @@ import {
   type BlocklistKey,
   type ContactKey,
 } from "./contact";
-import { recordMembershipAudit } from "./membership-audit";
+import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import type { Db } from "./memberships";
 import { sandboxBlocklistMax } from "../demo/limits";
 
@@ -320,6 +320,7 @@ export async function addToBlocklist(
     }
 
     const entries: (BlocklistEntryView & { created: boolean })[] = [];
+    const audit: MembershipAuditEntry[] = [];
     for (const { key, existing } of found) {
       if (existing) {
         entries.push({ ...view(existing, venue, keyring), created: false });
@@ -330,13 +331,11 @@ export async function addToBlocklist(
         createdBy: actorUserId,
       });
       if (!inserted) throw new Error("blocklist entry appeared under the venue lock");
-      await recordMembershipAudit(tx, venueId, {
-        action: "guest_blocked",
-        actorUserId,
-        blocklistEntryId: inserted.id,
-      });
+      audit.push({ action: "guest_blocked", actorUserId, blocklistEntryId: inserted.id });
       entries.push({ ...view(inserted, venue, keyring), created: true });
     }
+    // One call for every entry, after the inserts (ADR-0044).
+    await recordMembershipAudit(tx, venueId, audit);
 
     if (!resolved.guestIds) return { ok: true, entries } as const;
     const [{ booked }] = await tx
@@ -406,11 +405,7 @@ export async function removeFromBlocklist(
     if (!venue) return { ok: false, code: "venue_not_found" } as const;
     const entry = await deleteBlocklistEntry(tx, venueId, entryId);
     if (!entry) return { ok: false, code: "blocklist_entry_not_found" } as const;
-    await recordMembershipAudit(tx, venueId, {
-      action: "guest_unblocked",
-      actorUserId,
-      blocklistEntryId: entry.id,
-    });
+    await recordMembershipAudit(tx, venueId, [{ action: "guest_unblocked", actorUserId, blocklistEntryId: entry.id }]);
     return { ok: true, entry: view(entry, venue, keyring) } as const;
   });
 }

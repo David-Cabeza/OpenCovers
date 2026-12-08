@@ -144,7 +144,7 @@ describe("a database whose venues had the email switch stored as a boolean (C115
 
   it("takes the new audit action and a venue created after the upgrade reads default", async () => {
     await db.execute(sql`insert into venues (id, timezone) values ('born-after', 'Europe/Madrid')`);
-    await db.execute(sql`insert into membership_audit (venue_id, action, actor_user_id) values ('born-after', 'email_identity_confirmed', 'u1')`);
+    await db.execute(sql`insert into membership_audit (venue_id, seq, action, actor_user_id) values ('born-after', 1, 'email_identity_confirmed', 'u1')`);
     await addKey(db, "key-born", "born", ["born-after"], "admin");
     const config = await (await app.request("/v1/venues/born-after/config", { headers: { apikey: "key-born" } })).json();
     expect(config).toMatchObject({ notificationsChoice: "default", notificationsEnabled: false });

@@ -295,7 +295,12 @@ describe("event writes", () => {
         readFileSync(new URL(f, root), "utf8"),
       ),
     );
-    expect(writers).toEqual(["lib/events.ts"]);
+    // Two counters, one writer each: the events helper and the membership audit helper (ADR-0044).
+    expect(writers.sort()).toEqual(["lib/events.ts", "lib/membership-audit.ts"]);
+    const counterOf = (f: string) =>
+      [...readFileSync(new URL(f, root), "utf8").matchAll(/insert\s+into\s+venue_sequences[^']*'(\w+)'/gi)].map((m) => m[1]);
+    expect(counterOf("lib/events.ts")).toEqual(["events"]);
+    expect(counterOf("lib/membership-audit.ts")).toEqual(["audit"]);
   });
 });
 

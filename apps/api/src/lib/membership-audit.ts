@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { membershipAudit } from "../db/schema";
 import type { Db, Role } from "./memberships";
 
@@ -14,22 +14,41 @@ export type MembershipAuditEntry =
   | { action: "retention_changed"; actorUserId: string; retentionDaysFrom: number; retentionDaysTo: number }
   | { action: "email_identity_confirmed"; actorUserId: string };
 
+/**
+ * The only writer of `membership_audit` and of the venue's `audit` counter in `venue_sequences` (ADR-0044). The
+ * entries are numbered by their venue alone, in the order given, with no gaps: the counter row moves forward by the
+ * number of entries, and a rollback gives the numbers back.
+ *
+ * The upsert locks the venue's counter row until commit, so it serializes the venue's audit writes. Lock order: call
+ * it once per transaction and venue, with every entry of that transaction, after every other lock the transaction
+ * takes and before the events lock (`appendEvents`). Its holder then waits at most on the events lock, whose holder
+ * waits on nothing. A transaction that writes the audit of several venues calls it once per venue in venue id order.
+ */
 export async function recordMembershipAudit(
-  tx: Pick<Db, "insert">,
+  tx: Pick<Db, "insert" | "execute">,
   venueId: string,
-  entry: MembershipAuditEntry,
+  entries: readonly MembershipAuditEntry[],
 ): Promise<void> {
-  await tx.insert(membershipAudit).values({
-    venueId,
-    action: entry.action,
-    actorUserId: "actorUserId" in entry ? entry.actorUserId : null,
-    targetUserId: "targetUserId" in entry ? entry.targetUserId : null,
-    invitationId: "invitationId" in entry ? entry.invitationId : null,
-    role: "role" in entry ? entry.role : null,
-    blocklistEntryId: "blocklistEntryId" in entry ? entry.blocklistEntryId : null,
-    retentionDaysFrom: "retentionDaysFrom" in entry ? entry.retentionDaysFrom : null,
-    retentionDaysTo: "retentionDaysTo" in entry ? entry.retentionDaysTo : null,
-  });
+  if (entries.length === 0) return;
+  const counted = await tx.execute<{ last_value: string }>(sql`
+    insert into venue_sequences (venue_id, name, last_value) values (${venueId}, 'audit', ${entries.length})
+    on conflict (venue_id, name) do update set last_value = venue_sequences.last_value + ${entries.length}
+    returning last_value`);
+  const first = Number(counted.rows[0].last_value) - entries.length;
+  await tx.insert(membershipAudit).values(
+    entries.map((entry, i) => ({
+      venueId,
+      seq: first + i + 1,
+      action: entry.action,
+      actorUserId: "actorUserId" in entry ? entry.actorUserId : null,
+      targetUserId: "targetUserId" in entry ? entry.targetUserId : null,
+      invitationId: "invitationId" in entry ? entry.invitationId : null,
+      role: "role" in entry ? entry.role : null,
+      blocklistEntryId: "blocklistEntryId" in entry ? entry.blocklistEntryId : null,
+      retentionDaysFrom: "retentionDaysFrom" in entry ? entry.retentionDaysFrom : null,
+      retentionDaysTo: "retentionDaysTo" in entry ? entry.retentionDaysTo : null,
+    })),
+  );
 }
 
 export const AUDIT_DEFAULT_LIMIT = 50;
@@ -50,8 +69,9 @@ export interface MembershipAuditView {
   occurredAt: string;
 }
 
-export function encodeAuditCursor(venueId: string, id: number): string {
-  return `${venueId}:${id}`;
+/** `{venueId}:{seq}`. A cursor from before ADR-0044 holds an id, which is now the `seq` of the same entry. */
+export function encodeAuditCursor(venueId: string, seq: number): string {
+  return `${venueId}:${seq}`;
 }
 
 export function decodeAuditCursor(venueId: string, raw: string): number | null {
@@ -63,7 +83,7 @@ export function decodeAuditCursor(venueId: string, raw: string): number | null {
   return id >= 1 ? id : null;
 }
 
-/** Newest first. `next` is the id to pass back as the cursor, or null on the last page. */
+/** Newest first, by the venue's own number. `next` is the number to pass back as the cursor, or null on the last page. */
 export async function listMembershipAudit(
   db: Pick<Db, "select">,
   venueId: string,
@@ -75,15 +95,15 @@ export async function listMembershipAudit(
     .where(
       and(
         eq(membershipAudit.venueId, venueId),
-        opts.after === undefined ? undefined : lt(membershipAudit.id, opts.after),
+        opts.after === undefined ? undefined : lt(membershipAudit.seq, opts.after),
       ),
     )
-    .orderBy(desc(membershipAudit.id))
+    .orderBy(desc(membershipAudit.seq))
     .limit(opts.limit + 1);
   const page = rows.slice(0, opts.limit);
   return {
     entries: page.map((r) => ({
-      id: String(r.id),
+      id: String(r.seq),
       action: r.action,
       actorUserId: r.actorUserId,
       targetUserId: r.targetUserId,
@@ -94,6 +114,6 @@ export async function listMembershipAudit(
       retentionDaysTo: r.retentionDaysTo,
       occurredAt: r.occurredAt.toISOString(),
     })),
-    next: rows.length > opts.limit ? page[page.length - 1].id : null,
+    next: rows.length > opts.limit ? page[page.length - 1].seq : null,
   };
 }
