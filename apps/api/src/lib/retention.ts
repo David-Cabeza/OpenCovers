@@ -1,7 +1,8 @@
 import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or } from "drizzle-orm";
-import { guestAudit, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
+import { anyOf } from "./any-of";
+import { guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { appendEvents } from "./events";
-import { forgetMergeState } from "./guests";
+import { auditGuests, forgetMergeState } from "./guests";
 import { loggable } from "./loggable";
 import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
@@ -153,11 +154,11 @@ async function expireGuests(db: Db, venueId: string, now: Date, limit: number): 
       const held = await tx
         .select({ id: guests.id })
         .from(guests)
-        .where(and(eq(guests.venueId, venueId), inArray(guests.id, absorbed)))
+        .where(and(eq(guests.venueId, venueId), anyOf(guests.id, absorbed)))
         .for("update", { skipLocked: true });
       if (held.length < absorbed.length) return 0;
     }
-    const owned = and(eq(reservations.venueId, venueId), inArray(reservations.guestId, ids), eq(reservations.erased, false));
+    const owned = and(eq(reservations.venueId, venueId), anyOf(reservations.guestId, ids), eq(reservations.erased, false));
     const visits = await tx
       .select({ id: reservations.id, version: reservations.version })
       .from(reservations)
@@ -169,10 +170,8 @@ async function expireGuests(db: Db, venueId: string, now: Date, limit: number): 
     await tx
       .update(guests)
       .set({ email: null, phone: null, name: "" })
-      .where(and(eq(guests.venueId, venueId), inArray(guests.id, ids)));
-    await tx
-      .insert(guestAudit)
-      .values(ids.map((id) => ({ venueId, guestId: id, action: "expired" as const, principal: "retention" })));
+      .where(and(eq(guests.venueId, venueId), anyOf(guests.id, ids)));
+    await auditGuests(tx, venueId, ids, "expired", "retention");
     await forgetMergeState(tx, venueId, ids);
     await appendEvents(tx, venueId, erased);
     return roots.length;

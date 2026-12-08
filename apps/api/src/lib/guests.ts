@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSnapshot } from "../db/schema";
 import * as schema from "../db/schema";
@@ -180,7 +181,7 @@ export async function lockReservations(tx: DbTx, venueId: string, ids: string[])
   await tx
     .select({ id: reservations.id })
     .from(reservations)
-    .where(and(eq(reservations.venueId, venueId), inArray(reservations.id, ids)))
+    .where(and(eq(reservations.venueId, venueId), anyOf(reservations.id, ids)))
     .orderBy(reservations.id)
     .for("update");
 }
@@ -309,7 +310,7 @@ export async function unmergeGuest(db: Db, venueId: string, guestId: string, act
               .update(reservations)
               .set({ guestId })
               .where(
-                and(eq(reservations.venueId, venueId), inArray(reservations.id, ids), eq(reservations.guestId, target.id)),
+                and(eq(reservations.venueId, venueId), anyOf(reservations.id, ids), eq(reservations.guestId, target.id)),
               )
               .returning({ id: reservations.id })
           : [];
@@ -345,6 +346,21 @@ export async function unmergeGuest(db: Db, venueId: string, guestId: string, act
   }
 }
 
+/** One audit row per guest in one statement: the ids travel as one array parameter, whatever the family's size. */
+export async function auditGuests(
+  tx: DbTx,
+  venueId: string,
+  guestIds: string[],
+  action: "erased" | "expired",
+  principal: string,
+): Promise<void> {
+  if (guestIds.length === 0) return;
+  await tx.execute(sql`
+    insert into guest_audit (venue_id, guest_id, action, principal)
+    select ${venueId}, id, ${action}, ${principal} from unnest(${sql.param(guestIds)}::text[]) with ordinality as g(id, n)
+    order by n`);
+}
+
 export async function forgetMergeState(tx: DbTx, venueId: string, guestIds: string[]): Promise<void> {
   if (guestIds.length === 0) return;
   await tx
@@ -354,7 +370,7 @@ export async function forgetMergeState(tx: DbTx, venueId: string, guestIds: stri
       and(
         eq(guestAudit.venueId, venueId),
         isNotNull(guestAudit.priorState),
-        or(inArray(guestAudit.guestId, guestIds), inArray(guestAudit.targetGuestId, guestIds)),
+        or(anyOf(guestAudit.guestId, guestIds), anyOf(guestAudit.targetGuestId, guestIds)),
       ),
     );
 }
@@ -369,7 +385,7 @@ export async function movedAtMerge(tx: DbTx, venueId: string, absorbed: Guest[])
       and(
         eq(guestAudit.venueId, venueId),
         eq(guestAudit.action, "merged"),
-        inArray(guestAudit.guestId, ids),
+        anyOf(guestAudit.guestId, ids),
         isNotNull(guestAudit.priorState),
       ),
     );
@@ -435,7 +451,7 @@ export async function backfillGuests(db: Db): Promise<BackfillResult> {
         const linked = await tx
           .update(reservations)
           .set({ guestId: guest.id })
-          .where(and(eq(reservations.venueId, venue.id), inArray(reservations.id, group.ids), isNull(reservations.guestId)))
+          .where(and(eq(reservations.venueId, venue.id), anyOf(reservations.id, group.ids), isNull(reservations.guestId)))
           .returning({ id: reservations.id });
         result.linkedReservations += linked.length;
       });

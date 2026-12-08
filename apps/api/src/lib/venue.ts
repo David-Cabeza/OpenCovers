@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, inArray, ne, or } from "drizzle-orm";
+import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
-  guestAudit,
   guests,
   reservations,
   services,
@@ -20,7 +20,7 @@ import { appendEvents, type NewEvent } from "./events";
 import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
 import { normalizeContact, venueCountry } from "./contact";
-import { forgetMergeState, lockReservations, movedAtMerge } from "./guests";
+import { auditGuests, forgetMergeState, lockReservations, movedAtMerge } from "./guests";
 import {
   EMAIL_TEMPLATE,
   guestEmail,
@@ -461,7 +461,7 @@ export async function erase(
       const unlocked = await tx
         .select()
         .from(guests)
-        .where(and(eq(guests.venueId, venueId), inArray(guests.id, linked)));
+        .where(and(eq(guests.venueId, venueId), anyOf(guests.id, linked)));
       await lockChains(tx, venueId, await withMerged(tx, venueId, unlocked, false));
     }
     const linkedGuests =
@@ -469,7 +469,7 @@ export async function erase(
         ? await tx
             .select()
             .from(guests)
-            .where(and(eq(guests.venueId, venueId), inArray(guests.id, linked)))
+            .where(and(eq(guests.venueId, venueId), anyOf(guests.id, linked)))
             .for("update")
         : [];
     const family = await withMerged(tx, venueId, linkedGuests);
@@ -479,10 +479,8 @@ export async function erase(
     const targetIds = targets.map((g) => g.id);
 
     if (targetIds.length > 0) {
-      await tx.delete(guests).where(and(eq(guests.venueId, venueId), inArray(guests.id, targetIds)));
-      await tx
-        .insert(guestAudit)
-        .values(targetIds.map((id) => ({ venueId, guestId: id, action: "erased" as const, principal: actor })));
+      await tx.delete(guests).where(and(eq(guests.venueId, venueId), anyOf(guests.id, targetIds)));
+      await auditGuests(tx, venueId, targetIds, "erased", actor);
     }
     await forgetMergeState(tx, venueId, targetIds);
 
@@ -545,8 +543,8 @@ async function resolveTargets(
 
   const owned = guestId
     ? or(
-        byGuest.length > 0 ? inArray(reservations.guestId, byGuest.map((g) => g.id)) : undefined,
-        moved.length > 0 ? inArray(reservations.id, moved) : undefined,
+        byGuest.length > 0 ? anyOf(reservations.guestId, byGuest.map((g) => g.id)) : undefined,
+        moved.length > 0 ? anyOf(reservations.id, moved) : undefined,
         contact ? eq(reservations.guestContact, contact) : undefined,
       )
     : eq(reservations.ownerPrincipal, principal as string);
@@ -607,7 +605,7 @@ export async function withMerged(tx: DbTx, venueId: string, roots: Guest[], lock
     let query = tx
       .select()
       .from(guests)
-      .where(and(eq(guests.venueId, venueId), inArray(guests.mergedInto, frontier)))
+      .where(and(eq(guests.venueId, venueId), anyOf(guests.mergedInto, frontier)))
       .orderBy(guests.id)
       .$dynamic();
     if (lock) query = query.for("update");
@@ -632,13 +630,15 @@ async function lockChains(tx: DbTx, venueId: string, family: Guest[]): Promise<v
   const levels = new Map<number, string[]>();
   for (const g of family) {
     const d = depth(g);
-    levels.set(d, [...(levels.get(d) ?? []), g.id]);
+    const level = levels.get(d);
+    if (level) level.push(g.id);
+    else levels.set(d, [g.id]);
   }
   for (const level of [...levels.keys()].sort((a, b) => b - a)) {
     await tx
       .select({ id: guests.id })
       .from(guests)
-      .where(and(eq(guests.venueId, venueId), inArray(guests.id, levels.get(level) as string[])))
+      .where(and(eq(guests.venueId, venueId), anyOf(guests.id, levels.get(level) as string[])))
       .orderBy(guests.id)
       .for("update");
   }
@@ -662,7 +662,7 @@ async function unreferenced(tx: DbTx, venueId: string, family: Guest[]): Promise
       and(
         eq(reservations.venueId, venueId),
         eq(reservations.erased, false),
-        inArray(reservations.guestId, [...byId.keys()]),
+        anyOf(reservations.guestId, [...byId.keys()]),
       ),
     );
   const kept = new Set(stillUsed.flatMap((r) => (r.guestId ? [top(byId.get(r.guestId) as Guest)] : [])));
@@ -689,9 +689,9 @@ async function deleteWaitlist(
   await tx
     .select({ id: waitlist.id })
     .from(waitlist)
-    .where(and(eq(waitlist.venueId, venue.id), inArray(waitlist.id, ids)))
+    .where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)))
     .orderBy(waitlist.id)
     .for("update");
-  await tx.delete(waitlist).where(and(eq(waitlist.venueId, venue.id), inArray(waitlist.id, ids)));
+  await tx.delete(waitlist).where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)));
   return ids.length;
 }
