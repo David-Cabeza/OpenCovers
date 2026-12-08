@@ -1,5 +1,5 @@
 import type { Dietary, DietaryInput } from "@/lib/dietary";
-import type { OnlineBooking, OnlineBookingSaved, OnlineBookingUpdate } from "@/lib/online-booking";
+import type { OnlineBooking, OnlineBookingSaved, OnlineBookingUpdate, VenueLogo } from "@/lib/online-booking";
 import type { PublicProfile } from "@/lib/public-profile";
 import type { ReservationTraceDto } from "@/lib/reservation-trace";
 
@@ -493,6 +493,20 @@ export const api = {
       method: "PUT",
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify(body),
+    }),
+
+  /** The body is the image itself, sent with its own type, never JSON (C117). */
+  uploadLogo: (venueId: string, file: File) =>
+    request<{ logo: VenueLogo }>(`/v1/venues/${venueId}/online-booking/logo`, {
+      method: "PUT",
+      headers: { "Content-Type": file.type, "Idempotency-Key": crypto.randomUUID() },
+      body: file,
+    }),
+
+  deleteLogo: (venueId: string) =>
+    request<{ logo: null; version: number }>(`/v1/venues/${venueId}/online-booking/logo`, {
+      method: "DELETE",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
     }),
 
   rotateBookingKey: (venueId: string) =>

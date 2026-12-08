@@ -27,6 +27,59 @@ export interface OnlineBooking {
   showServiceNames: boolean;
   /** Whether guests may join the waitlist for a date (ADR-0021). The API refuses true while email is off. */
   waitlistEnabled: boolean;
+  /** The uploaded logo, or null when there is none (C117). Read only. Absent on an older instance. */
+  logo?: VenueLogo | null;
+  /** Whether this instance takes an upload, and its limits (C119). Read only. Absent on an older instance. */
+  logoUpload?: LogoUpload;
+}
+
+export type LogoType = "image/png" | "image/jpeg";
+
+/** A logo the venue uploaded, as the engine stored it after removing its metadata (ADR-0042). */
+export interface VenueLogo {
+  /** Its address on the widget origin. Null on an instance without one. */
+  url: string | null;
+  version: number;
+  contentType: LogoType;
+  width: number;
+  height: number;
+  byteSize: number;
+  sha256: string;
+  source: "upload";
+}
+
+export interface LogoUpload {
+  uploadAvailable: boolean;
+  /** Null while `uploadAvailable` is true. Otherwise the first reason that holds. */
+  unavailableReason: "demo" | "no_widget_host" | "no_report_contact" | null;
+  maxBytes: number;
+  minPixels: number;
+  maxPixels: number;
+  types: LogoType[];
+  /** Where anyone reports an uploaded logo (`LOGO_TAKEDOWN_CONTACT`), or null. */
+  reportContact: string | null;
+}
+
+/**
+ * Why the engine would refuse this file, as the message it would answer with, or null when it passes. The server
+ * checks again. The pixels are read with `createImageBitmap`, which the staff app's CSP allows (an `<img>` of a
+ * `blob:` address it blocks), and not checked where a browser lacks it.
+ */
+export async function logoFileProblem(file: File, limits: LogoUpload): Promise<string | null> {
+  if (!(limits.types as string[]).includes(file.type)) return t("errors.api.logo_unsupported_type");
+  if (file.size > limits.maxBytes) return t("errors.api.logo_too_large");
+  if (typeof createImageBitmap !== "function") return null;
+  let width: number;
+  let height: number;
+  try {
+    const bitmap = await createImageBitmap(file);
+    ({ width, height } = bitmap);
+    bitmap.close();
+  } catch {
+    return t("errors.api.logo_unsupported_type");
+  }
+  const fits = (n: number) => n >= limits.minPixels && n <= limits.maxPixels;
+  return fits(width) && fits(height) ? null : t("errors.api.logo_bad_dimensions");
 }
 
 export interface OnlineBookingSaved extends OnlineBooking {
@@ -34,7 +87,7 @@ export interface OnlineBookingSaved extends OnlineBooking {
 }
 
 export type OnlineBookingUpdate = Partial<
-  Omit<OnlineBooking, "bookingKey" | "confirmationMode" | "askConsent" | "theme">
+  Omit<OnlineBooking, "bookingKey" | "confirmationMode" | "askConsent" | "theme" | "logo" | "logoUpload">
 > & { theme?: Theme | null };
 
 export const LOCALES = ["es", "en", "ca", "fr", "de", "it", "pt"] as const;
