@@ -52,6 +52,8 @@ A `date` and a `time` name a wall-clock time in the venue's time zone, and a tim
 
 A service's `openStart` and `openEnd` are `HH:MM` from `00:00` to `23:59`, and `slotIntervalMinutes` is an integer from 5 to 240. `POST /v1/venues/{venueId}/services` with another time, such as `24:00`, `9:00` or a word, and `PUT /v1/venues/{venueId}/config` with an interval of 0, a negative number, a fraction, null or more than 240, fail with `invalid_request` and store nothing. A value already stored that breaks these rules never stops an answer: a service whose stored time is not `HH:MM` covers no time and has no slots, and an interval that is not a positive integer gives a grid with no times. Availability, the explanation and pacing then answer, with no slot for that service or venue, and no grid holds more than 1440 times.
 
+The database holds the same line for any path that does not go through the API: a stored service time is `HH:MM` from `00:00` to `24:00`, and a stored `slotIntervalMinutes` an integer from 1 to 240. The database is never stricter than the API, so a write the API accepts is never refused by the database.
+
 ## C9. Status transitions
 
 `reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call.

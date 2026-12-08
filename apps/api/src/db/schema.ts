@@ -74,6 +74,9 @@ export const venues = pgTable("venues", {
 }, (t) => [
   check("venues_overbooking_ceiling", sql`${t.overbookingCeiling} >= 0 AND ${t.overbookingCeiling} <= 1000`),
   check("venues_day_change_time", sql`${t.dayChangeTime} ~ '^(0[0-7]:[0-5][0-9]|08:00)$'`),
+  // The API takes 5 to 240 (C8). The check also keeps 1 to 4, which the API took before and the engine reads, and
+  // refuses 0, a negative step or a step past 240 written by any path.
+  check("venues_slot_interval", sql`${t.slotIntervalMinutes} BETWEEN 1 AND 240`),
   check("venues_max_advance_days", sql`${t.maxAdvanceDays} IS NULL OR (${t.maxAdvanceDays} >= 0 AND ${t.maxAdvanceDays} <= 1000)`),
   check(
     "venues_max_active_per_guest_per_day",
@@ -102,6 +105,9 @@ export const services = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.venueId, t.name] }),
+    // `HH:MM` from 00:00 to 24:00: what toMinutes reads. The API writes 00:00 to 23:59 (C8).
+    check("services_open_start", sql`${t.openStart} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'`),
+    check("services_open_end", sql`${t.openEnd} ~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'`),
     check(
       "services_days",
       sql`cardinality(${t.days}) BETWEEN 1 AND 7 AND ${t.days} <@ ARRAY[1,2,3,4,5,6,7]::smallint[]`,
