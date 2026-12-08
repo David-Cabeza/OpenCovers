@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
@@ -376,6 +376,132 @@ describe("webhook claims across workers", () => {
     await first;
     await runWebhookDeliveries(db, deps);
     expect(receiver.idsFor(hook.url)).toEqual(ids);
+  });
+});
+
+describe("webhook batch budget and overlapping passes", () => {
+  it("stops a slow batch after its time budget and resumes from the cursor on the next visit", async () => {
+    const { receiver, clock, policy, deps } = setup();
+    const venueId = await seedVenue();
+    const hook = await register(venueId, "https://a.example/hook", policy);
+    const ids = await book(venueId, 5);
+    receiver.respond = () => {
+      clock.advance(4_000);
+      return 200;
+    };
+
+    await runWebhookDeliveries(db, deps);
+    expect(receiver.idsFor(hook.url)).toEqual(ids.slice(0, 3));
+    const state = await stateOf(venueId, hook.id);
+    expect(state.failures).toBe(0);
+    expect(state.lastError).toBeNull();
+    expect(state.nextAttemptAt).toBe(clock.current.toISOString());
+
+    await runWebhookDeliveries(db, deps);
+    expect(receiver.idsFor(hook.url)).toEqual(ids);
+  });
+
+  it("keeps delivering another venue's events while one venue's receiver hangs", async () => {
+    const { receiver, policy, deps } = setup();
+    const lanes = { max: 8, active: 0 };
+    const tickDeps: DeliveryDeps = { ...deps, lanes };
+    // As index.ts does: every tick starts a pass without waiting for the previous one.
+    const tick = () => runWebhookDeliveries(db, tickDeps);
+    const venueA = await seedVenue();
+    const venueB = await seedVenue();
+    const slow = await register(venueA, "https://a.example/hook", policy);
+    const fast = await register(venueB, "https://b.example/hook", policy);
+    const idsA = await book(venueA, 3);
+    const release = deferred();
+    const holding = deferred();
+    receiver.respond = async (r) => {
+      if (r.url.href === slow.url) {
+        holding.resolve();
+        await release.promise;
+      }
+      return 200;
+    };
+
+    const firstB = await book(venueB, 2);
+    const first = tick();
+    await holding.promise;
+    await waitUntil(async () => receiver.idsFor(fast.url).length === firstB.length, "venue B's first events");
+
+    const allB = await book(venueB, 2);
+    await tick();
+    expect(receiver.idsFor(fast.url)).toEqual(allB);
+    const moreB = await book(venueB, 1);
+    await tick();
+    expect(receiver.idsFor(fast.url)).toEqual(moreB);
+    expect(receiver.idsFor(slow.url)).toEqual([idsA[0]]);
+    expect(lanes.active).toBe(1);
+
+    release.resolve();
+    await first;
+    await tick();
+    expect(receiver.idsFor(slow.url)).toEqual(idsA);
+    expect(lanes.active).toBe(0);
+  });
+
+  it("never sends to one endpoint from two overlapping passes at once", async () => {
+    const { receiver, policy, deps } = setup();
+    const tickDeps: DeliveryDeps = { ...deps, lanes: { max: 8, active: 0 } };
+    const venueId = await seedVenue();
+    const hook = await register(venueId, "https://a.example/hook", policy);
+    const ids = await book(venueId, 3);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const release = deferred();
+    receiver.respond = async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await release.promise;
+      inFlight -= 1;
+      return 200;
+    };
+
+    const passes = [runWebhookDeliveries(db, tickDeps)];
+    await waitUntil(async () => receiver.requests.length === 1, "the first send");
+    for (let i = 0; i < 3; i++) passes.push(runWebhookDeliveries(db, tickDeps));
+    await Promise.all(passes.slice(1));
+    release.resolve();
+    await Promise.all(passes);
+    for (let i = 0; i < 2; i++) await runWebhookDeliveries(db, tickDeps);
+
+    expect(maxInFlight).toBe(1);
+    expect(receiver.idsFor(hook.url)).toEqual(ids);
+  });
+
+  it("starts no lanes beyond the shared cap", async () => {
+    const { receiver, policy, deps } = setup();
+    const lanes = { max: 1, active: 0 };
+    const tickDeps: DeliveryDeps = { ...deps, lanes };
+    const venueA = await seedVenue();
+    const venueB = await seedVenue();
+    const slow = await register(venueA, "https://a.example/hook", policy);
+    const fast = await register(venueB, "https://b.example/hook", policy);
+    await book(venueA, 1);
+    const idsB = await book(venueB, 1);
+    const release = deferred();
+    const holding = deferred();
+    receiver.respond = async (r) => {
+      if (r.url.href === slow.url) {
+        holding.resolve();
+        await release.promise;
+      }
+      return 200;
+    };
+    await db.update(webhookEndpoints).set({ nextAttemptAt: new Date(0) }).where(eq(webhookEndpoints.id, slow.id));
+
+    const first = runWebhookDeliveries(db, tickDeps);
+    await holding.promise;
+    await runWebhookDeliveries(db, tickDeps);
+    expect(receiver.idsFor(fast.url)).toEqual([]);
+
+    release.resolve();
+    await first;
+    expect(lanes.active).toBe(0);
+    expect(receiver.idsFor(fast.url)).toEqual(idsB);
   });
 });
 

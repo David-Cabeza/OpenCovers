@@ -18,12 +18,19 @@ import {
 export const MAX_WEBHOOKS_PER_VENUE = 5;
 const BATCH_SIZE = 50;
 const CONCURRENCY = 4;
+// Lanes running at once across overlapping passes, so a pass can start while
+// an earlier one still waits on a slow receiver without passes piling up.
+const MAX_LANES = 8;
 const TIMEOUT_MS = 5_000;
+// Wall-clock time one visit may spend sending. Past it the lane stops after
+// the event in flight and leaves the rest for the endpoint's next visit, so a
+// slow but successful receiver holds a lane for seconds, not BATCH_SIZE × TIMEOUT_MS.
+const BATCH_BUDGET_MS = 10_000;
 const BASE_BACKOFF_MS = 30_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
 const LAST_ERROR_MAX = 500;
 // A claim is a lease, not a lock. It must outlast the slowest batch
-// (BATCH_SIZE events at TIMEOUT_MS each) so a live worker never loses its
+// (BATCH_BUDGET_MS plus one TIMEOUT_MS) so a live worker never loses its
 // endpoint mid-batch. A crashed worker's endpoint frees up when it expires.
 const LEASE_MS = 5 * 60_000;
 // No longer needed for correctness: the events lock (lib/events.ts) makes a
@@ -66,10 +73,15 @@ export type WebhookRequest = {
 
 export type WebhookFetch = (request: WebhookRequest) => Promise<{ status: number }>;
 
+// Shared by every pass of one process. `active` counts running lanes.
+export type LanePool = { max: number; active: number };
+
 export type DeliveryDeps = TargetPolicy & {
   fetch: WebhookFetch;
   now: () => Date;
   concurrency?: number;
+  batchBudgetMs?: number;
+  lanes?: LanePool;
 };
 
 type Claim = { endpoint: EndpointState; leaseUntil: Date };
@@ -81,7 +93,12 @@ export function webhookPolicyFromEnv(env: NodeJS.ProcessEnv = process.env): Targ
 }
 
 export function webhookDepsFromEnv(env: NodeJS.ProcessEnv = process.env): DeliveryDeps {
-  return { ...webhookPolicyFromEnv(env), fetch: pinnedFetch, now: () => new Date() };
+  return {
+    ...webhookPolicyFromEnv(env),
+    fetch: pinnedFetch,
+    now: () => new Date(),
+    lanes: { max: MAX_LANES, active: 0 },
+  };
 }
 
 export async function createWebhook(
@@ -165,17 +182,28 @@ export function signatureHeader(secret: string, timestamp: number, body: string)
   return `t=${timestamp},v1=${v1}`;
 }
 
+// One pass visits each due endpoint at most once. Passes may overlap: the
+// lease taken in claimEndpoint keeps two lanes, of one pass or of two, from
+// holding the same endpoint, and `deps.lanes` caps the lanes of all passes.
 export async function runWebhookDeliveries(db: Db, deps: DeliveryDeps): Promise<void> {
+  const pool = deps.lanes;
+  const wanted = deps.concurrency ?? CONCURRENCY;
+  const count = pool ? Math.min(wanted, Math.max(0, pool.max - pool.active)) : wanted;
+  if (pool) pool.active += count;
   const visited = new Set<string>();
   const lane = async () => {
-    for (;;) {
-      const claim = await claimEndpoint(db, deps.now(), visited);
-      if (!claim) return;
-      visited.add(claim.endpoint.id);
-      await deliverEndpoint(db, deps, claim);
+    try {
+      for (;;) {
+        const claim = await claimEndpoint(db, deps.now(), visited);
+        if (!claim) return;
+        visited.add(claim.endpoint.id);
+        await deliverEndpoint(db, deps, claim);
+      }
+    } finally {
+      if (pool) pool.active -= 1;
     }
   };
-  await Promise.all(Array.from({ length: deps.concurrency ?? CONCURRENCY }, lane));
+  await Promise.all(Array.from({ length: count }, lane));
 }
 
 // One statement both picks a due endpoint and pushes next_attempt_at out to
@@ -230,7 +258,9 @@ async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promis
     if (!checked.ok) {
       outcome = { kind: "failed", reason: checked.reason };
     } else {
+      const stopAt = deps.now().getTime() + (deps.batchBudgetMs ?? BATCH_BUDGET_MS);
       for (const event of pending) {
+        if (progressed && deps.now().getTime() >= stopAt) break;
         outcome = await deliverEvent(endpoint, event, checked.target, deps);
         if (outcome.kind === "failed") break;
         cursor = event.id;

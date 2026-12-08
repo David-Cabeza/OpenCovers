@@ -47,15 +47,9 @@ const webhookDeps = webhookDepsFromEnv();
 if (webhookDeps.allowInsecure) {
   console.warn("WEBHOOK_ALLOW_INSECURE is on. Webhooks may target http and private addresses.");
 }
-let delivering = false;
-setInterval(async () => {
-  if (delivering) return;
-  delivering = true;
-  try {
-    await runWebhookDeliveries(db, webhookDeps);
-  } catch (err) {
-    console.error("webhook delivery failed", loggable(err));
-  } finally {
-    delivering = false;
-  }
+// A pass starts on every tick, even while an earlier one still runs, so one slow
+// receiver cannot hold back the others. Endpoint leases and the shared lane cap in
+// webhookDeps keep overlapping passes safe.
+setInterval(() => {
+  runWebhookDeliveries(db, webhookDeps).catch((err) => console.error("webhook delivery failed", loggable(err)));
 }, WEBHOOK_INTERVAL_MS);
