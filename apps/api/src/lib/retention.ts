@@ -1,6 +1,7 @@
 import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or } from "drizzle-orm";
 import { anyOf } from "./any-of";
-import { guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
+import { blockedData, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
+import { sealBlocklistEntries } from "./blocklist";
 import { appendEvents } from "./events";
 import { auditGuests, forgetMergeState } from "./guests";
 import { loggable } from "./loggable";
@@ -8,7 +9,7 @@ import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
 import { deleteLapsedLinks } from "./self-service";
 import { nightOf } from "./time";
-import { eraseReservations, withMerged, type Db, type DbTx } from "./venue";
+import { eraseReservations, sealGuests, sealWaitlist, SEALED_WAITLIST, withMerged, type Db, type DbTx } from "./venue";
 
 export interface RetentionBatch {
   size: number;
@@ -77,6 +78,7 @@ export async function runRetention(
       inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, now, limit)),
     );
     await attempt(venue.id, "blocklist", () => inBatches(batch, (limit) => expireBlocklist(db, venue.id, now, limit)));
+    await attempt(venue.id, "blocked data", () => inBatches(batch, (limit) => destroyBlocked(db, venue.id, now, limit)));
   }
   return { venues: all.length, failures };
 }
@@ -166,14 +168,20 @@ async function expireGuests(db: Db, venueId: string, now: Date, limit: number): 
       .for("update", { skipLocked: true });
     const [{ total }] = await tx.select({ total: count() }).from(reservations).where(owned);
     if (visits.length < total) return 0;
-    const erased = await eraseReservations(tx, venueId, visits);
+    const erased = await eraseReservations(tx, venueId, visits, "retention");
+    // Read under the locks this step holds now: the merged guests were first read without one.
+    const family = await tx
+      .select({ id: guests.id, email: guests.email, phone: guests.phone, name: guests.name })
+      .from(guests)
+      .where(and(eq(guests.venueId, venueId), anyOf(guests.id, ids)));
+    await sealGuests(tx, venueId, family, "retention");
     await tx
       .update(guests)
       .set({ email: null, phone: null, name: "" })
       .where(and(eq(guests.venueId, venueId), anyOf(guests.id, ids)));
     await auditGuests(tx, venueId, ids, "expired", "retention");
-    await forgetMergeState(tx, venueId, ids);
-    await appendEvents(tx, venueId, erased);
+    await forgetMergeState(tx, venueId, ids, "retention");
+    await appendEvents(tx, venueId, erased.events);
     return roots.length;
   });
 }
@@ -206,7 +214,7 @@ async function expireUnlinkedReservations(
       .orderBy(reservations.endsAt, reservations.id)
       .limit(limit)
       .for("update", { skipLocked: true });
-    await appendEvents(tx, venueId, await eraseReservations(tx, venueId, due));
+    await appendEvents(tx, venueId, (await eraseReservations(tx, venueId, due, "retention")).events);
     return due.length;
   });
 }
@@ -217,7 +225,7 @@ async function expireWaitlist(db: Db, venueId: string, now: Date, limit: number)
   return db.transaction(async (tx) => {
     const cutoff = await lockedCutoff(tx, venueId, now);
     const due = await tx
-      .select({ id: waitlist.id })
+      .select(SEALED_WAITLIST)
       .from(waitlist)
       .where(
         and(
@@ -230,6 +238,7 @@ async function expireWaitlist(db: Db, venueId: string, now: Date, limit: number)
       .limit(limit)
       .for("update", { skipLocked: true });
     if (due.length === 0) return 0;
+    await sealWaitlist(tx, venueId, due, "retention");
     await tx.delete(waitlist).where(
       and(
         eq(waitlist.venueId, venueId),
@@ -251,13 +260,14 @@ async function expirePublicWaitlist(db: Db, venueId: string, tonight: string, li
   // Same shape as expireWaitlist: choose the ids, then delete exactly those.
   return db.transaction(async (tx) => {
     const due = await tx
-      .select({ id: waitlist.id })
+      .select(SEALED_WAITLIST)
       .from(waitlist)
       .where(and(eq(waitlist.venueId, venueId), eq(waitlist.source, "widget"), lt(waitlist.date, tonight)))
       .orderBy(waitlist.date, waitlist.id)
       .limit(limit)
       .for("update", { skipLocked: true });
     if (due.length === 0) return 0;
+    await sealWaitlist(tx, venueId, due, "retention");
     await tx.delete(waitlist).where(
       and(
         eq(waitlist.venueId, venueId),
@@ -276,13 +286,14 @@ async function expireBlocklist(db: Db, venueId: string, now: Date, limit: number
   return db.transaction(async (tx) => {
     const cutoff = await lockedCutoff(tx, venueId, now);
     const due = await tx
-      .select({ id: guestBlocklist.id })
+      .select()
       .from(guestBlocklist)
       .where(and(eq(guestBlocklist.venueId, venueId), lt(guestBlocklist.createdAt, cutoff)))
       .orderBy(guestBlocklist.createdAt, guestBlocklist.id)
       .limit(limit)
       .for("update", { skipLocked: true });
     if (due.length === 0) return 0;
+    await sealBlocklistEntries(tx, venueId, due, "retention");
     await tx.delete(guestBlocklist).where(
       and(
         eq(guestBlocklist.venueId, venueId),
@@ -310,6 +321,33 @@ async function expireMembershipAudit(db: Db, venueId: string, now: Date, limit: 
       inArray(
         membershipAudit.id,
         due.map((r) => r.id),
+      ),
+    );
+    return due.length;
+  });
+}
+
+/**
+ * Destroys the venue's sealed rows on the first run after their destroy date (C132), whatever `BLOCKING` says now.
+ * Same shape as expireWaitlist: choose the ids, then delete exactly those.
+ */
+async function destroyBlocked(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const due = await tx
+      .select({ id: blockedData.id })
+      .from(blockedData)
+      .where(and(eq(blockedData.venueId, venueId), lt(blockedData.destroyAfter, now)))
+      .orderBy(blockedData.destroyAfter, blockedData.id)
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    if (due.length === 0) return 0;
+    await tx.delete(blockedData).where(
+      and(
+        eq(blockedData.venueId, venueId),
+        anyOf(
+          blockedData.id,
+          due.map((r) => r.id),
+        ),
       ),
     );
     return due.length;

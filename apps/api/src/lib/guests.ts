@@ -3,6 +3,7 @@ import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSnapshot } from "../db/schema";
 import * as schema from "../db/schema";
+import { seal, type BlockedReason } from "./blocking";
 import { normalizeContact, venueCountry, type ContactKey } from "./contact";
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -361,18 +362,36 @@ export async function auditGuests(
     order by n`);
 }
 
-export async function forgetMergeState(tx: DbTx, venueId: string, guestIds: string[]): Promise<void> {
-  if (guestIds.length === 0) return;
-  await tx
-    .update(guestAudit)
-    .set({ priorState: null })
+/** Seals, then clears, the prior state of every merge about these guests, so no merge of theirs can be undone (C19). */
+export async function forgetMergeState(
+  tx: DbTx,
+  venueId: string,
+  guestIds: string[],
+  reason: BlockedReason,
+): Promise<Date | null> {
+  if (guestIds.length === 0) return null;
+  const entries = await tx
+    .select({ id: guestAudit.id, priorState: guestAudit.priorState })
+    .from(guestAudit)
     .where(
       and(
         eq(guestAudit.venueId, venueId),
         isNotNull(guestAudit.priorState),
         or(anyOf(guestAudit.guestId, guestIds), anyOf(guestAudit.targetGuestId, guestIds)),
       ),
-    );
+    )
+    .for("update");
+  if (entries.length === 0) return null;
+  const blockedUntil = await seal(
+    tx,
+    { venueId, subjectKind: "merge_state", reason },
+    entries.map((e) => ({ subjectId: String(e.id), values: e.priorState })),
+  );
+  await tx
+    .update(guestAudit)
+    .set({ priorState: null })
+    .where(and(eq(guestAudit.venueId, venueId), sql`${guestAudit.id} = any(${sql.param(entries.map((e) => e.id))}::bigint[])`));
+  return blockedUntil;
 }
 
 export async function movedAtMerge(tx: DbTx, venueId: string, absorbed: Guest[]): Promise<string[]> {

@@ -5,8 +5,10 @@ import { afterAll, expect, it, vi } from "vitest";
 
 // A production API without WIDGET_ADDRESS serves no widget file at all (ADR-0017, Q1), even with a build present.
 const saved = vi.hoisted(() => {
-  const before = { NODE_ENV: process.env.NODE_ENV, WIDGET_ADDRESS: process.env.WIDGET_ADDRESS };
+  const before = { NODE_ENV: process.env.NODE_ENV, WIDGET_ADDRESS: process.env.WIDGET_ADDRESS, BLOCKING: process.env.BLOCKING };
   process.env.NODE_ENV = "production";
+  // Production needs a blocking key or the switch off (C136); this test is about the widget.
+  process.env.BLOCKING = "off";
   delete process.env.WIDGET_ADDRESS;
   return before;
 });

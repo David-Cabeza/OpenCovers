@@ -132,25 +132,39 @@ export function openSealed(privateKey: KeyObject, subject: BlockedSubject, seale
   return JSON.parse(Buffer.concat([decipher.update(sealed.subarray(head)), decipher.final()]).toString("utf8"));
 }
 
+/** One subject's values to seal, in a group that shares its venue, kind and reason. */
+export interface SealItem {
+  subjectId: string;
+  values: unknown;
+}
+
 /**
- * Seals `values` in the caller's transaction and returns the destroy date: the transaction's time plus the venue's
- * `blockingYears` at that moment (C132). Null when blocking is off or in the demo, and nothing is written. A failure
- * throws, so the transaction that was about to clear the values rolls back.
+ * Seals each item in the caller's transaction, one row per subject in one statement, and returns the destroy date:
+ * the transaction's time plus the venue's `blockingYears` at that moment (C132). Null when blocking is off, in the
+ * demo, or with no items, and nothing is written. A failure throws, so the transaction that was about to clear the
+ * values rolls back.
  */
 export async function seal(
   tx: DbTx,
-  subject: BlockedSubject,
-  values: unknown,
+  group: Omit<BlockedSubject, "subjectId">,
+  items: SealItem[],
   settings: Blocking = blocking,
 ): Promise<Date | null> {
-  if (!settings.on) return null;
-  const sealed = sealValues(settings.key, subject, values);
+  if (!settings.on || items.length === 0) return null;
+  const ids = items.map(() => randomUUID());
+  const subjectIds = items.map((i) => i.subjectId);
+  const sealed = items.map((i) => sealValues(settings.key, { ...group, subjectId: i.subjectId }, i.values));
   const { rows } = await tx.execute<{ destroy_after: Date }>(sql`
     insert into blocked_data (id, venue_id, subject_kind, subject_id, reason, blocked_at, destroy_after, key_id, sealed)
-    select ${randomUUID()}, v.id, ${subject.subjectKind}, ${subject.subjectId}, ${subject.reason}, now(),
-      now() + make_interval(years => v.blocking_years), ${settings.key.id}, ${sealed}
-    from venues v where v.id = ${subject.venueId}
+    select s.id, v.id, ${group.subjectKind}, s.subject_id, ${group.reason}, now(),
+      now() + make_interval(years => v.blocking_years), ${settings.key.id}, s.sealed
+    from venues v,
+      unnest(${sql.param(ids)}::text[], ${sql.param(subjectIds)}::text[], ${sql.param(sealed)}::bytea[]) as s(id, subject_id, sealed)
+    where v.id = ${group.venueId}
     returning destroy_after`);
-  if (rows.length !== 1) throw new Error(`no venue ${subject.venueId} to seal for`);
+  if (rows.length !== items.length) throw new Error(`no venue ${group.venueId} to seal for`);
   return new Date(rows[0].destroy_after);
 }
+
+/** The later of two destroy dates, where null is "nothing sealed". */
+export const laterOf = (a: Date | null, b: Date | null): Date | null => (!a ? b : !b ? a : a > b ? a : b);

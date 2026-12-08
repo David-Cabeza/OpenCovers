@@ -30,7 +30,7 @@ async function book(venueId: string, key: string, time = "20:00") {
 async function erase(venueId: string, id: string) {
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(reservations).where(eq(reservations.id, id));
-    await appendEvents(tx, venueId, await eraseReservations(tx, venueId, [{ id, version: row.version }]));
+    await appendEvents(tx, venueId, (await eraseReservations(tx, venueId, [{ id, version: row.version }], "erasure")).events);
   });
 }
 
