@@ -284,3 +284,16 @@ A review of part 1 (#92) found this ADR and the code apart in six places. The co
 - **Refresh token reuse.** The Tokens section said the grant is revoked with an audit row, the amendment after part 1 said every token of the client for that person is deleted. The Tokens section now says what the plugin does, what part 2 adds, and that the plugin keeps its consent row.
 
 It also adds the `oauth_authorize` rate rule, and refuses `MCP_REMOTE=on` without HTTPS and a real secret, or with demo mode (Shape). Refusing demo mode can be undone: allowing it needs a decision on magic link sign-in and the consent screen.
+
+## Amendment 2026-12-08: authorization rules built ahead of part 2
+
+A review of the remote path found the plugin defaults that "Consent screen" says #67 overrides still active, and no membership check before authorization. A before hook on `/oauth2/authorize` and `/oauth2/consent` in `apps/api/src/lib/auth.ts` now applies these rules:
+
+- **Scope.** A request must name `opencovers:read` or `opencovers:write`, and nothing outside those and `offline_access`. A missing scope, or `offline_access` alone, fails with `invalid_scope`.
+- **Resource.** A request must name the canonical resource URI and no other. A missing or different `resource` fails with `invalid_target`.
+- **Consent every time.** `prompt=none` fails with `consent_required`, because the screen is never skipped. The hook adds `prompt=consent` to the browser's authorization request, so the plugin shows the screen although an earlier consent covers the scopes. The plugin's own consent and continue endpoints call the authorization endpoint again through the hooks; those calls keep their query, or the approved consent would return to the screen.
+- **Membership.** A signed-in account that is a member of no venue is refused: the authorization request with `access_denied`, the consent `POST` with `403` and `access_denied`. A request without a session still goes to sign-in first.
+
+An error goes to the client's `redirect_uri` only when the client is stored and the URI is one of its registered URIs, exactly. Otherwise it goes to the server's error page (RFC 6749 section 4.1.2.1), and no metadata document is fetched for a refused request.
+
+The test suite also runs Better Auth's Origin check, which the library skips under a test runner: `createAuth` takes `disableOriginCheck: false`, and the tests refuse a cross-origin consent `POST` and one with no `Origin` with `403`.

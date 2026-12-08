@@ -11,10 +11,11 @@ vi.hoisted(() => {
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { oauthAccessToken, oauthClient, oauthRefreshToken, user } from "../src/db/schema";
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, user, venueMemberships } from "../src/db/schema";
 import { demoSettings } from "../src/demo/settings";
 import { auth, createAuth, metadataFetcher } from "../src/lib/auth";
 import { MCP_SCOPES } from "../src/lib/mcp-remote";
+import { createVenue } from "../src/lib/venue";
 
 const ORIGIN = "http://localhost:3000";
 const ISSUER = `${ORIGIN}/api/auth`;
@@ -30,7 +31,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE TABLE oauth_access_token, oauth_refresh_token, oauth_consent, oauth_client_resource, oauth_client, account, session, verification, "user" RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE oauth_access_token, oauth_refresh_token, oauth_consent, oauth_client_resource, oauth_client, account, session, verification, "user", venue_memberships, venues RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -48,14 +49,21 @@ function pkce() {
 }
 
 let n = 0;
-async function staffCookie(): Promise<string> {
+/** A signed-up account. A staff account is a member of a venue: ADR-0014 refuses authorization to one with none. */
+async function staffCookie({ member = true } = {}): Promise<string> {
   n += 1;
   const res = await auth.api.signUpEmail({
     body: { name: "Staff", email: `oauth-${n}-${Date.now()}@example.com`, password: "password123" },
     asResponse: true,
   });
   if (!res.ok) throw new Error(`sign-up refused: ${await res.text()}`);
+  const { user: account } = await res.clone().json();
+  if (member) await createVenue(db, account.id, { name: `Venue ${n}` });
   return res.headers.get("set-cookie")!;
+}
+
+async function userIdOf(cookie: string): Promise<string> {
+  return (await auth.api.getSession({ headers: new Headers({ cookie }) }))!.user.id;
 }
 
 /** Gives the cookie's account the first-user mark, which makes it the instance owner. */
@@ -366,32 +374,70 @@ describe("ADR-0014 must verify", () => {
   );
 });
 
-describe("plugin defaults that ADR-0014 overrides in part 2", () => {
-  it("skips the consent screen when an earlier consent covers the scopes", async () => {
+describe("authorization rules ADR-0014 adds to the plugin", () => {
+  function errorOf(res: Response) {
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.get("location")!, ORIGIN);
+    return {
+      target: location.origin + location.pathname,
+      error: location.searchParams.get("error"),
+      code: location.searchParams.get("code"),
+      state: location.searchParams.get("state"),
+    };
+  }
+
+  function withParams(clientId: string, edit: (params: URLSearchParams) => void): string {
+    const url = new URL(authorizeUrl({ clientId, scope: "opencovers:read", challenge: pkce().challenge, method: "S256" }));
+    edit(url.searchParams);
+    return url.toString();
+  }
+
+  it("shows the consent screen again although an earlier consent covers the scopes", async () => {
     const cookie = await staffCookie();
     const clientId = await registerClient(cookie);
     await grantTokens(appHandler, cookie, clientId, "opencovers:read");
     const { challenge } = pkce();
     const again = await authorize(appHandler, cookie, { clientId, scope: "opencovers:read", challenge, method: "S256" });
-    expect(new URL(again.headers.get("location")!).searchParams.get("code")).toEqual(expect.any(String));
+    const location = new URL(again.headers.get("location")!, ORIGIN);
+    expect(location.pathname).toBe("/oauth/consent");
+    expect(location.searchParams.get("code")).toBeNull();
   });
 
-  it("accepts an authorization request without resource and issues a token with no audience", async () => {
+  it("refuses prompt=none with consent_required, also after an earlier consent", async () => {
     const cookie = await staffCookie();
     const clientId = await registerClient(cookie);
-    const { verifier, challenge } = pkce();
-    const url = new URL(authorizeUrl({ clientId, scope: "opencovers:read", challenge, method: "S256" }));
-    url.searchParams.delete("resource");
-    const res = await appHandler(new Request(url, { headers: { cookie } }));
-    const redirect = await approve(appHandler, cookie, res.headers.get("location")!);
-    const { body } = await token(appHandler, {
-      grant_type: "authorization_code",
-      code: redirect.searchParams.get("code")!,
-      code_verifier: verifier,
-      redirect_uri: REDIRECT,
-      client_id: clientId,
+    await grantTokens(appHandler, cookie, clientId, "opencovers:write offline_access");
+    const url = withParams(clientId, (p) => {
+      p.set("scope", "opencovers:write offline_access");
+      p.set("prompt", "none");
     });
-    expect((await accessRow(body.access_token)).resources).toBeNull();
+    const res = await appHandler(new Request(url, { headers: { cookie }, redirect: "manual" }));
+    expect(errorOf(res)).toEqual({ target: REDIRECT, error: "consent_required", code: null, state: "state-1" });
+  });
+
+  it("refuses an authorization request without scope with invalid_scope", async () => {
+    const cookie = await staffCookie();
+    const clientId = await registerClient(cookie);
+    const url = withParams(clientId, (p) => p.delete("scope"));
+    const res = await appHandler(new Request(url, { headers: { cookie }, redirect: "manual" }));
+    expect(errorOf(res)).toEqual({ target: REDIRECT, error: "invalid_scope", code: null, state: "state-1" });
+  });
+
+  it("refuses offline_access alone with invalid_scope, because it reaches no API", async () => {
+    const cookie = await staffCookie();
+    const clientId = await registerClient(cookie);
+    const res = await appHandler(
+      new Request(withParams(clientId, (p) => p.set("scope", "offline_access")), { headers: { cookie }, redirect: "manual" }),
+    );
+    expect(errorOf(res).error).toBe("invalid_scope");
+  });
+
+  it("refuses an authorization request without resource with invalid_target", async () => {
+    const cookie = await staffCookie();
+    const clientId = await registerClient(cookie);
+    const url = withParams(clientId, (p) => p.delete("resource"));
+    const res = await appHandler(new Request(url, { headers: { cookie }, redirect: "manual" }));
+    expect(errorOf(res)).toEqual({ target: REDIRECT, error: "invalid_target", code: null, state: "state-1" });
   });
 
   it("refuses a resource other than the MCP endpoint with invalid_target", async () => {
@@ -406,6 +452,115 @@ describe("plugin defaults that ADR-0014 overrides in part 2", () => {
       resource: "https://other.example.com/mcp",
     });
     expect(new URL(res.headers.get("location")!).searchParams.get("error")).toBe("invalid_target");
+  });
+
+  it("sends a refusal for an unregistered redirect URI to the error page, never to that URI", async () => {
+    const cookie = await staffCookie();
+    const clientId = await registerClient(cookie);
+    const url = withParams(clientId, (p) => {
+      p.delete("scope");
+      p.set("redirect_uri", "https://evil.example/callback");
+    });
+    const res = await appHandler(new Request(url, { headers: { cookie }, redirect: "manual" }));
+    expect(errorOf(res)).toMatchObject({ target: `${ISSUER}/error`, error: "invalid_scope", code: null });
+  });
+
+  it("refuses authorization to an account that is a member of no venue, with access_denied", async () => {
+    const owner = await staffCookie();
+    const clientId = await registerClient(owner);
+    const cookie = await staffCookie({ member: false });
+    const res = await authorize(appHandler, cookie, {
+      clientId,
+      scope: "opencovers:write offline_access",
+      challenge: pkce().challenge,
+      method: "S256",
+    });
+    expect(errorOf(res)).toEqual({ target: REDIRECT, error: "access_denied", code: null, state: "state-1" });
+    expect(await db.select().from(oauthConsent)).toEqual([]);
+  });
+
+  it("refuses consent from an account that lost its last membership after the screen was shown", async () => {
+    const cookie = await staffCookie();
+    const clientId = await registerClient(cookie);
+    const res = await authorize(appHandler, cookie, {
+      clientId,
+      scope: "opencovers:read",
+      challenge: pkce().challenge,
+      method: "S256",
+    });
+    const consentLocation = res.headers.get("location")!;
+    expect(new URL(consentLocation, ORIGIN).pathname).toBe("/oauth/consent");
+    await db.delete(venueMemberships).where(eq(venueMemberships.userId, await userIdOf(cookie)));
+    const consent = await appHandler(
+      new Request(`${ORIGIN}/api/auth/oauth2/consent`, {
+        method: "POST",
+        headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify({ accept: true, oauth_query: new URL(consentLocation, ORIGIN).search.slice(1) }),
+      }),
+    );
+    expect(consent.status).toBe(403);
+    expect((await consent.json()).error).toBe("access_denied");
+    expect(await db.select().from(oauthConsent)).toEqual([]);
+  });
+});
+
+describe("Better Auth's Origin check on the consent POST", () => {
+  // Better Auth skips the check under a test runner. This instance keeps it on, as production runs.
+  const checked = createAuth(demoSettings({}), { disableOriginCheck: false });
+  const checkedHandler: Handler = (request) => checked.handler(request);
+
+  async function consentQuery(cookie: string): Promise<string> {
+    const clientId = await registerClient(cookie);
+    const res = await authorize(checkedHandler, cookie, {
+      clientId,
+      scope: "opencovers:read",
+      challenge: pkce().challenge,
+      method: "S256",
+    });
+    return new URL(res.headers.get("location")!, ORIGIN).search.slice(1);
+  }
+
+  function consentPost(cookie: string, oauthQuery: string, origin?: string) {
+    return checkedHandler(
+      new Request(`${ORIGIN}/api/auth/oauth2/consent`, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", ...(origin ? { origin } : {}) },
+        body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
+      }),
+    );
+  }
+
+  it("refuses a cross-origin consent POST with 403 INVALID_ORIGIN", async () => {
+    const cookie = await staffCookie();
+    const res = await consentPost(cookie, await consentQuery(cookie), "https://evil.example");
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("INVALID_ORIGIN");
+    expect(await db.select().from(oauthConsent)).toEqual([]);
+  });
+
+  it("refuses a consent POST with no Origin header with 403", async () => {
+    const cookie = await staffCookie();
+    const res = await consentPost(cookie, await consentQuery(cookie));
+    expect(res.status).toBe(403);
+    expect(await db.select().from(oauthConsent)).toEqual([]);
+  });
+
+  it("accepts the same POST from the API's own origin", async () => {
+    const cookie = await staffCookie();
+    const res = await consentPost(cookie, await consentQuery(cookie), ORIGIN);
+    expect(res.status).toBe(200);
+    expect(new URL((await res.json()).url).searchParams.get("code")).toEqual(expect.any(String));
+  });
+
+  it("refuses a cross-origin email sign-in with 403", async () => {
+    const res = await checkedHandler(
+      new Request(`${ORIGIN}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { origin: "https://evil.example", "content-type": "application/json" },
+        body: JSON.stringify({ email: "nobody@example.com", password: "password123" }),
+      }),
+    );
+    expect(res.status).toBe(403);
   });
 });
 
