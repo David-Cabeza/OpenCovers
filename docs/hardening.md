@@ -135,7 +135,11 @@ Example nightly cron entry (adjust the path):
 0 3 * * * cd /srv/opencovers && docker compose -f compose.prod.yaml --env-file .env.prod exec -T db pg_dump -U opencovers -Fc opencovers > /var/backups/opencovers-$(date +\%F).dump
 ```
 
-Dumps hold guest data. Encrypt them and apply the same retention rules you apply to the database. Erasure and retention in the API do not reach into old dumps.
+Dumps hold guest data. Encrypt them, for example with `age` or `gpg` before they leave the machine, and delete each dump 30 days after it was taken. Erasure and retention in the API do not reach into old dumps, so the rotation is what bounds how long an erased value survives in a backup ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), decision 10). Sealed rows stay sealed inside a dump: the private key is not in it. A nightly job that keeps 30 days:
+
+```
+30 3 * * * find /var/backups -name 'opencovers-*.dump*' -mtime +30 -delete
+```
 
 Also back up `.env.prod` separately, in a password manager or secret store. Without `BETTER_AUTH_SECRET` the restored stack still works, but all sessions are invalid. Without `POSTGRES_PASSWORD` a fresh database must be initialized.
 
@@ -155,7 +159,41 @@ oc up -d
 
 The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
 
-## Updating
+A restore brings back every guest value that was erased after the dump was taken, in clear. Before the venue uses the restored instance:
+
+1. List the erasures made since the dump's date. Keep that list outside the database, in each venue's register of rights requests (date, venue id, guest id or contact), because the database that recorded them may be the one you lost.
+2. Run each of them again, in order, with `POST /v1/venues/{venueId}/erasure` or the MCP tool `reservation.erasure`, as they were first run. Each one seals what it clears again, with a new destroy date counted from this run, a few days later than the first.
+3. Let retention run (hourly, or restart the API). It expires and seals what passed the retention period since the dump.
+4. Write down in the venue's register that the restore happened and which erasures you replayed. Exports run with `blocked:export` since the dump lost their access rows with the database.
+
+Sealed copies made after the dump are gone with it. The values they held come back in clear and are sealed again by step 2.
+
+## Blocked data
+
+With `BLOCKING` on, erasure and retention seal what they clear and keep it for the venue's `blockingYears` ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), Spain's LOPDGDD art. 32). The server holds the public key only. [Blocking key](deploy.md#blocking-key) says how to make the pair with `openssl`. Without `openssl`, Node.js makes the same pair: it writes the private key to `blocking-private.pem` and prints the value of `BLOCKING_PUBLIC_KEY`, base64 of its DER SPKI encoding.
+
+```sh
+node -e 'const c=require("node:crypto"),k=c.generateKeyPairSync("x25519");require("node:fs").writeFileSync("blocking-private.pem",k.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});console.log(k.publicKey.export({type:"spki",format:"der"}).toString("base64"))'
+```
+
+To print the public value again from the private key: `openssl pkey -in blocking-private.pem -pubout -outform DER | base64 -w0`.
+
+### Keep the private key off the server
+
+- Make the pair on a machine you trust, put the private key in a password manager, and delete the file. Never copy it to the server, into `.env.prod`, into a dump or into the repository.
+- Give it to the person with the highest responsibility for the instance, and a second holder if losing it would be worse than one more person who can read it. Losing it makes the sealed data unreadable for good.
+- To change keys, make a new pair and set the new public value. Rows already sealed keep the old key's id and open only with the old private key, so keep the old one until the last of those rows reaches its destroy date. The API logs the id of the key in use at startup.
+
+### Open sealed data
+
+Only a court, the public prosecutor or a competent authority, such as the AEPD, may ask for blocked data, to answer for liabilities of the processing. On a hosted instance the operator runs the export for the venue, which is the controller. Run it with the request in hand:
+
+```sh
+oc exec -T api pnpm -s blocked:export -- --key-file - --venue VENUE_ID --reason "REQUEST REFERENCE" < blocking-private.pem > export.json
+```
+
+The key goes through standard input into the command's memory and is never written on the server. `--key-file PATH` reads a file instead, on a machine that reaches the database with `DATABASE_URL`. `--subject ID` narrows the export to one reservation, guest, waitlist entry or blocklist entry id. The command writes the opened rows as JSON to standard output and counts, kinds and ids to standard error. Each run that opens a row writes one row in `blocked_data_access` with the venue, the reason, the subject filter, the number of rows and the time, and no value. A run without a venue or a reason, or with a key that opens nothing, fails and records nothing. A row sealed with another key is named and skipped. `export.json` holds the guest values: hand it over by a protected channel and delete your copy.
+
 
 ```sh
 git pull
@@ -256,7 +294,8 @@ Close these before you serve real guests, or accept the risk knowingly.
 - [ ] `curl -I https://your-domain/` shows the headers listed under Security headers, and `curl https://your-domain/health` returns `{"ok":true,"service":"opencovers"}`.
 - [ ] `oc exec api printenv TRUST_PROXY` prints `true`, and 31 wrong sign-ins from one machine to `/api/auth/sign-in/email` end in `429` with a `Retry-After` header. Wait 15 minutes before you sign in yourself.
 - [ ] `SIGNUP` is `first-user` or `closed` (check `oc exec api printenv SIGNUP`), you registered your own account before publishing the address, you know how you will add staff, and you know which account is the owner who can create venues.
-- [ ] A backup ran, the dump left the machine, and you restored it on a spare machine.
+- [ ] A backup ran, the dump left the machine encrypted, dumps older than 30 days are deleted, and you restored one on a spare machine.
+- [ ] `BLOCKING_PUBLIC_KEY` is set, or `BLOCKING=off` where the law does not ask for blocking. The private key is in a password manager and on no server, and you ran `blocked:export` once against the spare machine. See [Blocked data](#blocked-data).
 - [ ] `WEBHOOK_ALLOW_INSECURE` is unset.
 - [ ] Each agent key has the lowest role it needs and a named `principal`.
 - [ ] The venue's retention period is set, and you have read every text the venue sends its guests. The venue answers for them, and the project's texts are provisional.

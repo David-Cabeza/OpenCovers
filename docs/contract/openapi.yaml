@@ -46,10 +46,9 @@ info:
     sealed copy is destroyed, in `blockedUntil`. The hosted demo, and an
     instance with `BLOCKING=off`, seal nothing. An instance that holds to
     this says `capabilities.acceptsBlockingYears` in `venue.getConfig`
-    (C97). Planned: an operator command with the private key opens a
-    sealed value, to answer a court or an authority (C135), and a change or
-    removal of a booking note or of `dietary` seals the old value too
-    (C131).
+    (C97). An operator command with the private key opens a sealed value,
+    to answer a court or an authority (C135). Planned: a change or removal
+    of a booking note or of `dietary` seals the old value too (C131).
 
     A reservation write that waits 5 seconds for another write of the venue
     gives up with 503 and the code `venue_busy`. Nothing was written, so
@@ -2204,9 +2203,9 @@ paths:
         copy until `blockedUntil` in the answer, the venue's `blockingYears`
         after the erasure. Then the retention job destroys it (C132). No
         route and no MCP tool returns a sealed value. Only an operator
-        command will open it, with the private key, a venue and a reason, to
+        command opens it, with the private key, a venue and a reason, to
         answer a court, the public prosecutor or a data protection authority
-        (C135, planned). If sealing fails, nothing is cleared and the call
+        (C135). If sealing fails, nothing is cleared and the call
         fails. The hosted demo and an instance with `BLOCKING=off` seal
         nothing, and `blockedUntil` is null there (C134, C136).
 
