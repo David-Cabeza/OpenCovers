@@ -19,6 +19,7 @@ import { dietaryEnabled, dietaryValuesHidden } from "./dietary";
 import { appendEvents, type NewEvent } from "./events";
 import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
+import { laterOf, seal, type BlockedReason } from "./blocking";
 import { normalizeContact, venueCountry } from "./contact";
 import { auditGuests, forgetMergeState, lockReservations, movedAtMerge } from "./guests";
 import {
@@ -44,7 +45,7 @@ export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
   /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.11.0",
+  contractVersion: "0.12.0",
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,
@@ -131,6 +132,8 @@ export interface ErasureResult {
   erasedGuests: number;
   erasedWaitlistEntries: number;
   blocklistEntriesKept: number;
+  /** When the sealed copy of what the erasure cleared is destroyed. Null when nothing was sealed (C129, C134, C136). */
+  blockedUntil: Date | null;
 }
 
 export async function createVenue(
@@ -448,7 +451,7 @@ export async function erase(
 ): Promise<ErasureResult> {
   const venue = (await db.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
   if (!venue || (!guestId && !principal)) {
-    return { erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0 };
+    return { erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null };
   }
   return db.transaction(async (tx) => {
     // Lock order, shared with the other writers: reservation rows (by id), then their links, then the waitlist
@@ -457,12 +460,12 @@ export async function erase(
     const first = await resolveTargets(tx, venue, venueId, guestId, principal, false);
     await lockReservations(tx, venueId, first.matches.map((m) => m.id));
     await deleteLinks(tx, venueId, first.matches.map((m) => m.id));
-    const erasedEarly = guestId
+    const early = guestId
       ? await deleteWaitlist(tx, venue, first.contact, [
           ...first.byGuest.flatMap((g) => [g.email, g.phone]),
           first.contactKey?.value ?? null,
         ])
-      : 0;
+      : { count: 0, blockedUntil: null };
     await lockChains(tx, venueId, first.byGuest);
     const { contact, contactKey, byGuest, matches } = await resolveTargets(
       tx,
@@ -491,31 +494,39 @@ export async function erase(
             .for("update")
         : [];
     const family = await withMerged(tx, venueId, linkedGuests);
-    const erasedEvents = await eraseReservations(tx, venueId, matches, origin);
+    const erased = await eraseReservations(tx, venueId, matches, "erasure", origin);
 
     const targets = guestId ? byGuest : await unreferenced(tx, venueId, family);
     const targetIds = targets.map((g) => g.id);
 
+    const guestsSealed = await sealGuests(tx, venueId, targets, "erasure");
     if (targetIds.length > 0) {
       await tx.delete(guests).where(and(eq(guests.venueId, venueId), anyOf(guests.id, targetIds)));
       await auditGuests(tx, venueId, targetIds, "erased", actor);
     }
-    await forgetMergeState(tx, venueId, targetIds);
+    const mergesSealed = await forgetMergeState(tx, venueId, targetIds, "erasure");
 
-    const erasedWaitlistEntries =
-      erasedEarly +
-      (guestId
-        ? await deleteWaitlist(tx, venue, contact, [
-            ...byGuest.flatMap((g) => [g.email, g.phone]),
-            contactKey?.value ?? null,
-          ])
-        : 0);
+    const late = guestId
+      ? await deleteWaitlist(tx, venue, contact, [
+          ...byGuest.flatMap((g) => [g.email, g.phone]),
+          contactKey?.value ?? null,
+        ])
+      : { count: 0, blockedUntil: null };
     const blocklistEntriesKept = await countBlocklistEntries(tx, venueId, [
       ...targets.flatMap(guestContactKeys),
       ...(contactKey ? [contactKey] : []),
     ]);
-    await appendEvents(tx, venueId, erasedEvents);
-    return { erasedReservations: matches.length, erasedGuests: targetIds.length, erasedWaitlistEntries, blocklistEntriesKept };
+    await appendEvents(tx, venueId, erased.events);
+    return {
+      erasedReservations: matches.length,
+      erasedGuests: targetIds.length,
+      erasedWaitlistEntries: early.count + late.count,
+      blocklistEntriesKept,
+      blockedUntil: [erased.blockedUntil, guestsSealed, mergesSealed, early.blockedUntil, late.blockedUntil].reduce(
+        laterOf,
+        null,
+      ),
+    };
   });
 }
 
@@ -577,16 +588,48 @@ async function resolveTargets(
   return { contact, contactKey, byGuest, matches };
 }
 
+/** The personal fields of a reservation, sealed whole when erasure or retention blanks it (ADR-0045, decision 6). */
+const SEALED_RESERVATION = {
+  id: reservations.id,
+  guestName: reservations.guestName,
+  guestContact: reservations.guestContact,
+  guestId: reservations.guestId,
+  guestLocale: reservations.guestLocale,
+  consent: reservations.consent,
+  consentRecordedAt: reservations.consentRecordedAt,
+  rating: reservations.rating,
+  ratingRecordedAt: reservations.ratingRecordedAt,
+  commentary: reservations.commentary,
+  dietary: reservations.dietary,
+  reconfirmation: reservations.reconfirmation,
+  reconfirmationRecordedAt: reservations.reconfirmationRecordedAt,
+  lateMinutes: reservations.lateMinutes,
+  lateReportedAt: reservations.lateReportedAt,
+  lateAcknowledgedAt: reservations.lateAcknowledgedAt,
+};
+
 /**
- * Blanks the reservations and writes their tombstones. It returns their `erased` events instead of writing them:
- * the caller appends them as its last statement, so the events lock is held only for that tail (lib/events.ts).
+ * Seals the reservations whole, then blanks them and writes their tombstones, all in the caller's transaction. It
+ * returns their `erased` events instead of writing them: the caller appends them as its last statement, so the events
+ * lock is held only for that tail (lib/events.ts). The caller holds the rows' locks.
  */
 export async function eraseReservations(
   tx: DbTx,
   venueId: string,
   rows: { id: string; version: number }[],
+  reason: BlockedReason,
   origin: Origin | null = null,
-): Promise<NewEvent[]> {
+): Promise<{ events: NewEvent[]; blockedUntil: Date | null }> {
+  if (rows.length === 0) return { events: [], blockedUntil: null };
+  const current = await tx
+    .select(SEALED_RESERVATION)
+    .from(reservations)
+    .where(and(eq(reservations.venueId, venueId), anyOf(reservations.id, rows.map((m) => m.id))));
+  const blockedUntil = await seal(
+    tx,
+    { venueId, subjectKind: "reservation", reason },
+    current.map(({ id, ...values }) => ({ subjectId: id, values })),
+  );
   await deleteLinks(tx, venueId, rows.map((m) => m.id));
   const erased: NewEvent[] = [];
   for (const m of rows) {
@@ -611,7 +654,42 @@ export async function eraseReservations(
     await tx.insert(tombstones).values({ reservationId: m.id, venueId, hash }).onConflictDoNothing();
     erased.push({ type: "erased", reservationId: m.id, version: m.version, tombstoneHash: hash, origin });
   }
-  return erased;
+  return { events: erased, blockedUntil };
+}
+
+/** Seals the email, phone and name of guest records that erasure deletes or retention clears. */
+export function sealGuests(
+  tx: DbTx,
+  venueId: string,
+  rows: Pick<Guest, "id" | "email" | "phone" | "name">[],
+  reason: BlockedReason,
+): Promise<Date | null> {
+  return seal(
+    tx,
+    { venueId, subjectKind: "guest", reason },
+    rows.map((g) => ({ subjectId: g.id, values: { email: g.email, phone: g.phone, name: g.name } })),
+  );
+}
+
+/** The personal fields of a waitlist entry, sealed when erasure or retention deletes it (C78). */
+export const SEALED_WAITLIST = {
+  id: waitlist.id,
+  guestName: waitlist.guestName,
+  guestContact: waitlist.guestContact,
+  consentAt: waitlist.consentAt,
+};
+
+export function sealWaitlist(
+  tx: DbTx,
+  venueId: string,
+  rows: { id: string; guestName: string; guestContact: string; consentAt: Date | null }[],
+  reason: BlockedReason,
+): Promise<Date | null> {
+  return seal(
+    tx,
+    { venueId, subjectKind: "waitlist", reason },
+    rows.map(({ id, ...values }) => ({ subjectId: id, values })),
+  );
 }
 
 type Guest = typeof guests.$inferSelect;
@@ -692,7 +770,7 @@ async function deleteWaitlist(
   venue: typeof venues.$inferSelect,
   contact: string | null,
   keys: (string | null)[],
-): Promise<number> {
+): Promise<{ count: number; blockedUntil: Date | null }> {
   const wanted = new Set(keys.filter((k): k is string => k !== null));
   const country = venueCountry(venue);
   const rows = await tx
@@ -702,14 +780,15 @@ async function deleteWaitlist(
   const ids = rows
     .filter((r) => r.guestContact === contact || wanted.has(normalizeContact(r.guestContact, country)?.value ?? ""))
     .map((r) => r.id);
-  if (ids.length === 0) return 0;
+  if (ids.length === 0) return { count: 0, blockedUntil: null };
   // Lock the entries before deleting them, the order a seat or a cancel of an entry takes.
-  await tx
-    .select({ id: waitlist.id })
+  const locked = await tx
+    .select(SEALED_WAITLIST)
     .from(waitlist)
     .where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)))
     .orderBy(waitlist.id)
     .for("update");
+  const blockedUntil = await sealWaitlist(tx, venue.id, locked, "erasure");
   await tx.delete(waitlist).where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)));
-  return ids.length;
+  return { count: ids.length, blockedUntil };
 }

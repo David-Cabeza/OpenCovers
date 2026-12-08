@@ -11,8 +11,10 @@ import {
   type BlocklistKey,
   type ContactKey,
 } from "./contact";
+import { seal, type BlockedReason } from "./blocking";
 import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-audit";
 import type { Db } from "./memberships";
+import type { DbTx } from "./venue";
 import { sandboxBlocklistMax } from "../demo/limits";
 
 export const BLOCKLIST_REASONS = ["no_show", "late_cancellation", "conduct", "other"] as const;
@@ -187,16 +189,33 @@ export async function listBlocklistEntries(
   };
 }
 
-export async function deleteBlocklistEntry(
-  db: Pick<Db, "delete">,
-  venueId: string,
-  id: string,
-): Promise<BlocklistEntry | null> {
-  const [entry] = await db
+/** Deletes the entry and seals it, with its hash, in the caller's transaction (C130). */
+export async function deleteBlocklistEntry(tx: DbTx, venueId: string, id: string): Promise<BlocklistEntry | null> {
+  const [entry] = await tx
     .delete(guestBlocklist)
     .where(and(eq(guestBlocklist.venueId, venueId), eq(guestBlocklist.id, id)))
-    .returning(ENTRY);
-  return entry ?? null;
+    .returning({ ...ENTRY, hash: guestBlocklist.hash });
+  if (!entry) return null;
+  await sealBlocklistEntries(tx, venueId, [entry], "erasure");
+  const { hash: _hash, ...kept } = entry;
+  return kept;
+}
+
+/** Seals what a removed or expired entry holds: its kind, keyed hash, reason, author and date. */
+export function sealBlocklistEntries(
+  tx: DbTx,
+  venueId: string,
+  rows: (BlocklistEntry & { hash: string })[],
+  reason: BlockedReason,
+): Promise<Date | null> {
+  return seal(
+    tx,
+    { venueId, subjectKind: "blocklist", reason },
+    rows.map((e) => ({
+      subjectId: e.id,
+      values: { kind: e.kind, keyId: e.keyId, hash: e.hash, reason: e.reason, createdBy: e.createdBy, createdAt: e.createdAt },
+    })),
+  );
 }
 
 /** Who an add or a lookup is about. A contact is the clear value as typed, and is dropped once hashed. */

@@ -109,7 +109,7 @@ When more than one reason holds, `logoUpload.unavailableReason` names the first 
 
 ## Blocking key
 
-Spain's LOPDGDD (art. 32) asks a controller to block erased data before it destroys it. With `BLOCKING` on, the default, the engine will seal the guest values that erasure and retention clear, in a table of the same database, and destroy them after the venue's `blockingYears`, 3 unless a venue admin sets 1 to 6 ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md)). The API holds only the public half of a key pair, so neither the server nor a dump opens what is sealed. Only an operator command with the private half will. The store, the key and the period are built. The sealing of erasure and retention and the command come in later steps of the ADR.
+Spain's LOPDGDD (art. 32) asks a controller to block erased data before it destroys it. With `BLOCKING` on, the default, the engine seals the guest values that erasure and retention clear, in a table of the same database, and the hourly retention job destroys them after the venue's `blockingYears`, 3 unless a venue admin sets 1 to 6 ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md)). The API holds only the public half of a key pair, so neither the server nor a dump opens what is sealed. Only an operator command with the private half will. That command, and the sealing of a changed booking note or `dietary`, come in later steps of the ADR.
 
 Make the pair on a machine you trust, not on the server:
 

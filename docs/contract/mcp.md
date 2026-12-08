@@ -41,7 +41,7 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 | `reservation.modify` | false | true | true | Overwrites fields and may release tables. A repeat with the same key changes nothing more. |
 | `reservation.cancel` | false | true | true | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
 | `reservation.status` | false | false | true | Moves the status forward, and the feed keeps the history. |
-| `reservation.erasure` | false | true | true | Removes personal data from every read, and no tool brings it back. Under ADR-0045 (planned) the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key, and a repeat erases nothing more. |
+| `reservation.erasure` | false | true | true | Removes personal data from every read, and no tool brings it back. Under ADR-0045 the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key, and a repeat erases nothing more. |
 | `waitlist.add` | false | false | true | Adds an entry. A repeat with the same key adds nothing and returns the list. |
 | `waitlist.seat` | false | false | true | Turns an entry into a booking. A repeat with the same key returns the same booking. |
 | `waitlist.cancel` | false | true | true | Removes an entry. A repeat with the same key changes nothing more. |
@@ -69,7 +69,7 @@ While a venue's `enabled` is false, `reservation.create`, `reservation.walk_in` 
 
 A tool error reads `API error <status>: <code>` followed by ` (retryable)` or ` (not retryable)`, taken from the `retryable` field of the HTTP error. See [errors.md](errors.md).
 
-Reservation writes and `waitlist.seat` return the reservation. `waitlist.add` and `waitlist.cancel` return the waiting entries. Erasure needs an `admin` key, and a key without it gets `forbidden`. It returns the counts of erased reservations, guest records, and waitlist entries, and `blocklistEntriesKept`, the guest blocklist entries that match the erased guests and stay in place. Reads never mutate.
+Reservation writes and `waitlist.seat` return the reservation. `waitlist.add` and `waitlist.cancel` return the waiting entries. Erasure needs an `admin` key, and a key without it gets `forbidden`. It returns the counts of erased reservations, guest records, and waitlist entries, `blocklistEntriesKept`, the guest blocklist entries that match the erased guests and stay in place, and `blockedUntil`, when the engine destroys the sealed copy of what it cleared, or null when it sealed nothing (ADR-0045, C129). No tool reads a sealed value. Reads never mutate.
 
 `reservation.create` fails with `booking_declined` (409, not retryable) when the guest's contact is on the venue's guest blocklist (ADR-0018). Tell the guest the venue cannot take the booking and to contact the venue directly. Do not retry with the same contact. `reservation.walk_in` and `waitlist.seat` are never declined.
 
