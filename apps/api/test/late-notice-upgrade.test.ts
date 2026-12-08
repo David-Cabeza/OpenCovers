@@ -69,7 +69,6 @@ describe("a database with reservations from before the late notice (C123)", () =
     await db.execute(sql`insert into venues (id, name, timezone, enabled) values ('old', 'Old', 'Europe/Madrid', true)`);
     await db.execute(sql`insert into services (venue_id, name, open_start, open_end) values ('old', 'all', '00:00', '24:00')`);
     await db.execute(sql`insert into tables (id, venue_id, name, seats) values ('t1', 'old', 't', 4), ('t2', 'old', 't', 4)`);
-    await addKey(db, "key-old", "old", ["old"], "write");
     const id = "11111111-1111-4111-8111-111111111111";
     await db.execute(
       sql`insert into reservations (id, venue_id, date, starts_at, ends_at, party_size, status, version) values (${id}, 'old', '2999-01-02', '2999-01-02T20:00:00Z', '2999-01-02T22:00:00Z', 2, 'booked', 1)`,
@@ -80,6 +79,8 @@ describe("a database with reservations from before the late notice (C123)", () =
     const before = (await db.execute(sql`select count(*)::int as n from reservations`)).rows[0];
 
     await migrateDb();
+    // Registered after the upgrade: the code that writes a key writes the columns of the latest schema.
+    await addKey(db, "key-old", "old", ["old"], "write");
 
     const rows = (await db.execute(sql`select late_minutes, late_reported_at, late_acknowledged_at, version, status from reservations`)).rows;
     expect(rows).toEqual([{ late_minutes: null, late_reported_at: null, late_acknowledged_at: null, version: 1, status: "booked" }]);
