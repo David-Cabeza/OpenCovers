@@ -184,7 +184,7 @@ What the code does provide:
 - Webhook targets are checked before delivery. Plain `http` and private addresses are rejected unless `WEBHOOK_ALLOW_INSECURE=true`. Never set that variable in production. The API logs a warning at startup when it is on.
 - Every write needs an idempotency key, so a retried request does not double-book.
 - The database rejects overlapping bookings with an exclusion constraint.
-- Retention runs hourly and blanks personal fields on records older than each venue's retention period.
+- Retention runs hourly and blanks personal fields on records older than each venue's retention period. A step that fails for one venue does not stop the other steps or the other venues: the API logs `retention step failed` with the venue id and the step, and no guest value, then a `retention finished with N failed steps` line, and the next run tries that step again. Search the log for both lines.
 
 ## Security headers
 

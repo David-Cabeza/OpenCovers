@@ -39,7 +39,12 @@ serve({ fetch: app.fetch, port }, (info) => {
 
 const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
 setInterval(() => {
-  runRetention(db).catch((err) => console.error("retention failed", loggable(err)));
+  runRetention(db)
+    .then(({ venues, failures }) => {
+      // Each failed step has its own log line; this one says the run left work for the next.
+      if (failures.length > 0) console.error(`retention finished with ${failures.length} failed steps over ${venues} venues`);
+    })
+    .catch((err) => console.error("retention failed", loggable(err)));
 }, RETENTION_INTERVAL_MS);
 
 const WEBHOOK_INTERVAL_MS = 5_000;

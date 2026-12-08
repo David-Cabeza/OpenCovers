@@ -2,6 +2,7 @@ import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or 
 import { guestAudit, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { appendEvents } from "./events";
 import { forgetMergeState } from "./guests";
+import { loggable } from "./loggable";
 import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
 import { deleteLapsedLinks } from "./self-service";
@@ -20,27 +21,63 @@ const DAY_MS = 86_400_000;
 /** The membership audit log is a security record: a shorter retention period never shortens it (C111). */
 const AUDIT_MIN_RETENTION_DAYS = 400;
 
+/** A retention step that threw. It names where the fault is and carries no guest value. */
+export interface RetentionFailure {
+  /** Null for the instance-wide steps that belong to no venue. */
+  venueId: string | null;
+  step: string;
+}
+
+export interface RetentionResult {
+  venues: number;
+  failures: RetentionFailure[];
+}
+
+/**
+ * One pass of retention over the instance. Each step of each venue runs in its own transactions and a step that throws
+ * is logged and counted, not raised: one venue whose step always fails must not keep the venues scanned after it, or
+ * its own other steps, past their retention period. A failed step is met again on the next run.
+ */
 export async function runRetention(
   db: Db,
   now = new Date(),
   batch: RetentionBatch = RETENTION_BATCH,
-): Promise<void> {
-  await deleteLapsedInvitations(db, now);
-  await deleteLapsedLinks(db, now);
+): Promise<RetentionResult> {
+  const failures: RetentionFailure[] = [];
+  const attempt = async (venueId: string | null, step: string, run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (err) {
+      failures.push({ venueId, step });
+      console.error("retention step failed", { venueId, step }, loggable(err));
+    }
+  };
+  await attempt(null, "invitations", () => deleteLapsedInvitations(db, now));
+  await attempt(null, "self-service links", () => deleteLapsedLinks(db, now));
   const all = await db
     .select({ id: venues.id, timezone: venues.timezone, dayChangeTime: venues.dayChangeTime })
-    .from(venues);
+    .from(venues)
+    .orderBy(venues.id);
   for (const venue of all) {
     // The prune writes the venue row, so it locks it for that from the start: two runs upgrading a share would deadlock.
-    await db.transaction(async (tx) => pruneEvents(tx, venue.id, await lockedCutoff(tx, venue.id, now, "no key update")));
-    await inBatches(batch, (limit) => expireGuests(db, venue.id, now, limit));
-    await inBatches(batch, (limit) => expireUnlinkedReservations(db, venue.id, now, limit));
-    await inBatches(batch, (limit) => expireWaitlist(db, venue.id, now, limit));
-    const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
-    await inBatches(batch, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
-    await inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, now, limit));
-    await inBatches(batch, (limit) => expireBlocklist(db, venue.id, now, limit));
+    await attempt(venue.id, "events", () =>
+      db.transaction(async (tx) => pruneEvents(tx, venue.id, await lockedCutoff(tx, venue.id, now, "no key update"))),
+    );
+    await attempt(venue.id, "guests", () => inBatches(batch, (limit) => expireGuests(db, venue.id, now, limit)));
+    await attempt(venue.id, "unlinked reservations", () =>
+      inBatches(batch, (limit) => expireUnlinkedReservations(db, venue.id, now, limit)),
+    );
+    await attempt(venue.id, "waitlist", () => inBatches(batch, (limit) => expireWaitlist(db, venue.id, now, limit)));
+    await attempt(venue.id, "public waitlist", () => {
+      const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
+      return inBatches(batch, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
+    });
+    await attempt(venue.id, "membership audit", () =>
+      inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, now, limit)),
+    );
+    await attempt(venue.id, "blocklist", () => inBatches(batch, (limit) => expireBlocklist(db, venue.id, now, limit)));
   }
+  return { venues: all.length, failures };
 }
 
 /**
