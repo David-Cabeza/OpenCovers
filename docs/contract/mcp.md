@@ -41,7 +41,7 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 | `reservation.modify` | false | true | true | Overwrites fields and may release tables. A repeat with the same key changes nothing more. |
 | `reservation.cancel` | false | true | true | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
 | `reservation.status` | false | false | true | Moves the status forward, and the feed keeps the history. |
-| `reservation.erasure` | false | true | true | Removes personal data for good. Takes no key, and a repeat erases nothing more. |
+| `reservation.erasure` | false | true | true | Removes personal data from every read, and no tool brings it back. Under ADR-0045 (planned) the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key, and a repeat erases nothing more. |
 | `waitlist.add` | false | false | true | Adds an entry. A repeat with the same key adds nothing and returns the list. |
 | `waitlist.seat` | false | false | true | Turns an entry into a booking. A repeat with the same key returns the same booking. |
 | `waitlist.cancel` | false | true | true | Removes an entry. A repeat with the same key changes nothing more. |

@@ -41,7 +41,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - The database enforces no-overlap (a GiST exclusion constraint). Application code does not.
 - Every write carries an idempotency key and produces a monotonic version.
 - A venue's data is isolated: a request for another venue returns not found.
-- Store the minimum guest data a booking needs. Erasure returns counts and keeps hashes, not personal values.
+- Store the minimum guest data a booking needs. Erasure returns counts, keeps hashes, and seals the erased values in a blocked store that only an operator command reads, for the blocking period (ADR-0045).
 - The contract and the conformance cases come before the implementation.
 
 ## Conventions

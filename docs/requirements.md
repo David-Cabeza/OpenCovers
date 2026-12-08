@@ -220,7 +220,7 @@ Status: partial. The engine and the contract are built and tested. The staff app
 
 Erasure runs by guest id or by principal, per venue. It deletes or nulls the personal fields and returns counts. Only an `admin` can call it.
 
-Acceptance: erasure returns the counts and the hashes the tombstones need, and no personal value remains for that guest.
+Acceptance: erasure returns the counts and the hashes the tombstones need, and no personal value of that guest remains readable. Under [ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C129, planned) the cleared values are sealed for the venue's blocking period, readable only by an operator command, and then destroyed.
 
 ### REQ-E2 Tombstones before deletion
 
@@ -232,7 +232,7 @@ Acceptance: a downstream consumer that missed the erasure can still learn, from 
 
 A guest record lasts the venue's retention period, `retentionDays` in the venue configuration, counted from its latest visit. The default is 400 days, and an admin sets it from 30 to 1095 days. None of these numbers is stated as a legal requirement: the venue chooses its period. Only the staff session of a venue admin changes it, never an API key, because a shorter period deletes data for good on the next retention run. Each change is recorded in the audit log of REQ-C8 with the old and the new value ([ADR-0037](adr/0037-a-venue-sets-how-long-it-keeps-guest-data.md)). After the period the engine clears the guest's email, phone, and name, and erases each reservation linked to it with the same tombstone and `erased` event as REQ-E1. Each visit keeps its date, party size, and status. A guest with a visit inside the period, or a future booking, stays. A reservation with no guest record, because its contact did not normalize or it had a name and no contact, expires by the same period, counted from its end time, and is erased the same way. One that is booked or seated and not yet over stays. Waitlist entries older than the period are deleted. The same setting bounds the event feed and the blocklist entries of REQ-G5, and never shortens the audit log below 400 days.
 
-Acceptance: conformance cases C18 and C111. After expiry no personal value of that guest remains in the venue. A second run changes nothing, and other venues are untouched. A key that sends another period gets `forbidden`, and once a save has raised it no retention step deletes by the old one.
+Acceptance: conformance cases C18 and C111. After expiry no personal value of that guest remains readable in the venue. Under ADR-0045 (C130, planned) retention seals what it clears for the blocking period, as erasure does. A second run changes nothing, and other venues are untouched. A key that sends another period gets `forbidden`, and once a save has raised it no retention step deletes by the old one.
 
 Status: partial. The engine, the contract and the setting are built and tested. The staff app has no field for it.
 
@@ -418,7 +418,7 @@ The conformance cases are the acceptance tests for the contract. The first set:
 - C2: replaying a create with the same idempotency key returns the original id, not a second booking.
 - C3: availability shows a free slot, then a create for that slot either fails with a defined conflict or assigns a different eligible table, and never double-books. A snapshot is not a hold.
 - C4: a modify bumps the version, and the confirmation is sent once for the new version when it carries party size or tables. A consent, rating, booking note, or reconfirmation only modify sends no email. The first three are allowed on attended reservations.
-- C5: erasure returns counts and leaves no personal value.
+- C5: erasure returns counts and leaves no personal value readable (sealed for the blocking period under ADR-0045).
 - C6: turning the engine on without a notice address fails, and clearing the address while on fails.
 - C26: a reservation without a table cannot be seated and fails with `table_required`. Staff assign a table with a modify first, and a taken table fails with `slot_taken`.
 - C28: an address that spends its budget of sign-in, sign-up, invitation or venue creation calls gets `429` with `rate_limited` and `Retry-After`, the same answer whatever the request names. Reads and `/health` pass. C27 is reserved for staff invitations.
