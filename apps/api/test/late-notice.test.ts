@@ -386,7 +386,7 @@ describe("the engine only stores the notice (C125)", () => {
   it("reports the capability and the contract version", async () => {
     const config = await call(VENUE, "GET", "/config", ADMIN);
     expect(config.body.capabilities.reportsGuestDelay).toBe(true);
-    expect(config.body.contractVersion).toBe("0.9.0");
+    expect(config.body.contractVersion).toBe("0.10.0");
   });
 
   it("holds no late field in the trace or the feed", async () => {

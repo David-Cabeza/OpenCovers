@@ -35,13 +35,13 @@ Each event is one `POST` with `Content-Type: application/json`:
 }
 ```
 
-`type` is one of `created`, `modified`, `cancelled`, `seated`, `attended`, `no_show`, or `erased`. An `erased` event also carries `tombstoneHash`. `id` is the feed's event id, as a string.
+`type` is one of `created`, `modified`, `cancelled`, `seated`, `attended`, `no_show`, or `erased`. An `erased` event also carries `tombstoneHash`. `id` is the feed's event id, as a string: the venue's own number for the event, which counts only that venue's events ([ADR-0044](../adr/0044-a-venue-numbers-its-own-events.md), C128). The numbers grow with each event of the venue and are not promised to be consecutive. An event written before contract `0.10.0` keeps the number it had, and a venue's numbers jump once at that upgrade.
 
 A `modified` event also carries `changed` ([ADR-0028](../adr/0028-move-a-reservation.md), C91): the names of the fields the write changed, from `date`, `time`, `service`, `partySize`, `zone` and `tables`, in that order, never their values. It is empty when only other fields changed, so it never says that `dietary` changed. A move of a booking to another date or time is one `modified` event, never a `cancelled` and a `created` (C83). An event written before the field has no `changed`, which means unknown: read the reservation. A receiver that does not know the field ignores it. The previous values are not in the payload. A caller reads them in the reservation's trace.
 
 Headers:
 
-- `OpenCovers-Event-Id`: the event id, the same as `id` in the body.
+- `OpenCovers-Event-Id`: the event id, the same as `id` in the body and the venue's own number.
 - `OpenCovers-Signature`: `t=<unix seconds>,v1=<hex>`.
 
 Any `2xx` response acknowledges the event. Anything else is a failure, including a redirect, a timeout after 5 seconds, and a refused connection. The engine does not follow redirects.
@@ -75,7 +75,7 @@ function verifyWebhook(secret, rawBody, signatureHeader, toleranceSeconds = 300)
 
 Events reach an endpoint strictly in id order. The engine sends the next event only after the previous one was acknowledged.
 
-When a delivery fails, the engine stops that endpoint. It never skips ahead. It retries the same event after `min(30s × 2^(failures − 1), 1h)`, so 30 seconds, then 1 minute, 2, 4, and so on up to one hour between attempts. `failures`, `lastError`, and `nextAttemptAt` in the listing show the state. A success resets `failures` to 0 and moves on to the next event. `lastError` keeps the most recent error until another one replaces it.
+When a delivery fails, the engine stops that endpoint. It never skips ahead. It retries the same event after `min(30s × 2^(failures − 1), 1h)`, so 30 seconds, then 1 minute, 2, 4, and so on up to one hour between attempts. `failures`, `lastError`, and `nextAttemptAt` in the listing show the state. The event numbers in `lastError` (`event 1042: HTTP 500`, or the range retention dropped) are the venue's numbers, the same as the body `id`. A success resets `failures` to 0 and moves on to the next event. `lastError` keeps the most recent error until another one replaces it.
 
 Endpoints are delivered independently. A slow or failing endpoint does not delay another one.
 
@@ -83,7 +83,7 @@ Within a venue, events commit in id order. A write takes a per-venue lock for it
 
 ## At-least-once
 
-Delivery is at least once. The same event can arrive more than once, for example when your receiver acknowledged it but the engine restarted before recording the acknowledgement. Deduplicate on the event id. Because events arrive in order, keeping the highest id you processed is enough.
+Delivery is at least once. The same event can arrive more than once, for example when your receiver acknowledged it but the engine restarted before recording the acknowledgement. Deduplicate on the event id. Because events arrive in order, keeping the highest id you processed is enough. Keep it per venue: two venues use the same numbers (C128). A highest id kept from before the upgrade to `0.10.0` stays valid, because every number the venue issues after the upgrade is higher than any number issued before it, and an endpoint registered before the upgrade gets, after it, the event it would have been sent next.
 
 ## Retention
 
