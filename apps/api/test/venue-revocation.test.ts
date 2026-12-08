@@ -276,7 +276,7 @@ describe("audit rows", () => {
     ).json();
     const [id, secret] = invitation.token.split(".");
     const res = await remove(admin, "v1", victim.id);
-    expect((await res.json()).revoked).toEqual({ keys: 1, sessions: 1, webhooksFlagged: 1 });
+    expect((await res.json()).revoked).toEqual({ keys: 1, sessions: 1, webhooksFlagged: 1, invitations: 0 });
 
     const rows = await auditRows("v1");
     expect(rows.map((r) => r.action)).toEqual(["invited", "member_removed"]);

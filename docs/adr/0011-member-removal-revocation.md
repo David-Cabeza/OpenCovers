@@ -92,3 +92,13 @@ No new error code.
 - **Add a details column to `membership_audit` for the counts.** Rejected for now. ADR-0010 chose id-only rows, and the response already carries the counts.
 - **A second audit table.** Rejected. It would duplicate ADR-0010.
 - **Restrict the audit read to sessions.** Rejected. It holds no emails or names, and `adminOnly` is the convention.
+
+## Amendment 2026-12-07: invitations the person issued
+
+An admin can create an invitation, of any role, and keep its token. Before this amendment a removal did not touch the `invitations` table, so a pending invitation the removed person issued stayed redeemable until it expired (at most 336 hours), and redeeming it gave them a membership in the venue again. That is a working credential left behind, which the first decision driver rules out.
+
+`removeMember` now does a fourth thing in the same transaction: it sets `revoked_at` on every invitation of the venue whose `invited_by` is the removed person and that is not redeemed, not revoked and not expired. This is what an admin revoking the invitation does, and each one writes the same `invite_revoked` row to `membership_audit`, with the remover as actor. A redemption of one of them then fails with `invalid_invitation`. The response's `revoked` gains the count `invitations`. Invitations issued by others, redeemed ones, and ones the person issued in another venue are untouched. If any step fails, the removal rolls back as before. [ADR-0016](0016-member-roles-and-creator-transfer.md) applies the same rule to a role change that takes `admin` away.
+
+Revoking was chosen over a check at redemption that the inviter is still an admin. A check would leave the invitation listed as pending while it no longer works and would write nothing to the audit log. Revoked invitations show as `revoked` in the list, where an admin can see them and issue new ones.
+
+**Accepted.** `invitations.invited_by` is `on delete set null`. An invitation whose inviter account was deleted, which nothing in the product does, has no inviter, and no removal reaches it. An admin revokes it by hand. Removals made before this amendment are not replayed: a pending invitation they left expires within 336 hours of its creation, or an admin revokes it.

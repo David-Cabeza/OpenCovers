@@ -203,7 +203,7 @@ describe("remove", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       member: { userId: victim.id, role: "write" },
-      revoked: { keys: 0, sessions: 1, webhooksFlagged: 0 },
+      revoked: { keys: 0, sessions: 1, webhooksFlagged: 0, invitations: 0 },
     });
     const { members } = await (await list(admin, "v1")).json();
     expect(members.map((m: { userId: string }) => m.userId)).toEqual([admin.id]);
