@@ -189,6 +189,17 @@ describe("Venue logo", () => {
     expect(within(box).queryByTestId("logo-file")).not.toBeInTheDocument();
   });
 
+  it("points an older demo without a logo to the reset", async () => {
+    setup({ logo: null, limits: { ...LIMITS, uploadAvailable: false, unavailableReason: "demo", reportContact: null } });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    const box = await section();
+
+    expect(
+      await within(box).findByText("The demo does not take logo uploads. Use Reset my demo to see the sample logo."),
+    ).toBeInTheDocument();
+    expect(within(box).queryByText(/It shows the logo of its template/)).not.toBeInTheDocument();
+  });
+
   it("names what the server operator must set when the instance takes no upload", async () => {
     setup({ limits: { ...LIMITS, uploadAvailable: false, unavailableReason: "no_report_contact", reportContact: null } });
     renderWithApp(<OnlineBookingCard venueId="v1" />);
