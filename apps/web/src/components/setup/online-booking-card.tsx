@@ -58,6 +58,7 @@ import {
   type ThemeForm,
 } from "@/lib/online-booking";
 import { setSectionParam } from "@/lib/settings-section";
+import { VenueLogoSection } from "./venue-logo";
 import { refusesOutsideBookings } from "@/lib/venue-config";
 import { WEEKDAYS } from "@/lib/weekdays";
 
@@ -144,8 +145,11 @@ function ThemePreview({
   radiusText,
   font,
   label,
+  uploadedLogo = false,
 }: {
   theme: ThemeForm;
+  /** The venue uploaded a logo, which the widget shows whatever the logo address says. */
+  uploadedLogo?: boolean;
   colors?: ThemeForm["colors"];
   /** Overrides the corner radius, as text. Empty or absent keeps the theme's. */
   radiusText?: string;
@@ -163,7 +167,7 @@ function ThemePreview({
       className="space-y-3 border p-4 text-sm"
       style={{ background: c.background, color: c.text, fontFamily: FONT_STACKS[font ?? theme.font], borderColor: c.border, borderRadius: radius }}
     >
-      {isLogoUrl(theme.logoUrl.trim()) && (
+      {(uploadedLogo || isLogoUrl(theme.logoUrl.trim())) && (
         <div className="flex h-8 w-20 items-center justify-center border border-dashed text-xs" style={{ borderColor: c.border, color: c.muted }}>
           {t("onlinebooking.preview.logo")}
         </div>
@@ -242,7 +246,8 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const venueOff = refusesOutsideBookings(config.data);
   const services = serviceData?.services ?? [];
   const serviceNames = services.map((s) => s.name);
-  const venueName = venueData?.venues.find((v) => v.id === venueId)?.name;
+  const venue = venueData?.venues.find((v) => v.id === venueId);
+  const venueName = venue?.name;
   const [form, setForm] = useState<OnlineBookingForm | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [incomplete, setIncomplete] = useState(false);
@@ -253,11 +258,11 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const [lowContrastDark, setLowContrastDark] = useState<number | null>(null);
 
   // Reset the form only when the saved server value changes, so a refetch that returns the same
-  // settings does not wipe edits that are not saved yet.
+  // settings does not wipe edits that are not saved yet. The logo is not part of the form, so its upload does not either.
   const savedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!data) return;
-    const next = JSON.stringify(data);
+    const next = JSON.stringify({ ...data, logo: undefined, logoUpload: undefined });
     if (next === savedKey.current) return;
     savedKey.current = next;
     setForm(toForm(data));
@@ -845,6 +850,14 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                       </select>
                     </div>
                   </div>
+                  {data.logoUpload && (
+                    <VenueLogoSection
+                      venueId={venueId}
+                      logo={data.logo ?? null}
+                      limits={data.logoUpload}
+                      role={venue?.role}
+                    />
+                  )}
                   <div className="space-y-2">
                     <Label htmlFor="ob-logo">{t("onlinebooking.logo.label")}</Label>
                     <Input
@@ -871,10 +884,11 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                   </Button>
                 </div>
                 <div className="space-y-3 sm:sticky sm:top-36 sm:self-start">
-                  <ThemePreview theme={form.theme} />
+                  <ThemePreview theme={form.theme} uploadedLogo={!!data.logo} />
                   {form.theme.darkColors && (
                     <ThemePreview
                       theme={form.theme}
+                      uploadedLogo={!!data.logo}
                       colors={form.theme.darkColors}
                       radiusText={form.theme.darkRadius}
                       font={form.theme.darkFont || undefined}

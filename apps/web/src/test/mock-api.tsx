@@ -43,7 +43,8 @@ export function mockApi(given: Record<string, Handler>) {
     const req: RecordedRequest = {
       method,
       path,
-      body: raw ? JSON.parse(raw) : undefined,
+      // A JSON body parsed, any other (a logo upload sends the file) as it was sent.
+      body: raw ? JSON.parse(raw) : (init?.body ?? undefined),
       headers: (init?.headers ?? {}) as Record<string, string>,
     };
     requests.push(req);
