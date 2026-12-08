@@ -42,10 +42,12 @@ export interface NewEvent {
 }
 
 /**
- * The only way to write events. Event ids come from one sequence and a row is visible only at commit, so without
- * this lock a later id of a venue could commit while an earlier one is still pending, and a cursor reader would
- * pass the earlier one for good (C11). The per-venue lock, held to commit, makes a venue's commit order its id
- * order: the next writer takes its ids only after the previous one committed (ADR-0026).
+ * The only way to write events, and the only writer of the venue's `events` counter in `venue_sequences`. A row is
+ * visible only at commit, so without this lock a later number of a venue could commit while an earlier one is still
+ * pending, and a cursor reader would pass the earlier one for good (C11). The per-venue lock, held to commit, makes a
+ * venue's commit order its number order: the next writer takes its numbers only after the previous one committed
+ * (ADR-0026). The numbers count only this venue's events (ADR-0044): the counter row moves forward by the rows
+ * written, under the lock, so its row lock never waits, and a rollback gives the numbers back.
  *
  * Lock order: this lock is the last one a write takes, after the idempotency key, guest-day, online-open, the
  * planner, the reservation, link, waitlist and guest rows, and overbooking. Call it as the last statement of the
@@ -56,6 +58,11 @@ export interface NewEvent {
 export async function appendEvents(tx: DbTx, venueId: string, rows: NewEvent[]): Promise<void> {
   if (rows.length === 0) return;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`events:${venueId}`}, 0))`);
+  const counted = await tx.execute<{ last_value: string }>(sql`
+    insert into venue_sequences (venue_id, name, last_value) values (${venueId}, 'events', ${rows.length})
+    on conflict (venue_id, name) do update set last_value = venue_sequences.last_value + ${rows.length}
+    returning last_value`);
+  const first = Number(counted.rows[0].last_value) - rows.length;
   // One statement for any count: a multi-row VALUES would hit the 65,535 bind parameter limit on a large erasure.
   const payload = JSON.stringify(
     rows.map((r) => ({
@@ -68,8 +75,8 @@ export async function appendEvents(tx: DbTx, venueId: string, rows: NewEvent[]):
     })),
   );
   await tx.execute(sql`
-    insert into events (venue_id, type, reservation_id, version, tombstone_hash, placement, channel, actor)
-    select ${venueId}, e->>'type', e->>'reservation_id', (e->>'version')::int, e->>'tombstone_hash',
+    insert into events (venue_id, seq, type, reservation_id, version, tombstone_hash, placement, channel, actor)
+    select ${venueId}, ${first}::bigint + n, e->>'type', e->>'reservation_id', (e->>'version')::int, e->>'tombstone_hash',
       nullif(e->'placement', 'null'::jsonb), e->>'channel', e->>'actor'
     from jsonb_array_elements(${payload}::jsonb) with ordinality as rows(e, n)
     order by n`);

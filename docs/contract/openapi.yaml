@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -102,6 +102,15 @@ info:
     widget and the emails, and the operator's removal (C117 to C122). The notice, its acknowledgement
     and the MCP part (C123 to C126) are built from `0.8.0`, and an engine says so in
     `capabilities.reportsGuestDelay`.
+
+    From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
+    event's `id`, the number in the events cursor, the webhook body `id`
+    and `OpenCovers-Event-Id`, the numbers in a webhook's `lastError` and
+    a trace entry's `eventId` count only that venue's writes. The shapes do
+    not change. Every event written before the upgrade keeps its number, and
+    a venue's numbers jump once at the upgrade, to where the instance's
+    counter stood. A cursor or a remembered highest id from before the
+    upgrade keeps working.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
     `/w/logo/{publicId}/{file}` and `/r`, which are served at the root of the widget origin.
@@ -2033,6 +2042,12 @@ paths:
         - name: cursor
           in: query
           required: false
+          description: |
+            The `nextCursor` of the previous page, opaque to the client. It
+            belongs to one venue: a cursor of another venue, or a malformed
+            one, fails with `invalid_request`. The position it holds counts
+            only this venue's events (C128), and a cursor issued before
+            `0.10.0` keeps working.
           schema: { type: string }
         - name: limit
           in: query
@@ -5359,7 +5374,12 @@ components:
       properties:
         id:
           type: string
-          description: Stable and monotonic within a venue.
+          description: |
+            The venue's number for the event: stable, and growing with each
+            event of this venue only. Another venue's writes change no id of
+            this one (C11, C128). Numbers are not promised to be consecutive:
+            events written before `0.10.0` keep their numbers, gaps included,
+            and a venue's numbers jump once at that upgrade.
         type:
           type: string
           enum: [created, modified, cancelled, seated, attended, no_show, erased]
@@ -5401,7 +5421,7 @@ components:
       properties:
         eventId:
           type: string
-          description: The id of the event in the feed.
+          description: The venue's number for the event, the same as its `id` in the feed (C65, C128).
         type:
           type: string
           enum: [created, modified, cancelled, seated, attended, no_show, erased]
@@ -5772,7 +5792,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.9.0"
+          example: "0.10.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than

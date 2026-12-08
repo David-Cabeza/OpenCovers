@@ -10,6 +10,7 @@ export const VENUE_TABLES_IN_DELETE_ORDER = [
   "table_allocations",
   "sent_emails",
   "events",
+  "venue_sequences",
   "tombstones",
   "idempotency_keys",
   "guest_audit",

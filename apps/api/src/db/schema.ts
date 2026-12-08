@@ -280,8 +280,11 @@ export const idempotencyKeys = pgTable(
 export const events = pgTable(
   "events",
   {
+    // The primary key only, never returned (ADR-0044): `seq` is the event's public id.
     id: bigserial("id", { mode: "number" }).primaryKey(),
     venueId: text("venue_id").notNull(),
+    // The venue's own number for the event, handed out by `appendEvents` from `venue_sequences` (ADR-0044).
+    seq: bigint("seq", { mode: "number" }).notNull(),
     type: text("type").notNull(),
     reservationId: text("reservation_id").notNull(),
     version: integer("version").notNull(),
@@ -297,7 +300,28 @@ export const events = pgTable(
   },
   (t) => [
     index("idx_events_venue_occurred").on(t.venueId, t.occurredAt),
+    uniqueIndex("uq_events_venue_seq").on(t.venueId, t.seq),
     check("events_channel", sql`${t.channel} IS NULL OR ${t.channel} IN ('widget', 'staff', 'api', 'mcp')`),
+  ],
+);
+
+/**
+ * The last number a venue handed out in each of its series (ADR-0044). Only `appendEvents` writes the `events` row.
+ * Never pruned, so a venue never reuses a number after retention deletes its events. The demo purge deletes it with
+ * the sandbox's events (demo/purge.ts).
+ */
+export const venueSequences = pgTable(
+  "venue_sequences",
+  {
+    // No foreign key, as on `events.venue_id`: the counter lives exactly as long as the venue's events. A row that
+    // went while events remained would restart the numbers at 1 and collide with them.
+    venueId: text("venue_id").notNull(),
+    name: text("name").notNull(),
+    lastValue: bigint("last_value", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.venueId, t.name] }),
+    check("venue_sequences_name", sql`${t.name} IN ('events', 'audit')`),
   ],
 );
 

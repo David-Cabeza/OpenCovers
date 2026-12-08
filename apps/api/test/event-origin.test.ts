@@ -12,6 +12,7 @@ import { migrateDb } from "../src/db/migrate";
 import { events, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
+import { appendEvents } from "../src/lib/events";
 import { addMembership } from "../src/lib/memberships";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { findLink } from "../src/lib/self-service";
@@ -235,7 +236,7 @@ describe("the public channel", () => {
 
 describe("rows without an origin", () => {
   it("stay null, and the events feed does not change shape", async () => {
-    await db.insert(events).values({ venueId: VENUE, type: "created", reservationId: "legacy", version: 1 });
+    await db.transaction((tx) => appendEvents(tx, VENUE, [{ type: "created", reservationId: "legacy", version: 1 }]));
     expect(await trail("legacy")).toEqual([{ type: "created", channel: null, actor: null }]);
     const feed = await send({ apikey: "origin-admin" }, "GET", "/events?cursor=");
     expect(feed.status).toBe(200);
@@ -247,7 +248,7 @@ describe("rows without an origin", () => {
 
   it("refuse a channel outside the closed set", async () => {
     await expect(
-      db.insert(events).values({ venueId: VENUE, type: "created", reservationId: "bad", version: 1, channel: "carrier-pigeon" }),
+      db.insert(events).values({ venueId: VENUE, type: "created", reservationId: "bad", version: 1, seq: 1_000_000, channel: "carrier-pigeon" }),
     ).rejects.toThrow();
   });
 });

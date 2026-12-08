@@ -22,7 +22,7 @@ const config = challengeConfigFromEnv();
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
-    sql`TRUNCATE TABLE account, session, verification, "user", venue_memberships, events, tombstones, idempotency_keys, table_allocations, reservations, guests, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE account, session, verification, "user", venue_memberships, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, guests, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -256,5 +256,42 @@ describe("C65 each entry's persisted origin", () => {
       ["created", "api", null, false],
       ["modified", null, null, false],
     ]);
+  });
+});
+
+describe("C128 a venue's numbers do not count other venues", () => {
+  it("gives two venues writing in turn each the ids 1 to n in its traces and its feed", async () => {
+    const cookie = await signUp("trace-seq@example.com");
+    const a = await makeVenue(cookie);
+    const b = await makeVenue(cookie);
+    await addKey(db, "seq-key", "seq-1", [a, b], "write");
+    const h = { apikey: "seq-key" };
+    const ids: Record<string, string> = {};
+    for (const venueId of [a, b]) {
+      const created = await write(venueId, "/reservations", h, `seq-create-${venueId}`, {
+        date: DATE, time: "20:00", partySize: 2, guest: { name: "Ana" },
+      });
+      ids[venueId] = (await created.json()).id;
+    }
+    for (const step of ["modify", "cancel"]) {
+      for (const venueId of [a, b]) {
+        const body = step === "modify" ? { partySize: 3 } : {};
+        await write(venueId, `/reservations/${ids[venueId]}/${step}`, h, `seq-${step}-${venueId}`, body);
+      }
+    }
+
+    for (const venueId of [a, b]) {
+      const entries = (await (await trace(venueId, ids[venueId], h)).json()).entries;
+      expect(entries.map((e: any) => [e.eventId, e.type])).toEqual([
+        ["1", "created"],
+        ["2", "modified"],
+        ["3", "cancelled"],
+      ]);
+      const feed = await (await app.request(`/v1/venues/${venueId}/events`, { headers: h })).json();
+      expect(feed.events.map((e: any) => e.id)).toEqual(["1", "2", "3"]);
+      expect(feed.nextCursor).toBe(`${venueId}:3`);
+      const after = await (await app.request(`/v1/venues/${venueId}/events?cursor=${venueId}:1`, { headers: h })).json();
+      expect(after.events.map((e: any) => e.id)).toEqual(["2", "3"]);
+    }
   });
 });

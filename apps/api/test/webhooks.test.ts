@@ -131,7 +131,7 @@ function deferred() {
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
-    sql`TRUNCATE TABLE webhook_endpoints, sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE webhook_endpoints, sent_emails, waitlist, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -335,6 +335,41 @@ describe("webhook ordering and retries", () => {
     const state = await stateOf(venueId, hook.id);
     expect(state.failures).toBe(0);
     expect(state.lastError).toContain(`up to ${pruned[1]} expired`);
+  });
+});
+
+describe("C128 a venue's numbers in its deliveries", () => {
+  it("sends each of two venues writing in turn the ids 1 to n, and names the venue's number in lastError", async () => {
+    const { receiver, policy, deps } = setup();
+    const first = await seedVenue();
+    const second = await seedVenue();
+    const hookA = await register(first, "https://a.example/hook", policy);
+    const hookB = await register(second, "https://b.example/hook", policy);
+    receiver.respond = (r) => (r.url.href === hookB.url && r.eventId === "2" ? 500 : 200);
+    for (let i = 0; i < 3; i++) {
+      await book(first);
+      await book(second);
+    }
+
+    await runWebhookDeliveries(db, deps);
+
+    expect(receiver.idsFor(hookA.url)).toEqual(["1", "2", "3"]);
+    expect(receiver.requests.filter((r) => r.url.href === hookA.url).map((r) => r.payload.id)).toEqual(["1", "2", "3"]);
+    expect(receiver.idsFor(hookB.url)).toEqual(["1", "2"]);
+    expect((await stateOf(second, hookB.id)).lastError).toBe("event 2: HTTP 500");
+  });
+
+  it("starts a new endpoint after the venue's last number, also when retention pruned every event", async () => {
+    const { receiver, policy, deps } = setup();
+    const venueId = await seedVenue();
+    await book(venueId, 2);
+    await pruneEvents(db, venueId, new Date(Date.now() + 86_400_000));
+    const hook = await register(venueId, "https://a.example/hook", policy);
+    await book(venueId, 1);
+
+    await runWebhookDeliveries(db, deps);
+
+    expect(receiver.idsFor(hook.url)).toEqual(["3"]);
   });
 });
 

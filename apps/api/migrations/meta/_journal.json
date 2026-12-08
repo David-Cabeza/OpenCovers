@@ -428,6 +428,13 @@
       "when": 1796600509373,
       "tag": "0060_venue_logos",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796737880445,
+      "tag": "0061_venue_event_seq",
+      "breakpoints": true
     }
   ]
 }

@@ -86,7 +86,7 @@ export async function getReservationTrace(
     .select()
     .from(events)
     .where(and(eq(events.venueId, venueId), eq(events.reservationId, reservationId)))
-    .orderBy(events.id);
+    .orderBy(events.seq);
   const keys = await db
     .select()
     .from(idempotencyKeys)
@@ -113,7 +113,7 @@ export async function getReservationTrace(
   return {
     reservationId,
     entries: rows.map((e) => ({
-      eventId: String(e.id),
+      eventId: String(e.seq),
       type: e.type,
       version: e.version,
       occurredAt: e.occurredAt.toISOString(),
