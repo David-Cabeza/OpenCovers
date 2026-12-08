@@ -44,7 +44,7 @@ export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
   /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.10.0",
+  contractVersion: "0.11.0",
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,

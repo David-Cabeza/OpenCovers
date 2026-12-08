@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.10.0
+  version: 0.11.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -111,6 +111,13 @@ info:
     a venue's numbers jump once at the upgrade, to where the instance's
     counter stood. A cursor or a remembered highest id from before the
     upgrade keeps working.
+
+    From `0.11.0` a venue numbers its own membership audit entries too
+    (ADR-0044, C32, C128): an audit entry's `id` and the number in the
+    audit cursor count only that venue's entries. The shapes do not
+    change. Every entry written before the upgrade keeps its number, a
+    venue's numbers jump once at the upgrade, and an audit cursor from
+    before it keeps working.
 
     Paths are relative to `/v1`, except `/w/embed.js`, `/w/{bookingKey}`,
     `/w/logo/{publicId}/{file}` and `/r`, which are served at the root of the widget origin.
@@ -2729,6 +2736,12 @@ paths:
         - name: cursor
           in: query
           required: false
+          description: |
+            The `nextCursor` of the previous page, opaque to the client. It
+            belongs to one venue: a cursor of another venue, or a malformed
+            one, fails with `invalid_request`. The position it holds counts
+            only this venue's audit entries (C32, C128), and a cursor issued
+            before `0.11.0` keeps working.
           schema: { type: string }
         - name: limit
           in: query
@@ -5495,7 +5508,14 @@ components:
       type: object
       required: [id, action, actorUserId, targetUserId, invitationId, role, blocklistEntryId, retentionDaysFrom, retentionDaysTo, occurredAt]
       properties:
-        id: { type: string }
+        id:
+          type: string
+          description: |
+            The venue's number for the entry: stable, and growing with each
+            audit entry of this venue only. Another venue's entries change no
+            id of this one (C32, C128). Numbers are not promised to be
+            consecutive: entries written before `0.11.0` keep their numbers,
+            gaps included, and a venue's numbers jump once at that upgrade.
         action:
           type: string
           enum:
@@ -5792,7 +5812,7 @@ components:
         contractVersion:
           type: string
           readOnly: true
-          example: "0.10.0"
+          example: "0.11.0"
           description: |
             The `info.version` of this document that the instance serves
             (ADR-0029, C97). A `PUT` ignores it. An instance older than
