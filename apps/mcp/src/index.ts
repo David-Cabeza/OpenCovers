@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { request } from "./client.js";
+import { apiPath, request } from "./client.js";
 import { type ToolResult, fail } from "./fail.js";
 
 const VERSION = "0.7.0";
@@ -88,8 +88,16 @@ const CALENDAR_DATE =
 
 const idempotencyKey = (key?: string) => key ?? crypto.randomUUID();
 
-const venueIdSchema = z
-  .string()
+/** An id the API issued, used as one path segment: refused if it could address another route. */
+function isPathSegment(value: string): boolean {
+  return value !== "." && value !== ".." && !/[/\\?#%\s\p{Cc}]/u.test(value);
+}
+
+const ID_SHAPE = "must be an id as the API returns it, without '/', '\\', '?', '#', '%', spaces or a '.' or '..' segment";
+
+const pathIdSchema = z.string().min(1).max(200).refine(isPathSegment, { message: ID_SHAPE });
+
+const venueIdSchema = pathIdSchema
   .describe("The venue id, taken from venue.list. Never guess it from the venue's name: an id not in that list fails with venue_not_found.");
 
 const INSTRUCTIONS =
@@ -168,7 +176,7 @@ export function createServer(): McpServer {
     },
     async ({ venueId, night, date, time }) => {
       try {
-        return ok(minimalFloor(await request(`/v1/venues/${venueId}/floor`, { query: { night, date, time } })));
+        return ok(minimalFloor(await request(apiPath`/v1/venues/${venueId}/floor`, { query: { night, date, time } })));
       } catch (err) {
         return fail(err);
       }
@@ -191,7 +199,7 @@ export function createServer(): McpServer {
     async ({ venueId, date, partySize }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/availability`, {
+          await request(apiPath`/v1/venues/${venueId}/availability`, {
             query: { date, partySize },
           }),
         );
@@ -225,7 +233,7 @@ export function createServer(): McpServer {
     async ({ venueId, date, time, partySize, zone }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/availability/explain`, {
+          await request(apiPath`/v1/venues/${venueId}/availability/explain`, {
             query: { date, time, partySize, zone },
           }),
         );
@@ -250,7 +258,7 @@ export function createServer(): McpServer {
     },
     async ({ venueId, date, night }) => {
       try {
-        return ok(await request(`/v1/venues/${venueId}/agenda`, { query: { date, night } }));
+        return ok(await request(apiPath`/v1/venues/${venueId}/agenda`, { query: { date, night } }));
       } catch (err) {
         return fail(err);
       }
@@ -268,7 +276,7 @@ export function createServer(): McpServer {
     },
     async ({ venueId }) => {
       try {
-        return ok(await request(`/v1/venues/${venueId}/reservations`));
+        return ok(await request(apiPath`/v1/venues/${venueId}/reservations`));
       } catch (err) {
         return fail(err);
       }
@@ -296,7 +304,7 @@ export function createServer(): McpServer {
     async ({ venueId, dateStart, dateEnd, nightStart, nightEnd, status }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/reservations/search`, {
+          await request(apiPath`/v1/venues/${venueId}/reservations/search`, {
             query: { dateStart, dateEnd, nightStart, nightEnd, status },
           }),
         );
@@ -312,11 +320,11 @@ export function createServer(): McpServer {
       title: "Get reservation",
       description: "Get a single reservation by id.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({ venueId: venueIdSchema, id: z.string() }),
+      inputSchema: z.object({ venueId: venueIdSchema, id: pathIdSchema }),
     },
     async ({ venueId, id }) => {
       try {
-        return ok(await request(`/v1/venues/${venueId}/reservations/${id}`));
+        return ok(await request(apiPath`/v1/venues/${venueId}/reservations/${id}`));
       } catch (err) {
         return fail(err);
       }
@@ -357,7 +365,7 @@ export function createServer(): McpServer {
       try {
         const g = mergeGuest({ name: guestName, contact: guestContact, consent }, guest);
         return ok(
-          await request(`/v1/venues/${venueId}/reservations`, {
+          await request(apiPath`/v1/venues/${venueId}/reservations`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
             body: {
@@ -406,7 +414,7 @@ export function createServer(): McpServer {
       try {
         const g = mergeGuest({ name: guestName, contact: guestContact, consent }, guest);
         return ok(
-          await request(`/v1/venues/${venueId}/reservations/walk-in`, {
+          await request(apiPath`/v1/venues/${venueId}/reservations/walk-in`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
             body: {
@@ -437,7 +445,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
-        id: z.string(),
+        id: pathIdSchema,
         partySize: z.number().int().positive().optional(),
         tables: z.array(z.string()).min(1).optional(),
         guest: guestObject("consent"),
@@ -468,7 +476,7 @@ export function createServer(): McpServer {
       try {
         const { consent } = mergeGuest({ consent: flatConsent }, guest);
         return ok(
-          await request(`/v1/venues/${venueId}/reservations/${id}/modify`, {
+          await request(apiPath`/v1/venues/${venueId}/reservations/${id}/modify`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
             body: { partySize, tables, guest: consent ? { consent } : undefined, rating, commentary, reconfirmation, lateMinutes, version },
@@ -488,14 +496,14 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
-        id: z.string(),
+        id: pathIdSchema,
         idempotencyKey: idempotencyKeySchema,
       }),
     },
     async ({ venueId, id, idempotencyKey: key }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/reservations/${id}/cancel`, {
+          await request(apiPath`/v1/venues/${venueId}/reservations/${id}/cancel`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
           }),
@@ -515,7 +523,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
-        id: z.string(),
+        id: pathIdSchema,
         status: z.enum(["seated", "attended", "no_show"]),
         idempotencyKey: idempotencyKeySchema,
       }),
@@ -523,7 +531,7 @@ export function createServer(): McpServer {
     async ({ venueId, id, status, idempotencyKey: key }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/reservations/${id}/status`, {
+          await request(apiPath`/v1/venues/${venueId}/reservations/${id}/status`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
             body: { status },
@@ -559,7 +567,7 @@ export function createServer(): McpServer {
     async ({ venueId, cursor, limit }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/events`, { query: { cursor, limit } }),
+          await request(apiPath`/v1/venues/${venueId}/events`, { query: { cursor, limit } }),
         );
       } catch (err) {
         return fail(err);
@@ -586,7 +594,7 @@ export function createServer(): McpServer {
     async ({ venueId, guestId, principal }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/erasure`, {
+          await request(apiPath`/v1/venues/${venueId}/erasure`, {
             method: "POST",
             body: { guestId, principal },
           }),
@@ -608,7 +616,7 @@ export function createServer(): McpServer {
     },
     async ({ venueId }) => {
       try {
-        return ok(await request(`/v1/venues/${venueId}/config`));
+        return ok(await request(apiPath`/v1/venues/${venueId}/config`));
       } catch (err) {
         return fail(err);
       }
@@ -687,7 +695,7 @@ export function createServer(): McpServer {
     async ({ venueId, enabled, noticeAddress, notificationsEnabled, notificationsChoice, resendApiKey, fromEmail, slotIntervalMinutes, leadTimeMinutes, lastSeatingOffsetMinutes, phoneCountry, overbookingCeiling, maxAdvanceDays, maxActivePerGuestPerDay, blockedDates }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/config`, {
+          await request(apiPath`/v1/venues/${venueId}/config`, {
             method: "PUT",
             body: {
               enabled,
@@ -731,7 +739,7 @@ export function createServer(): McpServer {
     },
     async ({ venueId, date }) => {
       try {
-        return ok(await request(`/v1/venues/${venueId}/waitlist`, date === undefined ? {} : { query: { date } }));
+        return ok(await request(apiPath`/v1/venues/${venueId}/waitlist`, date === undefined ? {} : { query: { date } }));
       } catch (err) {
         return fail(err);
       }
@@ -758,7 +766,7 @@ export function createServer(): McpServer {
       try {
         const g = mergeGuest({ name: guestName, contact: guestContact }, guest);
         return ok(
-          await request(`/v1/venues/${venueId}/waitlist`, {
+          await request(apiPath`/v1/venues/${venueId}/waitlist`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
             body: { partySize, zone, guest: { name: g.name, contact: g.contact } },
@@ -780,14 +788,14 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
-        id: z.string(),
+        id: pathIdSchema,
         idempotencyKey: idempotencyKeySchema,
       }),
     },
     async ({ venueId, id, idempotencyKey: key }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/waitlist/${id}/seat`, {
+          await request(apiPath`/v1/venues/${venueId}/waitlist/${id}/seat`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
           }),
@@ -806,14 +814,14 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
-        id: z.string(),
+        id: pathIdSchema,
         idempotencyKey: idempotencyKeySchema,
       }),
     },
     async ({ venueId, id, idempotencyKey: key }) => {
       try {
         return ok(
-          await request(`/v1/venues/${venueId}/waitlist/${id}/cancel`, {
+          await request(apiPath`/v1/venues/${venueId}/waitlist/${id}/cancel`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
           }),

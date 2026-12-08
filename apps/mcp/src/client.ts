@@ -12,6 +12,14 @@ export class ApiError extends Error {
 const baseUrl = process.env.OPENCOVERS_BASE_URL ?? "http://localhost:3000";
 const apiKey = process.env.OPENCOVERS_API_KEY ?? "";
 
+/**
+ * Builds an API path from a template, encoding every interpolated value as one path segment,
+ * so an argument such as "../keys", "x?y" or "x#y" can never select another route.
+ */
+export function apiPath(strings: TemplateStringsArray, ...values: string[]): string {
+  return strings.reduce((out, part, i) => out + part + (i < values.length ? encodeURIComponent(values[i]) : ""), "");
+}
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;

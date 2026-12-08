@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { ApiError, request } from "../src/client.js";
+import { ApiError, apiPath, request } from "../src/client.js";
 import { fail } from "../src/fail.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -668,5 +668,77 @@ describe("notificationsChoice in venue.setConfig (ADR-0041, C115)", () => {
     expect(description).toContain("admin key");
     const props = (set.inputSchema as { properties: Record<string, { enum?: string[] }> }).properties;
     expect(props.notificationsChoice.enum).toEqual(["on", "off", "default"]);
+  });
+});
+
+describe("venueId and id stay one path segment", () => {
+  const ESCAPES = ["x/../../keys", "../online-booking", "r1/self-service-link#", "x?y", "x#y", "..%2F..%2Fkeys", "..", ".", "x\\..\\keys", "x y", ""];
+  // Every tool that puts venueId, or venueId and id, in the API path, with the other arguments it needs.
+  const PATH_TOOLS: [string, Record<string, unknown>, boolean][] = [
+    ["venue.floor", { venueId: "v" }, false],
+    ["reservation.availability", { venueId: "v", date: "2026-11-12", partySize: 2 }, false],
+    ["reservation.availability_explain", { venueId: "v", date: "2026-11-12", time: "17:00", partySize: 2 }, false],
+    ["reservation.agenda", { venueId: "v" }, false],
+    ["reservation.list", { venueId: "v" }, false],
+    ["reservation.search", { venueId: "v", query: "ana" }, false],
+    ["reservation.get", { venueId: "v", id: "r" }, true],
+    ["reservation.create", { venueId: "v", date: "2026-11-12", time: "21:00", partySize: 2 }, false],
+    ["reservation.walk_in", { venueId: "v", partySize: 2 }, false],
+    ["reservation.modify", { venueId: "v", id: "r", partySize: 3 }, true],
+    ["reservation.cancel", { venueId: "v", id: "r" }, true],
+    ["reservation.status", { venueId: "v", id: "r", status: "seated" }, true],
+    ["reservation.events", { venueId: "v" }, false],
+    ["reservation.erasure", { venueId: "v", guestContact: "ana@example.com" }, false],
+    ["venue.getConfig", { venueId: "v" }, false],
+    ["venue.setConfig", { venueId: "v", slotIntervalMinutes: 30 }, false],
+    ["waitlist.list", { venueId: "v" }, false],
+    ["waitlist.add", { venueId: "v", partySize: 2 }, false],
+    ["waitlist.seat", { venueId: "v", id: "w" }, true],
+    ["waitlist.cancel", { venueId: "v", id: "w" }, true],
+  ];
+
+  it("encodes every interpolated value as one segment", () => {
+    expect(apiPath`/v1/venues/${"v"}/reservations/${"x/../../keys"}`).toBe("/v1/venues/v/reservations/x%2F..%2F..%2Fkeys");
+    expect(apiPath`/v1/venues/${"v"}/reservations/${"r1/self-service-link#"}/cancel`).toBe(
+      "/v1/venues/v/reservations/r1%2Fself-service-link%23/cancel",
+    );
+    expect(apiPath`/v1/venues/${"x?y"}/waitlist`).toBe("/v1/venues/x%3Fy/waitlist");
+    expect(apiPath`/v1/venues/${"..%2F"}/config`).toBe("/v1/venues/..%252F/config");
+  });
+
+  it("the base tool calls still reach their own route", async () => {
+    for (const [name, args] of PATH_TOOLS) {
+      sent.length = 0;
+      const res = await client.callTool({ name, arguments: args });
+      expect(res.isError, name).toBeFalsy();
+      expect(sent.length, name).toBe(1);
+      expect(sent[0].path.startsWith("/v1/venues/v/"), name).toBe(true);
+    }
+  });
+
+  it("refuses an escaping venueId or id before calling the API, without echoing it", async () => {
+    for (const [name, args, takesId] of PATH_TOOLS) {
+      for (const field of takesId ? ["venueId", "id"] : ["venueId"]) {
+        for (const value of ESCAPES) {
+          sent.length = 0;
+          const res = await client.callTool({ name, arguments: { ...args, [field]: value } });
+          const label = `${name} ${field}=${JSON.stringify(value)}`;
+          expect(res.isError, label).toBe(true);
+          expect(sent, label).toEqual([]);
+          const text = (res.content as { text: string }[]).map((c) => c.text).join("\n");
+          expect(text, label).toContain(field);
+          if (value.length > 2) expect(text, label).not.toContain(value);
+        }
+      }
+    }
+  });
+
+  it("keeps ids of the shapes the API and seeds use", async () => {
+    for (const id of ["3f2b8c1e-7a4d-4e9b-9c1a-2b3c4d5e6f70", "v-1", "accepting-1", "demo_venue.2"]) {
+      sent.length = 0;
+      const res = await client.callTool({ name: "reservation.get", arguments: { venueId: id, id } });
+      expect(res.isError, id).toBeFalsy();
+      expect(sent.map((r) => r.path), id).toEqual([`/v1/venues/${id}/reservations/${id}`]);
+    }
   });
 });
