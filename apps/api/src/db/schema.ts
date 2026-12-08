@@ -467,6 +467,9 @@ export const grants = pgTable(
       .notNull()
       .references(() => apiKeys.hash),
     venueId: text("venue_id").notNull(),
+    // The staff member who gave the key this venue's grant (ADR-0011, amendment of 2026-12-08). Null for a grant
+    // given with a key or through the instance key route, and when the account is deleted.
+    grantedBy: text("granted_by").references(() => user.id, { onDelete: "set null" }),
   },
   (t) => [primaryKey({ columns: [t.keyHash, t.venueId] })],
 );

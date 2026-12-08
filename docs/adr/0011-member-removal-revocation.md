@@ -102,3 +102,13 @@ An admin can create an invitation, of any role, and keep its token. Before this 
 Revoking was chosen over a check at redemption that the inviter is still an admin. A check would leave the invitation listed as pending while it no longer works and would write nothing to the audit log. Revoked invitations show as `revoked` in the list, where an admin can see them and issue new ones.
 
 **Accepted.** `invitations.invited_by` is `on delete set null`. An invitation whose inviter account was deleted, which nothing in the product does, has no inviter, and no removal reaches it. An admin revokes it by hand. Removals made before this amendment are not replayed: a pending invitation they left expires within 336 hours of its creation, or an admin revokes it.
+
+## Amendment 2026-12-08: key grants the person gave
+
+A key is registered once, and `created_by` records only who registered it first. A repeat with the same principal and role adds a grant (C81) and records nothing. So a person with a second account could register a key from it in another venue, then add the same key to this venue; removing them reached no key, since none had them as creator, and the key kept its grant here with no expiry. A security review confirmed it with a test.
+
+`grants` gains a nullable `granted_by` (a user id, `on delete set null`), set when a staff session gives a venue grant. A repeat that finds the grant already there keeps the one who gave it first. Removal now revokes this venue's grant of each key whose grant here the person gave, as well as of each key they made, as before. A key left with no grant is deleted. `revoked.keys` counts the keys that lost this venue's grant, and the response shape does not change.
+
+The migration credits each existing venue grant to the key's creator, the only record there is. That reaches nothing removal did not already reach; it adds the same reach to a demotion ([ADR-0016](0016-member-roles-and-creator-transfer.md), amendment of the same date). The all-venues grant `*` is given only through the instance key route, which records no one, and stays null.
+
+**Accepted.** A grant given with a key, or through `POST /v1/auth/keys`, has no giver, and no removal reaches it. A grant given before this amendment by someone other than the key's creator is credited to the creator; the removal of the person who gave it does not reach it. An admin still reviews `GET /v1/venues/{venueId}/keys` after a leaver.

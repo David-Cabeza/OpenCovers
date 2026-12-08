@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import {
   apiKeys,
   grants,
@@ -69,6 +69,25 @@ async function revokeIssuedInvitations(
   }));
 }
 
+// The venue's key grants the person gave, and those of keys they minted, are revoked, the same as an admin revoking
+// each key in the venue: the person may hold the key's secret. A key with no grant left is deleted. Grants given by
+// others to keys others minted, and the key's grants in other venues, are not touched. It returns the number of keys
+// that lost this venue's grant (ADR-0011, amendment of 2026-12-08).
+async function revokeGrantedKeys(tx: Tx, venueId: string, targetId: string): Promise<number> {
+  const theirs = await tx
+    .select({ hash: grants.keyHash })
+    .from(grants)
+    .innerJoin(apiKeys, eq(grants.keyHash, apiKeys.hash))
+    .where(and(eq(grants.venueId, venueId), or(eq(grants.grantedBy, targetId), eq(apiKeys.createdBy, targetId))))
+    .orderBy(asc(grants.keyHash));
+  for (const { hash } of theirs) {
+    await tx.delete(grants).where(and(eq(grants.keyHash, hash), eq(grants.venueId, venueId)));
+    const left = await tx.select().from(grants).where(eq(grants.keyHash, hash)).limit(1);
+    if (left.length === 0) await tx.delete(apiKeys).where(eq(apiKeys.hash, hash));
+  }
+  return theirs.length;
+}
+
 export type ChangeRoleResult =
   | { ok: true; member: { userId: string; role: Role }; changed: boolean }
   | { ok: false; code: "venue_not_found" | "member_not_found" | "last_admin" };
@@ -104,6 +123,9 @@ export async function changeMemberRole(
       .update(venueMemberships)
       .set({ role })
       .where(and(eq(venueMemberships.venueId, venueId), eq(venueMemberships.userId, targetId)));
+    // Losing admin revokes what the person could only hold as an admin: the venue's key grants they gave and their
+    // pending invitations, in the order removal takes them.
+    if (target.role === "admin") await revokeGrantedKeys(tx, venueId, targetId);
     const revokedInvitations =
       target.role === "admin" ? await revokeIssuedInvitations(tx, venueId, actorId, targetId) : [];
     // The audit entries go last, after every row lock of the transaction (ADR-0044).
@@ -152,18 +174,7 @@ export async function removeMember(
       .delete(venueMemberships)
       .where(and(eq(venueMemberships.venueId, venueId), eq(venueMemberships.userId, targetId)));
 
-    // Keys this person minted for this venue lose this venue's grant, the same
-    // as an admin revoking them. A key with no grant left is deleted.
-    const mine = await tx
-      .select({ hash: apiKeys.hash })
-      .from(apiKeys)
-      .innerJoin(grants, eq(grants.keyHash, apiKeys.hash))
-      .where(and(eq(apiKeys.createdBy, targetId), eq(grants.venueId, venueId)));
-    for (const { hash } of mine) {
-      await tx.delete(grants).where(and(eq(grants.keyHash, hash), eq(grants.venueId, venueId)));
-      const left = await tx.select().from(grants).where(eq(grants.keyHash, hash)).limit(1);
-      if (left.length === 0) await tx.delete(apiKeys).where(eq(apiKeys.hash, hash));
-    }
+    const keysRevoked = await revokeGrantedKeys(tx, venueId, targetId);
 
     // Sessions belong to the account, not to a venue. Revoke them only when
     // this was the account's last membership, so other venues keep working.
@@ -213,7 +224,7 @@ export async function removeMember(
       ok: true,
       member: { userId: targetId, role: target.role as Role },
       revoked: {
-        keys: mine.length,
+        keys: keysRevoked,
         sessions: sessionsRevoked,
         webhooksFlagged: flagged.length,
         invitations: revokedInvitations.length,

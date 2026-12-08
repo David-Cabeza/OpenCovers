@@ -68,7 +68,7 @@ No new codes. `forbidden`, `unauthorized`, `invalid_request`, `member_not_found`
 
 - A transfer is not undoable by the old creator. It needs the new one, or SQL.
 - The creator can hand the right to a person who holds only `read`. That person can then create venues but sees nothing new in existing ones.
-- Demoting an admin does not revoke the `admin` keys they made. Review the keys after a demotion, as after a removal.
+- Demoting an admin does not revoke the `admin` keys they made. Review the keys after a demotion, as after a removal. (Removed by the amendment of 2026-12-08.)
 - Admins of venues the two accounts do not share cannot see a transfer in their log.
 - The old role is not recorded in `role_changed`.
 
@@ -91,3 +91,11 @@ A redemption raises an existing lower role to the invitation's role, so an admin
 The response stays `{ member }`. A role change never reported what it touched, and keys and sessions stay out of reach on a demotion, as stated above, so a single count would be incomplete. The audit log holds one row per revoked invitation, and the invitation list shows them as `revoked`.
 
 A promotion, a no-op, and a change between `write` and `read` revoke nothing: those members could not issue invitations in their current role, and from this amendment on, any they issued as admin are revoked when they lose it. A pending invitation left by a demotion made before it is not revoked retroactively; it expires within 336 hours of its creation, or an admin revokes it. The limit for an invitation whose inviter account was deleted is the one ADR-0011 states. Demoting an admin still does not revoke the `admin` keys they made.
+
+## Amendment 2026-12-08: losing admin revokes the key grants the member gave
+
+Only an admin gives a venue a key grant, yet after a demotion the keys the member made stayed and passed authorization: a demoted admin kept write access through them, the gap the amendment of 2026-12-07 closed for invitations. The accepted limit above is removed.
+
+A role change from `admin` to `write` or `read` now revokes, in its transaction, the same key grants a removal revokes ([ADR-0011](0011-member-removal-revocation.md), amendment of the same date): this venue's grant of each key the member made and of each key whose grant here they gave. A key left with no grant is deleted. It runs after the membership update and before the invitations, the order removal takes, and the audit entries are still written in one call at the end (ADR-0044). The `role_changed` row is the only audit row for the keys, as a removal writes none for them, and the response stays `{ member }`.
+
+A promotion, a no-op, and a change between `write` and `read` revoke nothing. The member's keys and grants in other venues, and grants others gave to keys others made, are not touched. A demotion made before this amendment is not replayed: an admin revokes such a key in the venue's key list. Sessions are still not revoked on a demotion; the new role applies to them on the next request.
