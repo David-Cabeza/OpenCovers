@@ -68,10 +68,12 @@ export async function addKey(
         .for("update");
       if (stored?.principal !== principal || stored.role !== role) return { ok: false, code: "key_conflict" } as const;
     }
+    // Each grant records the staff member who gave it, so removing or demoting them revokes it (ADR-0011). A grant
+    // the key already holds keeps the one who gave it first.
     for (const venue of venues) {
       await tx
         .insert(grants)
-        .values({ keyHash: hash, venueId: venue })
+        .values({ keyHash: hash, venueId: venue, grantedBy: createdBy })
         .onConflictDoNothing();
     }
     return { ok: true } as const;

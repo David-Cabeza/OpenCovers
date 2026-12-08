@@ -2540,8 +2540,10 @@ paths:
         membership audit log with the new role. A change that takes `admin`
         away also revokes the pending invitations the person issued in this
         venue, in the same transaction, with an `invite_revoked` row for
-        each. The response does not count them. Keys the person made, and
-        their sessions, are not touched. See ADR-0016.
+        each. The response does not count them. It also revokes this venue's
+        grant of the API keys the person made, and of any key whose grant for
+        this venue they gave, as a removal does, with no audit row or count
+        of its own. Their sessions are not touched. See ADR-0016.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - name: userId
@@ -2584,8 +2586,9 @@ paths:
         `venue_not_found`. Their account, their sessions, and their other
         venues are untouched.
 
-        In the same transaction the removal revokes the API keys the person
-        made in this venue, revokes all their sessions when this was their
+        In the same transaction the removal revokes this venue's grant of the
+        API keys the person made, and of any key whose grant for this venue
+        they gave, whoever first registered it; revokes all their sessions when this was their
         last membership (and keeps them when they still belong to another
         venue, because a session belongs to the account), and sets
         `creatorDepartedAt` on the webhook endpoints they made, which keep
@@ -2631,7 +2634,10 @@ paths:
                     type: object
                     required: [keys, sessions, webhooksFlagged, invitations]
                     properties:
-                      keys: { type: integer, minimum: 0 }
+                      keys:
+                        type: integer
+                        minimum: 0
+                        description: Keys that lost this venue's grant because the person made them or gave the grant (C32).
                       sessions: { type: integer, minimum: 0 }
                       webhooksFlagged: { type: integer, minimum: 0 }
                       invitations:
