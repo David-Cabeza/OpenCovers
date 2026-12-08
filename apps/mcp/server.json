@@ -17,7 +17,7 @@
       "environmentVariables": [
         {
           "name": "OPENCOVERS_API_KEY",
-          "description": "Agent key created in the staff app under Setup > API keys.",
+          "description": "Agent key created in the staff app under Settings > API keys.",
           "isRequired": true,
           "isSecret": true
         },

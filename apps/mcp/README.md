@@ -23,16 +23,16 @@ Environment variables:
 | `OPENCOVERS_API_KEY` | (required) | The agent key the server authenticates with. |
 | `OPENCOVERS_BASE_URL` | `http://localhost:3000` | The API base URL. |
 
-The key determines which venues the server can see and which tools it may call. A read-only key is rejected on writes. A venue takes new bookings from a key only while its `enabled` is true, **Accepting reservations** in the staff app, which is off for a new venue. While it is off `reservation.create`, `reservation.walk_in` and `waitlist.seat` fail with `venue_not_accepting`. `venue.list` returns the venues the key may act on, and the assistant takes every `venueId` from it. A key made with `POST /v1/auth/keys` and the all-venues grant lists every venue of the instance, so on an instance shared by several restaurants never give such a key to an assistant: make a key per venue under **Setup → API keys**.
+The key determines which venues the server can see and which tools it may call. A read-only key is rejected on writes. A venue takes new bookings from a key only while its `enabled` is true, **Accepting reservations** in the staff app, which is off for a new venue. While it is off `reservation.create`, `reservation.walk_in` and `waitlist.seat` fail with `venue_not_accepting`. `venue.list` returns the venues the key may act on, and the assistant takes every `venueId` from it. A key made with `POST /v1/auth/keys` and the all-venues grant lists every venue of the instance, so on an instance shared by several restaurants never give such a key to an assistant: make a key per venue under **Settings → API keys**.
 
-Create and revoke keys from the staff app under **Setup → API keys** (venue admins only).
+Create and revoke keys from the staff app under **Settings → API keys** (venue admins only).
 
 ## Try it against the hosted demo
 
 You do not need to run the API. The [hosted demo](https://demo.opencovers.dev) gives you a sandbox restaurant with invented data.
 
 1. Sign in at <https://demo.opencovers.dev>. Needs Node.js 22.9 or newer on your computer.
-2. In the staff app, open **Setup → API keys** and create a key. Choose `write` to make bookings.
+2. In the staff app, open **Settings → API keys** and create a key. Choose `write` to make bookings.
 3. Add the server to your host with `OPENCOVERS_BASE_URL` set to `https://demo.opencovers.dev`.
 
 In Claude Code:
