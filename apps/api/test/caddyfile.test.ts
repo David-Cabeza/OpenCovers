@@ -45,6 +45,12 @@ function handle(block: string, matcher: string): string | null {
   return block.slice(at, end);
 }
 
+/** The body of the block's first `header { ... }`, up to its own closing brace, not one inside a placeholder. */
+function headerBlock(block: string): string {
+  const at = block.indexOf("\theader {");
+  return block.slice(at, block.indexOf("\n\t}", at));
+}
+
 /** The path patterns a block forwards to the API: `handle /x`, or `handle @name` with a `path` matcher. */
 function proxied(block: string): string[] {
   return [...block.matchAll(/^\thandle (\/\S+|@\w+) \{\n([\s\S]*?)\n\t\}/gm)]
@@ -83,9 +89,11 @@ describe("production Caddyfile", () => {
   });
 
   it("keeps DENY and frame-ancestors 'none' on every staff path, and never proxies /w/* there", () => {
-    const headers = staff.slice(staff.indexOf("header {"), staff.indexOf("}", staff.indexOf("header {")));
+    const headers = headerBlock(staff);
     expect(headers).toContain('X-Frame-Options "DENY"');
     expect(headers).toMatch(/Content-Security-Policy "[^"]*frame-ancestors 'none'[^"]*"/);
+    // The Settings card shows the venue logo, which only the widget host serves (/w/logo/..., ADR-0042).
+    expect(headers).toMatch(/Content-Security-Policy "[^"]*img-src 'self' data: \{\$WIDGET_ADDRESS:http:\/\/widget\.invalid\};/);
     // The global header block, the HSTS line, the Content-Type of the three 404 pages (/w/*, the guest pages and
     // the guest API), the demo's X-Robots-Tag and the Content-Type of its robots.txt.
     expect(staff.match(/^\s*header\b/gm)).toHaveLength(7);
@@ -108,7 +116,7 @@ describe("production Caddyfile", () => {
   it("sends no X-Frame-Options and no frame-ancestors of its own on the widget page", () => {
     expect(widget).not.toContain("X-Frame-Options");
     expect(handle(widget, "/w/*")).toMatch(/^handle \/w\/\* \{\s*reverse_proxy \{\$API_UPSTREAM:api:3000\}\s*$/);
-    const siteHeaders = widget.slice(widget.indexOf("header {"), widget.indexOf("}", widget.indexOf("header {")));
+    const siteHeaders = headerBlock(widget);
     expect(siteHeaders).not.toContain("Content-Security-Policy");
   });
 
