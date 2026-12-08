@@ -6,7 +6,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { magicLink } from "better-auth/plugins";
 import { db } from "../db/client";
-import { betterAuthSchema, user } from "../db/schema";
+import { betterAuthSchema, oauthClient, user, venueMemberships } from "../db/schema";
 import { eq } from "drizzle-orm";
 import { admissionFor, admissionForEmail, DemoRefusal, REFUSALS, type Refusal } from "../demo/admission";
 import { isDisposableEmail } from "../demo/disposable";
@@ -130,6 +130,108 @@ function refuseUnsafeClient(path: string, body: unknown) {
   }
 }
 
+type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+const AUTHORIZE_SCOPES = new Set<string>([...MCP_SCOPES, OFFLINE_ACCESS]);
+
+function oauthRefusal(error: string, description: string) {
+  return { error, description };
+}
+
+/**
+ * ADR-0014 rules the plugin does not apply by default, checked before the request reaches it: a scope that names at
+ * least one API scope and nothing outside ours, a resource that is the MCP endpoint, and no `prompt=none`, because the
+ * consent screen is shown on every authorization and so can never be skipped.
+ */
+function authorizeRequestRefusal(params: Record<string, unknown>, resource: string) {
+  const scope = params.scope;
+  const scopes = typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
+  if (scopes.length === 0 || !scopes.every((s) => AUTHORIZE_SCOPES.has(s)) || !scopes.some((s) => s !== OFFLINE_ACCESS)) {
+    return oauthRefusal("invalid_scope", `scope must name opencovers:read or opencovers:write, and only those and ${OFFLINE_ACCESS}`);
+  }
+  const resources = ([] as unknown[]).concat(params.resource ?? []);
+  if (resources.length === 0 || !resources.every((r) => r === resource)) {
+    return oauthRefusal("invalid_target", `resource must be ${resource}`);
+  }
+  const prompt = typeof params.prompt === "string" ? params.prompt.split(" ") : [];
+  if (prompt.includes("none")) return oauthRefusal("consent_required", "consent is required on every authorization");
+  return null;
+}
+
+/** Whether the person holds a membership in any venue. An account with none has nothing an agent could act on. */
+async function hasMembership(userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ venueId: venueMemberships.venueId })
+    .from(venueMemberships)
+    .where(eq(venueMemberships.userId, userId))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * Where an authorization error may go. RFC 6749 section 4.1.2.1: only to a redirect URI registered for the client,
+ * else to the server's error page. A client that is not stored yet (a metadata document never fetched) gets the
+ * error page, so a refused request never fetches a document.
+ */
+async function authorizeErrorUrl(ctx: HookContext, params: Record<string, unknown>, error: string, description: string) {
+  const { client_id: clientId, redirect_uri: redirectUri, state } = params;
+  let target: URL | null = null;
+  if (typeof clientId === "string" && typeof redirectUri === "string") {
+    const [client] = await db
+      .select({ redirectUris: oauthClient.redirectUris, disabled: oauthClient.disabled })
+      .from(oauthClient)
+      .where(eq(oauthClient.clientId, clientId))
+      .limit(1);
+    if (client && !client.disabled && client.redirectUris.includes(redirectUri)) {
+      target = new URL(redirectUri);
+      if (typeof state === "string") target.searchParams.set("state", state);
+      target.searchParams.set("iss", ctx.context.baseURL.replace(/\/$/, ""));
+    }
+  }
+  target ??= new URL(`${ctx.context.baseURL}/error`);
+  target.searchParams.set("error", error);
+  target.searchParams.set("error_description", description);
+  return target.toString();
+}
+
+/** Answers as the plugin does: JSON for a browser fetch, else a 302. */
+function redirectTo(ctx: HookContext, url: string) {
+  const fetchRequest = ctx.request?.headers.get("sec-fetch-mode") === "cors";
+  if (fetchRequest || ctx.headers?.get("accept")?.includes("application/json")) return ctx.json({ redirect: true, url });
+  throw ctx.redirect(url);
+}
+
+/**
+ * The before hook for the authorization and consent endpoints (ADR-0014). The consent endpoint, and the plugin's
+ * continue endpoint, call the authorization endpoint again through the hooks, with the request that reached them.
+ * Only the browser's own authorization request gets `prompt=consent` added. Added to every call, it would send the
+ * approved consent back to the consent screen.
+ */
+async function oauthRules(ctx: HookContext, resource: string) {
+  if (ctx.path !== "/oauth2/authorize" && ctx.path !== "/oauth2/consent") return;
+  const session = await getSessionFromCtx(ctx);
+  if (ctx.path === "/oauth2/consent") {
+    if (session && !(await hasMembership(session.user.id))) {
+      throw new APIError("FORBIDDEN", { error: "access_denied", error_description: "The account is a member of no venue." });
+    }
+    return;
+  }
+  const requestPath = ctx.request ? new URL(ctx.request.url).pathname : "/oauth2/authorize";
+  const direct = requestPath.endsWith("/oauth2/authorize");
+  const fromBody = direct && ctx.request?.method === "POST";
+  const params = { ...((fromBody ? ctx.body : ctx.query) ?? {}) } as Record<string, unknown>;
+  const refused = authorizeRequestRefusal(params, resource);
+  if (refused) return redirectTo(ctx, await authorizeErrorUrl(ctx, params, refused.error, refused.description));
+  if (session && !(await hasMembership(session.user.id))) {
+    return redirectTo(ctx, await authorizeErrorUrl(ctx, params, "access_denied", "The account is a member of no venue."));
+  }
+  if (!direct) return;
+  // Consent is never skipped because an earlier one exists: prompt=consent makes the plugin show the screen.
+  const prompt = typeof params.prompt === "string" ? params.prompt.split(" ").filter(Boolean) : [];
+  if (prompt.includes("consent")) return;
+  return { context: { [fromBody ? "body" : "query"]: { ...params, prompt: [...prompt, "consent"].join(" ") } } };
+}
+
 /** The browser origins that may sign in and send cookie-authenticated writes (lib/staff-origin.ts). */
 export const trustedOrigins = [
   baseURL,
@@ -205,6 +307,11 @@ export interface AuthDeps {
   challenges?: () => MagicLinkChallenges;
   /** The Client ID Metadata Document transport. Default: `metadataFetcher`. A test passes a stub. */
   fetchMetadata?: typeof fetchClientMetadataResource;
+  /**
+   * Better Auth's Origin and CSRF check. Default: the library's, which skips the check under a test runner
+   * (NODE_ENV=test). A test passes false to keep the check on.
+   */
+  disableOriginCheck?: boolean;
 }
 
 /**
@@ -269,7 +376,11 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       : {}),
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (mcpRemote) refuseUnsafeClient(ctx.path, ctx.body);
+        if (mcpRemote) {
+          refuseUnsafeClient(ctx.path, ctx.body);
+          const answer = await oauthRules(ctx, mcpResourceUri(baseURL));
+          if (answer) return answer;
+        }
         if (!demo || ctx.path !== "/sign-in/magic-link") return;
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
         // A body with no usable address never reaches the limits or the mailer (audit F3c).
@@ -351,6 +462,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       ...(demo ? { session: { create: { after: onSession } } } : {}),
     },
     trustedOrigins,
+    ...(deps.disableOriginCheck === undefined ? {} : { advanced: { disableOriginCheck: deps.disableOriginCheck } }),
   });
 }
 
