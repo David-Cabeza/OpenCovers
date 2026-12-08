@@ -245,7 +245,8 @@ describe("a change while retention runs (C111)", () => {
     await db.execute(sql`TRUNCATE TABLE venues CASCADE`);
     const first = await venueWithGuests(1, 30);
     const later = await venueWithGuests(1, 30);
-    await db.insert(membershipAudit).values({ venueId: later.id, action: "invited", occurredAt: daysAgo(500) });
+    // A number above any the helper hands this venue in the test (ADR-0044).
+    await db.insert(membershipAudit).values({ venueId: later.id, seq: 1000, action: "invited", occurredAt: daysAgo(500) });
     const hold = await holdGuestExpiry();
     let released = false;
     try {

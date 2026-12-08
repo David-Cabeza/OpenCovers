@@ -1,10 +1,12 @@
 # ADR-0044: A venue numbers its own events
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 - Deciders: David Cabeza
 
-The owner approved the direction on 2026-12-08: each venue numbers its own events, and that number is the public id and the cursor. The same day the owner chose to keep every current number and count forward from it, rather than renumber from 1, and to treat the membership audit log in the same series. Nothing in this record is built.
+The owner approved the direction on 2026-12-08: each venue numbers its own events, and that number is the public id and the cursor. The same day the owner chose to keep every current number and count forward from it, rather than renumber from 1, and to treat the membership audit log in the same series. Steps 2 and 3 of the Rollout are built, with contract version 0.11.0, and C128 passes in [conformance-status.md](../contract/conformance-status.md). Step 2 (contract 0.10.0, migration `0061_venue_event_seq`) numbers the events: `events.seq`, `venue_sequences` and its `events` row, written only by `appendEvents`. Step 3 (contract 0.11.0, migration `0062_membership_audit_seq`) numbers the membership audit: `membership_audit.seq` and the `audit` row, written only by `recordMembershipAudit` in `apps/api/src/lib/membership-audit.ts`, which takes all of a transaction's audit entries in one call. To call it after every other lock, `removeMember` and `changeMemberRole` now write their `member_removed` or `role_changed` entry together with the `invite_revoked` entries at the end of the transaction, and `addToBlocklist` writes its `guest_blocked` entries in one call after its inserts. `transferCreator` writes one call per venue, in venue id order. Step 4, the MCP tool description and `docs/contract/mcp.md`, is left.
+
+One deviation from the Decision, made in step 2: `venue_sequences` has no foreign key to `venues`, unlike the sketch below. `events` has none either, so a cascade would have removed a venue's counter while its events stayed, and its next write would have restarted at 1 and collided with them. The demo purge deletes the counter with the sandbox's events: `venue_sequences` is in `VENUE_TABLES_IN_DELETE_ORDER` in `apps/api/src/demo/purge.ts`.
 
 ## Context
 

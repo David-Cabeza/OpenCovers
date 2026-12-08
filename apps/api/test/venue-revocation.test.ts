@@ -19,7 +19,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   delete process.env.SIGNUP;
   await db.execute(
-    sql`TRUNCATE TABLE membership_audit, invitations, account, session, verification, "user", venue_memberships, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE membership_audit, events, venue_sequences, invitations, account, session, verification, "user", venue_memberships, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -360,6 +360,34 @@ describe("GET /audit", () => {
 
     const exact = await (await audit(admin, "v1", "?limit=5")).json();
     expect(exact.nextCursor).toBeNull();
+  });
+
+  it("numbers each venue's entries alone: two venues writing in turn each read 1 to n (ADR-0044)", async () => {
+    const a = await adminOf("v1");
+    const b = await adminOf("v2");
+    for (let i = 0; i < 3; i += 1) {
+      await call(a, "POST", "/v1/venues/v1/invitations", { role: "read" });
+      await call(b, "POST", "/v1/venues/v2/invitations", { role: "read" });
+    }
+    // A removal with the invitations the removed admin issued: its entries are numbered together, in order.
+    const departing = await memberOf("v1", "admin");
+    await call(departing, "POST", "/v1/venues/v1/invitations", { role: "read" });
+    expect((await remove(a, "v1", departing.id)).status).toBe(200);
+
+    for (const [who, venueId, n] of [[a, "v1", 6], [b, "v2", 3]] as const) {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const q: string = `?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+        const body = await (await audit(who, venueId, q)).json();
+        seen.push(...body.entries.map((e: { id: string }) => e.id));
+        if (body.nextCursor) expect(body.nextCursor).toBe(`${venueId}:${body.entries[body.entries.length - 1].id}`);
+        cursor = body.nextCursor;
+      } while (cursor);
+      expect(seen).toEqual(Array.from({ length: n }, (_, i) => String(n - i)));
+    }
+    const newest = (await (await audit(a, "v1", "?limit=2")).json()).entries;
+    expect(newest.map((e: { action: string }) => e.action)).toEqual(["invite_revoked", "member_removed"]);
   });
 
   it("rejects a bad limit, a malformed cursor, and a cursor from another venue", async () => {

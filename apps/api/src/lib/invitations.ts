@@ -83,12 +83,14 @@ export async function createInvitation(
         expiresAt: sql`now() + ${hours} * interval '1 hour'`,
       })
       .returning();
-    await recordMembershipAudit(tx, venueId, {
-      action: "invited",
-      actorUserId: invitedBy,
-      invitationId: id,
-      role: input.role,
-    });
+    await recordMembershipAudit(tx, venueId, [
+      {
+        action: "invited",
+        actorUserId: invitedBy,
+        invitationId: id,
+        role: input.role,
+      },
+    ]);
     return created;
   });
   return { invitation: toView(row), token: `${id}.${secret}` };
@@ -129,12 +131,14 @@ export async function revokeInvitation(
       )
       .returning();
     if (row) {
-      await recordMembershipAudit(tx, venueId, {
-        action: "invite_revoked",
-        actorUserId: actorId,
-        invitationId: id,
-        role: row.role as Role,
-      });
+      await recordMembershipAudit(tx, venueId, [
+        {
+          action: "invite_revoked",
+          actorUserId: actorId,
+          invitationId: id,
+          role: row.role as Role,
+        },
+      ]);
     }
     return row;
   });
@@ -225,12 +229,14 @@ export async function redeemInvitation(
     const claimed = await claim(tx, id, account.email, account.id);
     if (!claimed) return null;
     await grantMembership(tx, account.id, claimed.venueId, claimed.role);
-    await recordMembershipAudit(tx, claimed.venueId, {
-      action: "redeemed",
-      targetUserId: account.id,
-      invitationId: id,
-      role: claimed.role,
-    });
+    await recordMembershipAudit(tx, claimed.venueId, [
+      {
+        action: "redeemed",
+        targetUserId: account.id,
+        invitationId: id,
+        role: claimed.role,
+      },
+    ]);
     return claimed;
   });
 }
@@ -262,12 +268,14 @@ export async function grantClaimedInvitation(
       .returning({ venueId: invitations.venueId, role: invitations.role });
     if (row) {
       await grantMembership(tx, userId, row.venueId, row.role as Role);
-      await recordMembershipAudit(tx, row.venueId, {
-        action: "redeemed",
-        targetUserId: userId,
-        invitationId: id,
-        role: row.role as Role,
-      });
+      await recordMembershipAudit(tx, row.venueId, [
+        {
+          action: "redeemed",
+          targetUserId: userId,
+          invitationId: id,
+          role: row.role as Role,
+        },
+      ]);
     }
   });
 }

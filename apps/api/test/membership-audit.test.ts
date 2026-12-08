@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app";
@@ -6,6 +7,7 @@ import { migrateDb } from "../src/db/migrate";
 import { membershipAudit, venues } from "../src/db/schema";
 import { auth } from "../src/lib/auth";
 import { addMembership, type Role } from "../src/lib/memberships";
+import { recordMembershipAudit } from "../src/lib/membership-audit";
 import { runRetention } from "../src/lib/retention";
 import { createVenue } from "../src/lib/venue";
 
@@ -16,7 +18,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   delete process.env.SIGNUP;
   await db.execute(
-    sql`TRUNCATE TABLE invitations, account, session, verification, "user", venue_memberships, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE invitations, account, session, verification, "user", venue_memberships, grants, api_keys, services, tables, events, venue_sequences, venues RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -198,21 +200,37 @@ describe("a change that does not happen writes no row", () => {
     expect((await rows()).map((r) => r.action)).toEqual(["invited"]);
   });
 
-  it("rolls the audit row back when the change fails", async () => {
-    await adminOf("v1");
+  it("rolls the audit row back when the change fails, and its number with it", async () => {
+    const admin = await adminOf("v1");
     await expect(
       db.transaction(async (tx) => {
-        const { recordMembershipAudit } = await import("../src/lib/membership-audit");
-        await recordMembershipAudit(tx, "v1", {
-          action: "member_removed",
-          actorUserId: "a",
-          targetUserId: "b",
-          role: "read",
-        });
+        await recordMembershipAudit(tx, "v1", [
+          { action: "member_removed", actorUserId: "a", targetUserId: "b", role: "read" },
+          { action: "invite_revoked", actorUserId: "a", invitationId: "i", role: "read" },
+        ]);
         throw new Error("change failed");
       }),
     ).rejects.toThrow("change failed");
     expect(await rows()).toHaveLength(0);
+    // ADR-0044: the next entry takes the venue's first number, as if the rolled-back write never happened.
+    await invite(admin, "v1");
+    expect((await rows("v1")).map((r) => r.seq)).toEqual([1]);
+  });
+
+  it("numbers one call's entries in their order", async () => {
+    await adminOf("v1");
+    await db.transaction((tx) =>
+      recordMembershipAudit(tx, "v1", [
+        { action: "member_removed", actorUserId: "a", targetUserId: "b", role: "read" },
+        { action: "invite_revoked", actorUserId: "a", invitationId: "i1", role: "read" },
+        { action: "invite_revoked", actorUserId: "a", invitationId: "i2", role: "read" },
+      ]),
+    );
+    expect((await rows("v1")).map((r) => [r.seq, r.action, r.invitationId])).toEqual([
+      [1, "member_removed", null],
+      [2, "invite_revoked", "i1"],
+      [3, "invite_revoked", "i2"],
+    ]);
   });
 });
 
@@ -291,9 +309,12 @@ describe("concurrent redemption", () => {
 });
 
 describe("retention", () => {
+  let aged = 0;
   async function age(venueId: string, daysAgo: number, action: "invited" | "redeemed") {
+    aged += 1;
     await db.insert(membershipAudit).values({
       venueId,
+      seq: aged,
       action,
       role: "read" as Role,
       occurredAt: new Date(Date.now() - daysAgo * DAY),
@@ -329,5 +350,16 @@ describe("retention", () => {
     await invite(admin, "v1");
     await runRetention(db);
     expect(await db.select().from(membershipAudit).where(eq(membershipAudit.venueId, "v1"))).toHaveLength(1);
+  });
+});
+
+describe("audit writes (ADR-0044)", () => {
+  it("go through the one helper that numbers them", () => {
+    const root = new URL("../src/", import.meta.url);
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+    const writers = files.filter((f) =>
+      /\.insert\(\s*membershipAudit\b|insert\s+into\s+membership_audit\b/i.test(readFileSync(new URL(f, root), "utf8")),
+    );
+    expect(writers).toEqual(["lib/membership-audit.ts"]);
   });
 });

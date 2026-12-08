@@ -82,10 +82,14 @@ describe("ADR-0044 on a database with events from before it", () => {
     const counters = await db.execute<{ venue_id: string; name: string; last_value: string }>(
       sql`select venue_id, name, last_value from venue_sequences order by venue_id, name`,
     );
-    // Each venue starts above every number the instance issued, its own highest or not. The audit rows come with step 3.
+    // Each venue starts above every number the instance issued, its own highest or not. The audit counters start at 0:
+    // this instance never wrote an audit entry (venue-audit-seq-upgrade.test.ts covers one that did).
     expect(counters.rows.map((r) => [r.venue_id, r.name, Number(r.last_value)])).toEqual([
+      ["a", "audit", 0],
       ["a", "events", 6],
+      ["b", "audit", 0],
       ["b", "events", 6],
+      ["c", "audit", 0],
       ["c", "events", 6],
     ]);
 
