@@ -132,7 +132,15 @@ export function VenueLogoSection({
               })}
             </p>
           ) : (
-            reason && <p className="text-sm">{t(`onlinebooking.logoUpload.reason.${reason}`)}</p>
+            reason && (
+              <p className="text-sm">
+                {t(
+                  reason === "demo" && !logo
+                    ? "onlinebooking.logoUpload.reason.demoNoLogo"
+                    : `onlinebooking.logoUpload.reason.${reason}`,
+                )}
+              </p>
+            )
           )}
           <div className="flex flex-wrap gap-2">
             {canUpload && (

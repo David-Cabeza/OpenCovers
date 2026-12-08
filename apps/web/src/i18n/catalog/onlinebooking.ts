@@ -140,6 +140,8 @@ export default defineMessages({
     "onlinebooking.logoUpload.removeFailed": "Could not remove the logo.",
     "onlinebooking.logoUpload.report": "Anyone can report an uploaded logo to {contact}.",
     "onlinebooking.logoUpload.reason.demo": "The demo does not take logo uploads. It shows the logo of its template.",
+    "onlinebooking.logoUpload.reason.demoNoLogo":
+      "The demo does not take logo uploads. Use Reset my demo to see the sample logo.",
     "onlinebooking.logoUpload.reason.no_widget_host":
       "This server does not take logo uploads because it has no booking widget address. The server operator sets it with WIDGET_ADDRESS.",
     "onlinebooking.logoUpload.reason.no_report_contact":
@@ -348,6 +350,8 @@ export default defineMessages({
     "onlinebooking.logoUpload.removeFailed": "No se pudo quitar el logotipo.",
     "onlinebooking.logoUpload.report": "Cualquiera puede avisar de un logotipo subido en {contact}.",
     "onlinebooking.logoUpload.reason.demo": "La demo no acepta logotipos subidos. Muestra el logotipo de su plantilla.",
+    "onlinebooking.logoUpload.reason.demoNoLogo":
+      "La demo no acepta logotipos subidos. Usa Reiniciar mi demo para ver el logotipo de ejemplo.",
     "onlinebooking.logoUpload.reason.no_widget_host":
       "Este servidor no acepta logotipos subidos porque no tiene dirección para el widget de reservas. Quien administra el servidor la configura con WIDGET_ADDRESS.",
     "onlinebooking.logoUpload.reason.no_report_contact":
