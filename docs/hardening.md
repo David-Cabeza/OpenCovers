@@ -250,6 +250,9 @@ oc exec -T api pnpm -s blocked:export -- --key-file - --venue VENUE_ID --reason 
 
 The key goes through standard input into the command's memory and is never written on the server. `--key-file PATH` reads a file instead, on a machine that reaches the database with `DATABASE_URL`. `--subject ID` narrows the export to one reservation, guest, waitlist entry or blocklist entry id. The command writes the opened rows as JSON to standard output and counts, kinds and ids to standard error. Each run that opens a row writes one row in `blocked_data_access` with the venue, the reason, the subject filter, the number of rows and the time, and no value. A run without a venue or a reason, or with a key that opens nothing, fails and records nothing. A row sealed with another key is named and skipped. `export.json` holds the guest values: hand it over by a protected channel and delete your copy.
 
+## Updates
+
+On an instance that serves real guests, update with `scripts/update.sh` to a release tag, not with `git pull`. It refuses a dirty tree, runs `scripts/backup.sh` first and stops if there is no valid backup, checks out the tag, rebuilds, and waits for `/health`. See [Updating a pinned instance](deploy.md#updating-a-pinned-instance) for the rollback, which restores the backup into a new database when a migration was applied. The manual way, for a machine that has no backup setup yet:
 
 ```sh
 git pull

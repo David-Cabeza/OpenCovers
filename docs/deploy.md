@@ -48,6 +48,36 @@ To use an external PostgreSQL instead, remove the `db` service and its `depends_
 
 Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, serve `apps/web/dist` from any static host, and forward `/api/*` and `/v1/*` to the API. Add the staff app's origin to `TRUSTED_ORIGINS`. For the widget, build it with `pnpm --filter @opencovers/widget build` where the API runs, and follow [Booking widget](#booking-widget).
 
+## Updating a pinned instance
+
+An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one.
+
+```sh
+scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers v0.3.0
+```
+
+`-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
+
+1. Refuses a working tree with uncommitted changes, a ref that is not `vX.Y.Z`, and a tag that does not exist after `git fetch --tags`.
+2. Runs `scripts/backup.sh`, then checks that it wrote a new, non-empty file with an `age` header. A failed backup, or none, ends the update before anything changes. There is no flag and no variable that skips this step.
+3. Checks out the tag (detached), then runs `docker compose up -d --build`. The API image applies the migrations when it starts.
+4. Waits for the API's `/health` to answer inside the `api` container (30 tries, 2 seconds apart; `UPDATE_HEALTH_TRIES` and `UPDATE_HEALTH_INTERVAL` change that). If it never answers, the script exits non-zero.
+
+It prints the previous ref, the new ref, the backup file and the rollback steps, on success and on a failure after the checkout.
+
+**The running version.** The API does not report the engine release: `/health` answers `{"ok":true,"service":"opencovers"}`, and `contractVersion` in a venue's config is the contract version, not the release. Read the release from the checkout, `git -C /path/to/opencovers describe --tags`. The script prints it before and after. An endpoint that reports the release is a follow-up, not part of this script.
+
+**Rollback of the code.** Run `scripts/update.sh ... <previous tag>`. It takes a new backup first, like any update. Migrations are forward-only: the repository has no down migrations. If the new release applied a migration, the previous code may not run on the new schema, and a health check that passes does not prove it does. Then:
+
+1. Do not force the old code onto the new schema. Restore the pre-update backup, which the script printed, into a NEW database with `scripts/restore.sh` (the default target is `opencovers_restore`, never the live database) and check it as [the restore drill](hardening.md#restore) says.
+2. Switch to it deliberately, as the manual steps in that section describe, and replay the erasures made since the backup.
+
+The script never restores by itself and never deletes a database, a volume or a backup.
+
+**Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
+
+**There is nothing to pin to yet.** The engine's latest tag is `v0.2.0` and `main` is far ahead of it. Cutting the next engine release, and so the tag a customer's instance would run, is the owner's decision. This change does not create a tag or a release.
+
 ## Booking widget
 
 Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. Turning it on needs `privacyNoticeUrl`, the `https` address of the venue's own privacy notice ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).

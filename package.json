@@ -14,7 +14,7 @@
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @opencovers/api db:generate",
     "db:migrate": "pnpm --filter @opencovers/api db:migrate",
-    "test:scripts": "node --test scripts/backup.test.mjs",
+    "test:scripts": "node --test scripts/backup.test.mjs scripts/update.test.mjs",
     "check:publication": "bash scripts/check-publication.sh",
     "check:status": "node apps/site/scripts/status.mjs",
     "check:docs": "node scripts/check-docs.mjs && node scripts/check-tunnel-caddy.mjs",
