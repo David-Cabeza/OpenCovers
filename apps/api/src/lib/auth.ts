@@ -23,6 +23,7 @@ import { magicLinkChallenges, type MagicLinkChallenges } from "../demo/magic-lin
 import { provisionSandbox } from "../demo/provision";
 import { demoSettings, type DemoSettings } from "../demo/settings";
 import { deleteSandboxlessAccount } from "../demo/cleanup";
+import { authSecretFromEnv } from "./startup-secrets";
 import {
   INVITATION_TOKEN_HEADER,
   claimForSignup,
@@ -31,7 +32,6 @@ import {
 import {
   ACCESS_TOKEN_TTL_S,
   AUTHORIZATION_CODE_TTL_S,
-  DEV_AUTH_SECRET,
   MCP_SCOPES,
   OFFLINE_ACCESS,
   REFRESH_TOKEN_TTL_S,
@@ -370,7 +370,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
   }
 
   return betterAuth({
-    secret: process.env.BETTER_AUTH_SECRET ?? DEV_AUTH_SECRET,
+    secret: authSecretFromEnv(),
     baseURL,
     database: drizzleAdapter(db, { provider: "pg", schema: betterAuthSchema }),
     emailAndPassword: { enabled: !demo },
