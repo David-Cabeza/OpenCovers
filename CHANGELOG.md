@@ -29,6 +29,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 - With `MCP_REMOTE=experimental`, a signed-in account that is a member of no venue can no longer make the server download and store a client metadata document ([ADR-0014](docs/adr/0014-remote-mcp-oauth.md)). The document is fetched only for a person with a venue membership, and the plugin routes `/oauth2/public-client` and `/oauth2/public-client-prelogin`, which did the same for any session, are closed. No migration and no contract change.
 - Guest emails set the data protection footer at 14px on a 20px line, up from 13px on 19px, the size the other muted text already uses. The color stays the muted grey, 6.82:1 on white and 8.5:1 in the dark palette. The plain text part does not change. No migration and no contract change.
+- The trace no longer shows a guest's idempotency key (C65, C44). A `read` role or key could read the key of a widget booking in `GET /v1/venues/{venueId}/reservations/{reservationId}/trace`, replay it in the public create, which skips proof of work, and get a fresh self-service token that revokes the guest's link and lets the caller cancel or change the booking. An entry the guest made through the public channel (create, modify, cancel) now has `idempotencyKey: null`; staff and API key entries keep theirs. The replay of a create still rotates the link, so a guest whose answer was lost can recover. No migration, and the contract version stays `0.12.0`.
 
 ## 0.2.0 - engine and apps
 

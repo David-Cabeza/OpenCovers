@@ -4,6 +4,7 @@ import * as schema from "../db/schema";
 import { events, idempotencyKeys, reservations, user, venueMemberships } from "../db/schema";
 import { changedFields, type PlacementChange } from "./events";
 import type { EventChannel } from "./origin";
+import { PUBLIC_KEY_PREFIX } from "./public-booking";
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -103,11 +104,12 @@ export async function getReservationTrace(
     venueId,
     rows.filter((e) => e.channel === "staff" && e.actor).map((e) => e.actor as string),
   );
-  // The public channel stores its client's key under a `public:` prefix, so the trace shows the key the client sent.
-  // A guest's cancel of a booking an API key made is public too, so the prefix goes by the entry, not the booking.
-  const keyOf = (type: string, version: number, viaWidget: boolean) => {
+  // The public channel stores its client's key under a `public:` prefix. That key replays a create or a guest write
+  // with no proof of work and, for a create, returns a fresh self-service token, so the trace never shows it. A
+  // staff session cannot store a key under that prefix (app.ts), so the prefix marks the guest's keys exactly.
+  const keyOf = (type: string, version: number) => {
     const found = keys.find((k) => k.kind === KEY_KIND[type] && k.version === version);
-    return found ? (viaWidget ? found.key.replace(/^public:/, "") : found.key) : null;
+    return found && !found.key.startsWith(PUBLIC_KEY_PREFIX) ? found.key : null;
   };
 
   return {
@@ -117,7 +119,7 @@ export async function getReservationTrace(
       type: e.type,
       version: e.version,
       occurredAt: e.occurredAt.toISOString(),
-      idempotencyKey: keyOf(e.type, e.version, e.channel === "widget" || (e.channel === null && source === "widget")),
+      idempotencyKey: keyOf(e.type, e.version),
       channel: (e.channel as EventChannel | null) ?? (e.type === "created" ? source : null),
       actor: actorLabel(e.channel as EventChannel | null, e.actor, names),
       recorded: e.channel !== null,
