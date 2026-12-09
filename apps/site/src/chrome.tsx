@@ -107,7 +107,10 @@ export function GithubButton() {
 const ROADMAP_PAGE = "/hoja-de-ruta/";
 const BRIGADA_PAGE = "/brigada/";
 
+const RESTAURANTES_PAGE = "/restaurantes/";
+
 const SECTIONS = [
+  { href: RESTAURANTES_PAGE, label: "Para restaurantes" },
   { href: "#features", label: "Por qué" },
   { href: "#prueba", label: "Pruébalo" },
   { href: "#motor", label: "Dentro" },
@@ -117,9 +120,9 @@ const SECTIONS = [
 ];
 
 /** The nav lives on the home and on the pages. Off the home, in-page anchors point back to the home. */
-export function Nav({ page = "home" }: { page?: "home" | "roadmap" | "brigada" }) {
+export function Nav({ page = "home" }: { page?: "home" | "roadmap" | "brigada" | "restaurantes" }) {
   const link = (href: string) => (page === "home" || !href.startsWith("#") ? href : `/${href}`);
-  const current = (href: string) => ((page === "roadmap" && href === ROADMAP_PAGE) || (page === "brigada" && href === BRIGADA_PAGE) ? ("page" as const) : undefined);
+  const current = (href: string) => ((page === "roadmap" && href === ROADMAP_PAGE) || (page === "brigada" && href === BRIGADA_PAGE) || (page === "restaurantes" && href === RESTAURANTES_PAGE) ? ("page" as const) : undefined);
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   return (
@@ -177,6 +180,7 @@ export function Footer() {
         <ul>
           <li><a href={REPO}>Repositorio</a></li>
           <li><a href={`${REPO}/issues`}>Cubiertos</a></li>
+          <li><a href="/restaurantes/">OpenCovers Cloud</a></li>
         </ul>
         <ul>
           <li><a href={`${REPO}/blob/main/CONTRIBUTING.md`}>Contribuir</a></li>
@@ -189,7 +193,7 @@ export function Footer() {
           <li><a href="/condiciones.html">Condiciones</a></li>
           <li><a href="/en/" hrefLang="en" lang="en">English</a></li>
         </ul>
-        <p className="who">Motor de reservas open source para restaurantes. Pre-alfa.</p>
+        <p className="who">Motor de reservas open source para restaurantes, y OpenCovers Cloud para quien no quiere montarlo. Pre-alfa.</p>
       </div>
       <div className="last">
         <span>© OpenCovers</span>

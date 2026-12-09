@@ -1,0 +1,112 @@
+import { REPO } from "./brigada";
+import { DEMO_URL, H, HeadingShift, SectionHead, d } from "./chrome";
+import { FoundingVenues } from "./Roadmap";
+
+export const RESTAURANTES_PAGE = "/restaurantes/";
+
+const includes = [
+  "Una instancia propia, solo para tu local. Tus reservas no se mezclan con las de otro.",
+  "Alta asistida, carga inicial y formación de sala.",
+  "Copias de seguridad, actualizaciones y vigilancia del servicio, a nuestro cargo. No abriremos antes de tener listas las copias y las alertas.",
+  "Un canal directo con horario escrito. Respondemos en ese horario, no a cualquier hora.",
+  "La agenda del día, el plano de sala, la lista de espera y el widget de reservas para tu web, hoy en pruebas.",
+  "Tus datos, exportados cuando quieras.",
+];
+
+const steps = [
+  { h: "Nos escribes", t: "Con el botón de más abajo o a locales@opencovers.dev. Cuéntanos cómo llevas hoy las reservas." },
+  { h: "Hablamos veinte minutos", t: "Para ver si OpenCovers te sirve a ti y si tú nos sirves a nosotros. Un no a tiempo vale para los dos." },
+  { h: "Lo acordamos por escrito", t: "Precio de fundador, o sin coste a cambio de participar. Antes de empezar sabes qué se aplicaría después." },
+  { h: "Instalamos y vamos en paralelo", t: "Dos semanas con tu libro de siempre y OpenCovers a la vez. Si algo falla, el libro de siempre manda." },
+];
+
+const missing = [
+  "Copias automáticas con restauración ensayada y alertas de caída: las estamos construyendo.",
+  "Depósitos y pagos con tarjeta del comensal. OpenCovers no cobra al comensal ni guarda datos de tarjeta.",
+  "Avisos por SMS o WhatsApp, recordatorios y un informe de ocupación más allá del ritmo del servicio.",
+  "Conexión con tu TPV.",
+  "Textos legales revisados por un abogado. Los nuestros son provisionales y los redactamos con fuentes públicas.",
+];
+
+const Lede = () => (
+  <div className="top">
+    <SectionHead id="cloud-t" Title="h1">OpenCovers Cloud</SectionHead>
+    <p className="rv" style={d(90)}>
+      El motor de reservas de OpenCovers, operado por nosotros. Tú atiendes la sala; nosotros lo hacemos funcionar.
+    </p>
+  </div>
+);
+
+export function Restaurantes() {
+  return (
+    <HeadingShift value={1}>
+      <section id="cloud" className="brig" aria-labelledby="cloud-t">
+        <Lede />
+        <div className="sub">
+          <H n={3}>Dónde estamos, antes de que sigas leyendo</H>
+          <p>
+            Hoy ningún restaurante usa OpenCovers. Está en pre-alfa. OpenCovers Cloud todavía no está abierto a cualquiera, ni es para el servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.
+          </p>
+          <p className="acts">
+            <a className="btn accent" href="#como-se-entra">Cómo se entra</a>
+            {DEMO_URL && <a className="btn ghost" href={DEMO_URL}>Probar la demo</a>}
+          </p>
+        </div>
+        <div className="sub">
+          <H n={3}>Qué es</H>
+          <p>
+            Es el mismo motor de reservas que puede instalar cualquiera, con el mismo código. Lo que cambia es quién lo hace funcionar. Si no quieres montar un servidor, lo hacemos nosotros. Si algún día prefieres llevártelo, puedes instalar tú esa misma versión, y es gratis.
+          </p>
+          <p>
+            Una reserva no se puede hacer dos veces sobre la misma mesa a la misma hora: lo impide la base de datos, no la aplicación.
+          </p>
+        </div>
+        <div className="sub">
+          <H n={3}>Qué incluye</H>
+          <ul>
+            {includes.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+        </div>
+        <div className="sub">
+          <H n={3}>Qué todavía no hay</H>
+          <p>Mejor que lo sepas ahora que descubrirlo en el servicio.</p>
+          <ul>
+            {missing.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+          <p>
+            El detalle, con fechas, está en la <a href="/hoja-de-ruta/">hoja de ruta</a>.
+          </p>
+        </div>
+        <div className="sub">
+          <H n={3}>Cómo funciona el alta</H>
+          <ol>
+            {steps.map((s) => <li key={s.h}><b>{s.h}.</b> {s.t}</li>)}
+          </ol>
+        </div>
+        <div className="sub">
+          <H n={3}>Tus datos y los de tus clientes</H>
+          <p>
+            Tú eres el responsable de los datos de tus clientes. Nosotros los tratamos por tu cuenta, y firmamos un contrato de encargo antes de empezar. Ese contrato y los textos de privacidad serán provisionales: no los ha revisado un abogado, y no prometemos que cumplan ninguna norma.
+          </p>
+          <p>
+            El motor guarda lo mínimo que necesita una reserva. Si un cliente pide que lo borres, el motor lo hace y te dice hasta cuándo conserva una copia cifrada que solo abre un comando del operador. Léelo en las <a href="/#faq">preguntas</a>.
+          </p>
+        </div>
+        <div id="como-se-entra">
+          <FoundingVenues id="entrar" />
+        </div>
+        <div className="sub">
+          <H n={3}>Si prefieres instalarlo tú</H>
+          <p>
+            El código es abierto (Apache-2.0) y gratis. Hace falta Node.js, pnpm y Docker, y alguien que lo mantenga.
+          </p>
+          <p className="acts">
+            <a className="btn" href={`${REPO}#quick-start`}>Empieza ahora</a>
+            <a className="btn ghost" href="/">Ver la web para desarrolladores</a>
+          </p>
+        </div>
+      </section>
+    </HeadingShift>
+  );
+}
+
