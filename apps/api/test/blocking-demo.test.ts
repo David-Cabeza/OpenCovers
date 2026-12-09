@@ -13,7 +13,7 @@ import { migrateDb } from "../src/db/migrate";
 import { blockedData, guestBlocklist, reservations, services, tables, venues } from "../src/db/schema";
 import { blocking } from "../src/lib/blocking";
 import { addToBlocklist, blocklistKeys, removeFromBlocklist } from "../src/lib/blocklist";
-import { createReservation } from "../src/lib/reservations";
+import { createReservation, modifyReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
 import { erase } from "../src/lib/venue";
 import { addWaitlist } from "../src/lib/waitlist";
@@ -69,6 +69,16 @@ describe("the demo seals nothing (C134)", () => {
     const [row] = await db.select().from(guestBlocklist).where(eq(guestBlocklist.venueId, VENUE));
     expect((await removeFromBlocklist(db, blocklistKeys, VENUE, "admin-user", row.id)).ok).toBe(true);
 
+    expect(await db.select().from(blockedData)).toEqual([]);
+  });
+
+  it("changes the note and dietary and seals nothing (C131)", async () => {
+    const id = await book("2026-12-20", "dana-rect@example.com");
+    const dietary = { allergens: ["peanuts" as const], diets: [], note: "anafilaxia" };
+    for (const [n, input] of [{ commentary: "one" }, { commentary: "two" }, { dietary }, { dietary: null }, { commentary: "" }].entries()) {
+      const res = await modifyReservation(db, VENUE, id, input, `demo-rect-${n}`);
+      expect(JSON.stringify(res)).toContain("\"ok\":true");
+    }
     expect(await db.select().from(blockedData)).toEqual([]);
   });
 });

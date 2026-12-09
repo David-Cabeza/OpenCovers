@@ -15,6 +15,7 @@ import * as schema from "../db/schema";
 import { countBlocklistEntries } from "./blocklist";
 import type { FieldProblem } from "./body";
 import { blockedRange } from "./booking-policy";
+import { seal } from "./blocking";
 import { normalizeCommentary } from "./commentary";
 import { consentColumns, type Consent } from "./consent";
 import { recordDietary, sameDietary, type DietaryValue, type StoredDietary } from "./dietary";
@@ -1545,6 +1546,16 @@ export async function modifyReservation(
 
       if (lateChanged && input.lateMinutes !== null && arrivalIsPast(window.startsAt, input.lateMinutes!, Date.now())) {
         throw new ReservationError("invalid_request", [{ path: "lateMinutes", problem: "invalid" }]);
+      }
+      // ADR-0045, C131: what this modify replaces or clears is sealed first, from the row read under the lock above,
+      // and one row holds only the fields that changed. A first value over none seals nothing, and a failure to seal
+      // throws, so the modify rolls back.
+      const replaced = {
+        ...(commentaryChanged && current.commentary !== "" ? { commentary: current.commentary } : {}),
+        ...(dietaryChanged && current.dietary !== null ? { dietary: current.dietary } : {}),
+      };
+      if (Object.keys(replaced).length > 0) {
+        await seal(tx, { venueId, subjectKind: "reservation", reason: "rectification" }, [{ subjectId: id, values: replaced }]);
       }
       const nextVersion = current.version + 1;
       const [updated] = await tx

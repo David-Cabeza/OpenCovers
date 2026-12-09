@@ -99,7 +99,7 @@ export function AddWaitlistDialog({
               <Label htmlFor="wl-contact">{t("waitlist.add.contact")}</Label>
               <Input
                 id="wl-contact"
-                placeholder="jane@example.com" // i18n-ok
+                placeholder={t("reservation.contact.placeholder")}
                 {...register("contact")}
               />
             </div>

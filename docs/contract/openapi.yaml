@@ -47,7 +47,7 @@ info:
     instance with `BLOCKING=off`, seal nothing. An instance that holds to
     this says `capabilities.acceptsBlockingYears` in `venue.getConfig`
     (C97). An operator command with the private key opens a sealed value,
-    to answer a court or an authority (C135). Planned: a change or removal
+    to answer a court or an authority (C135). A change or removal
     of a booking note or of `dietary` seals the old value too (C131).
 
     A reservation write that waits 5 seconds for another write of the venue
@@ -3719,8 +3719,10 @@ paths:
         language is never used (ADR-0024, C67). A body without one
         email address fails with `invalid_request`. An unknown or disabled
         key, and a venue whose `enabled` is false (C108), give
-        `venue_not_found`. Limited by `public_booking` and
-        `public_venue`. The config's `linkResend` says whether the resend
+        `venue_not_found`. Limited by `public_booking` (per
+        address) and `public_resend` (per booking key, 100 an hour). A resend
+        never spends `public_venue`, so a flood of resends cannot stop online
+        booking. The config's `linkResend` says whether the resend
         can send. Not exposed through MCP.
       security: []
       parameters:
