@@ -112,3 +112,11 @@ A key is registered once, and `created_by` records only who registered it first.
 The migration credits each existing venue grant to the key's creator, the only record there is. That reaches nothing removal did not already reach; it adds the same reach to a demotion ([ADR-0016](0016-member-roles-and-creator-transfer.md), amendment of the same date). The all-venues grant `*` is given only through the instance key route, which records no one, and stays null.
 
 **Accepted.** A grant given with a key, or through `POST /v1/auth/keys`, has no giver, and no removal reaches it. A grant given before this amendment by someone other than the key's creator is credited to the creator; the removal of the person who gave it does not reach it. An admin still reviews `GET /v1/venues/{venueId}/keys` after a leaver.
+
+## Amendment 2026-12-09: a credential written after the revocation
+
+Removal and demotion revoke the invitations and key grants they see. The admin check for `POST /v1/venues/{venueId}/invitations` and `.../keys` ran when the request headers arrived, and the body was read later, so a client that sent the headers and held the body until the removal committed wrote a credential the revocation had not seen. A security audit raised it and a test with a held body confirmed it (an invitation, a key grant, and after a demotion).
+
+`createInvitation` and `addVenueKey` now read the actor's membership with `FOR SHARE` as the first statement of their transaction. Removal and demotion lock the venue's admin rows `FOR UPDATE` first, so the write either commits before the revocation, which then revokes it, or waits and finds the actor removed (`venue_not_found`) or no longer admin (`forbidden`). No new lock order: the share lock is taken before any other lock in those transactions, and the audit entry still goes last. A key grant from a session that ended while the body was in flight is refused as `unauthorized`.
+
+**Accepted.** A request made with an `admin` API key has no member to check, as before; it is revoked by revoking the key.

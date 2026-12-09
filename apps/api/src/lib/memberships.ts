@@ -74,3 +74,18 @@ export async function listVenuesForUser(db: Db, userId: string) {
     .where(eq(venueMemberships.userId, userId))
     .orderBy(venues.name);
 }
+
+/**
+ * The role a person holds in a venue, read with a shared row lock held to the end of the transaction. Removal and
+ * demotion take the admin rows `FOR UPDATE` before they revoke what the person issued (ADR-0011), so a write that
+ * calls this first either commits before that revocation sees it or waits for it and finds the role gone. The
+ * role check made when a request's headers arrive is not enough: its body can arrive after the revocation.
+ */
+export async function lockMemberRole(tx: Db, venueId: string, userId: string): Promise<Role | null> {
+  const [row] = await tx
+    .select({ role: venueMemberships.role })
+    .from(venueMemberships)
+    .where(and(eq(venueMemberships.venueId, venueId), eq(venueMemberships.userId, userId)))
+    .for("share");
+  return (row?.role as Role | undefined) ?? null;
+}

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { invitations } from "../db/schema";
-import { grantMembership, type Db, type Role } from "./memberships";
+import { grantMembership, lockMemberRole, type Db, type Role } from "./memberships";
 import { recordMembershipAudit } from "./membership-audit";
 import { sha256Hex } from "./reservations";
 import { enforceSandboxCap } from "../demo/limits";
@@ -64,12 +64,17 @@ export async function createInvitation(
   venueId: string,
   invitedBy: string,
   input: { role: Role; email?: string; expiresInHours?: number },
-): Promise<{ invitation: InvitationView; token: string }> {
+): Promise<{ invitation: InvitationView; token: string } | { code: "venue_not_found" | "forbidden" }> {
   const id = randomUUID();
   const secret = randomBytes(32).toString("base64url");
   const hours = input.expiresInHours ?? DEFAULT_EXPIRY_HOURS;
   const tokenHash = await sha256Hex(secret);
   const row = await db.transaction(async (tx) => {
+    // The inviter must still be an admin now: removal and demotion revoke the invitations they see, so one written
+    // after them would survive (ADR-0011).
+    const role = await lockMemberRole(tx as unknown as Db, venueId, invitedBy);
+    if (role === null) return "venue_not_found" as const;
+    if (role !== "admin") return "forbidden" as const;
     await enforceSandboxCap(tx as unknown as Db, venueId, "invitations");
     const [created] = await tx
       .insert(invitations)
@@ -93,6 +98,7 @@ export async function createInvitation(
     ]);
     return created;
   });
+  if (typeof row === "string") return { code: row };
   return { invitation: toView(row), token: `${id}.${secret}` };
 }
 
