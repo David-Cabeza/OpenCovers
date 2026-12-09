@@ -393,7 +393,7 @@ main:focus { outline: none; }
 .cta .r { grid-column: 3; display: flex; align-items: center; }
 .dlg { width: 100%; min-width: 0; max-width: 440px; background: #fff; color: var(--ink); border-radius: 20px; padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.28); /* taste-skill-ignore: real dialog */ }
 .dlg h3 { font-size: var(--lead); }
-.dlg pre { margin-top: 18px; padding: 16px; background: var(--surface); border-radius: 12px; overflow-x: auto; font-size: var(--small); line-height: 1.7; }
+.dlg pre { margin-top: 18px; padding: 16px; background: var(--surface); border-radius: 12px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--small); line-height: 1.7; }
 .dlg .acts { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; }
 .dlg .btn { font-size: var(--small); }
 .dlg .btn.alt { background: var(--surface); color: var(--ink); }
