@@ -802,11 +802,13 @@ app.post("/v1/venues/:venueId/invitations", adminOnly, staffSessionOnly, async (
   ) {
     return error(c, "invalid_request");
   }
-  const { invitation, token } = await createInvitation(db, c.req.param("venueId"), user.id, {
+  const created = await createInvitation(db, c.req.param("venueId"), user.id, {
     role: body.role,
     email: body.email,
     expiresInHours: body.expiresInHours,
   });
+  if ("code" in created) return error(c, created.code);
+  const { invitation, token } = created;
   return c.json({ invitation: { ...invitation, token } }, 201);
 });
 
@@ -1448,7 +1450,11 @@ app.post("/v1/venues/:venueId/keys", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const input = hasQuery(c) ? null : await parseBody(c.req, VENUE_KEY_FIELDS);
   if (!input) return error(c, "invalid_request");
-  const result = await addVenueKey(db, venueId, input.key, input.principal, input.role, await creatorId(c));
+  // A staff session that ended while the body was in flight (removal deletes it) is not a creator: the grant would
+  // be stored with no one to revoke it for.
+  const creator = await creatorId(c);
+  if (creator === null && !c.req.header("apikey")) return error(c, "unauthorized");
+  const result = await addVenueKey(db, venueId, input.key, input.principal, input.role, creator);
   if (!result.ok) return error(c, result.code);
   const keys = await listVenueKeys(db, venueId);
   return c.json({ keys }, 201);

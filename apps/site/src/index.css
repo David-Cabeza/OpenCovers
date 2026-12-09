@@ -289,14 +289,14 @@ main:focus { outline: none; }
 .road .never [data-lv="3"] { font-size: var(--lead); margin-bottom: 24px; }
 .road .never [data-lv="4"] { margin-top: 32px; font-weight: 700; }
 .road .why { max-width: 70ch; margin-top: 8px; }
-.road tbody tr[id], .road .founding { scroll-margin-top: 84px; }
+.road tbody tr[id], .road .founding, .brig .founding { scroll-margin-top: 84px; }
 .road.teaser { padding-block: var(--pad); }
 .road.teaser .top + .manifesto { margin-top: var(--hs); }
 .road.teaser .manifesto + .board, .road.teaser .board + .acts { margin-top: var(--blk); }
-.road .founding { border-top: 2px solid var(--ink); padding-top: 24px; max-width: 70ch; }
-.road .founding [data-lv="4"] { font-family: var(--display); font-size: var(--lead); margin-bottom: 8px; }
-.road .founding dl { display: grid; gap: 12px; margin: 16px 0; }
-.road .founding dt { font-weight: 700; }
+.road .founding, .brig .founding { border-top: 2px solid var(--ink); padding-top: 24px; max-width: 70ch; }
+.road .founding [data-lv="4"], .brig .founding [data-lv="4"] { font-family: var(--display); font-size: var(--lead); margin-bottom: 8px; }
+.road .founding dl, .brig .founding dl { display: grid; gap: 12px; margin: 16px 0; }
+.road .founding dt, .brig .founding dt { font-weight: 700; }
 .road tbody th { overflow-wrap: anywhere; }
 @media (max-width: 860px) {
   .road tbody th { width: auto; }
@@ -330,6 +330,13 @@ main:focus { outline: none; }
 @media (max-width: 760px) { .brig ul.tracks { grid-template-columns: 1fr; } }
 .brig .sub { margin-top: 72px; max-width: 60rem; }
 .brig .sub [data-lv="3"] { font-size: var(--lead); line-height: 1.1; margin-bottom: 16px; }
+.brig .founding { margin-top: calc(var(--gap) * 0.6); }
+.brig .founding [data-lv="3"] { font-size: var(--lead); margin-bottom: 24px; }
+.brig .founding a.btn { text-decoration: none; }
+.brig .sub p.acts { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+.brig .sub p.acts a.btn { text-decoration: none; }
+.brig .sub p + ul:not(.tracks), .brig .sub p + ol { margin-top: 12px; }
+.brig .founding .fine, .brig .founding.fine { font-size: var(--small); }
 .brig .sub p + p, .brig .sub ul + p, .brig .sub dl + p { margin-top: 12px; }
 .brig .sub ol, .brig .sub ul:not(.tracks) { padding-left: 1.25em; display: grid; gap: 8px; }
 .brig .sub dl { display: grid; gap: 12px; margin-top: 8px; }
@@ -401,3 +408,10 @@ main:focus { outline: none; }
   .table-art svg { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }
+
+/* ---------- home: two doors ---------- */
+.doors { background: var(--bg); padding: var(--pad) var(--m); display: grid; grid-template-columns: 1fr 1fr; gap: 24px var(--m); }
+.doors .door { display: grid; gap: 12px; align-content: start; padding: 28px; border-radius: 0 20px 20px 20px; background: var(--c); }
+.doors .door h2 { font-size: var(--lead); line-height: 1.1; }
+.doors .door .acts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+@media (max-width: 760px) { .doors { grid-template-columns: 1fr; } }

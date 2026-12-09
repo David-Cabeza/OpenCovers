@@ -26,6 +26,10 @@ const TIMEOUT_MS = 5_000;
 // the event in flight and leaves the rest for the endpoint's next visit, so a
 // slow but successful receiver holds a lane for seconds, not BATCH_SIZE × TIMEOUT_MS.
 const BATCH_BUDGET_MS = 10_000;
+// Longest the DNS lookup of a visit may take. The sending is bounded by
+// TIMEOUT_MS and BATCH_BUDGET_MS, so the lookup gets the same bound or a
+// resolver that never answers would hold a lane for as long as it likes.
+const RESOLVE_TIMEOUT_MS = 5_000;
 const BASE_BACKOFF_MS = 30_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
 const LAST_ERROR_MAX = 500;
@@ -81,6 +85,7 @@ export type DeliveryDeps = TargetPolicy & {
   now: () => Date;
   concurrency?: number;
   batchBudgetMs?: number;
+  resolveTimeoutMs?: number;
   lanes?: LanePool;
 };
 
@@ -255,7 +260,10 @@ async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promis
   let outcome: DeliveryOutcome = { kind: "delivered" };
   let progressed = false;
   if (pending.length > 0) {
-    const checked = await checkTarget(endpoint.url, deps);
+    const checked = await checkTarget(endpoint.url, {
+      ...deps,
+      resolveHost: (host) => withTimeout(deps.resolveHost(host), deps.resolveTimeoutMs ?? RESOLVE_TIMEOUT_MS),
+    });
     if (!checked.ok) {
       outcome = { kind: "failed", reason: checked.reason };
     } else {
@@ -270,6 +278,15 @@ async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promis
     }
   }
   await finish(db, claim, cursor, outcome, progressed, dropped, deps.now());
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+  });
+  work.catch(() => {});
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
 function settled(feed: FeedEvent[], now: Date): FeedEvent[] {
