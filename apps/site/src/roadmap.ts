@@ -113,7 +113,7 @@ export const commitments: Commitment[] = [
       "La demo sigue diciendo \"textos sin revisar\", ningún local entra con datos reales y el Primer Servicio mueve su fecha ese día.",
     state: "recortado",
     evidence: [],
-    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: datos de salud con clientes reales, peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }],
+    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }, { date: "2026-12-09", text: "Las alergias y dietas con clientes reales dejan de estar apagadas en OpenCovers Cloud: las anota el personal con el permiso del comensal y un texto versionado (ADR-0046). Sin revisión de un abogado, y con la evaluación de impacto, el reparto de responsabilidades y la conservación por decidir." }],
   },
   {
     id: "C3",
@@ -370,7 +370,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
       "Si alojamos los datos de un local, contrato de encargo firmado con las cláusulas tipo de la Comisión Europea (art. 28.3).",
       "Procedimiento de brechas por escrito (art. 33).",
       "Al borrar, los datos quedan bloqueados como pide la ley española (art. 32 de la LOPDGDD). Está por diseñar.",
-      "Sin datos de salud.",
+      "Las alergias y dietas son datos de salud. Solo las anota el personal, con el permiso del comensal y con un texto versionado.",
       "Ningún profesional ha revisado esto, y lo decimos.",
     ],
   },
@@ -408,13 +408,12 @@ export const today: Today[] = [
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
 ];
 
-export const todayLegend = "124 de los 133 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados.";
+export const todayLegend = "124 de los 133 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto, el reparto de responsabilidades y el plazo de conservación.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",
   "Decir que hay pagos. 2027 trae la decisión de diseño y, como mucho, un depósito con un local voluntario y su propia cuenta.",
   "Marketing a clientes. Segmentos, campañas, recuperación, cumpleaños, encuestas que derivan a reseñas y tarjetas regalo chocan con la regla de guardar el dato mínimo.",
-  "Alergias y dieta con clientes reales. El campo existe desde la decisión del 26 de noviembre de 2026, con un interruptor apagado por defecto. Es dato de salud y no vamos a pedir un dictamen, así que sigue apagado con clientes reales.",
   "Clientes compartidos entre locales, comedor privado y eventos con entrada.",
   "Pases de Wallet, registro de temas, modo PWA y plugins que ejecutan código.",
   "IA propia. Ni voz, ni predicción de no presentados. La puerta para agentes deja entrar la de otros.",
