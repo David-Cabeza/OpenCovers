@@ -38,7 +38,7 @@ writeFileSync(
   shim,
   container
     ? `#!/usr/bin/env bash\nshift 5\nshift 3\nexec docker exec -i ${container} "$@"\n`
-    : `#!/usr/bin/env bash\nshift 5\nshift 3\nexec env PGHOST=${url.hostname} PGPORT=${url.port || 5432} PGPASSWORD='${decodeURIComponent(url.password)}' "$@"\n`,
+    : `#!/usr/bin/env bash\nshift 5\nshift 3\nexec env PATH=/usr/lib/postgresql/16/bin:$PATH PGHOST=${url.hostname} PGPORT=${url.port || 5432} PGPASSWORD='${decodeURIComponent(url.password)}' "$@"\n`,
 );
 chmodSync(shim, 0o755);
 
