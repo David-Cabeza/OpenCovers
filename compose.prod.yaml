@@ -61,6 +61,13 @@ services:
       LOGO_TAKEDOWN_CONTACT: ${LOGO_TAKEDOWN_CONTACT:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+    # Hardening (docs/hardening.md): the image runs as uid 10001. Its only writable path is /tmp (tsx's cache).
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
