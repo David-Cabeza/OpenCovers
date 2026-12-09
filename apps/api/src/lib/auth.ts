@@ -60,6 +60,8 @@ const OAUTH_CLOSED_PATHS = [
   "/oauth2/create-client",
   "/oauth2/get-client",
   "/oauth2/get-clients",
+  "/oauth2/public-client",
+  "/oauth2/public-client-prelogin",
   "/oauth2/update-client",
   "/oauth2/client/rotate-secret",
   "/oauth2/delete-client",
@@ -99,7 +101,7 @@ export const metadataFetcher: typeof fetchClientMetadataResource = fetchClientMe
 
 /**
  * Client ID Metadata Documents (ADR-0014), with one rule on top of the plugin: a document becomes a client row only
- * for a signed-in person. A request without a session never fetches a new document, so it neither writes rows nor
+ * for a signed-in person who is a member of a venue. A request without a session never fetches a new document, so it neither writes rows nor
  * spends the plugin's fetch budget. On the authorization page it is sent to sign in first, and the page sends the
  * person back to the same authorization URL afterwards.
  */
@@ -108,7 +110,10 @@ function signedInMetadataDocuments(fetcher: typeof fetchClientMetadataResource) 
   return {
     ...discovery,
     resolve: async (...[ctx, clientId, existing]: Parameters<typeof discovery.resolve>) => {
-      if (existing || (await getSessionFromCtx(ctx))) return discovery.resolve(ctx, clientId, existing);
+      if (existing) return discovery.resolve(ctx, clientId, existing);
+      const session = await getSessionFromCtx(ctx);
+      if (session && (await hasMembership(session.user.id))) return discovery.resolve(ctx, clientId, existing);
+      if (session) return null;
       if (ctx.path === "/oauth2/authorize") {
         throw ctx.redirect(`${LOGIN_PAGE}?${new URLSearchParams(ctx.query as Record<string, string>)}`);
       }
