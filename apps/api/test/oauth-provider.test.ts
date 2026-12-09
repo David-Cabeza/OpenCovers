@@ -705,6 +705,31 @@ describe("client metadata documents", () => {
     expect(await cimdRows()).toBe(0);
   });
 
+  it("fetches no document for a signed-in account that is a member of no venue, on any route", async () => {
+    const { handler, fetched } = stubbedAuth();
+    const cookie = await staffCookie({ member: false });
+    const clientId = "https://agent.example/client.json";
+    const authorize = await handler(cimdAuthorize(clientId, cookie));
+    expect(authorize.status).toBe(302);
+    expect(new URL(authorize.headers.get("location")!, ORIGIN).pathname).not.toBe("/oauth/consent");
+    const publicClient = await handler(
+      new Request(`${ORIGIN}/api/auth/oauth2/public-client?${new URLSearchParams({ client_id: clientId })}`, {
+        headers: { cookie },
+      }),
+    );
+    expect(publicClient.status).toBeGreaterThanOrEqual(400);
+    const prelogin = await handler(
+      new Request(`${ORIGIN}/api/auth/oauth2/public-client-prelogin`, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", origin: ORIGIN },
+        body: JSON.stringify({ client_id: clientId }),
+      }),
+    );
+    expect(prelogin.status).toBeGreaterThanOrEqual(400);
+    expect(fetched).toEqual([]);
+    expect(await cimdRows()).toBe(0);
+  });
+
   it("keeps the fetch budget for people: after 121 anonymous requests a signed-in one still reaches consent", async () => {
     const { handler, fetched } = stubbedAuth();
     for (let i = 0; i < 121; i++) await handler(cimdAuthorize(`https://flood${i}.example/c`));
