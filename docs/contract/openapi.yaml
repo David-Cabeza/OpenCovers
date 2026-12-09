@@ -3709,12 +3709,13 @@ paths:
         being on. It always answers `202` with the same body and headers,
         whether or not a booking matches, and does its work after the
         answer. When `notificationsEnabled` is on and the normalized email
-        matches future `booked` bookings of the venue, it rotates each one's
-        link and sends the new links in a `self_service_link` email to the
-        address stored on the booking. Otherwise it does nothing. At most
+        matches future `booked` bookings of the venue, it adds one link to each
+        and sends the new links in a `self_service_link` email to the
+        address stored on the booking. It revokes no link: the guest's
+        existing link keeps working, because anyone can name an address. Otherwise it does nothing. At most
         one email per address and venue every 15 minutes, a reservation in
         at most 3 of them, and at most 5 bookings in one, the earliest
-        first; a booking left out keeps its link (C51). A booking the
+        first; a booking left out gets no new link (C51). A booking the
         venue may not mail (a hosted demo sandbox mails only its owner)
         keeps its link and spends none of its 3 (C112). The email's text is
         in the stored `guestLocale` of the earliest booking it names, and

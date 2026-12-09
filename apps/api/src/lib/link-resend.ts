@@ -7,7 +7,7 @@ import { emailController, emailVenue } from "./email-venue";
 import { guestLogo } from "./logo";
 import { buildLinkEmail, sendEmail, type LinkLine } from "./mailer";
 import type { PublicVenue } from "./public-booking";
-import { rotateLink } from "./self-service";
+import { addLink } from "./self-service";
 import { formatTime } from "./time";
 import { venueSender, type Db } from "./venue";
 
@@ -46,8 +46,9 @@ function linkUrl(origin: string, token: string, lang: string): string {
 }
 
 /**
- * Rotates the links of the venue's future `booked` bookings whose contact normalizes to `email`, and mails the new
- * links to the address stored on the booking. Runs after the answer, so it never throws and logs no token.
+ * Adds a link to each future `booked` booking whose contact normalizes to `email`, and mails the new links to the
+ * address stored on the booking. The links the guest already holds keep working: anyone can name an address.
+ * Runs after the answer, so it never throws and logs no token.
  */
 export async function resendLinks(db: Db, { venue, settings }: PublicVenue, email: string, origin: string | null) {
   try {
@@ -90,7 +91,7 @@ export async function resendLinks(db: Db, { venue, settings }: PublicVenue, emai
       for (const row of matched.filter((r) => r.sent < LINK_RESEND.perReservation).slice(0, LINK_RESEND.perEmail)) {
         // A sandbox mails only its owner (ADR-0022). A booking it may not mail keeps its link and its resends.
         if (!(await mayEmail(tx, venue.id, row.contact.trim()))) continue;
-        const link = await rotateLink(tx, venue.id, row.id);
+        const link = await addLink(tx, venue.id, row.id);
         if (!link) continue;
         await tx
           .insert(sentEmails)

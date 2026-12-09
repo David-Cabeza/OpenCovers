@@ -111,6 +111,24 @@ export async function rotateLink(tx: DbTx, venueId: string, reservationId: strin
 }
 
 /**
+ * Adds a link and leaves the live ones working, for the lost-link resend: anyone who knows an address can ask for
+ * it, so it must not revoke the guest's own link. The reservation row lock, which every writer of links takes,
+ * serializes it. Only a `booked` reservation that is not erased gets one.
+ */
+export async function addLink(tx: DbTx, venueId: string, reservationId: string): Promise<IssuedLink | null> {
+  const current = (
+    await tx
+      .select({ status: reservations.status, endsAt: reservations.endsAt, erased: reservations.erased })
+      .from(reservations)
+      .where(and(eq(reservations.id, reservationId), eq(reservations.venueId, venueId)))
+      .for("update")
+      .limit(1)
+  )[0];
+  if (!current || current.status !== "booked" || current.erased) return null;
+  return mintLink(tx, venueId, reservationId, current.endsAt);
+}
+
+/**
  * Whether the link still works inside a write transaction that holds the reservation's row lock, which
  * every writer of links takes first. A revoked link works only for a repeat of the cancel that revoked it.
  */
@@ -131,8 +149,14 @@ export async function revokeForCancel(tx: DbTx, linkId: string, cancelKey: strin
     .update(selfServiceLinks)
     .set({ revokedAt: sql`now()`, cancelKey })
     .where(and(eq(selfServiceLinks.id, linkId), isNull(selfServiceLinks.revokedAt)))
-    .returning({ id: selfServiceLinks.id });
-  return revoked.length === 1;
+    .returning({ id: selfServiceLinks.id, reservationId: selfServiceLinks.reservationId });
+  if (revoked.length !== 1) return false;
+  // A resend can leave a reservation with more than one live link. The cancel ends them all.
+  await tx
+    .update(selfServiceLinks)
+    .set({ revokedAt: sql`now()` })
+    .where(and(eq(selfServiceLinks.reservationId, revoked[0].reservationId), isNull(selfServiceLinks.revokedAt)));
+  return true;
 }
 
 export async function deleteLinks(tx: DbTx, venueId: string, reservationIds: string[]): Promise<void> {
