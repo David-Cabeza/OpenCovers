@@ -1,8 +1,10 @@
 # ADR-0027: Allergies and dietary needs on a reservation
 
-- Status: Accepted (engine, HTTP API, staff app and hosted demo built; MCP tools not built)
+- Status: Accepted (engine, HTTP API, staff app and hosted demo built; MCP tools not built). Amended on 2026-12-09 by [ADR-0046](0046-allergies-on-for-real-guests.md): allergies and diets stay on for real guests.
 - Date: 2026-11-24, accepted 2026-11-26
 - Deciders: David Cabeza (owner). The legal reviewer still answers the questions below before any use with real guests.
+
+**Amended by [ADR-0046](0046-allergies-on-for-real-guests.md) on 2026-12-09.** The owner decided from public sources, with no lawyer review, that allergies and diets stay on for real guests on OpenCovers Cloud. ADR-0046 replaces the rule that the legal review gates real use (decision 1 and later step 6), approves a versioned consent text ([docs/contract/dietary-consent-text.md](../contract/dietary-consent-text.md)), adds `consentVersion` as evidence of consent, and answers or narrows the questions below. The decisions of this record stand unless ADR-0046 says otherwise.
 
 The owner accepted this record on 2026-11-26. Step 1, this record and the contract (`docs/contract/openapi.yaml`, `docs/contract/mcp.md`, conformance case C82), is written, and step 2, the engine and HTTP API, is built. C82 is partial in `docs/contract/conformance-status.md` until the MCP tools take the field. The later steps are listed at the end.
 
