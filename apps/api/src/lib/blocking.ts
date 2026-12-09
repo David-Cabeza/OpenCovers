@@ -47,6 +47,9 @@ const SPKI_PREFIX = Buffer.from("302a300506032b656e032100", "hex");
 /** The 32 raw bytes of an X25519 public key: its SPKI encoding ends with them. */
 const rawPublic = (key: KeyObject) => key.export({ type: "spki", format: "der" }).subarray(-RAW_KEY_BYTES);
 
+/** The first 16 hex digits of the SHA-256 of a public key's raw bytes, stored as `key_id` with each row it seals. */
+export const keyIdOf = (publicKey: KeyObject) => createHash("sha256").update(rawPublic(publicKey)).digest("hex").slice(0, 16);
+
 function sealingKey(name: string, value: string): SealingKey {
   let publicKey: KeyObject | null = null;
   try {
@@ -59,8 +62,7 @@ function sealingKey(name: string, value: string): SealingKey {
       `${name} must be an X25519 public key, base64 of its DER encoding. Generate a pair as docs/deploy.md says.`,
     );
   }
-  const id = createHash("sha256").update(rawPublic(publicKey)).digest("hex").slice(0, 16);
-  return { id, publicKey };
+  return { id: keyIdOf(publicKey), publicKey };
 }
 
 export function blockingFromEnv(env: NodeJS.ProcessEnv = process.env): Blocking {
