@@ -121,7 +121,7 @@ main:focus { outline: none; }
 @media (max-width: 760px) {
   .hero { min-height: 0; padding-top: 40px; padding-bottom: 0; }
   .hero .copy { width: 100%; order: 1; }
-  .table-art { order: 2; position: relative; right: auto; top: auto; width: 120vw; height: 120vw; margin: 40px 0 -40vw 22vw; }
+  .table-art { order: 2; position: relative; right: auto; top: auto; width: 120vw; height: 120vw; margin: 8px 0 -40vw 22vw; }
 }
 
 /* ---------- proof strip: facts anyone can check in the repository ---------- */
