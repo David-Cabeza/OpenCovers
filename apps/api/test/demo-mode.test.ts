@@ -183,6 +183,11 @@ describe("sandbox provisioning", () => {
     expect(membership).toMatchObject({ venueId, role: "admin" });
     const [venue] = await db.select().from(venues).where(eq(venues.id, venueId));
     expect(venue).toMatchObject({ name: DEMO_TEMPLATE.venue.name, publicProfileEnabled: true, noticeAddress: email });
+    // ADR-0045: the demo shows the blocking period too, from the template's config.
+    expect(venue!.blockingYears).toBe(DEMO_TEMPLATE.config.blockingYears);
+    expect(DEMO_TEMPLATE.config.blockingYears).toBe(3);
+    const config = await (await app.request(`/v1/venues/${venueId}/config`, json(cookie))).json();
+    expect(config).toMatchObject({ blockingYears: 3, capabilities: { acceptsBlockingYears: true } });
 
     expect((await db.select().from(services).where(eq(services.venueId, venueId))).length).toBe(DEMO_TEMPLATE.services.length);
     const built = await db.select().from(tables).where(eq(tables.venueId, venueId));
