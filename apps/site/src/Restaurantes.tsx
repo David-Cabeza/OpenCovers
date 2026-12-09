@@ -86,7 +86,10 @@ export function Restaurantes() {
         <div className="sub">
           <H n={3}>Tus datos y los de tus clientes</H>
           <p>
-            Tú eres el responsable de los datos de tus clientes. Nosotros los tratamos por tu cuenta, y firmamos un contrato de encargo antes de empezar. Ese contrato y los textos de privacidad serán provisionales: no los ha revisado un abogado, y no prometemos que cumplan ninguna norma.
+            Tú eres el responsable de los datos de tus clientes. Nosotros los tratamos por tu cuenta, y firmamos un contrato de encargo antes de empezar. Hoy hay tres borradores públicos: <a href={`${REPO}/blob/main/docs/legal/contrato-encargo-tratamiento.md`}>el contrato de encargo</a>, <a href={`${REPO}/blob/main/docs/legal/subencargados.md`}>la lista de subencargados</a> y <a href={`${REPO}/blob/main/docs/legal/procedimiento-violaciones-seguridad.md`}>el procedimiento ante una violación de seguridad</a>. No los ha revisado un abogado, no prometemos que cumplan ninguna norma y tienen huecos por rellenar.
+          </p>
+          <p>
+            Quién ve tus datos: la instancia de cada local va detrás de Cloudflare, que ve el tráfico en claro, contraseñas y alergias incluidas. El servidor y el almacén de copias todavía no están elegidos. Si activas el correo, sale por Resend, y nunca lleva alergias. La lista de subencargados lo dice con más detalle.
           </p>
           <p>
             Las alergias y dietas son datos de salud, y algunas dietas pueden indicar una creencia religiosa. Solo las anota el personal del local, después de preguntar al comensal con un texto aprobado y de que acepte. El comensal no las escribe en el widget y puede pedir que se borren. Ese texto no lo ha revisado un abogado, y siguen por decidir la evaluación de impacto, el reparto exacto de responsabilidades y cuánto tiempo se conserva el dato.

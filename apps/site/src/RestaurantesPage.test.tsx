@@ -34,6 +34,18 @@ describe("restaurants page (OpenCovers Cloud)", () => {
     expect(text).not.toMatch(/24\s*\/\s*7|24 horas|99[,.]\d* ?%|\d+\s?(€|euros)/i);
   });
 
+  it("links the three draft legal templates and says what the subprocessors see, without promising compliance", () => {
+    const { container } = render(<RestaurantesPage />);
+    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
+    for (const f of ["contrato-encargo-tratamiento", "subencargados", "procedimiento-violaciones-seguridad"]) {
+      expect(hrefs.some((h) => h.endsWith(`/docs/legal/${f}.md`)), f).toBe(true);
+    }
+    const text = container.textContent ?? "";
+    expect(text).toContain("Cloudflare, que ve el tráfico en claro");
+    expect(text).toMatch(/no los ha revisado un abogado/i);
+    expect(text).not.toMatch(/cumpl(e|imos) (con )?(el )?(RGPD|la ley)/i);
+  });
+
   it("collects no personal data and offers one prepared message", () => {
     const { container } = render(<RestaurantesPage />);
     expect(container.querySelector("form, input, textarea")).toBeNull();
