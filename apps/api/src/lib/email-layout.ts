@@ -321,7 +321,7 @@ ${preheader}
 ${header(layout)}
 <tr><td class="pad c-ink" style="padding:20px 32px 12px 32px;"><h1 class="h1 c-ink" style="margin:0;font-family:${FONT};font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.01em;color:${LIGHT.ink};">${escapeHtml(layout.heading)}</h1></td></tr>
 ${layout.blocks.map((b) => renderBlock(b, a)).join("\n")}
-<tr><td class="pad c-rule c-muted" style="padding:16px 32px 28px 32px;border-top:1px solid ${LIGHT.rule};font-family:${FONT};font-size:13px;line-height:19px;color:${LIGHT.muted};">${note}${legal}<div><a class="c-muted" href="${SITE_URL}" style="color:${LIGHT.muted};text-decoration:underline;">${escapeHtml(layout.footer)}</a></div></td></tr>
+<tr><td class="pad c-rule c-muted" style="padding:16px 32px 28px 32px;border-top:1px solid ${LIGHT.rule};font-family:${FONT};font-size:14px;line-height:20px;color:${LIGHT.muted};">${note}${legal}<div><a class="c-muted" href="${SITE_URL}" style="color:${LIGHT.muted};text-decoration:underline;">${escapeHtml(layout.footer)}</a></div></td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
