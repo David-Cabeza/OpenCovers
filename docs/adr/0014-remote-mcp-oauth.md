@@ -302,3 +302,7 @@ The test suite also runs Better Auth's Origin check, which the library skips und
 ## Amendment 2026-12-08: the switch takes `experimental` until `/mcp` exists
 
 Until part 3 builds the `/mcp` endpoint, `MCP_REMOTE=on` stops the API at startup with a message that names the opt-in, and `MCP_REMOTE=experimental` turns on what is built: the authorization server, its metadata and its rate rules, with every startup check of Shape. Caddy forwards the remote MCP paths only with `experimental`. The reason is the security review of 2026-12-08: with the switch on, none of the resource-side protections of this record run yet (the membership check on every call, the 90-day grant cap, the audit rows, the `mcp_call` limit), and the staff app has no consent screen. When part 3 ships, `on` becomes the value again and `experimental` is removed.
+
+## Amendment 2026-12-09: a client metadata document is fetched only for a member
+
+The security audit found that `GET /api/auth/oauth2/public-client` and `POST /api/auth/oauth2/public-client-prelogin` made the server fetch and store a client metadata document for any signed-in account, also one that is a member of no venue, and so spend the shared fetch budget and create client rows kept for `OAUTH_CLIENT_RETENTION_DAYS`. Both routes are now closed with the other plugin client routes, and the discovery step that fetches a new document requires a venue membership, whichever route reaches it. An account with no membership already could not authorize or consent. The staff app does not use these routes.
