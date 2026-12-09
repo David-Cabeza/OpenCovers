@@ -280,6 +280,9 @@ paths:
         with `reservationId`, because the modify it asks about still works.
         An empty grid or one with nothing free does not say why: ask
         `explain`, or read `enabled` in `venue.list` or `venue.getConfig`.
+        A read evaluates at most 480 starts for the date across all services
+        (a 24-hour service every 5 minutes has 288). Past that the services
+        that open later lose their last starts (C8).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - name: date
@@ -3513,6 +3516,8 @@ paths:
         route runs the same function as `public.availability` for each date
         and maps its result. It does not count tables itself. A day status
         is a snapshot and holds no table, as availability (C3).
+        Each date is bounded as `public.availability` is, and the route runs
+        at most 3 dates at once (C8).
 
         The status of a date is the first that applies:
         `available` when `public.availability` for that date and party
