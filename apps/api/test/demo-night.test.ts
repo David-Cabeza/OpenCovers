@@ -52,7 +52,7 @@ describe.each(INSTANTS)("the demo restaurant built at $at", ({ now, night, late,
     );
     expect(given).toHaveLength(DEMO_TEMPLATE.dietary.length);
     for (const p of given) {
-      expect(dietaryField({ ...p.dietary, consented: true })).toEqual(p.dietary);
+      expect(dietaryField({ ...p.dietary, consented: true })).toEqual({ ...p.dietary, consentVersion: null });
       expect(p.dietary!.diets.filter((d) => d === "halal" || d === "kosher")).toEqual([]);
     }
   });
