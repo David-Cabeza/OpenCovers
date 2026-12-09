@@ -1,6 +1,6 @@
-import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { anyOf } from "./any-of";
-import { blockedData, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { sealBlocklistEntries } from "./blocklist";
 import { appendEvents } from "./events";
 import { auditGuests, forgetMergeState } from "./guests";
@@ -22,6 +22,52 @@ const DAY_MS = 86_400_000;
 
 /** The membership audit log is a security record: a shorter retention period never shortens it (C111). */
 const AUDIT_MIN_RETENTION_DAYS = 400;
+
+/** Days an OAuth client may sit with no token and no consent before retention deletes it (ADR-0014). */
+export const OAUTH_CLIENT_RETENTION_DAYS = 30;
+
+/** `OAUTH_CLIENT_RETENTION_DAYS` from the environment: a whole number of days from 1 up, else the default. */
+export function oauthClientRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.OAUTH_CLIENT_RETENTION_DAYS;
+  const days = raw === undefined || raw === "" ? NaN : Number(raw);
+  return Number.isInteger(days) && days >= 1 ? days : OAUTH_CLIENT_RETENTION_DAYS;
+}
+
+/**
+ * Deletes the OAuth clients that the metadata-document flow stored (client_discovery_id set) and nobody uses: no
+ * consent and no token, last written more than the retention period ago. Tokens that expired or were revoked before
+ * the cutoff go first, or they would keep their client for ever. Clients an operator pre-registered are kept.
+ */
+export async function deleteUnusedOAuthClients(db: Db, now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - oauthClientRetentionDays() * DAY_MS);
+  return db.transaction(async (tx) => {
+    const dead = (t: typeof oauthAccessToken | typeof oauthRefreshToken) =>
+      or(lt(t.expiresAt, cutoff), lt(t.revoked, cutoff));
+    // Access tokens first: they reference refresh tokens. A refresh token with a younger access token stays.
+    await tx.delete(oauthAccessToken).where(dead(oauthAccessToken));
+    await tx
+      .delete(oauthRefreshToken)
+      .where(
+        and(
+          dead(oauthRefreshToken),
+          notExists(tx.select({ id: oauthAccessToken.id }).from(oauthAccessToken).where(eq(oauthAccessToken.refreshId, oauthRefreshToken.id))),
+        ),
+      );
+    const gone = await tx
+      .delete(oauthClient)
+      .where(
+        and(
+          isNotNull(oauthClient.clientDiscoveryId),
+          lt(sql`coalesce(${oauthClient.updatedAt}, ${oauthClient.createdAt}, 'epoch'::timestamp)`, cutoff),
+          notExists(tx.select({ id: oauthAccessToken.id }).from(oauthAccessToken).where(eq(oauthAccessToken.clientId, oauthClient.clientId))),
+          notExists(tx.select({ id: oauthRefreshToken.id }).from(oauthRefreshToken).where(eq(oauthRefreshToken.clientId, oauthClient.clientId))),
+          notExists(tx.select({ id: oauthConsent.id }).from(oauthConsent).where(eq(oauthConsent.clientId, oauthClient.clientId))),
+        ),
+      )
+      .returning({ id: oauthClient.id });
+    return gone.length;
+  });
+}
 
 /** A retention step that threw. It names where the fault is and carries no guest value. */
 export interface RetentionFailure {
@@ -56,6 +102,7 @@ export async function runRetention(
   };
   await attempt(null, "invitations", () => deleteLapsedInvitations(db, now));
   await attempt(null, "self-service links", () => deleteLapsedLinks(db, now));
+  await attempt(null, "oauth clients", () => deleteUnusedOAuthClients(db, now));
   const all = await db
     .select({ id: venues.id, timezone: venues.timezone, dayChangeTime: venues.dayChangeTime })
     .from(venues)

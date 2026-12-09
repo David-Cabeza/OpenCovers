@@ -182,4 +182,31 @@ describe("member removal and OAuth grants (ADR-0014 Revocation)", () => {
 
     expect(await oauthRows(other.id)).toEqual({ access: 1, refresh: 1, consent: 1 });
   });
+
+  it("sign out everywhere (revoke-sessions) deletes the person's tokens and consent, offline refresh token included", async () => {
+    const admin = await signUp();
+    await createVenue(db, admin.id, { id: "v1", name: "v1" });
+    const clientId = await registerClient(admin);
+    const waiter = await signUp();
+    const other = await signUp();
+    await addMembership(db, waiter.id, "v1", "write");
+    await addMembership(db, other.id, "v1", "write");
+    const tokens = await grantTokens(waiter.cookie, clientId);
+    await grantTokens(other.cookie, clientId);
+
+    const res = await app.fetch(
+      new Request(`${ORIGIN}/api/auth/revoke-sessions`, {
+        method: "POST",
+        headers: { cookie: waiter.cookie, origin: ORIGIN, "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(res.status).toBe(200);
+
+    expect(await oauthRows(waiter.id)).toEqual({ access: 0, refresh: 0, consent: 0 });
+    const refresh = await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId });
+    expect(refresh.status).toBe(400);
+    expect(refresh.body.error).toBe("invalid_grant");
+    expect(await oauthRows(other.id)).toEqual({ access: 1, refresh: 1, consent: 1 });
+  });
 });
