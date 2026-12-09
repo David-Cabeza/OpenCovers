@@ -397,7 +397,7 @@ describe("the floor plan after midnight", () => {
     const dietary = { allergens: ["nuts" as const], diets: [], note: "", consented: true as const };
     setup(<FloorView venueId="v1" />, {
       nights: {
-        [FRI]: [booking("Eva", SAT, "04:00", { status: "seated", dietary: { ...dietary, recordedAt: "", recordedBy: null } })],
+        [FRI]: [booking("Eva", SAT, "04:00", { status: "seated", dietary: { ...dietary, recordedAt: "", consentVersion: null, recordedBy: null } })],
       },
       routes: {
         "GET /v1/venues/v1/floor": {

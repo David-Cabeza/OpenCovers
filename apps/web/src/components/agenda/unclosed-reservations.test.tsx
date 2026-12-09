@@ -131,7 +131,7 @@ describe("reservations of earlier nights that are still open", () => {
         status: "seated",
         partySize: 4,
         guest: { name: "Late Guest" },
-        dietary: { allergens: ["peanuts"], diets: [], note: "very allergic", consented: true, recordedAt: "", recordedBy: "" },
+        dietary: { allergens: ["peanuts"], diets: [], note: "very allergic", consented: true, consentVersion: null, recordedAt: "", recordedBy: "" },
       }),
     ]);
     const dialog = await openReview(user);
