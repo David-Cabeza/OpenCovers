@@ -114,7 +114,7 @@ export const faqs = [
   {
     t: "Privacidad",
     q: "¿Qué datos de clientes guarda?",
-    a: "Lo mínimo que necesita una reserva: nombre, un contacto, personas, fecha y hora, y una nota opcional de hasta 500 caracteres. Hay una ficha de cliente por local. Un administrador puede borrar los datos de un cliente y recibe un recuento, y el motor conserva huellas en lugar de los valores personales. Un trabajo cada hora borra los datos de clientes que superan el plazo de retención del local. Describe lo que hace el motor, no es asesoramiento legal.",
+    a: "Lo mínimo que necesita una reserva: nombre, un contacto, personas, fecha y hora, y una nota opcional de hasta 500 caracteres. Hay una ficha de cliente por local. Un administrador puede borrar los datos de un cliente y recibe un recuento y la fecha hasta la que se conserva una copia cifrada (blockedUntil). El motor conserva huellas y guarda esa copia cifrada de lo que borra. La lee solo un comando del operador, con una clave que no está en el servidor, hasta el fin del periodo de bloqueo del local (de 1 a 6 años, 3 por defecto). Tras ese periodo se destruye. Un trabajo cada hora borra, del mismo modo, los datos de clientes que superan el plazo de retención del local. La demo no guarda nada de esto, porque sus datos son inventados. Describe lo que hace el motor, no es asesoramiento legal.",
   },
   {
     t: "Estado",

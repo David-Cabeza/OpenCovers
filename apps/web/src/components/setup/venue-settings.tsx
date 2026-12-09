@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Group, SaveBar, StatusPanel } from "./form-parts";
 import { EmailChoiceField, EmailDefaultCard } from "./email-default";
 import { MailAccountNotice, mailAccountOf } from "./mail-account";
+import { BlockingField, BLOCKING_MAX, BLOCKING_MIN, parseBlockingYears } from "./blocking";
 import { parseRetentionDays, RETENTION_MAX, RETENTION_MIN, RetentionField, ShortenRetentionDialog } from "./retention";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -69,6 +70,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const [retentionDays, setRetentionDays] = useState("");
   const [shortening, setShortening] = useState<{ draft: Draft; now: VenueConfig; from: number; to: number } | null>(null);
   const retentionInput = useRef<HTMLInputElement>(null);
+  const [blockingYears, setBlockingYears] = useState("");
+  const blockingInput = useRef<HTMLInputElement>(null);
   const [warnings, setWarnings] = useState<ConfigWarning[]>([]);
   const isAdmin = role === undefined || role === "admin";
   const demo = useDemoStatus();
@@ -92,6 +95,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       data.overbookingCeiling,
       data.dayChangeTime,
       data.retentionDays,
+      data.blockingYears,
     ]);
 
   useEffect(() => {
@@ -108,6 +112,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       setOverbookingCeiling(String(data.overbookingCeiling ?? 0));
       setDayChangeTime(data.dayChangeTime ?? "");
       setRetentionDays(String(data.retentionDays ?? ""));
+      setBlockingYears(String(data.blockingYears ?? ""));
     }
   }, [stored]);
 
@@ -123,6 +128,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
     data !== undefined &&
     (notificationsChoice !== (data.notificationsChoice ?? "default") || fromEmail !== data.fromEmail || resendApiKey !== "");
   const storedRetention = isAdmin && data?.capabilities?.acceptsRetentionDays ? data.retentionDays : undefined;
+  const storedBlocking = isAdmin && data?.capabilities?.acceptsBlockingYears ? data.blockingYears : undefined;
 
   const save = useMutation({
     mutationFn: ({ venueId, body }: Draft) => api.setConfig(venueId, body),
@@ -140,8 +146,13 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
     },
     onError: (err, { body }) => {
       const retention = body.retentionDays !== undefined;
+      const blocking = body.blockingYears !== undefined;
       const message =
-        retention && isApiError(err, "invalid_request")
+        blocking && isApiError(err, "invalid_request")
+          ? t("setup.blocking.refused", { min: BLOCKING_MIN, max: BLOCKING_MAX })
+          : blocking && isApiError(err, "forbidden")
+            ? t("setup.blocking.forbidden")
+            : retention && isApiError(err, "invalid_request")
           ? t("setup.retention.refused", { min: RETENTION_MIN, max: RETENTION_MAX })
           : retention && isApiError(err, "forbidden")
             ? t("setup.retention.forbidden")
@@ -184,6 +195,10 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
     if (retentionChanged && days === null) {
       return void toast.error(t("setup.retention.invalid", { min: RETENTION_MIN, max: RETENTION_MAX }));
     }
+    // Sent only when changed, like the period above. A change asks nothing and writes no audit row (ADR-0045).
+    const blockingChanged = storedBlocking !== undefined && blockingYears !== String(storedBlocking);
+    const years = blockingChanged ? parseBlockingYears(blockingYears) : null;
+    if (blockingChanged && years === null) return void blockingInput.current?.focus();
     const draft: Draft = {
       venueId,
       dayChanged,
@@ -199,6 +214,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
         overbookingCeiling: ceiling,
         dayChangeTime: dayChanged ? dayChangeTime : undefined,
         retentionDays: days ?? undefined,
+        blockingYears: years ?? undefined,
       },
     };
     if (days === null) save.mutate(draft);
@@ -436,6 +452,15 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                 stored={storedRetention}
                 onChange={setRetentionDays}
                 inputRef={retentionInput}
+              />
+            )}
+
+            {storedBlocking !== undefined && (
+              <BlockingField
+                value={blockingYears}
+                onChange={setBlockingYears}
+                inputRef={blockingInput}
+                demo={demo?.enabled === true}
               />
             )}
 

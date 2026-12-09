@@ -57,6 +57,7 @@ export interface DemoTemplate {
     overbookingCeiling: number;
     dayChangeTime: string;
     retentionDays: number;
+    blockingYears: number;
   };
   publicProfile: Record<string, unknown>;
   onlineBooking: Record<string, unknown>;
@@ -139,7 +140,7 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { type: "entrance", label: "Entrada", posX: 700, posY: 330, width: 100, height: 24 },
     { type: "plant", label: "", posX: 320, posY: 200, width: 40, height: 40 },
   ],
-  config: { maxAdvanceDays: 90, maxActivePerGuestPerDay: 3, overbookingCeiling: 0, dayChangeTime: "05:00", retentionDays: 400 },
+  config: { maxAdvanceDays: 90, maxActivePerGuestPerDay: 3, overbookingCeiling: 0, dayChangeTime: "05:00", retentionDays: 400, blockingYears: 3 },
   publicProfile: {
     publicProfileEnabled: true,
     street: "Calle del Faro 7",
