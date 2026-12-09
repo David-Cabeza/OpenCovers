@@ -388,11 +388,11 @@ Run through these steps before you publish your demo. The project's own status i
 
 ## Behind a Cloudflare Tunnel
 
-`compose.tunnel.yaml` runs an instance of your own on a machine whose ports 80 and 443 are taken or closed, behind a Cloudflare Tunnel with one host name. Use it for invented data only. Read what you lose in [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md) first. In short:
+`compose.tunnel.yaml` runs an instance of your own on a machine whose ports 80 and 443 are taken or closed, behind a Cloudflare Tunnel with two host names, one for the staff app and one for the guest booking widget. Cloudflare reads the traffic in clear, so use it for invented data unless the instance's controller has decided otherwise with that in view. Read what you lose in [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md) first. In short:
 
 - Each visitor has its own rate-limit budget only while Cloudflare names the visitor in `Cf-Connecting-Ip`. Step 4 lists the settings that would break it.
 - Cloudflare reads all traffic in clear, passwords and API keys included.
-- There is no guest widget, self-service page or public API.
+- Health data (`DIETARY=on`) and guest data cross Cloudflare in clear too. `DIETARY` stays `off` unless you set it in `.env.tunnel`.
 
 It builds on `compose.prod.yaml` and changes this:
 
@@ -401,9 +401,13 @@ It builds on `compose.prod.yaml` and changes this:
 | Project | `opencovers-tunnel`, with its own containers, networks, volumes and images. |
 | Ports | None published. `cloudflared` connects out. |
 | Path of a request | Cloudflare (HTTPS), `cloudflared`, `web` (Caddy, plain HTTP on port 80), `api`. `cloudflared` shares a network with `web` only. |
-| Visitor address | Caddy runs `compose.tunnel.Caddyfile`: the shipped `apps/web/Caddyfile` plus `Cf-Connecting-Ip` trusted from `cloudflared`'s fixed address, `10.213.34.2`, and from no other. The API gets that address in `X-Forwarded-For` and counts rate limits per visitor. |
-| Fixed settings | `SITE_ADDRESS=:80`, no widget host, `DIETARY=off`, no demo mode, `API_UPSTREAM` and `TUNNEL_HOP`. |
-| Required in `.env.tunnel` | `PUBLIC_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`, and `BLOCKING_PUBLIC_KEY` (see [Blocking key](#blocking-key)) or `BLOCKING=off`. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `HTTP_PORT` and `HTTPS_PORT`. |
+| Two names | The staff name (`PUBLIC_URL`) serves the staff app and the API, and answers `404` to `/w/*`, `/r` and `/v1/public/*`. The widget name (`WIDGET_ADDRESS`) serves only `/w/*`, `/r`, `/r/waitlist`, `/favicon.ico` and `/v1/public/*`, and answers `404` to the staff app and the rest of the API. Caddy tells them apart by host. |
+| Visitor address | Caddy runs `compose.tunnel.Caddyfile`: the shipped `apps/web/Caddyfile` plus `Cf-Connecting-Ip` trusted from `cloudflared`'s fixed address, `10.213.34.2`, and from no other. It holds for both names. The API gets that address in `X-Forwarded-For` and counts rate limits, and the booking proof of work, per visitor. |
+| Fixed settings | `SITE_ADDRESS=:80`, no demo mode, `API_UPSTREAM` and `TUNNEL_HOP`. |
+| Required in `.env.tunnel` | `PUBLIC_URL`, `WIDGET_ADDRESS` (the widget's host name, bare, such as `book-restaurante.example.com`, and not the host of `PUBLIC_URL`), `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`, and `BLOCKING_PUBLIC_KEY` (see [Blocking key](#blocking-key)) or `BLOCKING=off`. |
+| Optional in `.env.tunnel` | `DIETARY`: `off` (default) or `on` ([ADR-0027](adr/0027-allergies-and-dietary-needs.md)); any other value stops the API at startup. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `SITE_ADDRESS`, `HTTP_PORT` and `HTTPS_PORT`. |
+
+`.env.tunnel.example` lists every variable.
 
 The stack was rehearsed on a development machine with an HTTPS proxy standing in for Cloudflare. It has not run behind a real tunnel. The dashboard names below come from Cloudflare's documentation on 2026-12-02 and were not tried. You need Docker with a Compose plugin that knows the `!reset` tag (checked with 2.40.3) and a domain whose zone is on Cloudflare.
 
@@ -415,6 +419,7 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
    git checkout --detach COMMIT
    (umask 077 && cat > .env.tunnel <<EOF
    PUBLIC_URL=https://app.example.com
+   WIDGET_ADDRESS=book-app.example.com
    POSTGRES_PASSWORD=$(openssl rand -hex 16)
    BETTER_AUTH_SECRET=$(openssl rand -base64 32)
    BLOCKLIST_KEY=$(openssl rand -base64 32)
@@ -423,7 +428,7 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
    )
    ```
 
-   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path.
+   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path. Set `WIDGET_ADDRESS` to the host name guests will use, with no scheme and no path, different from the host of `PUBLIC_URL`. Keep it to one label under your domain (`book-app.example.com`): Cloudflare's free certificate covers `*.example.com` and not `book.app.example.com`, and a browser would refuse the second. Add `DIETARY=on` only when the instance's controller has decided to take allergies and diets.
 
 2. In the Cloudflare dashboard, open Networking, Tunnels, and create a tunnel. It shows a command that installs `cloudflared`. Do not run it. Copy only the token in it, the long string that starts with `eyJ`, into `TUNNEL_TOKEN` with an editor. Treat it as a secret.
 
@@ -437,11 +442,11 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
 
    Use `compose.tunnel.yaml` alone. With `-f compose.prod.yaml` after it, ports 80 and 443 are published again.
 
-4. Make Cloudflare redirect `http://` to `https://` for the name, because Caddy no longer does. Add no cache rule for it, and leave off features that inject scripts into pages, which Caddy's `Content-Security-Policy` blocks. Keep the visitor's address in `Cf-Connecting-Ip`: leave the managed transform "Remove visitor IP headers" off, keep Pseudo IPv4 off, and route no Worker on the name. The first makes every visitor share `cloudflared`'s budget. The second gives each IPv6 address a budget, not each `/48`. A Worker can set the header to any value.
+4. Make Cloudflare redirect `http://` to `https://` for both names, because Caddy no longer does (SSL/TLS, Edge Certificates, Always Use HTTPS). The widget must be reached over HTTPS: a browser runs the booking proof of work only there. Add no cache rule for either name, and leave off features that inject scripts into pages, which Caddy's `Content-Security-Policy` blocks. Keep the visitor's address in `Cf-Connecting-Ip`: leave the managed transform "Remove visitor IP headers" off, keep Pseudo IPv4 off, and route no Worker on either name. The first makes every visitor share `cloudflared`'s budget. The second gives each IPv6 address a budget, not each `/48`. A Worker can set the header to any value.
 
-5. Add one route to the tunnel: Routes, Add route, Published application. Choose the host name of `PUBLIC_URL` and set the service URL to `http://web:80`. Cloudflare creates the DNS record.
+5. Add two routes to the tunnel: Routes, Add route, Published application, once for each name. First the host name of `PUBLIC_URL`, then the host name of `WIDGET_ADDRESS`, each with the service URL `http://web:80`. Cloudflare creates the DNS record of each. Both go to Caddy, which serves the staff app on one and the guest widget on the other. Add no route to anything else.
 
-6. Open the address and sign up at once. The name is public now, and the first account owns the instance ([Sign-up control](#sign-up-control)). If sign-up is refused as closed before you made your account, someone else made one. Run `$dc down -v`, then start again.
+6. Open the address and sign up at once. Both names are public now, and the first account owns the instance ([Sign-up control](#sign-up-control)). If sign-up is refused as closed before you made your account, someone else made one. Run `$dc down -v`, then start again.
 
 7. Create the venue with its time zone, tables and services, turn on **Accepting reservations** in Settings (it needs a notice address), and create a `write` key. Then check from another machine, with Node.js 22.9 or newer and this repository. The script books and cancels one reservation and leaves a guest record. It expects `Europe/Madrid` unless `OPENCOVERS_TIMEZONE` says otherwise.
 
@@ -449,6 +454,9 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
    curl -fsS https://app.example.com/health
    read -rs OPENCOVERS_API_KEY && export OPENCOVERS_API_KEY   # paste the key, it is not echoed
    OPENCOVERS_BASE_URL=https://app.example.com node scripts/smoke.mjs
+   # the guest side: the widget name reaches the API, the staff name answers 404 to the same path
+   curl -s -o /dev/null -w '%{http_code}\n' https://book-app.example.com/v1/public/BOOKING_KEY   # 200
+   curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/v1/public/BOOKING_KEY        # 404
    ```
 
 Day to day, with `dc` as above:
