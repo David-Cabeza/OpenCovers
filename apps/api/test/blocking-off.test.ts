@@ -11,7 +11,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { blockedData, reservations, services, tables, venues } from "../src/db/schema";
 import { blocking, blockingFromEnv, seal } from "../src/lib/blocking";
-import { createReservation } from "../src/lib/reservations";
+import { createReservation, modifyReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
 import { erase } from "../src/lib/venue";
 
@@ -70,6 +70,16 @@ describe("BLOCKING=off", () => {
     expect((await db.select().from(blockedData)).map((r) => r.subjectId)).toEqual(["g-before"]);
 
     await runRetention(db, new Date((sealedBefore as Date).getTime() + 60_000));
+    expect(await db.select().from(blockedData)).toEqual([]);
+  });
+
+  it("changes the note and dietary and seals nothing (C131)", async () => {
+    const id = await book("2026-12-20", "olga-rect@example.com");
+    const dietary = { allergens: ["peanuts" as const], diets: [], note: "anafilaxia" };
+    for (const [n, input] of [{ commentary: "one" }, { commentary: "two" }, { dietary }, { dietary: null }, { commentary: "" }].entries()) {
+      const res = await modifyReservation(db, VENUE, id, input, `off-rect-${n}`);
+      expect(JSON.stringify(res)).toContain("\"ok\":true");
+    }
     expect(await db.select().from(blockedData)).toEqual([]);
   });
 });
