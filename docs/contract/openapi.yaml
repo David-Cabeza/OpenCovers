@@ -2228,7 +2228,10 @@ paths:
         `guestId` is the guest record id, as returned in `guest.guestId`.
         Erasure by guest id blanks every reservation linked to that guest and
         to any guest merged into it, unlinks them, and deletes those guest
-        records. Each erased reservation keeps its date, party size, and
+        records. When the guest was itself merged into another, the erasure
+        also blanks the reservations booked with its contact after the merge,
+        which link to the merge target; the target and its other reservations
+        stay. Each erased reservation keeps its date, party size, and
         status, so cover counts survive. It also deletes the venue's waitlist
         entries whose contact normalizes to one of the guest's keys, the
         entries of the public waitlist join included, with their leave links
