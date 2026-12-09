@@ -213,6 +213,16 @@ describe("a change of dietary seals the old value (C131)", () => {
     expect(JSON.stringify(logged)).not.toContain("zzdiet");
   });
 
+  it("keeps consentVersion in the sealed previous value", async () => {
+    const v = await makeVenue();
+    const { id } = await book(v);
+    expect((await staff(v, id, { dietary: { ...DIET, consentVersion: "v1" } })).status).toBe(200);
+    expect((await staff(v, id, { dietary: { ...DIET, consentVersion: "v2" } })).status).toBe(200);
+    const rows = await sealed(v.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].values.dietary).toMatchObject({ consentVersion: "v1", recordedAt: expect.any(String) });
+  });
+
   it("seals nothing for a first value, the same value, null with no value stored, or a replay", async () => {
     const v = await makeVenue();
     const { id } = await book(v);

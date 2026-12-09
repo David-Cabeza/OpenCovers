@@ -25,6 +25,11 @@ export interface DietaryValue {
   allergens: (typeof ALLERGENS)[number][];
   diets: (typeof DIETS)[number][];
   note: string;
+  /**
+   * The label of the consent text the guest was shown (GDPR art. 7(1)). A jsonb value, so no column: a value stored
+   * before the field has none, which reads as null.
+   */
+  consentVersion?: string | null;
 }
 
 /** `reservations.dietary`. Null means nothing declared. */
@@ -35,6 +40,7 @@ export interface StoredDietary extends DietaryValue {
 
 /** The `Dietary` of openapi.yaml. */
 export interface Dietary extends DietaryValue {
+  consentVersion: string | null;
   consented: true;
   recordedAt: string;
   recordedBy: string | null;
@@ -63,6 +69,12 @@ const note: Check<string> = (value) => {
   return trimmed.length <= DIETARY_NOTE_MAX_LENGTH && !/[\0\p{Surrogate}]/u.test(trimmed) ? trimmed : INVALID;
 };
 
+const CONSENT_VERSION = /^[A-Za-z0-9._-]{1,32}$/;
+const consentVersion: Check<string | null> = (value) => {
+  if (value === undefined) return null;
+  return typeof value === "string" && CONSENT_VERSION.test(value) ? value : INVALID;
+};
+
 const attested: Check<true> = (value) => (value === true ? true : INVALID);
 
 const DIETARY_FIELDS = {
@@ -70,6 +82,7 @@ const DIETARY_FIELDS = {
   diets: codes(DIETS),
   note,
   consented: attested,
+  consentVersion,
 };
 
 /**
@@ -80,13 +93,17 @@ export const dietaryField: Check<DietaryValue | null | undefined> = (value) => {
   if (value === undefined || value === null) return value;
   const parsed = dietaryEnabled() ? parseFields(value, DIETARY_FIELDS) : null;
   if (!parsed) return INVALID;
-  const { allergens, diets, note } = parsed;
-  return allergens.length > 0 || diets.length > 0 || note !== "" ? { allergens, diets, note } : INVALID;
+  const { allergens, diets, note, consentVersion } = parsed;
+  return allergens.length > 0 || diets.length > 0 || note !== "" ? { allergens, diets, note, consentVersion } : INVALID;
 };
 
 export function sameDietary(a: DietaryValue | null, b: DietaryValue | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.note === b.note && a.allergens.join() === b.allergens.join() && a.diets.join() === b.diets.join();
+  return (
+    (a.consentVersion ?? null) === (b.consentVersion ?? null) &&
+    a.note === b.note &&
+    a.allergens.join() === b.allergens.join() && a.diets.join() === b.diets.join()
+  );
 }
 
 export function recordDietary(value: DietaryValue | null, origin: Origin | null | undefined): StoredDietary | null {
@@ -111,6 +128,7 @@ export async function dietaryViews(
         allergens: d.allergens,
         diets: d.diets,
         note: d.note,
+        consentVersion: d.consentVersion ?? null,
         consented: true,
         recordedAt: d.recordedAt,
         recordedBy: actorLabel(d.recordedBy?.channel ?? null, d.recordedBy?.actor ?? null, names),

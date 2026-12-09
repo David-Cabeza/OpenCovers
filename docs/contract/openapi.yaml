@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.12.0
+  version: 0.13.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -121,7 +121,9 @@ info:
     to C136) is built from `0.12.0`: `blockingYears`,
     `capabilities.acceptsBlockingYears` and `blockedUntil` in the erasure
     answer. Its sealing of a changed note or `dietary` (C131) and its
-    operator command (C135) add no field.
+    operator command (C135) add no field. `consentVersion` of `DietaryInput`
+    and `Dietary` (C82) is built from `0.13.0`: an engine older than that
+    refuses it as an unknown key on a write and returns none on a read.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -4991,6 +4993,19 @@ components:
         `true` fail with `invalid_request`. With the instance switch `DIETARY`
         off, any object fails with `invalid_request`.
       properties:
+        consentVersion:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: "^[A-Za-z0-9._-]+$"
+          description: |
+            Optional. A label for the consent text the guest was shown, such
+            as `2026-12` or `v1`, so the venue can show which text was in
+            force (GDPR art. 7(1)). One to 32 letters, digits, `.`, `_` or
+            `-`; anything else, `null` included, fails with `invalid_request`.
+            Left out, it is stored as null. It is stored with the value and
+            read back as `Dietary.consentVersion`. It counts as part of the
+            value: a modify that changes only this label is a change.
         allergens:
           type: array
           items: { $ref: "#/components/schemas/DietaryAllergen" }
@@ -5012,7 +5027,7 @@ components:
 
     Dietary:
       type: object
-      required: [allergens, diets, note, consented, recordedAt, recordedBy]
+      required: [allergens, diets, note, consentVersion, consented, recordedAt, recordedBy]
       readOnly: true
       description: |
         A stored `DietaryInput`, as `Reservation.dietary` returns it
@@ -5029,6 +5044,14 @@ components:
         note:
           type: string
           description: The trimmed note, or an empty string.
+        consentVersion:
+          type: string
+          nullable: true
+          description: |
+            The `consentVersion` the writer sent, or null when none was sent
+            and for a value stored before the field existed. Present on
+            every `Dietary`, and set again with `recordedAt` and
+            `recordedBy` on each change of the value.
         consented:
           type: boolean
           enum: [true]

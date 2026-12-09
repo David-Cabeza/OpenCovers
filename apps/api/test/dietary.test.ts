@@ -169,6 +169,7 @@ describe("the value on a reservation", () => {
       allergens: ["gluten", "milk"],
       diets: ["vegetarian", "vegan"],
       note: "intolerance to onion",
+      consentVersion: null,
       consented: true,
       recordedAt: expect.any(String),
       recordedBy: expect.stringMatching(/^key_[0-9a-f]{12}$/),
@@ -266,6 +267,12 @@ describe("the value on a reservation", () => {
       { note: "x".repeat(201), consented: true },
       { note: "a\u0000b", consented: true },
       { note: "a\ud800b", consented: true },
+      { allergens: ["peanuts"], consented: true, consentVersion: null },
+      { allergens: ["peanuts"], consented: true, consentVersion: "" },
+      { allergens: ["peanuts"], consented: true, consentVersion: "v".repeat(33) },
+      { allergens: ["peanuts"], consented: true, consentVersion: "v 1" },
+      { allergens: ["peanuts"], consented: true, consentVersion: "v1/é" },
+      { allergens: ["peanuts"], consented: true, consentVersion: 1 },
       { allergens: ["peanuts"], consented: true, recordedBy: "someone" },
       { allergens: ["peanuts"], consented: true, severity: "high" },
     ];
@@ -316,6 +323,57 @@ describe("the value on a reservation", () => {
     expectNoValue(await other.read(`/agenda?date=${DATE}`));
     expect((await mine.read(`/reservations/${created.id}`)).dietary).toEqual(created.dietary);
     expect((await mine.read(`/reservations/${created.id}`)).version).toBe(created.version);
+  });
+});
+
+describe("consentVersion", () => {
+  it("is stored as sent, reads null when left out, and leaves no trace beside the value", async () => {
+    const v = await makeVenue();
+    const labelled = await v.create({ dietary: { ...VALUE, consentVersion: "2026-12.v_1" } });
+    expect(labelled.dietary.consentVersion).toBe("2026-12.v_1");
+    expect((await v.read(`/reservations/${labelled.id}`)).dietary.consentVersion).toBe("2026-12.v_1");
+    expect((await v.stored(labelled.id))!.consentVersion).toBe("2026-12.v_1");
+    const exact = await v.create({ dietary: { ...VALUE, consentVersion: "v".repeat(32) } });
+    expect(exact.dietary.consentVersion).toBe("v".repeat(32));
+    const bare = await v.create({ dietary: VALUE });
+    expect(bare.dietary.consentVersion).toBeNull();
+    const walkIn = await (
+      await v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: DATE, dietary: { ...VALUE, consentVersion: "w1" } })
+    ).json();
+    expect(walkIn.dietary.consentVersion).toBe("w1");
+    for (const secret of ["2026-12.v_1", "consentVersion"]) {
+      expect(JSON.stringify(await v.events(labelled.id))).not.toContain(secret);
+      expect(JSON.stringify(await v.read("/reservations?limit=100"))).not.toContain(secret);
+      expect(logText()).not.toContain(secret);
+    }
+  });
+
+  it("reads null for a value stored before the field existed", async () => {
+    const v = await makeVenue();
+    const created = await v.create({ dietary: VALUE });
+    await db.execute(sql`update reservations set dietary = dietary - 'consentVersion' where id = ${created.id}`);
+    expect(await v.stored(created.id)).not.toHaveProperty("consentVersion");
+    expect((await v.read(`/reservations/${created.id}`)).dietary.consentVersion).toBeNull();
+    const same = await (await v.modify(created.id, { dietary: VALUE })).json();
+    expect(same.version).toBe(1);
+  });
+
+  it("is part of the value: only a change of it bumps the version, once, and records again", async () => {
+    const v = await makeVenue();
+    const created = await v.create({ dietary: { ...VALUE, consentVersion: "v1" } });
+    const same = await (await v.modify(created.id, { dietary: { ...VALUE, consentVersion: "v1" } })).json();
+    expect(same.version).toBe(1);
+    await new Promise((r) => setTimeout(r, 5));
+    const next = await (await v.modify(created.id, { dietary: { ...VALUE, consentVersion: "v2" } })).json();
+    expect(next.version).toBe(2);
+    expect(next.dietary.consentVersion).toBe("v2");
+    expect(Date.parse(next.dietary.recordedAt)).toBeGreaterThan(Date.parse(created.dietary.recordedAt));
+    const dropped = await (await v.modify(created.id, { dietary: VALUE })).json();
+    expect(dropped.version).toBe(3);
+    expect(dropped.dietary.consentVersion).toBeNull();
+    expect((await v.events(created.id)).map((e) => [e.type, e.version])).toEqual([["created", 1], ["modified", 2], ["modified", 3]]);
+    const cleared = await (await v.modify(created.id, { dietary: null })).json();
+    expect(cleared).not.toHaveProperty("dietary");
   });
 });
 
