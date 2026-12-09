@@ -28,7 +28,7 @@ The MCP server implements this catalog. It wraps the HTTP API and is scoped per 
 
 Each tool id is the `operationId` of its path in `openapi.yaml`, for example `reservation.walk_in` for `POST /venues/{venueId}/reservations/walk-in`. `GET /venues/{venueId}/pacing` (`reservation.pacing`) and `GET /venues/{venueId}/tables` (`venue.listTables`) have no MCP tool; `venue.floor` returns the same tables with their state.
 
-Every `venueId` and `id` argument is one path segment. The server encodes it with `encodeURIComponent` before it builds the path, so an argument can only name a venue, reservation or waitlist entry and never selects another route. From the package version after 0.7.0 the tool schemas also refuse, before calling the API, an empty value, one over 200 characters, one that holds `/`, `\`, `?`, `#`, `%`, a space or a control character, and the values `.` and `..`. The refusal is an input validation error that names the argument and never its value. Ids the API issues (UUIDs) and seeded ids such as `v-1` pass unchanged.
+Every `venueId` and `id` argument is one path segment. The server encodes it with `encodeURIComponent` before it builds the path, so an argument can only name a venue, reservation or waitlist entry and never selects another route. From package version 0.8.0 the tool schemas also refuse, before calling the API, an empty value, one over 200 characters, one that holds `/`, `\`, `?`, `#`, `%`, a space or a control character, and the values `.` and `..`. The refusal is an input validation error that names the argument and never its value. Ids the API issues (UUIDs) and seeded ids such as `v-1` pass unchanged.
 
 ## Tool hints
 
@@ -105,7 +105,7 @@ The MCP server is scoped per agent key. A key sees only the venues it is granted
 
 ## Reading the event feed
 
-`reservation.events` passes `cursor` and `limit` unchanged to `GET /venues/{venueId}/events` and returns its answer. The cursor is opaque and belongs to one venue: send the `nextCursor` of the previous answer for the same venue, as it came. A cursor of another venue, or a malformed one, fails with `invalid_request`, and one older than the venue's retention with `expired_cursor`. Event ids count only the venue's own events, so a write at another venue changes no id or cursor of this one (C128, [ADR-0044](../adr/0044-a-venue-numbers-its-own-events.md)). The ids grow, but consecutive numbers are not promised. The tool and parameter descriptions say so from the next package release after 0.7.0; the tool count stays at 21.
+`reservation.events` passes `cursor` and `limit` unchanged to `GET /venues/{venueId}/events` and returns its answer. The cursor is opaque and belongs to one venue: send the `nextCursor` of the previous answer for the same venue, as it came. A cursor of another venue, or a malformed one, fails with `invalid_request`, and one older than the venue's retention with `expired_cursor`. Event ids count only the venue's own events, so a write at another venue changes no id or cursor of this one (C128, [ADR-0044](../adr/0044-a-venue-numbers-its-own-events.md)). The ids grow, but consecutive numbers are not promised. The tool and parameter descriptions say so from package version 0.8.0; the tool count stays at 21.
 
 ## Finding the venue and reading the floor
 
