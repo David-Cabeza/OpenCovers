@@ -219,9 +219,9 @@ function NotPlannedItem({ s }: { s: string }) {
   );
 }
 
-function FoundingVenues() {
+export function FoundingVenues({ id = "locales-fundadores" }: { id?: string }) {
   return (
-    <div id="locales-fundadores" className="founding">
+    <div id={id} className="founding">
       <H n={3}>Locales fundadores</H>
       <H n={4}>{foundingVenues.title}</H>
       <p>{foundingVenues.lead}</p>

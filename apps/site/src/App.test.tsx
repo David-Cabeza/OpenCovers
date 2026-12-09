@@ -70,7 +70,7 @@ describe("public site", () => {
     const paths = [...container.querySelectorAll("a, img, source")]
       .map((el) => el.getAttribute("href") ?? el.getAttribute("src") ?? "")
       .filter((p) => p.startsWith("/") && p !== "/"); // "/" is the page itself (the brand link)
-    expect(paths).toEqual(expect.arrayContaining(["/privacidad.html", "/condiciones.html", "/en/", "/hoja-de-ruta/", "/brigada/"]));
+    expect(paths).toEqual(expect.arrayContaining(["/privacidad.html", "/condiciones.html", "/en/", "/hoja-de-ruta/", "/brigada/", "/restaurantes/"]));
     for (const p of paths) expect(siteFileExists(p), p).toBe(true);
   });
 
