@@ -264,7 +264,7 @@ describe("the demo bar after midnight", () => {
     renderWithApp(<DemoBar status={status} />);
     await screen.findByText("Take the tour (1 of 5 done)");
     expect(api.requests.find((r) => r.path.includes("/search"))?.path).toContain(
-      "nightStart=2026-12-24&nightEnd=2027-06-23",
+      "nightStart=2026-12-24&nightEnd=2027-03-25",
     );
 
     // The agenda step opens on the night of the visitor's booking, not on its calendar date.

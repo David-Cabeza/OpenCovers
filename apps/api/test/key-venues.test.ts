@@ -1,4 +1,5 @@
 // C106 and C107 (ADR-0033): a key lists the venues it may act on, and reads their tables and floor.
+import { addDays } from "../src/lib/time";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -210,7 +211,7 @@ describe("tables and floor for a key (C107)", () => {
     expect(tables.length).toBeGreaterThan(0);
 
     // A booking that holds a table makes that table occupied at its start, on its night.
-    const search = await get(`/v1/venues/${sandbox}/reservations/search?dateStart=2000-01-01&dateEnd=2100-01-01&status=booked`, { apikey: key });
+    const search = await get(`/v1/venues/${sandbox}/reservations/search?dateStart=${addDays(new Date().toISOString().slice(0, 10), -2)}&dateEnd=${addDays(new Date().toISOString().slice(0, 10), 60)}&status=booked`, { apikey: key });
     const held = ((await search.json()).reservations as { id: string; serviceDate: string; time: string; tables: string[]; partySize: number }[]).find(
       (r) => r.tables.length > 0,
     )!;

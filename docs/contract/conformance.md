@@ -570,6 +570,8 @@ Specified in ADR-0031, decision D6.
 
 `night` sent with `date`, and `nightStart` or `nightEnd` sent with `dateStart` or `dateEnd`, fail with `invalid_request`. So do `nightStart` without `nightEnd` or the reverse, a value that is not a real `YYYY-MM-DD` date, an agenda with neither `date` nor `night`, and a search with neither pair. `date`, `dateStart` and `dateEnd` keep their meaning: calendar dates, answered as before. The roles and the venue isolation of the `date` reads apply unchanged. MCP `reservation.agenda` takes an optional `night` and `reservation.search` takes optional `nightStart` and `nightEnd`, sent as those query parameters, and `docs/contract/mcp.md` says so. `dietaryValuesHidden` (C82) looks at the `booked` and `seated` reservations whose night is the night before the current night or later, in place of those dated yesterday or later.
 
+A range search reads at most 93 days and answers at most 10,000 reservations. `dateEnd` more than 93 days after `dateStart`, or `nightEnd` more than 93 days after `nightStart`, a `dateStart` or `dateEnd` that is not a real `YYYY-MM-DD` date, and a range that holds more than 10,000 reservations fail with `invalid_request` and no partial answer: narrow the range or send `status`. `GET /v1/venues/{venueId}/reservations`, which lists the caller's own reservations, answers at most the first 10,000 by start. Neither limit touches the agenda, which is one night.
+
 ## C102. Pacing by night
 
 Specified in ADR-0031, section 4 of its decision, as amended on 2026-11-30.

@@ -143,6 +143,8 @@ import {
   getReservation,
   listByDate,
   listByNights,
+  MAX_RESERVATIONS_PER_READ,
+  MAX_SEARCH_DAYS,
   listByPrincipal,
   acknowledgeLate,
   modifyReservation,
@@ -1190,13 +1192,16 @@ app.get("/v1/venues/:venueId/reservations/search", async (c) => {
   const statuses = c.req.queries("status");
   let reservations;
   if (nightStart === undefined && nightEnd === undefined) {
-    if (!dateStart || !dateEnd) return error(c, "invalid_request");
-    reservations = await searchReservations(db, venueId, dateStart, dateEnd, statuses);
+    if (!dateStart || !dateEnd || !isDate(dateStart) || !isDate(dateEnd)) return error(c, "invalid_request");
+    if (dateEnd > addDays(dateStart, MAX_SEARCH_DAYS)) return error(c, "invalid_request");
+    reservations = await searchReservations(db, venueId, dateStart, dateEnd, statuses, MAX_RESERVATIONS_PER_READ + 1);
   } else {
     if (dateStart !== undefined || dateEnd !== undefined) return error(c, "invalid_request");
     if (!nightStart || !nightEnd || !isDate(nightStart) || !isDate(nightEnd)) return error(c, "invalid_request");
-    reservations = await listByNights(db, venueId, nightStart, nightEnd, statuses);
+    if (nightEnd > addDays(nightStart, MAX_SEARCH_DAYS)) return error(c, "invalid_request");
+    reservations = await listByNights(db, venueId, nightStart, nightEnd, statuses, MAX_RESERVATIONS_PER_READ + 1);
   }
+  if (reservations.length > MAX_RESERVATIONS_PER_READ) return error(c, "invalid_request");
   return c.json({ reservations: reservations.map((r) => toApi(r, venueId)) });
 });
 

@@ -694,6 +694,11 @@ paths:
         Mixing the pairs, one bound of a pair alone, neither pair, or a
         night that is not a real calendar date fails with `invalid_request`.
 
+        A range is at most 93 days and a search answers at most 10,000
+        reservations. A longer range, a date that is not a real date, or a
+        range that holds more than 10,000 reservations fails with
+        `invalid_request` (C101); narrow the range or filter by `status`.
+
         The answer never carries `dietary`, so a range query returns no
         allergies or diets (ADR-0027, C82). Read one
         reservation or the agenda for them.

@@ -1811,6 +1811,11 @@ export async function listByDate(db: Db, venueId: string, date: string): Promise
   return withTables(db, rows, venue);
 }
 
+/** The most reservations one range search or principal list answers (C101). A range that holds more fails; a list is cut. */
+export const MAX_RESERVATIONS_PER_READ = 10_000;
+/** The longest range, in days, one search covers (C101). */
+export const MAX_SEARCH_DAYS = 93;
+
 export async function listByPrincipal(
   db: Db,
   venueId: string,
@@ -1824,7 +1829,8 @@ export async function listByPrincipal(
     .where(
       and(eq(reservations.venueId, venueId), eq(reservations.ownerPrincipal, principal)),
     )
-    .orderBy(reservations.startsAt);
+    .orderBy(reservations.startsAt)
+    .limit(MAX_RESERVATIONS_PER_READ);
   return withTables(db, rows, venue);
 }
 
@@ -1834,6 +1840,7 @@ export async function searchReservations(
   dateStart: string,
   dateEnd: string,
   statuses?: string[],
+  limit?: number,
 ): Promise<Reservation[]> {
   const venue = await venueOf(db, venueId);
   if (!venue) return [];
@@ -1845,7 +1852,8 @@ export async function searchReservations(
   if (statuses && statuses.length > 0) {
     conditions.push(inArray(reservations.status, statuses));
   }
-  const rows = await db.select().from(reservations).where(and(...conditions)).orderBy(reservations.startsAt);
+  const query = db.select().from(reservations).where(and(...conditions)).orderBy(reservations.startsAt);
+  const rows = await (limit === undefined ? query : query.limit(limit));
   return withTables(db, rows, venue);
 }
 
@@ -1856,6 +1864,7 @@ export async function listByNights(
   nightStart: string,
   nightEnd: string,
   statuses?: string[],
+  limit?: number,
 ): Promise<Reservation[]> {
   const venue = await venueOf(db, venueId);
   if (!venue) return [];
@@ -1864,7 +1873,8 @@ export async function listByNights(
   if (statuses && statuses.length > 0) {
     conditions.push(inArray(reservations.status, statuses));
   }
-  const rows = await db.select().from(reservations).where(and(...conditions)).orderBy(reservations.startsAt);
+  const query = db.select().from(reservations).where(and(...conditions)).orderBy(reservations.startsAt);
+  const rows = await (limit === undefined ? query : query.limit(limit));
   const inRange = rows.filter((row) => {
     const night = nightOf(row.startsAt, venue.dayChangeTime, venue.timezone);
     return night >= nightStart && night < nightEnd;

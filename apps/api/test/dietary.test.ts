@@ -497,7 +497,7 @@ describe("where the value never goes", () => {
     const list = await owner.json();
     expect(list.reservations).toHaveLength(2);
     expectNoValue(list);
-    const search = await v.read(`/reservations/search?dateStart=2020-01-01&dateEnd=2100-01-01`);
+    const search = await v.read(`/reservations/search?dateStart=${DATE}&dateEnd=${addDays(DATE, 1)}`);
     expect(search.reservations).toHaveLength(2);
     expectNoValue(search);
     expectNoValue(await v.read("/events?limit=1000"));
@@ -705,7 +705,7 @@ describe("the instance switch", () => {
       await v.read(`/reservations/${created.id}`),
       await v.read(`/agenda?date=${DATE}`),
       await v.read("/reservations"),
-      await v.read("/reservations/search?dateStart=2020-01-01&dateEnd=2100-01-01"),
+      await v.read(`/reservations/search?dateStart=${DATE}&dateEnd=${addDays(DATE, 1)}`),
       await (await v.modify(created.id, { partySize: 3 })).json(),
       await (await v.post(`/reservations/${created.id}/status`, { status: "seated" })).json(),
     ];
