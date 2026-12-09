@@ -337,6 +337,7 @@ An assistant on 0.3.0 can book a time after midnight on the night before: asked 
 
 - `waitlist.seat` says that only an entry dated today or with no date can be seated. Another date fails with `invalid_transition`. For a future date, book with `reservation.create` and then remove the entry with `waitlist.cancel`.
 - The README lists the 18 tools by group.
+- A staff range search and a principal list are bounded, from the security audit (run 2, deferred unit; C101). `GET /v1/venues/{venueId}/reservations/search` fails with `invalid_request` when the range is longer than 93 days, when `dateStart` or `dateEnd` is not a real date, or when it would answer more than 10,000 reservations, and `GET /v1/venues/{venueId}/reservations` answers at most 10,000. Before, one read of a venue with 30,000 reservations built all of them in memory (about 20 MB of JSON, 13 s on a loaded machine) and a read of a long range did the same. The staff app's demo bar looked 180 days ahead and now looks 90, inside the bound; its other search reads a few nights. No migration and no new error code. The MCP tool descriptions are unchanged; their version bump is the owner's.
 
 ## Earlier
 

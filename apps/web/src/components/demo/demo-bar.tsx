@@ -159,7 +159,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   // The diner books in another tab, so look again when this one comes back into focus and every few seconds.
   const { data } = useQuery({
     queryKey: ["demo-widget-bookings", venueId],
-    queryFn: () => api.searchReservations(venueId, shiftIso(tonight, -1), shiftIso(tonight, 180)),
+    queryFn: () => api.searchReservations(venueId, shiftIso(tonight, -1), shiftIso(tonight, 90)),
     enabled: tonight !== "",
     refetchInterval: 8_000,
     refetchOnWindowFocus: true,
