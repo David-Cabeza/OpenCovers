@@ -478,6 +478,30 @@ describe("webhook batch budget and overlapping passes", () => {
     expect(lanes.active).toBe(0);
   });
 
+  it("gives up on a DNS lookup that never answers, so it cannot hold a lane", async () => {
+    const { receiver, policy, deps } = setup();
+    const lanes = { max: 1, active: 0 };
+    const venueA = await seedVenue();
+    const venueB = await seedVenue();
+    const hanging = await register(venueA, "https://a.example/hook", policy);
+    const fast = await register(venueB, "https://b.example/hook", policy);
+    await book(venueA, 1);
+    const idsB = await book(venueB, 1);
+    const resolveHost = (host: string) =>
+      host === "a.example" ? new Promise<ResolvedAddress[]>(() => {}) : policy.resolveHost(host);
+    const tickDeps: DeliveryDeps = { ...deps, resolveHost, resolveTimeoutMs: 50, lanes };
+    await db.update(webhookEndpoints).set({ nextAttemptAt: new Date(0) }).where(eq(webhookEndpoints.id, hanging.id));
+
+    await runWebhookDeliveries(db, tickDeps);
+
+    expect(lanes.active).toBe(0);
+    expect(receiver.idsFor(hanging.url)).toEqual([]);
+    expect(receiver.idsFor(fast.url)).toEqual(idsB);
+    const state = await stateOf(venueA, hanging.id);
+    expect(state.failures).toBe(1);
+    expect(state.lastError).toContain("cannot resolve a.example");
+  });
+
   it("never sends to one endpoint from two overlapping passes at once", async () => {
     const { receiver, policy, deps } = setup();
     const tickDeps: DeliveryDeps = { ...deps, lanes: { max: 8, active: 0 } };
