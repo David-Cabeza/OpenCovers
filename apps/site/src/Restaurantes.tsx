@@ -7,10 +7,9 @@ export const RESTAURANTES_PAGE = "/restaurantes/";
 const includes = [
   "Una instancia propia, solo para tu local. Tus reservas no se mezclan con las de otro.",
   "Alta asistida, carga inicial y formación de sala.",
-  "Copias de seguridad, actualizaciones y vigilancia del servicio, a nuestro cargo. No abriremos antes de tener listas las copias y las alertas.",
+  "Copias de seguridad cifradas cada 4 horas, actualizaciones y vigilancia del servicio, a nuestro cargo. No abriremos antes de tener ensayada la restauración y listas las alertas.",
   "Un canal directo con horario escrito. Respondemos en ese horario, no a cualquier hora.",
   "La agenda del día, el plano de sala, la lista de espera y el widget de reservas para tu web, hoy en pruebas.",
-  "Tus datos, exportados cuando quieras.",
 ];
 
 const steps = [
@@ -21,11 +20,12 @@ const steps = [
 ];
 
 const missing = [
-  "Copias automáticas con restauración ensayada y alertas de caída: las estamos construyendo.",
+  "Restauración ensayada cada semana y alertas de caída: las estamos construyendo. Las copias cifradas cada 4 horas ya existen.",
+  "Exportar tus datos desde la app. Todavía no está construido.",
   "Depósitos y pagos con tarjeta del comensal. OpenCovers no cobra al comensal ni guarda datos de tarjeta.",
   "Avisos por SMS o WhatsApp, recordatorios y un informe de ocupación más allá del ritmo del servicio.",
   "Conexión con tu TPV.",
-  "Textos legales revisados por un abogado. Los nuestros son provisionales y los redactamos con fuentes públicas.",
+  "Textos legales revisados por un abogado. No encargaremos esa revisión (decisión del 3 de diciembre de 2026): los textos se redactan con la ley y la guía de la AEPD, y son provisionales.",
 ];
 
 const Lede = () => (

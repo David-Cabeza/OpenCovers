@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RoadmapPage from "./RoadmapPage";
-import { commitments } from "./roadmap";
+import { commitments, notPlanned } from "./roadmap";
 import { siteFileExists } from "./test-site";
 
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8");
@@ -30,6 +30,12 @@ describe("roadmap page", () => {
     for (const a of current) expect(a).toHaveAttribute("href", "/hoja-de-ruta/");
     // Off the home, the other nav items point back to it.
     expect(container.querySelector("header a[href='/#features']")).not.toBeNull();
+  });
+
+  it("prints every not-planned item whole, also the ones with a single sentence", () => {
+    const { container } = render(<RoadmapPage />);
+    const shown = Array.from(container.querySelectorAll("li")).map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    for (const item of notPlanned) expect(shown, item).toContain(item.replace(/\s+/g, " "));
   });
 
   it("has an in-page index with one link per target, every href pointing at an id on the page", () => {

@@ -8,7 +8,7 @@ What exists: the booking engine and its HTTP API, a staff app, a guest booking w
 
 OpenCovers Cloud is the service that runs it for a venue: hosting, backups, updates and support, on the same code. It is the first paid offer ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). It is not open to everyone yet. It opens first to up to three founding venues, with assisted sign-up.
 
-What is missing before a real venue can use it: notices to the guest written from the law and the data protection agency's guidance, deletion that blocks data as Spanish law asks, automatic backups with a rehearsed restore, alerts, and someone to call when something breaks. The demo's terms and privacy notice were written without a lawyer's review, and none will be commissioned (decided 2026-12-03).
+What is missing before a real venue can use it: notices to the guest written from the law and the data protection agency's guidance, a restore that has been rehearsed (encrypted backups every four hours and a restore script already exist), alerts, and someone to call when something breaks. The demo's terms and privacy notice were written without a lawyer's review, and none will be commissioned (decided 2026-12-03).
 
 This page is the plan. It does not list what is done.
 
