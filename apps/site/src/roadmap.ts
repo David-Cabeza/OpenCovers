@@ -55,7 +55,7 @@ export type Quarter = {
 export type Today = { area: string; works: string; preview: string; missing: string };
 
 /** Se cambia en cada actualización mensual del cuadro. */
-export const updatedAt = "2026-12-03";
+export const updatedAt = "2026-12-09";
 
 export const northStar =
   "Que un restaurante dé un servicio completo con un software que puede leer, alojar y abandonar, y que cualquiera pueda comprobar que funciona.";
@@ -216,7 +216,7 @@ export const commitments: Commitment[] = [
     measure:
       "Objetivo de diez locales, tres operados por otros. Beta solo si todos sus criterios se cumplen a la vez.",
     gates: ["un local", "un tercero", "propietario"],
-    ifMissed: "Seguimos diciendo pre-alpha y publicamos qué faltó, criterio por criterio.",
+    ifMissed: "Seguimos diciendo pre-alfa y publicamos qué faltó, criterio por criterio.",
     state: "sin empezar",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal." }],
@@ -392,7 +392,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
 
 export const today: Today[] = [
   { area: "Reservas y disponibilidad", works: "Crear, modificar, cancelar y sentar. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.", preview: "", missing: "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)." },
-  { area: "Mesas y sala", works: "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio.", preview: "", missing: "Hoja de servicio para imprimir." },
+  { area: "Mesas y sala", works: "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión.", preview: "", missing: "" },
   { area: "Aviso de retraso", works: "Una integración, como un agente de chat o un conserje, avisa de 1 a 30 minutos de retraso de un comensal; la agenda muestra la hora prevista y el personal lo marca como visto. El motor solo lo guarda: no retiene ni libera la mesa.", preview: "", missing: "Ninguna promesa al comensal de que la mesa se guarda." },
   { area: "Clientes", works: "Una ficha por local emparejada por email o teléfono, fusión y lista de bloqueados, por API.", preview: "", missing: "Pantalla en la app de sala." },
   { area: "Lista de espera y sin reserva", works: "En la app de sala.", preview: "La lista pública: construida, apagada por defecto en cada local y encendida en los restaurantes de prueba nuevos de la demo; textos sin revisión de abogado.", missing: "Aviso de mesa lista." },
@@ -402,8 +402,8 @@ export const today: Today[] = [
   { area: "Agentes e integraciones", works: "API documentada, webhooks firmados, feed de eventos y servidor MCP con 21 herramientas, publicado en npm.", preview: "MCP remoto: la primera de sus tres partes, apagada.", missing: "El punto de entrada /mcp, contrato con versión, kit de conformidad, instancia estable para integradores." },
   { area: "Informes", works: "Una vista de ritmo.", preview: "", missing: "Cubiertos, no presentados, origen y exportaciones." },
   { area: "Varios locales", works: "Locales aislados entre sí. Equipo con invitaciones, roles y registro de auditoría.", preview: "", missing: "Panel de grupo." },
-  { area: "Privacidad", works: "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva.", preview: "", missing: "Bloqueo al borrar; centro de confianza." },
-  { area: "Operación", works: "Despliegue con Docker Compose en una orden y demo pública con datos inventados.", preview: "", missing: "Copias automáticas con restauración ensayada, alertas, imagen sin root, marcha atrás." },
+  { area: "Privacidad", works: "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva. Bloqueo al borrar: lo que se borra o se corrige se guarda sellado durante el plazo de bloqueo del local, que un administrador ajusta, y solo lo abre un comando del operador (ADR-0045).", preview: "", missing: "Centro de confianza." },
+  { area: "Operación", works: "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. Copias cifradas cada 4 horas, con un script de restauración.", preview: "", missing: "Restauración ensayada cada semana, alertas, marcha atrás." },
   { area: "Comunidad", works: "Guía de contribución, gobernanza, política de seguridad.", preview: "", missing: "Ninguna contribución externa acreditada todavía." },
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
 ];

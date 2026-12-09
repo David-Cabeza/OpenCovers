@@ -277,7 +277,7 @@ A hosted demo is open to the public at [demo.opencovers.dev](https://demo.openco
 
 OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as this repository ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). The engine, the staff app, the widget and the MCP server stay free and open source, and you can always install them yourself.
 
-It is not open to everyone. No restaurant uses OpenCovers today. Up to three founding venues will join first, with assisted sign-up and an instance of their own, at a founder price or at no cost in exchange for taking part: testing features still in development, giving feedback, and accepting that incidents can happen and are fixed as soon as possible. No price is published yet. Backups with a rehearsed restore, and alerts, are not built yet, and the service will not open before they are. The legal texts are provisional and no lawyer has reviewed them.
+It is not open to everyone. No restaurant uses OpenCovers today. Up to three founding venues will join first, with assisted sign-up and an instance of their own, at a founder price or at no cost in exchange for taking part: testing features still in development, giving feedback, and accepting that incidents can happen and are fixed as soon as possible. No price is published yet. Encrypted backups every four hours and a restore script exist. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them.
 
 The page for restaurants, in Spanish, is [opencovers.dev/restaurantes](https://opencovers.dev/restaurantes/). The terms of the founding programme are in the [roadmap](ROADMAP.md).
 

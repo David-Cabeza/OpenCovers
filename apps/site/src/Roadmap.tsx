@@ -7,7 +7,7 @@ import {
 } from "./roadmap";
 
 export const ROAD_LEDE =
-  "Pre-alpha. Hoy ningún restaurante usa OpenCovers. Esto es lo que nos hemos comprometido a hacer en 2027, con fecha, con medida y con la prueba a la vista.";
+  "Pre-alfa. Hoy ningún restaurante usa OpenCovers. Esto es lo que nos hemos comprometido a hacer en 2027, con fecha, con medida y con la prueba a la vista.";
 
 const ROADMAP_URL = `${REPO}/blob/main/ROADMAP.md`;
 
@@ -212,6 +212,7 @@ function TodayRow({ r }: { r: Today }) {
 
 function NotPlannedItem({ s }: { s: string }) {
   const at = s.indexOf(". ");
+  if (at < 0) return <li><b>{s}</b></li>;
   return (
     <li>
       <b>{s.slice(0, at + 1)}</b> {s.slice(at + 2)}
@@ -298,7 +299,7 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
       <div className="now" id="donde-estamos-hoy">
         <details className="qtr" open>
           <summary>
-            <span className="hz">Dónde estamos hoy</span> Verificado en el repositorio el 23 de noviembre de 2026
+            <span className="hz">Dónde estamos hoy</span> Verificado en el repositorio el 9 de diciembre de 2026
           </summary>
           <table className="today">
             <caption className="sr">Estado actual por área: qué funciona, qué está en pruebas y qué falta</caption>
