@@ -168,6 +168,7 @@ export default function App() {
       <Nav />
       <main id="contenido" tabIndex={-1}>
         <Hero />
+        <Proof />
         <Doors />
         <Intro />
         <Features />
@@ -223,7 +224,7 @@ function Hero() {
         </p>
         <div className="acts rv" style={d(180)}>
           {DEMO_URL && <a className="btn accent" href={DEMO_URL}>Probar la demo</a>}
-          <a className={DEMO_URL ? "btn" : "btn accent"} href={`${REPO}#quick-start`}>Empieza ahora</a>
+          {!DEMO_URL && <a className="btn accent" href={`${REPO}#quick-start`}>Empieza ahora</a>}
           <a className="btn ghost" href={REPO}>Ver en GitHub</a>
         </div>
         {DEMO_URL && (
@@ -234,6 +235,26 @@ function Hero() {
         <p className="status rv" style={d(260)}>Pre-alfa, todavía no es para un restaurante real · Apache-2.0 · 21 herramientas MCP</p>
       </div>
     </section>
+  );
+}
+
+const proof: [string, string][] = [
+  ["Apache-2.0", "licencia libre, sin cuota"],
+  ["21", "herramientas MCP para agentes"],
+  ["GiST", "restricción de PostgreSQL contra el solape de mesas"],
+  ["/v1", "API con contrato OpenAPI público"],
+];
+
+function Proof() {
+  return (
+    <ul className="proof" aria-label="Datos verificables en el repositorio">
+      {proof.map(([k, v]) => (
+        <li key={k} className="rv">
+          <b>{k}</b>
+          <span>{v}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

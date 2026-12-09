@@ -23,7 +23,7 @@ describe("public site", () => {
     expect(
       screen.getByText("Motor de reservas open source para restaurantes, con API y servidor MCP."),
     ).toHaveClass("lead");
-    const start = screen.getByRole("link", { name: "Empieza ahora" });
+    const start = screen.getByRole("link", { name: "Ver en GitHub" });
     expect(start).toHaveAttribute(
       "href",
       expect.stringContaining("github.com/David-Cabeza/OpenCovers"),
