@@ -90,7 +90,7 @@ info:
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
     fails with `invalid_request`. A write made with a staff session
-    cookie, not a key, fails with `forbidden` when its `Origin` is not a
+    cookie, not a key (an empty `apikey` header counts as no key), fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
     body is not `application/json`. The logo upload is the exception: its
     body is the image, up to 200 KB (`logo_too_large`), and it refuses
@@ -103,7 +103,10 @@ info:
     missing body fails with `invalid_request` and writes nothing, and the
     error names the fields in `details.fields`. This holds for what a
     client sends. Responses can gain fields, so a client ignores the ones
-    it does not know.
+    it does not know. `PUT /venues/{venueId}/config`, `POST
+    /venues/{venueId}/services` and `POST /venues/{venueId}/erasure` also
+    fail with `invalid_request` for a missing body, malformed JSON or a
+    body that is not a JSON object.
 
     An `x-planned` entry on an operation or a schema describes a part of
     the contract that is specified and not built. Its conformance cases are
@@ -2087,7 +2090,10 @@ paths:
         - name: limit
           in: query
           required: false
-          schema: { type: integer, minimum: 1, maximum: 1000 }
+          description: |
+            At most this many events, 100 when absent. A value that is not an
+            integer from 1 to 1000 fails with `invalid_request` (C11).
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
       responses:
         "200":
           description: Events after the cursor
@@ -4429,7 +4435,9 @@ components:
         original result with no second write, and a duplicate sent while the
         first is running waits for it. A key used for another kind of write
         or another target fails with `invalid_request`. A write that fails
-        stores no key, so the same key can be sent again.
+        stores no key, so the same key can be sent again. A key that starts
+        with `public:`, in any case, fails with `invalid_request`: that prefix
+        is reserved for the keys of the guest routes (C2).
     optionalIdempotencyKey:
       name: Idempotency-Key
       in: header

@@ -177,8 +177,12 @@ export function isPublicIdempotencyKey(value: string | undefined): value is stri
   return value !== undefined && UUID.test(value);
 }
 
-/** Public keys live apart from staff keys, so a public request can replay only a public request. */
-export const storedKey = (key: string) => `public:${key.toLowerCase()}`;
+/**
+ * Public keys live apart from staff keys, so a public request can replay only a public request. A staff write whose key
+ * starts with this prefix is refused, so the namespace holds only guest writes.
+ */
+export const PUBLIC_KEY_PREFIX = "public:";
+export const storedKey = (key: string) => `${PUBLIC_KEY_PREFIX}${key.toLowerCase()}`;
 
 export const isDate = isCalendarDate;
 

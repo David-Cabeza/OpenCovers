@@ -59,6 +59,7 @@ import {
   isPublicIdempotencyKey,
   parsePublicCreate,
   parseSelfServiceModify,
+  PUBLIC_KEY_PREFIX,
   publicConfig,
   publicVenueOf,
   resolveBookingKey,
@@ -711,6 +712,11 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
   if (isWrite && role === "read") {
     return error(c, "forbidden");
   }
+  // `public:` keys are the guest channel's (public-booking.ts `storedKey`). A staff write under one would land in that
+  // namespace, and a later guest request with the same UUID would replay it.
+  if (isWrite && c.req.header("Idempotency-Key")?.toLowerCase().startsWith(PUBLIC_KEY_PREFIX)) {
+    return error(c, "invalid_request");
+  }
   c.set("principal", principal);
   c.set("role", role);
   c.set("origin", origin);
@@ -1225,6 +1231,10 @@ app.get("/v1/venues/:venueId/agenda", async (c) => {
   return c.json({ reservations: await withDietary(reservations, venueId) });
 });
 
+// `openapi.yaml`: `limit` is an integer from 1 to 1000 (C11).
+const EVENTS_DEFAULT_LIMIT = 100;
+const EVENTS_MAX_LIMIT = 1000;
+
 app.get("/v1/venues/:venueId/events", async (c) => {
   const venueId = c.req.param("venueId");
   const cursor = c.req.query("cursor");
@@ -1235,7 +1245,9 @@ app.get("/v1/venues/:venueId/events", async (c) => {
     afterId = parseInt(cursor.slice(prefix.length), 10);
     if (Number.isNaN(afterId)) return error(c, "invalid_request");
   }
-  const limit = parseInt(c.req.query("limit") ?? "100", 10);
+  const limitRaw = c.req.query("limit") ?? String(EVENTS_DEFAULT_LIMIT);
+  const limit = Number(limitRaw);
+  if (!/^\d+$/.test(limitRaw) || limit < 1 || limit > EVENTS_MAX_LIMIT) return error(c, "invalid_request");
   const watermark = await getEventsWatermark(db, venueId);
   if (afterId > 0 && watermark > 0 && afterId < watermark) {
     return error(c, "expired_cursor");
@@ -1387,8 +1399,9 @@ app.get("/v1/venues/:venueId/services", async (c) => {
 
 app.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const body = await c.req.json();
+  const body = await jsonObject(c);
   if (
+    !body ||
     typeof body.name !== "string" ||
     body.name === "" ||
     body.name.length > MAX_SERVICE_PATH_LENGTH ||
@@ -1574,7 +1587,8 @@ app.get("/v1/venues/:venueId/config", async (c) => {
 
 app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const body = await c.req.json();
+  const body = await jsonObject(c);
+  if (!body) return error(c, "invalid_request");
   if (body.phoneCountry != null && !toCountryCode(body.phoneCountry)) {
     return error(c, "invalid_request");
   }
@@ -1752,10 +1766,18 @@ app.delete("/v1/venues/:venueId/webhooks/:webhookId", async (c) => {
 
 app.post("/v1/venues/:venueId/erasure", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const body = await c.req.json();
+  const body = await jsonObject(c);
+  const optionalString = (value: unknown) => value === undefined || typeof value === "string";
+  if (!body || !optionalString(body.guestId) || !optionalString(body.principal)) return error(c, "invalid_request");
   const result = await erase(db, venueId, body.guestId, body.principal, c.get("principal") as string, c.get("origin"));
   return c.json(result);
 });
+
+/** The body as a JSON object, or null when it is missing, not JSON, or not an object. */
+async function jsonObject(c: any): Promise<Record<string, any> | null> {
+  const body: unknown = await c.req.json().catch(() => null);
+  return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, any>) : null;
+}
 
 async function sessionUser(c: any) {
   const result = await auth.api.getSession({ headers: c.req.raw.headers });

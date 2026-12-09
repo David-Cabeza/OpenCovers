@@ -89,6 +89,15 @@ describe("staff writes made with a session cookie", () => {
     expect(await venueCount()).toBe(5);
   });
 
+  it("reads an empty apikey header as no key, so the guard still applies", async () => {
+    const res = await send("POST", "/v1/venues", { ...create, type: "text/plain", headers: { apikey: "" } });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("invalid_request");
+    const sibling = await send("POST", "/v1/venues", { ...create, origin: SIBLING, headers: { apikey: "" } });
+    expect(sibling.status).toBe(403);
+    expect(await venueCount()).toBe(1);
+  });
+
   it("leaves reads alone", async () => {
     const res = await send("GET", "/v1/venues", { origin: SIBLING });
     expect(res.status).toBe(200);
