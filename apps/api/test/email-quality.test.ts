@@ -249,6 +249,11 @@ describe("email quality bar", () => {
       expect(visible).toContain(`font-size:${BODY_PX}px`);
     });
 
+    it("sets the footer cell at 14px on a 20px line", () => {
+      const cell = mail.html.match(/<td class="pad c-rule c-muted" style="padding:16px 32px 28px 32px;[^"]*">/);
+      expect(cell?.[0]).toContain("font-size:14px;line-height:20px;");
+    });
+
     it("makes every button at least 44px tall", () => {
       for (const a of mail.html.matchAll(/<a class="btn-a[^"]*"[^>]*>/g)) expect(a[0]).toMatch(/min-height:(4[4-9]|[5-9]\d)px/);
     });
