@@ -217,6 +217,10 @@ function Hero() {
       <div className="table-art rv" style={d(0)}>
         <Table />
       </div>
+      <figure className="hero-shot rv" style={d(120)}>
+        <div className="bar" aria-hidden="true"><i style={{ background: "#ff5f57" }} /><i style={{ background: "#febc2e" }} /><i style={{ background: "#28c840" }} /></div>
+        <img src="/media/agenda.webp" width={1440} height={900} alt="Agenda del día en la app de sala, con las reservas de comida y cena y su estado" fetchPriority="high" decoding="async" />
+      </figure>
       <div className="copy">
         <h1 className="rv" style={d(0)}>Tu libro de reservas es tuyo</h1>
         <p className="lead rv" style={d(90)}>

@@ -107,6 +107,16 @@ main:focus { outline: none; }
 .hero .status { margin-top: 44px; font-size: var(--small); color: var(--muted); }
 .table-art { --ta: min(118vh, 92vw, 1000px); position: absolute; right: calc(var(--ta) * -0.34); top: calc(50% - var(--ta) / 2); width: var(--ta); height: var(--ta); }
 .table-art svg { width: 100%; height: 100%; display: block; animation: drift 160s linear infinite; }
+/* product shot in front of the table, wide screens only; below 1100px the video right after the hero shows the app */
+.hero-shot { display: none; }
+@media (min-width: 1100px) {
+  .hero-shot { display: block; position: absolute; z-index: 1; right: var(--m); top: 50%; width: min(42vw, 640px); transform: translateY(-50%) rotate(-1.5deg); border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 30px 70px rgba(0,0,0,0.28); /* taste-skill-ignore: real window */ }
+  .hero-shot .bar { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; background: #ececec; }
+  .hero-shot .bar i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  .hero-shot img { display: block; width: 100%; height: auto; }
+  .js .hero-shot.rv { transform: translateY(calc(-50% + 26px)) rotate(-1.5deg); }
+  .js .hero-shot.rv.in { transform: translateY(-50%) rotate(-1.5deg); }
+}
 @keyframes drift { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
   .hero { min-height: 0; padding-top: 40px; padding-bottom: 0; }
