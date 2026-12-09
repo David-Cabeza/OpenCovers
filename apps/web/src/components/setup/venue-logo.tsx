@@ -166,7 +166,8 @@ export function VenueLogoSection({
                 </Button>
               </>
             )}
-            {logo && (
+            {/* The demo keeps its template's logo: a visitor who removed it could not upload another. */}
+            {logo && reason !== "demo" && (
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setConfirmRemove(true)}>
                 {t("onlinebooking.logoUpload.remove")}
               </Button>
