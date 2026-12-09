@@ -3,6 +3,9 @@
 // at /etc/caddy/Caddyfile, the file has no global options of its own, and every reverse_proxy to the API is the line
 // `reverse_proxy {$API_UPSTREAM:api:3000}`, which the tunnel's API_UPSTREAM extends with the visitor's address.
 // A route written another way would give every tunnel visitor one shared rate-limit budget again, so this fails.
+// The stack serves two names, the staff host and the guest widget host, from that one file (amendment of ADR-0034,
+// 2026-12-09). Both are site blocks of the one server in compose.tunnel.Caddyfile, so the one trusted hop there decides
+// the visitor's address for both. This also fails if a site block sets its own trust, or the compose file loses a name.
 // Plain Node, no dependencies. Usage: node scripts/check-tunnel-caddy.mjs
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -40,6 +43,41 @@ if (!/^import \/etc\/caddy\/Caddyfile$/m.test(read("compose.tunnel.Caddyfile")))
   errors.push("compose.tunnel.Caddyfile no longer imports /etc/caddy/Caddyfile.");
 }
 const compose = read("compose.tunnel.yaml");
+const tunnelCaddy = read("compose.tunnel.Caddyfile");
+
+// The two names: the staff site block (SITE_ADDRESS) and the widget one (WIDGET_ADDRESS), both reaching the API only
+// through the reverse_proxy line checked above.
+const blockHeads = read("apps/web/Caddyfile").match(/^\{\$[A-Z_]+:[^}]*\} \{$/gm) ?? [];
+for (const name of ["SITE_ADDRESS", "WIDGET_ADDRESS"]) {
+  if (!blockHeads.some((head) => head.startsWith(`{$${name}:`))) {
+    errors.push(`apps/web/Caddyfile has no site block addressed by {$${name}:...}, a name the tunnel stack serves.`);
+  }
+}
+// The visitor's address comes from one trusted hop, set once for the server. A site block with its own trust would
+// give one of the names another rule.
+const trustLines = tunnelCaddy.split("\n").map((l) => l.trim()).filter((l) => /^(trusted_proxies|client_ip_headers)\b/.test(l));
+if (trustLines.filter((l) => l.startsWith("trusted_proxies ")).join() !== "trusted_proxies static {$TUNNEL_HOP}/32") {
+  errors.push("compose.tunnel.Caddyfile must trust exactly one hop, `trusted_proxies static {$TUNNEL_HOP}/32`.");
+}
+if (!trustLines.includes("client_ip_headers Cf-Connecting-Ip") || !tunnelCaddy.includes("trusted_proxies_strict")) {
+  errors.push("compose.tunnel.Caddyfile must read `client_ip_headers Cf-Connecting-Ip` with `trusted_proxies_strict`.");
+}
+if (/\b(trusted_proxies|client_ip_headers)\b/.test(read("apps/web/Caddyfile"))) {
+  errors.push("apps/web/Caddyfile sets its own trusted_proxies or client_ip_headers. Only compose.tunnel.Caddyfile decides who is trusted, for both names.");
+}
+// Both names and the way in: the widget's name is required and fed to the API and to Caddy, DIETARY is the instance's
+// own choice, and no port is published.
+for (const needed of [
+  "WIDGET_ADDRESS: http://${WIDGET_ADDRESS:?",
+  "WIDGET_ADDRESS: ${WIDGET_ADDRESS:?",
+  "DIETARY: ${DIETARY:-off}",
+  'SITE_ADDRESS: ":80"',
+  "ports: !reset []",
+]) {
+  if (!compose.includes(needed)) errors.push(`compose.tunnel.yaml no longer has \`${needed}\`.`);
+}
+if (/^\s+ports:\s*$/m.test(compose)) errors.push("compose.tunnel.yaml publishes a port.");
+if (/widget\.invalid/.test(compose)) errors.push("compose.tunnel.yaml names widget.invalid again. The tunnel stack serves the widget.");
 for (const needed of ["header_up X-Forwarded-For {client_ip}", "--config /etc/caddy/tunnel.Caddyfile", "ipv4_address: *tunnel_hop", "TUNNEL_HOP: *tunnel_hop"]) {
   if (!compose.includes(needed)) errors.push(`compose.tunnel.yaml no longer has \`${needed}\`.`);
 }
@@ -48,4 +86,4 @@ if (errors.length) {
   console.error(`check-tunnel-caddy: ${errors.length} problem(s)\n${errors.map((e) => `- ${e}`).join("\n")}`);
   process.exit(1);
 }
-console.log(`check-tunnel-caddy: ok, ${proxies.length} reverse_proxy lines carry the visitor's address behind the tunnel`);
+console.log(`check-tunnel-caddy: ok, ${proxies.length} reverse_proxy lines in the staff and widget site blocks carry the visitor's address from one trusted hop`);

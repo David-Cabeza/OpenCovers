@@ -1,5 +1,5 @@
-# An own instance behind a Cloudflare Tunnel with one host name (ADR-0034). It builds on compose.prod.yaml and
-# changes what the tunnel needs: its own project name and volumes, no published port, and cloudflared as the way in.
+# An own instance behind a Cloudflare Tunnel with two host names, staff and guest widget (ADR-0034). It builds on
+# compose.prod.yaml and changes what the tunnel needs: its own project name and volumes, no published port, and cloudflared as the way in.
 # Run: docker compose --env-file .env.tunnel -f compose.tunnel.yaml up -d --build --wait
 # Do not add -f compose.prod.yaml: after this file it publishes 80 and 443 again. See docs/deploy.md#behind-a-cloudflare-tunnel.
 name: opencovers-tunnel
@@ -22,9 +22,12 @@ services:
       # The address people type. The tunnel's edge serves it over HTTPS, and Caddy behind it speaks plain HTTP.
       BETTER_AUTH_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env.tunnel to the https address of the tunnel}
       TRUSTED_ORIGINS: ${PUBLIC_URL}
-      WIDGET_ADDRESS: ""
-      # Health data (ADR-0027). The tunnel's operator reads traffic in clear, so the env file cannot turn it on.
-      DIETARY: "off"
+      # The guest widget's host name, bare (book.example.com): the API builds its https links from it and serves the
+      # widget page only for requests to it. It must not be the host of PUBLIC_URL, or the API refuses to start.
+      WIDGET_ADDRESS: ${WIDGET_ADDRESS:?Set WIDGET_ADDRESS in .env.tunnel to the widget host name, such as book.example.com}
+      # Health data (ADR-0027). Off unless the instance's env file says on (amendment of 2026-12-09). Any other value
+      # stops the API at startup.
+      DIETARY: ${DIETARY:-off}
 
   web:
     extends:
@@ -35,8 +38,9 @@ services:
     environment:
       # Plain HTTP for any host name. A domain here would make Caddy ask for a certificate it cannot get.
       SITE_ADDRESS: ":80"
-      # No widget host. A value here also makes the staff host answer 404 to the guest API under /v1/public.
-      WIDGET_ADDRESS: http://widget.invalid
+      # The widget's own site block in apps/web/Caddyfile. Plain HTTP, so Caddy asks for no certificate. Setting it also
+      # makes the staff host answer 404 to the guest API under /v1/public. Give a bare host name, never a scheme.
+      WIDGET_ADDRESS: http://${WIDGET_ADDRESS:?Set WIDGET_ADDRESS in .env.tunnel to the widget host name, such as book.example.com}
       # The visitor's address per request, for the API's rate limits. Caddy pastes these tokens after each
       # `reverse_proxy` to the API in apps/web/Caddyfile, so each one sends X-Forwarded-For as Caddy decided it.
       API_UPSTREAM: |-
@@ -50,7 +54,8 @@ services:
     command: caddy run --config /etc/caddy/tunnel.Caddyfile --adapter caddyfile
     networks: [default, edge]
 
-  # Connects out to Cloudflare. In the dashboard, the tunnel's one published application points to http://web:80.
+  # Connects out to Cloudflare. In the dashboard, the tunnel's two published applications, the staff name and the widget
+  # name, both point to http://web:80. Caddy tells them apart by host.
   # It shares a network with web only, so no route set in the dashboard can reach the API or the database.
   cloudflared:
     image: cloudflare/cloudflared:2026.11.2
