@@ -148,7 +148,9 @@ describe("C65 reservation trace", () => {
     const body = await (await trace(venueId, id, { Cookie: cookie })).json();
     expect(Object.keys(body).sort()).toEqual(["entries", "reservationId"]);
     expect(strings(body).filter((v) => v.includes("@"))).toEqual([]);
-    expect(body.entries.map((e: any) => [e.type, e.idempotencyKey])).toEqual([["created", widgetKey]]);
+    // The guest's create key is the one secret that replays the create without proof of work, so a reader never gets it.
+    expect(body.entries.map((e: any) => [e.type, e.idempotencyKey])).toEqual([["created", null]]);
+    expect(JSON.stringify(body)).not.toContain(widgetKey);
   });
 
   it("returns reservation_not_found for an unknown id or another venue's reservation", async () => {
@@ -198,8 +200,9 @@ describe("C65 each entry's persisted origin", () => {
     expect(rows[0][2]).toMatch(/^key_[0-9a-f]{12}$/);
     expect(rows[1][2]).toBe("Marta Chef");
     expect(rows[2][2]).toBeNull();
-    // The guest's key shows as the guest sent it, without the engine's `public:` prefix, on a booking a key made.
-    expect(body.entries.map((e: any) => e.idempotencyKey)).toEqual(["o-create", "o-modify", guestKey]);
+    // The guest's own key is never shown, on a booking a key made either. Staff and key writes keep theirs.
+    expect(body.entries.map((e: any) => e.idempotencyKey)).toEqual(["o-create", "o-modify", null]);
+    expect(JSON.stringify(body)).not.toContain(guestKey);
     const text = JSON.stringify(body);
     expect(text).not.toContain("trace-origin@example.com");
     expect(text).not.toContain("ana-o@example.com");

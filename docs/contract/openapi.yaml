@@ -766,8 +766,9 @@ paths:
         answer has no top-level `source` or `actor` (removed, they exposed the
         booking's `bookedVia`, which is a staff email for a session). Each entry has the
         `Idempotency-Key` of the write that produced it, or null when the
-        write carried none (erasure). For a public booking it is the key the
-        client sent. The entry of a
+        write carried none (erasure). It is also null for an entry the guest
+        made through the public channel (create, modify, cancel), because
+        that key replays a create without proof of work. The entry of a
         `modified` event that changed the date, time, service, party size,
         zone or tables carries `placement` (C91). The trace holds no guest
         data. Events pruned by retention are absent. A reservation of another
@@ -5505,6 +5506,10 @@ components:
         idempotencyKey:
           type: string
           nullable: true
+          description: >
+            The `Idempotency-Key` of the write that made the event. Null for `erased` and for an entry made through
+            the public channel (a guest's create, modify or cancel): that key replays the create without proof of
+            work, so it is never shown.
         channel:
           type: string
           nullable: true
