@@ -4,7 +4,7 @@
   Los hechos sobre la demo salen del código; cada afirmación lleva su fuente en la descripción del PR que añadió esta versión.
 
   Puntos abiertos para quien revise:
-  1. Responsable del tratamiento: David Cabeza, autónomo, con domicilio en Madrid. El NIF y la dirección no están en el repositorio público: el despliegue los pone desde los secretos LEGAL_TAX_ID y LEGAL_ADDRESS.
+  1. Responsable del tratamiento: un autónomo. El nombre, el NIF y la dirección no están en el repositorio público: el despliegue los pone desde los secretos LEGAL_NAME, LEGAL_TAX_ID y LEGAL_ADDRESS.
   2. Buzón de privacidad: privacidad@opencovers.dev, activo con Cloudflare Email Routing hacia el buzón del propietario (prueba de recepción correcta).
   3. Base jurídica de cada finalidad. Propuesta del equipo, sin validar (ya puestas en la página, sin revisión de abogado; sin casilla de novedades, la demo no guarda contactos):
      - cuenta, sesión y restaurante de prueba: ejecución de un contrato o medidas precontractuales a petición del visitante;
@@ -81,6 +81,7 @@
 
       <h2>Responsable</h2>
       <p>
+        {{LEGAL_NAME}}, autónomo.<br />
         NIF {{LEGAL_TAX_ID}}.<br />
         {{LEGAL_ADDRESS}}.<br />
         Email para cualquier asunto de privacidad:

@@ -1,7 +1,7 @@
-// Fills the legal placeholders in the built pages. The controller's tax id and postal address are personal data of a
+// Fills the legal placeholders in the built pages. The provider's name, tax id and postal address are personal data of a
 // sole trader and must not live in this public repository, so the pages carry tokens and the deploy supplies the
-// values from private GitHub secrets (LEGAL_TAX_ID, LEGAL_ADDRESS).
-export const TOKENS = { "{{LEGAL_TAX_ID}}": "LEGAL_TAX_ID", "{{LEGAL_ADDRESS}}": "LEGAL_ADDRESS" };
+// values from private GitHub secrets (LEGAL_NAME, LEGAL_TAX_ID, LEGAL_ADDRESS).
+export const TOKENS = { "{{LEGAL_NAME}}": "LEGAL_NAME", "{{LEGAL_TAX_ID}}": "LEGAL_TAX_ID", "{{LEGAL_ADDRESS}}": "LEGAL_ADDRESS" };
 
 const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
