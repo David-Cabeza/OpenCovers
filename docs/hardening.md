@@ -123,23 +123,71 @@ oc up -d api
 
 ## Backups
 
-The database holds everything. Back it up on a schedule and copy the dump off the machine.
+The database holds everything. `scripts/backup.sh` dumps it, encrypts the dump with `age` to public keys only, checks the file, copies it off the machine if you ask, and deletes encrypted dumps older than 30 days. The server never holds a key that can read its own backups. It needs only `age` (`apt install age`), and `rclone` if you copy off the machine.
+
+**Two keys, kept apart.** The dump key opens backups. The [blocking key](#blocked-data) opens sealed guest data. They are different pairs, and each private half lives in a password manager and on no production server. Someone who holds the dump key reads every guest in every dump, so do not reuse the blocking key for it.
+
+Set up once:
+
+```sh
+age-keygen -o dump-private.key        # prints the public key (age1...). Keep the file off the server.
+mkdir -p /etc/opencovers /var/backups/opencovers
+echo 'age1...the public key...' > /etc/opencovers/backup-recipients.txt   # one public key per line; add a second person's key to let them restore
+```
+
+Run it by hand to check:
+
+```sh
+cd /srv/opencovers
+scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers
+```
+
+It writes `opencovers-YYYY-MM-DDTHHMM.dump.age` (UTC) and logs file names, sizes and counts, never data. The plaintext dump goes through a pipe into `age` and is never written to disk. A failure at any step exits non-zero with a message, and no partial file is left behind. The check is that the file is not empty and starts with the age header. With `BACKUP_VERIFY_IDENTITY=/path/to/dump-private.key` set on a machine that may read backups, it also decrypts the dump and lists it with `pg_restore --list`.
+
+| Variable | Meaning |
+| --- | --- |
+| `BACKUP_RETENTION_DAYS` | Days to keep encrypted dumps, local and remote. Default 30. The script refuses more than 30 unless `BACKUP_ALLOW_LONG_RETENTION=1`, because the rotation is what bounds how long an erased value survives in a backup ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), decision 10). Write the reason in the venue's register if you override it. |
+| `BACKUP_REMOTE` | Off-machine copy: `rclone:REMOTE:PATH` or `scp:USER@HOST:PATH`. The remote copy is rotated with the same retention. |
+| `BACKUP_VERIFY_IDENTITY` | Optional, see above. |
+
+**Off-machine copy, Hetzner Storage Box over SFTP.** Run `rclone config` once as the user that runs the backup, make a remote named `storagebox` of type `sftp` with host `uXXXXXX.your-storagebox.de`, port `23` and an SSH key, and set `BACKUP_REMOTE=rclone:storagebox:opencovers`. The credentials stay in rclone's own config file, never in this repository or in `.env.prod`. The `scp:` form needs a shell on the remote for the rotation (`find`), which a Storage Box does not give, so use rclone there.
+
+**Every 4 hours (at most 4 hours of data loss).** A systemd timer, in `/etc/systemd/system/opencovers-backup.service`:
+
+```ini
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/opencovers
+Environment=BACKUP_REMOTE=rclone:storagebox:opencovers
+ExecStart=/srv/opencovers/scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers
+```
+
+and `/etc/systemd/system/opencovers-backup.timer`:
+
+```ini
+[Timer]
+OnCalendar=*-*-* 00/4:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Then `systemctl enable --now opencovers-backup.timer`, and read the outcome with `journalctl -u opencovers-backup`. The same with cron:
+
+```
+0 */4 * * * cd /srv/opencovers && BACKUP_REMOTE=rclone:storagebox:opencovers scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers >> /var/log/opencovers-backup.log 2>&1
+```
+
+Nothing alerts you when a run fails. Check `journalctl` or the log, or point a dead-man's-switch monitor at the end of the run.
+
+Manual fallback, with no script and no encryption (encrypt the file yourself before it leaves the machine):
 
 ```sh
 oc exec -T db pg_dump -U opencovers -Fc opencovers > "opencovers-$(date +%F).dump"
 ```
 
-Example nightly cron entry (adjust the path):
-
-```
-0 3 * * * cd /srv/opencovers && docker compose -f compose.prod.yaml --env-file .env.prod exec -T db pg_dump -U opencovers -Fc opencovers > /var/backups/opencovers-$(date +\%F).dump
-```
-
-Dumps hold guest data. Encrypt them, for example with `age` or `gpg` before they leave the machine, and delete each dump 30 days after it was taken. Erasure and retention in the API do not reach into old dumps, so the rotation is what bounds how long an erased value survives in a backup ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), decision 10). Sealed rows stay sealed inside a dump: the private key is not in it. A nightly job that keeps 30 days:
-
-```
-30 3 * * * find /var/backups -name 'opencovers-*.dump*' -mtime +30 -delete
-```
+Erasure and retention in the API do not reach into old dumps, so the 30-day rotation is the legal reason for the retention above. Sealed rows stay sealed inside a dump: the blocking private key is not in it.
 
 Also back up `.env.prod` separately, in a password manager or secret store. Without `BETTER_AUTH_SECRET` the restored stack still works, but all sessions are invalid. Without `POSTGRES_PASSWORD` a fresh database must be initialized.
 
@@ -147,17 +195,25 @@ The `caddy_data` volume holds certificates. Caddy can issue new ones, so backing
 
 ### Restore
 
-Test this on a spare machine before you need it.
+Do this on a spare machine with the stack running (`oc up -d db` is enough), before you need it. `scripts/restore.sh` decrypts into a pipe, creates a new empty database and restores into it with `pg_restore`. The private key is read from a file, or from standard input with `-k -`, and is never copied.
+
+```sh
+scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i opencovers-2026-12-09T0800.dump.age
+```
+
+The default target is the new database `opencovers_restore`; `-n NAME` picks another. The script refuses a database that already exists, and refuses the live database (`opencovers`) unless you pass `-L`. It prints the time taken and the row count of each table, then the checklist below. To make the restored data the live one on the spare machine, stop the API (`oc stop api web`), restore with `-L`, and start it again (`oc up -d`). The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
+
+**Restore drill.** Once a quarter and after any change to the backup setup: on a spare machine, run the restore above under `time`, then write down three things in the register: the time to restore, the dump's size, and the rows checked (the table counts the script printed, compared with the venue's own idea of its data: today's bookings, the number of venues). A drill that nobody timed does not tell you whether you meet the 4 hours.
+
+Manual fallback:
 
 ```sh
 oc stop api web
 oc exec db psql -U opencovers -d postgres -c "DROP DATABASE opencovers WITH (FORCE)"
 oc exec db psql -U opencovers -d postgres -c "CREATE DATABASE opencovers OWNER opencovers"
-oc exec -T db pg_restore -U opencovers -d opencovers --no-owner < opencovers-2026-01-01.dump
+age -d -i dump-private.key opencovers-2026-12-09T0800.dump.age | oc exec -T db pg_restore -U opencovers -d opencovers --no-owner
 oc up -d
 ```
-
-The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
 
 A restore brings back every guest value that was erased after the dump was taken, in clear. Before the venue uses the restored instance:
 
@@ -275,7 +331,7 @@ Close these before you serve real guests, or accept the risk knowingly.
    - Visibility. Refusals are not logged or counted.
 
    Better Auth's own limiter is replaced. Measured on 1.7.18, it was on only with `NODE_ENV=production` (so in the compose stack, not in `pnpm dev`), allowed 3 sign-ins or sign-ups per 10 seconds per address, kept its state in memory, covered only `/api/auth`, and answered `429` with `X-Retry-After` and no error code. Add a CDN, a firewall or a Caddy rate-limit module for the rest.
-3. **No built-in backups.** Backups, restores and off-site copies are your job. The commands above are manual.
+3. **Backups are a script you schedule.** `scripts/backup.sh` and `scripts/restore.sh` do the work, but nothing installs the timer for you, nothing alerts when a run fails, and the stack does not drill a restore. See [Backups](#backups).
 4. **Single instance.** Compose runs one API process. There is no high availability. Compose runs a health check on `api` (`GET /health` on port 3000) and on `web` (the Caddy admin endpoint at `127.0.0.1:2019`), and `docker compose ps` shows the result. `restart: unless-stopped` restarts a container that exits, but nothing restarts or alerts on `unhealthy`, and the stack ships no uptime check. Caddy routes `GET /health` to the API, so you can monitor `https://your-domain/health` from outside.
 5. **The audit log is narrow, and old credentials have no known creator.** Guest merges, invitations (created, revoked, redeemed), member removals, role changes and creator transfers keep an audit trail. Sign-ins, key creation and revocation, webhook changes and config changes do not. The membership log holds ids and a role, not the counts of what a removal revoked, and anyone with SQL access can edit it. Two limits on removal, from [ADR-0011](adr/0011-member-removal-revocation.md):
    - API keys and webhook endpoints created before that change, keys made with an `admin` key, and webhooks made with a key have no recorded creator. Removing a person does not reach them. After a leaver, review the key list and the webhook list.
