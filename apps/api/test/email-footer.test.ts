@@ -47,6 +47,7 @@ function why(kind: "booking" | "waitlist", venue: string | null): string {
     : "Te escribimos porque has hecho una reserva. Solo te escribimos sobre esta reserva.";
 }
 const USE = "Usamos tus datos para gestionar tu reserva y contactarte sobre ella, llevar tu historial con el restaurante y aplicar sus normas de reserva.";
+const USE_WAITLIST = "Usamos tus datos para gestionar tu solicitud y contactarte sobre ella, y aplicar sus normas de reserva.";
 const RIGHTS = "Puedes pedir al responsable el acceso, la rectificación o la supresión de tus datos, y ejercer tus demás derechos.";
 const OBJECT =
   "Si el tratamiento se basa en un interés legítimo o público, puedes oponerte en cualquier momento por motivos de tu situación particular. Escribe al contacto de arriba.";
@@ -59,7 +60,7 @@ describe.each(kinds)("C116 footer in %s", (_name, about, build) => {
         [
           "Responsable de tus datos: Casa Paco, S.L.. Contacto: privacidad@casapaco.example.",
           why(about, "Casa Paco"),
-          USE,
+          about === "waitlist" ? USE_WAITLIST : USE,
           RIGHTS,
         ].join("\n"),
         OBJECT,
@@ -104,7 +105,7 @@ describe.each(kinds)("C116 footer in %s", (_name, about, build) => {
   it("sends blocks 2, 3, 4 and 7 for a venue with no field set, and for no venue at all", () => {
     for (const venue of [venueWith({}), undefined]) {
       const mail = build(venue);
-      const expected = [[why(about, venue ? "Casa Paco" : null), USE, RIGHTS].join("\n"), credit].join("\n\n") + "\n";
+      const expected = [[why(about, venue ? "Casa Paco" : null), about === "waitlist" ? USE_WAITLIST : USE, RIGHTS].join("\n"), credit].join("\n\n") + "\n";
       expect(tail(mail)).toBe(expected);
       expect(mail.html).not.toContain("Responsable de tus datos");
     }
@@ -183,5 +184,16 @@ describe("emailController", () => {
     expect(emailController(venue, none)).toEqual({ controllerName: null, controllerContact: "Calle Mayor 1, 28013 Madrid", privacyNoticeUrl: null });
     expect(emailController({ ...venue, publicProfileEnabled: false }, none).controllerContact).toBe("+34 910 000 000");
     expect(emailController({ ...venue, publicProfileEnabled: false, publicPhone: null }, null).controllerContact).toBeNull();
+  });
+});
+
+describe("C116 block 3 variant", () => {
+  it("a waitlist email has no booking or history in block 3, and a booking email keeps the original", () => {
+    const wl = tail(buildWaitlistJoinEmail(join, "es", venueWith(all)));
+    expect(wl).toContain(USE_WAITLIST);
+    expect(wl).not.toContain("llevar tu historial");
+    const booking = tail(buildEmail("confirmation", ctx(venueWith(all)), "es"));
+    expect(booking).toContain(USE);
+    expect(booking).not.toContain(USE_WAITLIST);
   });
 });

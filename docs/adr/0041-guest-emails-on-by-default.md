@@ -25,6 +25,7 @@ The five choices the owner approved on 2026-12-06:
 3. **Only a staff session of a venue admin confirms.** No API key, an `admin` key included, and no MCP tool confirms. A key can write `notificationsChoice`, but under `default` the email starts only after a human admin confirmed the identity.
 4. **The digest leaves out the instance's sender.** An environment change must not stop every venue at once. The digest covers the account kind `venue` or `instance`, the venue's own `fromEmail` as used, `controllerName`, the contact of C110 as resolved, and `privacyNoticeUrl`.
 5. **The footer text is fixed and has the line "Solo te escribimos sobre esta reserva".** The venue edits fields, not text. The exact wording is in C116.
+   - 2026-12-09, owner approved: the waitlist join email carries a variant of block 3 with no booking and no history, "Usamos tus datos para gestionar tu solicitud y contactarte sobre ella, y aplicar sus normas de reserva." Provisional text, without professional review.
 
 ### The rule
 

@@ -89,6 +89,7 @@ const es = {
   "footer.whyWaitlist": "Te escribimos porque te has apuntado en la lista de espera de {venue}. Solo te escribimos sobre esta solicitud.",
   "footer.whyWaitlistNoVenue": "Te escribimos porque te has apuntado en una lista de espera. Solo te escribimos sobre esta solicitud.",
   "footer.use": "Usamos tus datos para gestionar tu reserva y contactarte sobre ella, llevar tu historial con el restaurante y aplicar sus normas de reserva.",
+  "footer.useWaitlist": "Usamos tus datos para gestionar tu solicitud y contactarte sobre ella, y aplicar sus normas de reserva.",
   "footer.rights": "Puedes pedir al responsable el acceso, la rectificación o la supresión de tus datos, y ejercer tus demás derechos.",
   "footer.object": "Si el tratamiento se basa en un interés legítimo o público, puedes oponerte en cualquier momento por motivos de tu situación particular. Escribe al contacto de arriba.",
   "footer.more": "Más información: {privacyNoticeUrl}",
