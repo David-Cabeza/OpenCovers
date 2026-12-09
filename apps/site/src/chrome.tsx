@@ -179,12 +179,13 @@ export function Footer() {
       <div className="cols">
         <ul>
           <li><a href={REPO}>Repositorio</a></li>
-          <li><a href={`${REPO}/issues`}>Cubiertos</a></li>
+          <li><a href={`${REPO}/issues`}>Incidencias</a></li>
           <li><a href="/restaurantes/">OpenCovers Cloud</a></li>
         </ul>
         <ul>
           <li><a href={`${REPO}/blob/main/CONTRIBUTING.md`}>Contribuir</a></li>
-          <li><a href={`${REPO}/blob/main/ROADMAP.md`}>Roadmap</a></li>
+          <li><a href="/brigada/">La Brigada</a></li>
+          <li><a href="/hoja-de-ruta/">Hoja de ruta</a></li>
           <li><a href="/hoja-de-ruta/#locales-fundadores">Locales fundadores</a></li>
         </ul>
         <ul>
