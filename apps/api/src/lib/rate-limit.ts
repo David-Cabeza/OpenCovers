@@ -13,6 +13,7 @@ export const RULE_NAMES = [
   "public_read",
   "public_booking",
   "public_venue",
+  "public_resend",
   "self_service",
   "public_days",
   "magic_link",
@@ -41,6 +42,9 @@ export const DEFAULT_RULES: Rules = {
   public_read: { max: 300, windowMs: 15 * 60_000 },
   public_booking: { max: 10, windowMs: 60 * 60_000 },
   public_venue: { max: 100, windowMs: 60 * 60_000 },
+  // The lost-link resend sends mail for an address anyone can name, with no proof of work. It has a budget per venue
+  // of its own, so spending it never stops online booking (`public_venue`).
+  public_resend: { max: 100, windowMs: 60 * 60_000 },
   self_service: { max: 60, windowMs: 15 * 60_000 },
   public_days: { max: 60, windowMs: 15 * 60_000 },
   // Demo mode only (ADR-0022, decision 8a): a magic link is limited to 1 per address per minute, 5 per address per
@@ -83,6 +87,7 @@ const RULE_ENV: Record<RuleName, string> = {
   public_read: "RATE_LIMIT_PUBLIC_READ",
   public_booking: "RATE_LIMIT_PUBLIC_BOOKING",
   public_venue: "RATE_LIMIT_PUBLIC_VENUE",
+  public_resend: "RATE_LIMIT_PUBLIC_RESEND",
   self_service: "RATE_LIMIT_PUBLIC_SELF_SERVICE",
   public_days: "RATE_LIMIT_PUBLIC_DAYS",
   magic_link: "RATE_LIMIT_MAGIC_LINK",
@@ -178,12 +183,13 @@ function publicRules(method: string, path: string): RuleName[] {
   if (read) return rest.length === 2 && rest[1] === "days" ? ["public_read", "public_days"] : ["public_read"];
   const tail = rest.slice(1).join("/");
   // A waitlist join shares the create's budgets, so alternating the two routes gives no extra budget (C52).
-  return method === "POST" && (tail === "reservations" || tail === "self-service/resend" || tail === "waitlist")
-    ? ["public_booking", "public_venue"]
-    : [];
+  if (method !== "POST") return [];
+  // The resend spends the address's `public_booking` and the venue's `public_resend`, never `public_venue`.
+  if (tail === "self-service/resend") return ["public_booking", "public_resend"];
+  return tail === "reservations" || tail === "waitlist" ? ["public_booking", "public_venue"] : [];
 }
 
-/** The booking key a `public_venue` budget is kept for. Every other rule is kept per client address. */
+/** The booking key a `public_venue` or `public_resend` budget is kept for. Every other rule is kept per client address. */
 function bookingKeyOf(rawPath: string): string {
   return normalizePath(rawPath).slice("/v1/public/".length).split("/")[0] ?? "";
 }
@@ -305,28 +311,40 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
     }
   }
 
-  // A full table refuses new subjects until its oldest window ends. Dropping a live counter instead would let a
-  // flood of new addresses reset a spent budget.
+  // A full table makes room for a new subject by dropping its oldest counter that has not spent its budget, so a flood
+  // of new addresses cannot lock out real clients. A counter at its maximum is never dropped, so a flood cannot reset
+  // a spent budget either. Only a table whose counters are all spent refuses new subjects, until its oldest window ends.
+  function evictable(name: RuleName, table: Table): string | undefined {
+    const { max } = config.rules[name];
+    for (const [subject, counter] of table) if (counter.count < max) return subject;
+    return undefined;
+  }
+
   function consume(names: RuleName[], subjectOf: (name: RuleName) => string, at: number) {
     const live = names.map((name) => {
       const table = tables[name];
       dropExpired(table, at);
       const subject = subjectOf(name);
       const counter = table.get(subject);
-      return { name, table, subject, counter: counter && at < counter.expiresAt ? counter : undefined };
+      return { name, table, subject, counter: counter && at < counter.expiresAt ? counter : undefined, evict: undefined as string | undefined };
     });
     let waitMs = 0;
-    for (const { name, table, counter } of live) {
+    for (const entry of live) {
+      const { name, table, counter } = entry;
       if (counter) {
         if (counter.count >= config.rules[name].max) waitMs = Math.max(waitMs, counter.expiresAt - at);
       } else if (table.size >= maxKeys) {
-        warnOnce(`Rate limit rule ${name} tracks ${maxKeys} clients, its most. New clients are refused until a window ends.`);
-        const oldest = table.values().next().value as Counter;
-        waitMs = Math.max(waitMs, oldest.expiresAt - at);
+        entry.evict = evictable(name, table);
+        if (entry.evict === undefined) {
+          warnOnce(`Rate limit rule ${name} tracks ${maxKeys} clients, its most, all with a spent budget. New clients are refused until a window ends.`);
+          const oldest = table.values().next().value as Counter;
+          waitMs = Math.max(waitMs, oldest.expiresAt - at);
+        }
       }
     }
     if (waitMs > 0) return { retryAfter: Math.max(1, Math.ceil(waitMs / 1000)), charges: [] };
-    const charges: Charge[] = live.map(({ name, table, subject, counter }) => {
+    const charges: Charge[] = live.map(({ name, table, subject, counter, evict }) => {
+      if (evict !== undefined) table.delete(evict);
       if (counter) {
         counter.count += 1;
         return { name, table, subject, counter };
@@ -355,7 +373,7 @@ export function createRateLimiter(config: RateLimitConfig, options: RateLimitOpt
       return c.json({ ...errorBody("invalid_request"), message: "invalid_request" }, ERRORS.invalid_request.status);
     }
     const subjectOf = (name: RuleName) => {
-      if (name === "public_venue") return `venue:${bookingKeyOf(c.req.path)}`;
+      if (name === "public_venue" || name === "public_resend") return `venue:${bookingKeyOf(c.req.path)}`;
       if (name === "magic_link" || name === "magic_link_day") return `mail:${address}`;
       return client;
     };
