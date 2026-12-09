@@ -568,7 +568,10 @@ async function resolveTargets(
   if (lock) contactQuery = contactQuery.for("update");
   const byContact = contactKey ? await contactQuery : [];
   const byGuest = await withMerged(tx, venueId, [...byId, ...byContact], lock);
-  const moved = await movedAtMerge(tx, venueId, byGuest);
+  const moved = [
+    ...(await movedAtMerge(tx, venueId, byGuest)),
+    ...(guestId ? await bookedUnderMergedContact(tx, venue, venueId, byGuest) : []),
+  ];
 
   const owned = guestId
     ? or(
@@ -586,6 +589,52 @@ async function resolveTargets(
   if (lock) matchQuery = matchQuery.for("update");
   const matches: Matched[] = owned ? await matchQuery : [];
   return { contact, contactKey, byGuest, matches };
+}
+
+/**
+ * Reservations booked with a merged guest's contact after the merge. They link to the root the guest was merged into,
+ * so neither the guest's own id nor the merge audit entry names them. Erasing the merged guest must still blank them:
+ * they carry that person's contact. Only the roots' reservations are read, and a reservation counts when its contact
+ * normalizes to one of the erased guests' keys.
+ */
+async function bookedUnderMergedContact(
+  tx: DbTx,
+  venue: typeof venues.$inferSelect,
+  venueId: string,
+  erased: Guest[],
+): Promise<string[]> {
+  const inFamily = new Set(erased.map((g) => g.id));
+  const keys = new Set(erased.flatMap(guestContactKeys).map((k) => `${k.kind}:${k.value}`));
+  if (keys.size === 0) return [];
+  const roots = new Set<string>();
+  let frontier = [...new Set(erased.flatMap((g) => (g.mergedInto && !inFamily.has(g.mergedInto) ? [g.mergedInto] : [])))];
+  while (frontier.length > 0) {
+    for (const id of frontier) roots.add(id);
+    const parents = await tx
+      .select({ mergedInto: guests.mergedInto })
+      .from(guests)
+      .where(and(eq(guests.venueId, venueId), anyOf(guests.id, frontier)));
+    frontier = [...new Set(parents.flatMap((p) => (p.mergedInto && !roots.has(p.mergedInto) ? [p.mergedInto] : [])))];
+  }
+  if (roots.size === 0) return [];
+  const country = venueCountry(venue);
+  const rows = await tx
+    .select({ id: reservations.id, guestContact: reservations.guestContact })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.venueId, venueId),
+        eq(reservations.erased, false),
+        ne(reservations.guestContact, ""),
+        anyOf(reservations.guestId, [...roots]),
+      ),
+    );
+  return rows
+    .filter((r) => {
+      const key = normalizeContact(r.guestContact, country);
+      return key !== null && keys.has(`${key.kind}:${key.value}`);
+    })
+    .map((r) => r.id);
 }
 
 /** The personal fields of a reservation, sealed whole when erasure or retention blanks it (ADR-0045, decision 6). */
