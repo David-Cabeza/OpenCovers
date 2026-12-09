@@ -6,6 +6,55 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+## 0.3.0 - engine and apps
+
+Tag `v0.3.0`, 2026-12-09. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.2.0` of 2026-12-06. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release.
+
+### What is new since 0.2.0
+
+- **Erased data is blocked before it is destroyed**, for Spain's LOPDGDD art. 32 ([ADR-0045](docs/adr/0045-erased-data-is-blocked-before-it-is-destroyed.md)). Erasure, retention, the removal of a blocklist entry and a change of the note or of `dietary` seal what they clear with a public key, in the same transaction. The sealed copy is kept for the venue's `blockingYears` (1 to 6, 3 unless set) and then destroyed by the hourly retention job. The erasure answer carries `blockedUntil`. No route reads a sealed value: only the operator command `blocked:export`, with the private key, a venue and a reason. The hosted demo and `BLOCKING=off` seal nothing.
+- **Venue logo upload** ([ADR-0042](docs/adr/0042-venue-logo-upload.md)). An admin uploads a PNG or JPEG; the engine rebuilds the file without metadata and serves it to guests and in emails. The hosted demo refuses uploads, and an instance needs `LOGO_TAKEDOWN_CONTACT` to take them.
+- **Allergies and diets stay a per-instance switch, now with a path to real guests** ([ADR-0046](docs/adr/0046-allergies-on-for-real-guests.md)). `dietary` carries an optional `consentVersion`, the label of the consent text the guest was shown. The reference consent text, version `2026-12-a`, is in the contract folder. `DIETARY` is still off by default. The record is built from public sources with no lawyer review and does not claim legal compliance.
+- **A venue numbers its own events and audit entries** ([ADR-0044](docs/adr/0044-a-venue-numbers-its-own-events.md)), so ids no longer show how much other venues book.
+- **Security fixes:** the trace no longer shows a guest's idempotency key; a lost-link resend no longer revokes the guest's working link; a removed or demoted admin cannot leave an invitation or key behind; the API refuses to start in production without real secrets; a webhook visit gives up on a DNS lookup after 5 seconds; one availability read no longer holds the shared database pool; erasing a merged guest also blanks the later bookings made with that contact; remote MCP stops fetching client documents for accounts with no venue.
+- **Hosting:** the API container runs as an unprivileged user with a read-only root; the Cloudflare Tunnel stack serves the guest widget on a second name and takes `DIETARY` per instance ([ADR-0034](docs/adr/0034-own-instance-behind-a-tunnel.md)); `scripts/backup.sh` and `scripts/restore.sh` make encrypted database backups and restore them into a new database; `scripts/update.sh` updates an instance to a release tag and refuses to run without a fresh backup.
+- **Smaller changes:** the waitlist join email has its own data protection sentence; the footer of guest emails is set at 14px; `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_LOGO_WRITE` and `RATE_LIMIT_LOGO_READ` are new.
+- The contract is `0.13.0` (it was `0.8.0` at `v0.2.0`). It has 133 conformance cases: 124 pass and 9 are partial. The MCP server has 21 tools and is unchanged by this release.
+
+### Upgrading from 0.2.0
+
+Back up the database first (`scripts/backup.sh`). Drizzle migrations have no down step, and some below rewrite rows. After a migration, rolling the code back is not safe: restore the backup into a new database.
+
+**Database.** `pnpm db:migrate` applies `0060_venue_logos` to `0066_long_mother_askani`, 7 migrations. These change or lock data:
+
+- `0061_venue_event_seq` and `0062_membership_audit_seq` lock `events` and `membership_audit` against writes while they copy numbers. Every existing id keeps its number; each venue's numbers jump once, to where the instance-wide counter stood, so cursors and webhook positions keep working.
+- `0063_service_time_checks` repairs service times written as `9:00` or `19:00:00` to `HH:MM`, and clamps a slot interval below 1 or above 240. The new checks are added `NOT VALID` and validated only when no unreadable row is left. If one is left, fix that service and run `VALIDATE CONSTRAINT`.
+- `0064_grant_granted_by` fills `granted_by` of existing key grants with the key's creator, the best guess available.
+- `0065_blocked_store` adds `venues.blocking_years`, `blocked_data` and `blocked_data_access`.
+- `0066_long_mother_askani` replaces the unique index on live self-service links with a plain one.
+
+**Environment variables.** Read this before `up`:
+
+- `BLOCKING_PUBLIC_KEY` is **required** with `BLOCKING` on (the default) and `NODE_ENV=production`, which the API image sets: without it the API does not start. Make the key pair on your own machine as [docs/deploy.md](docs/deploy.md#blocking-key) says, set the public half in `.env.prod` and keep the private half off the server. Where the law does not ask for blocking, set `BLOCKING=off`.
+- With `NODE_ENV=production` the API also refuses to start without `BETTER_AUTH_SECRET` (not the public development value) and `BLOCKLIST_KEY`. The Compose files already require both.
+- `MCP_REMOTE=on` now stops the API at startup. Set it to `experimental` or `off`.
+- A tunnel stack must set `WIDGET_ADDRESS` in `.env.tunnel` and add the second published application in Cloudflare, or `up` refuses to start.
+- Optional and new: `BLOCKING`, `LOGO_TAKEDOWN_CONTACT`, `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_LOGO_WRITE`, `RATE_LIMIT_LOGO_READ`, `OAUTH_CLIENT_RETENTION_DAYS`.
+
+**Behaviour.**
+
+- With `BLOCKING` on, erasure and retention keep a sealed copy for the venue's blocking period, 3 years unless set. Set `BLOCKING=off` where the law does not ask for it.
+- An instance that runs the API image with its own compose file gives the container a writable `/tmp` if it sets `read_only`. No volume is mounted into the API, so no `chown` is needed.
+- A booking can now hold up to 4 live self-service links after lost-link resends.
+
+### Known limits
+
+- Name and contact of a booking cannot be rectified, only erased. The note and `dietary` can.
+- The MCP tools do not take `dietary`, so an MCP client cannot send the withdrawal `dietary: null`; use HTTP.
+- No command exports or removes a whole venue yet (ADR-0045, decision 14).
+- No command re-seals blocked data after a leak of the private key.
+- The engine does not report its own release. Read it with `git describe --tags`.
+
 ### Added
 
 - Pinned instances and a one-command update (phase A5 of the hosted plan). `scripts/update.sh -f COMPOSE -e ENV -r RECIPIENTS -d BACKUP_DIR vX.Y.Z` refuses a dirty working tree and any ref that is not an existing `vX.Y.Z` tag, runs `scripts/backup.sh` first and aborts before any change when the backup fails or leaves no valid new file (there is no flag or variable to skip it), checks out the tag, runs `docker compose up -d --build`, waits for the API's `/health` in a bounded number of tries, and prints the previous ref, the new ref, the backup file and the rollback steps. It never restores or deletes anything. Migrations stay forward-only, so [docs/deploy.md](docs/deploy.md#updating-a-pinned-instance) says that a rollback after a migration restores the pre-update backup into a new database with `scripts/restore.sh` and switches deliberately. The API reports no engine release, so the docs say to read it with `git describe --tags` (an endpoint is a follow-up). The engine's latest tag is `v0.2.0`, far behind `main`; cutting the next release is the owner's decision and this change creates none. Tests in `scripts/update.test.mjs` (a temporary git repository, stub `docker` and stub `backup.sh`) run with `pnpm test:scripts`. Scripts and docs only: no migration, no API change, and `deploy-demo.yml` does not run, because none of its paths changed.
