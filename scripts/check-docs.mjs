@@ -64,6 +64,7 @@ const files = [
   "docs/contract/mcp.md",
   "ROADMAP.md",
   "apps/site/src/roadmap.ts",
+  "apps/site/status.json",
 ];
 
 let checked = 0;
