@@ -99,13 +99,13 @@ main:focus { outline: none; }
 }
 
 /* ---------- hero: the table ---------- */
-.hero { position: relative; min-height: calc(100svh - 62px); overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding: 64px var(--m) 72px; }
+.hero { position: relative; min-height: min(calc(100svh - 62px), 860px); overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding: 64px var(--m) 72px; }
 .hero .copy { position: relative; z-index: 1; width: min(52%, 780px); }
 .hero h1 { max-width: 9em; }
 .hero p.lead { margin-top: 28px; font-size: var(--lead); line-height: 1.3; max-width: 40ch; }
 .hero .acts { margin-top: 36px; display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .hero .status { margin-top: 44px; font-size: var(--small); color: var(--muted); }
-.table-art { position: absolute; right: -40vh; top: calc(50% - 59vh); width: 118vh; height: 118vh; }
+.table-art { --ta: min(118vh, 92vw, 1000px); position: absolute; right: calc(var(--ta) * -0.34); top: calc(50% - var(--ta) / 2); width: var(--ta); height: var(--ta); }
 .table-art svg { width: 100%; height: 100%; display: block; animation: drift 160s linear infinite; }
 @keyframes drift { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
@@ -113,6 +113,13 @@ main:focus { outline: none; }
   .hero .copy { width: 100%; order: 1; }
   .table-art { order: 2; position: relative; right: auto; top: auto; width: 120vw; height: 120vw; margin: 40px 0 -40vw 22vw; }
 }
+
+/* ---------- proof strip: facts anyone can check in the repository ---------- */
+.proof { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--blk); padding: 28px var(--m); border-block: 2px solid var(--ink); }
+.proof li { display: flex; flex-direction: column; gap: 4px; }
+.proof b { font-family: var(--display); font-size: clamp(1.75rem, 1.1rem + 2.4vw, 3rem); letter-spacing: -0.04em; line-height: 1; }
+.proof span { font-size: var(--small); color: var(--muted); max-width: 26ch; }
+@media (max-width: 760px) { .proof { grid-template-columns: 1fr 1fr; } .proof b { font-size: 2rem; } }
 
 /* ---------- intro: statement + video in a Finder-style window ---------- */
 .intro { background: var(--f1); padding: var(--pad) var(--m); display: flex; flex-direction: column; align-items: center; gap: var(--hs); }
