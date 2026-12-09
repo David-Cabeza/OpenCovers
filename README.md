@@ -18,7 +18,7 @@
 
 <a href="https://demo.opencovers.dev"><img src="docs/assets/agenda.webp" alt="The OpenCovers staff app showing the agenda for the day: a table of reservations with guest, party size, table and status" width="720"></a>
 
-<sub><a href="#why">Why</a> · <a href="#features">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#quick-start">Quick start</a> · <a href="#hosted-demo">Hosted demo</a> · <a href="#status">Status</a> · <a href="#contributing">Contributing</a></sub>
+<sub><a href="#why">Why</a> · <a href="#features">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#quick-start">Quick start</a> · <a href="#hosted-demo">Hosted demo</a> · <a href="#opencovers-cloud">OpenCovers Cloud</a> · <a href="#status">Status</a> · <a href="#contributing">Contributing</a></sub>
 
 </div>
 
@@ -36,7 +36,7 @@ OpenCovers is an open base that answers that. Any developer can build on it, and
 
 **Where it stands.** Pre-alpha. It already has the booking engine, the staff app, a guest booking widget, a waitlist and an MCP server, a public [roadmap](ROADMAP.md) for what comes next, and a hosted demo you can try now. It needs collaborators and [sponsors](#sponsors) to stay maintained and keep growing.
 
-**Who it is for.** Developers and agencies building a booking front end or an agent, and restaurants with technical help that want to own their book. Not yet for a venue that needs a supported service: this is pre-alpha.
+**Who it is for.** Developers and agencies building a booking front end or an agent, and restaurants with technical help that want to own their book. A restaurant that does not want to run a server will be able to use [OpenCovers Cloud](#opencovers-cloud). It is not open yet, and OpenCovers is not ready for a venue that needs a supported service: this is pre-alpha.
 
 **Try it.** There are three routes. The [hosted demo](https://demo.opencovers.dev) gives you a sandbox restaurant with invented data after you sign in with an email link or Google, with nothing to install (see [Hosted demo](#hosted-demo)). To run it on your machine, follow the [quick start](#quick-start). To deploy it, use the production Compose stack in [docs/deploy.md](docs/deploy.md).
 
@@ -273,6 +273,14 @@ docs/        the contract, ADRs, and requirements
 
 A hosted demo is open to the public at [demo.opencovers.dev](https://demo.opencovers.dev), with its [terms of use](https://opencovers.dev/condiciones.html) and [privacy notice](https://opencovers.dev/privacidad.html). With `DEMO_MODE=1` one deployment becomes a public demo where each visitor signs in with an emailed magic link (after a proof-of-work challenge) or with Google, and gets a sandbox restaurant of their own, with caps on what it can hold (by default 150 active reservations, 2000 reservations of any status and 300 guests per sandbox; no webhooks; email only to the visitor's own address) and a sandbox bar and guided tour in the staff app. A new trial restaurant also has the public waitlist on and one full day, two days after it is created, so you can join it from the booking widget. The owner of a sandbox can reset it from that bar (**Reset my demo**): the restaurant is deleted with its bookings, API keys and widget link, and a fresh one is built. The terms and the privacy notice were written without a lawyer's review, and a sandbox is deleted after 14 days without use (a sign-in, a request with its owner's session or a call with one of its API keys counts as use). It runs on its own host and database, never next to real data, and it is off by default. The hosted demo also turns on the allergies and diets field ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)), for invented data only: do not enter real health data. See [ADR-0022](docs/adr/0022-hosted-demo-sandbox.md) and the [deploy guide](docs/deploy.md#hosted-demo). The public site links to it from the hero.
 
+## OpenCovers Cloud
+
+OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as this repository ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). The engine, the staff app, the widget and the MCP server stay free and open source, and you can always install them yourself.
+
+It is not open to everyone. No restaurant uses OpenCovers today. Up to three founding venues will join first, with assisted sign-up and an instance of their own, at a founder price or at no cost in exchange for taking part: testing features still in development, giving feedback, and accepting that incidents can happen and are fixed as soon as possible. No price is published yet. Backups with a rehearsed restore, and alerts, are not built yet, and the service will not open before they are. The legal texts are provisional and no lawyer has reviewed them.
+
+The page for restaurants, in Spanish, is [opencovers.dev/restaurantes](https://opencovers.dev/restaurantes/). The terms of the founding programme are in the [roadmap](ROADMAP.md).
+
 ## Deploy
 
 OpenCovers has no hosting vendor dependency. It needs PostgreSQL and a Node.js process. The API ships as a Docker image, and the staff app is a static build that any web server can serve. Whoever forks it for a venue decides where the database lives. The project's own site is on GitHub Pages at [opencovers.dev](https://opencovers.dev). See [docs/deploy.md](docs/deploy.md). Self-hosters should also read the [hardening guide](docs/hardening.md).
@@ -300,7 +308,7 @@ OpenCovers uses flags — scoped tasks with acceptance criteria, dependencies, a
 
 ## Sponsors
 
-OpenCovers is free and open source, and it will stay that way. Sponsoring is optional. The money covers the running costs of the project, which today are about €37 a month: the server that hosts the [demo](#hosted-demo), Cloudflare, GitHub Pro and the opencovers.dev domain. Sponsors do not get a say in the roadmap or in how decisions are made, which are set out in [GOVERNANCE.md](GOVERNANCE.md). You can sponsor through [GitHub Sponsors](https://github.com/sponsors/David-Cabeza).
+The engine and the apps are free and open source, and they will stay that way. [OpenCovers Cloud](#opencovers-cloud), which runs them for a venue, is the paid offer. Sponsoring is optional. The money covers the running costs of the project, which today are about €37 a month: the server that hosts the [demo](#hosted-demo), Cloudflare, GitHub Pro and the opencovers.dev domain. Sponsors do not get a say in the roadmap or in how decisions are made, which are set out in [GOVERNANCE.md](GOVERNANCE.md). You can sponsor through [GitHub Sponsors](https://github.com/sponsors/David-Cabeza).
 
 ## License
 
