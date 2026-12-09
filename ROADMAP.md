@@ -6,6 +6,8 @@ OpenCovers is pre-alpha. No restaurant runs on it yet.
 
 What exists: the booking engine and its HTTP API, a staff app, a guest booking widget, an MCP server with 21 tools on npm, signed webhooks, a production Docker Compose stack, and a hosted demo with invented data. The database, not the application, refuses a double booking. 124 of the 133 conformance cases pass and 9 are partial. The API moves a booking to another date or time, checks a move before it is sent and keeps where the booking was ([ADR-0028](docs/adr/0028-move-a-reservation.md)), and the staff app moves one from its agenda. One of the partial ones is allergies and diets (C82): built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only.
 
+OpenCovers Cloud is the service that runs it for a venue: hosting, backups, updates and support, on the same code. It is the first paid offer ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). It is not open to everyone yet. It opens first to up to three founding venues, with assisted sign-up.
+
 What is missing before a real venue can use it: notices to the guest written from the law and the data protection agency's guidance, deletion that blocks data as Spanish law asks, automatic backups with a rehearsed restore, alerts, and someone to call when something breaks. The demo's terms and privacy notice were written without a lawyer's review, and none will be commissioned (decided 2026-12-03).
 
 This page is the plan. It does not list what is done.
@@ -52,7 +54,7 @@ States: not started, in progress, waiting on someone, at risk, met, missed, cut.
 | C5 | 30 Jun | **First Service.** One restaurant, four weeks alone after two in parallel, no double booking, and a public incident report | a venue | waiting on someone | |
 | C6 | 30 Jun, then 30 Sep | **Contract 1.0 and the conformance kit.** A versioned contract with a changelog and a written policy on breaking changes, and one command that runs the cases against any URL. By 30 September a third party passes it without help | agents; a third party | not started | |
 | C7 | 30 Jun and 15 Dec | **Outside people.** 10 credited by 30 June, 25 by 15 December, and a second regular reviewer. All year: a first answer from a person within 48 hours, measured and published | contributors; owner | not started | |
-| C8 | 30 Sep | **Three venues, and Without the Author.** Also a written decision on a managed cloud, with the real costs of the pilots | venues; a third party | not started | |
+| C8 | 30 Sep | **Three venues, and Without the Author.** Also a public report on OpenCovers Cloud: the real costs of running the founding venues and the price that follows | venues; a third party | not started | |
 | C9 | 30 Sep | **An outside security review** with a public report. Paid if there is budget, an open peer review if not. We will say which | a third party; owner | not started | |
 | C10 | 15 Dec | **Ten venues, and beta** only if every beta criterion below is true at once | all of the above | not started | |
 
@@ -104,7 +106,7 @@ From 1 July 2027 we start no new feature unless an identified venue or integrato
 - **Venues two and three, and Without the Author** (C8). Blocked on: venues, a third party.
 - **A third party passes the conformance kit without help.** Blocked on: a third party.
 - **The outside security review** (C9). Blocked on: a third party.
-- **The managed cloud decision,** published on 30 September whatever it says. Blocked on: owner.
+- **OpenCovers Cloud costs and price,** published on 30 September whatever they say. Blocked on: owner.
 - **Native review of the five machine-assisted widget catalogs** (ca, fr, de, it, pt) and an English email catalog. A faithful translation is enough to show a language; native review improves it. Catalan consumer law is an open risk. Blocked on: native reviewers for the review.
 - **Continuous archiving of the database.** Blocked on: nothing.
 - **A deposit taken with the venue's own payment account,** only if a venue in service asks for it. Blocked on: owner, a venue.
@@ -144,7 +146,7 @@ Goals for First Service, by 30 June 2027. They do not close the gate: Chromium, 
 For 2027:
 
 - **Feature parity with mature platforms.** They have years of craft in deposits, guest marketing, point-of-sale integrations and support at scale. We match only what a floor uses in every service.
-- **Launching or announcing a managed cloud.** [ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md) names it as the first paid offer and does not schedule it. In 2027 there is a free instance for up to ten founding venues and a written decision in September. What a venue needs to run a service stays free and open.
+- **Self-service sign-up for OpenCovers Cloud.** In 2027 sign-up is assisted and only for up to three founding venues. Everyone else gets importers, seed data and documentation.
 - **"Payments available."** 2027 brings a decision record and, at most, one deposit with one willing venue.
 - **Guest marketing:** segments, campaigns, win-back, birthdays, surveys that route to reviews, gift cards. It conflicts with the rule of storing the minimum.
 - **Allergies and diet with real guests.** The owner decided on 2026-11-26 to build the field behind a switch that is off by default ([ADR-0027](docs/adr/0027-allergies-and-dietary-needs.md)). It is health data, and since no legal opinion will be sought (2026-12-03) it stays off with real guests.
@@ -160,7 +162,6 @@ Not at all, because an open-source engine cannot or should not own them:
 - Pulling bookings out of other platforms with a venue's login. It breaks their terms of service.
 - Hardware cashless systems and hosted telephony.
 - Security certifications. They belong to whoever runs the service, not to the code.
-- Managed onboarding. We offer importers, seed data and documentation instead.
 
 ## How to pick up work
 
