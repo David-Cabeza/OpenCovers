@@ -4,7 +4,7 @@
 - Date: 2026-12-08
 - Deciders: David Cabeza (owner)
 
-Decided by the maintainer on 2026-12-08 from public sources, with no professional review. Each of the fourteen decisions below took the option the design recommended. This record changes the contract and the docs only: C129 to C136 are GAP in [conformance-status.md](../contract/conformance-status.md) until the steps of the Rollout build them.
+Decided by the maintainer on 2026-12-08 from public sources, with no professional review. Each of the fourteen decisions below took the option the design recommended. This record was first merged as contract and docs only. The six steps of the Rollout are now built and merged, and C129 to C136 are PASS in [conformance-status.md](../contract/conformance-status.md).
 
 ## Context
 
