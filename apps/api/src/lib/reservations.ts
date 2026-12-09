@@ -2054,6 +2054,16 @@ interface GridSlot {
   codes: string[];
 }
 
+/**
+ * The most starts one availability read evaluates for a date, across all services (C8). Each start costs a few
+ * database round trips, and a venue may hold many long services on a short interval, so an unbounded grid lets one
+ * read hold the shared pool. An ordinary venue is far below it (a 24-hour service every 5 minutes is 288).
+ */
+export const MAX_GRID_STARTS_PER_DATE = 480;
+
+/** How many dates of one public read run at once, so one read never holds the whole pool. */
+const DAYS_IN_FLIGHT = 3;
+
 async function gridAvailability(
   db: Db,
   venue: ChannelVenue,
@@ -2064,11 +2074,26 @@ async function gridAvailability(
   moving?: Moving,
 ): Promise<Record<string, GridSlot[]>> {
   const result: Record<string, GridSlot[]> = {};
+  const grids = new Map<ServiceRow, number[]>();
   for (const service of serviceRows) {
     if (!servesDate(service, date)) continue;
     const { start, end } = serviceWindow(service.openStart, service.openEnd);
+    grids.set(service, gridMinutes(start, end, venue.slotIntervalMinutes));
+  }
+  // Past the bound the later services (by opening time, then name) lose their later starts, whatever the row order.
+  const allowance = new Map<ServiceRow, number>();
+  let left = MAX_GRID_STARTS_PER_DATE;
+  const byOpening = [...grids.keys()].sort(
+    (a, b) => a.openStart.localeCompare(b.openStart) || a.name.localeCompare(b.name),
+  );
+  for (const service of byOpening) {
+    const take = Math.min(left, grids.get(service)!.length);
+    allowance.set(service, take);
+    left -= take;
+  }
+  for (const [service, minutes] of grids) {
     const slots: GridSlot[] = [];
-    for (const m of gridMinutes(start, end, venue.slotIntervalMinutes)) {
+    for (const m of minutes.slice(0, allowance.get(service))) {
       const query: SlotQuery = {
         date: addDays(date, Math.floor(m / (24 * 60))),
         time: toTime(m % (24 * 60)),
@@ -2311,21 +2336,36 @@ export async function publicDays(
   rules: OnlineRules,
 ): Promise<PublicDay[]> {
   const view = await publicView(db, venueId, rules);
-  // The dates are independent reads, so they run together: a strip is one round of grids, not twelve in a row.
-  return Promise.all(
-    dates.map(async (date): Promise<PublicDay> => {
-      if (!view) return { date, status: "closed", firstTime: null };
-      const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize);
-      const lateFirst = freeTimes(late)[0];
-      const after = lateFirst ? { afterMidnight: { date: addDays(date, 1), firstTime: lateFirst } } : {};
-      if (times.length > 0) return { date, status: "available", firstTime: times[0]!, ...after };
-      if (reason !== null) return { date, status: "outside_window", firstTime: null, ...after };
-      if (slots.every((s) => s.codes.some((code) => DATE_OR_CLOCK_CODES.has(code)))) {
-        return { date, status: "closed", firstTime: null, ...after };
-      }
-      return { date, status: "full", firstTime: null, ...after };
-    }),
-  );
+  // The dates are independent reads, so a few run together: a strip is a few rounds of grids, not twelve in a row,
+  // and one read holds at most DAYS_IN_FLIGHT of the shared pool's connections.
+  const days: PublicDay[] = new Array(dates.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < dates.length) {
+      const i = next++;
+      days[i] = await publicDay(db, view, dates[i]!, partySize);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(DAYS_IN_FLIGHT, dates.length) }, lane));
+  return days;
+}
+
+async function publicDay(
+  db: Db,
+  view: PublicChannelView | null,
+  date: string,
+  partySize: number,
+): Promise<PublicDay> {
+  if (!view) return { date, status: "closed", firstTime: null };
+  const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize);
+  const lateFirst = freeTimes(late)[0];
+  const after = lateFirst ? { afterMidnight: { date: addDays(date, 1), firstTime: lateFirst } } : {};
+  if (times.length > 0) return { date, status: "available", firstTime: times[0]!, ...after };
+  if (reason !== null) return { date, status: "outside_window", firstTime: null, ...after };
+  if (slots.every((s) => s.codes.some((code) => DATE_OR_CLOCK_CODES.has(code)))) {
+    return { date, status: "closed", firstTime: null, ...after };
+  }
+  return { date, status: "full", firstTime: null, ...after };
 }
 
 export async function explainSlot(
