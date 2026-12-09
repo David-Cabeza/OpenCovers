@@ -3,12 +3,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { injectLegal, stripComments } from "./legal.mjs";
 
-const page = "<p>NIF {{LEGAL_TAX_ID}}</p><p>{{LEGAL_ADDRESS}}</p><p>{{LEGAL_ADDRESS}}</p>";
+const page = "<p>{{LEGAL_NAME}}</p><p>NIF {{LEGAL_TAX_ID}}</p><p>{{LEGAL_ADDRESS}}</p><p>{{LEGAL_ADDRESS}}</p>";
 
 describe("injectLegal", () => {
   it("replaces every occurrence of each token", () => {
-    const r = injectLegal(page, { LEGAL_TAX_ID: "X1", LEGAL_ADDRESS: "Calle A 1" });
-    expect(r.html).toBe("<p>NIF X1</p><p>Calle A 1</p><p>Calle A 1</p>");
+    const r = injectLegal(page, { LEGAL_NAME: "N N", LEGAL_TAX_ID: "X1", LEGAL_ADDRESS: "Calle A 1" });
+    expect(r.html).toBe("<p>N N</p><p>NIF X1</p><p>Calle A 1</p><p>Calle A 1</p>");
     expect(r.missing).toEqual([]);
   });
 
@@ -19,7 +19,7 @@ describe("injectLegal", () => {
 
   it("reports a token with no value, or a blank one, and leaves it in place", () => {
     const r = injectLegal(page, { LEGAL_TAX_ID: "  " });
-    expect(r.missing).toEqual(["{{LEGAL_TAX_ID}}", "{{LEGAL_ADDRESS}}"]);
+    expect(r.missing).toEqual(["{{LEGAL_NAME}}", "{{LEGAL_TAX_ID}}", "{{LEGAL_ADDRESS}}"]);
     expect(r.html).toBe(page);
   });
 
@@ -28,7 +28,7 @@ describe("injectLegal", () => {
   });
 
   it("does not re-expand a token that a value contains", () => {
-    const r = injectLegal("{{LEGAL_TAX_ID}}{{LEGAL_ADDRESS}}", { LEGAL_TAX_ID: "{{LEGAL_ADDRESS}}", LEGAL_ADDRESS: "A" });
+    const r = injectLegal("{{LEGAL_TAX_ID}}{{LEGAL_ADDRESS}}", { LEGAL_NAME: "N", LEGAL_TAX_ID: "{{LEGAL_ADDRESS}}", LEGAL_ADDRESS: "A" });
     expect(r.html).toBe("{{LEGAL_ADDRESS}}A");
   });
 });

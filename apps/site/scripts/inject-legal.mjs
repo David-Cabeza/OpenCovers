@@ -27,7 +27,7 @@ for await (const file of htmlFiles(dist)) {
 }
 
 if (problems.length > 0) {
-  const message = `inject-legal: no value for ${problems.join("; ")}. Set the LEGAL_TAX_ID and LEGAL_ADDRESS secrets.`;
+  const message = `inject-legal: no value for ${problems.join("; ")}. Set the LEGAL_NAME, LEGAL_TAX_ID and LEGAL_ADDRESS secrets.`;
   if (process.env.REQUIRE_LEGAL === "1") throw new Error(message);
   console.warn(message);
 }

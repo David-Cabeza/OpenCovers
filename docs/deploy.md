@@ -366,14 +366,14 @@ $dc up -d --build --wait
 
 The demo's privacy notice is the "La demo" section of [`apps/site/public/privacidad.html`](../apps/site/public/privacidad.html) (live at `https://opencovers.dev/privacidad.html#demo`). It is the one source of truth: change the page, not a copy here. A fork that runs its own demo replaces the controller, the privacy mailbox, the processors and the legal bases with its own. The page was written without a lawyer's review and is not legal advice. Its open points for a reviewer are in a comment at the top of the file, and the questions are in [`legal-review-demo.md`](legal-review-demo.md).
 
-The page names the controller and the processors (hosting, email, sign-in, DNS) and the international transfers. The controller's tax id and address are not in the repository. The site deploy fills the `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`). The sign-in form links to `condiciones.html` (terms of use) and `privacidad.html`, which a fork also adapts.
+The page names the controller and the processors (hosting, email, sign-in, DNS) and the international transfers. The controller's name, tax id and address are not in the repository. The site deploy fills the `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`). The sign-in form links to `condiciones.html` (terms of use) and `privacidad.html`, which a fork also adapts.
 
 #### Launch checklist for your own demo
 
 Run through these steps before you publish your demo. The project's own status is in [`ROADMAP.md`](../ROADMAP.md), not here.
 
 1. Have a lawyer review your terms of use and privacy notice, including who the controller is, or decide knowingly to open without a review.
-2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
+2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
 3. Check that the DNS records resolve, and that ports 80 and 443 are open on the server and nothing else.
 4. Verify the email domain in Resend, and check that a test magic link reaches a real inbox (look in spam too).
 5. Create the Google client and add its redirect URI, then test a sign-in. Or leave both Google variables empty.

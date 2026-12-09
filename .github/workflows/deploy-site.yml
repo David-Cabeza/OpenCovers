@@ -28,6 +28,7 @@ jobs:
       - run: pnpm --filter @opencovers/site build
         env:
           REQUIRE_LEGAL: "1"
+          LEGAL_NAME: ${{ secrets.LEGAL_NAME }}
           LEGAL_TAX_ID: ${{ secrets.LEGAL_TAX_ID }}
           LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
       - uses: actions/configure-pages@v6
