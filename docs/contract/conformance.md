@@ -128,7 +128,7 @@ Amended by ADR-0043 (C123 and C124 built): a `read` role reads the three late fi
 
 A reservation carries `commentary`, a string of at most 500 characters after trimming, empty when no note was given. A create or walk-in without it returns an empty string. A value that is not a string, or longer than 500 characters, fails with `invalid_request`. A modify that changes the note bumps the version by one and emits one `modified` event, sends no email, and may set it on an attended reservation. A modify that sets the same value changes nothing, and an empty string clears it. A key without `write` cannot set it. A modify on an erased reservation fails with `invalid_request`. Reads through get, list, search, and agenda return the stored value. Erasure and retention reset it to an empty string. The note is free text for staff and never holds health data, and the contract says so. Allergies and diets go in `dietary` (C82).
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C131), not built: a modify, staff or the guest's own (C49), that changes the note or clears it seals the previous note in the same transaction. No answer returns it.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C131), built: a modify, staff or the guest's own (C49), that changes the note or clears it seals the previous note in the same transaction. No answer returns it.
 
 ## C24. Overbooking ceiling
 
@@ -430,7 +430,7 @@ With `DIETARY` unset or `off`, `dietaryEnabled` reads `false`, a create, walk-in
 
 `GET /v1/venues/{venueId}/config`, and the answer of its `PUT`, read the boolean `dietaryValuesHidden`, so that hidden values are not taken for no values. It is `true` only when the switch is off and a reservation of that venue that is `booked` or `seated`, whose night (C100) is the night before the current night or later, holds a stored value. The night before counts because its service can still be running. A reservation that is `attended`, `cancelled`, `no_show` or older does not count, and neither does another venue's. With the switch on it is `false`. `false` never says that nobody has an allergy. The field carries no value, count, name or reservation id, and a `PUT` ignores it. An engine without it says nothing about stored values.
 
-Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C131), not built: a modify that replaces `dietary` or clears it with `null` seals the previous value, with its `recordedAt` and `recordedBy`, in the same transaction. The same value, `null` with no value stored and a replay seal nothing. The erasure answer still carries no dietary value.
+Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md) (C131), built: a modify that replaces `dietary` or clears it with `null` seals the previous value, with its `recordedAt` and `recordedBy`, in the same transaction. The same value, `null` with no value stored and a replay seal nothing. The erasure answer still carries no dietary value.
 
 ## C83. Move a booking
 
@@ -839,7 +839,7 @@ With blocking on and outside the demo, each retention step seals what it clears,
 
 ## C131. A change of the note or the allergies seals the old value
 
-Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Not built.
+Specified in [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md). Built in `apps/api` (ADR-0045, rollout step 4).
 
 With blocking on and outside the demo, a modify that changes `commentary` to another value or clears it, from staff, a key or the guest through the link (C49), seals the previous note in the same transaction. A modify that replaces `dietary` or clears it with `null` seals the previous value with its `recordedAt` and `recordedBy`. A first value over none, the same value, `null` with no value stored, and a replay of a key seal nothing. The version, the events and the emails behave as C4, C23, C49 and C82 say, and no answer, event, webhook or log line carries the sealed value. A change of the late notice, consent, rating, reconfirmation or language alone seals nothing: those are sealed only inside a whole reservation (C129, C130). A modify that fails writes no sealed row.
 
