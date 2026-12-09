@@ -58,7 +58,7 @@ describe("PreShiftView", () => {
       note: "",
       consented: true,
       recordedAt: "2026-11-20T10:00:00Z",
-      recordedBy: null,
+      consentVersion: null, recordedBy: null,
       ...value,
     });
     setup([

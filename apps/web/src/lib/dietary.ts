@@ -5,6 +5,8 @@ export const ALLERGENS = [
 ] as const;
 export const DIETS = ["vegetarian", "vegan", "halal", "kosher"] as const;
 export const DIETARY_NOTE_MAX = 200;
+/** The id of the consent text the staff read to the guest: docs/contract/dietary-consent-text.md (ADR-0046). */
+export const CONSENT_VERSION = "2026-12-a";
 
 export type Allergen = (typeof ALLERGENS)[number];
 export type Diet = (typeof DIETS)[number];
@@ -15,13 +17,16 @@ interface DietaryValue {
   note: string;
 }
 
-/** What a write sends. `consented` is the writer's word that the guest agreed. */
+/** What a write sends. `consented` is the writer's word that the guest agreed, `consentVersion` names the text they were read. */
 export interface DietaryInput extends DietaryValue {
   consented: true;
+  consentVersion: string;
 }
 
-/** What a reservation carries. A reservation with nothing recorded has none, which never means "no allergies". */
-export interface Dietary extends DietaryInput {
+/** What a reservation carries. A reservation with nothing recorded has none, which never means "no allergies". A value written before the id existed reads null. */
+export interface Dietary extends DietaryValue {
+  consented: true;
+  consentVersion: string | null;
   recordedAt: string;
   recordedBy: string | null;
 }
@@ -65,6 +70,7 @@ export function dietaryChange(draft: DietaryDraft, stored?: Dietary): DietaryCha
       diets: DIETS.filter((code) => draft.diets.includes(code)),
       note,
       consented: true,
+      consentVersion: CONSENT_VERSION,
     },
   };
 }

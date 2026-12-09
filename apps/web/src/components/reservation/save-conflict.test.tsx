@@ -158,7 +158,7 @@ describe("saving the details of a booking that changed meanwhile", () => {
 });
 
 describe("allergies and diets in a save that meets a change", () => {
-  const dietary = { allergens: ["eggs" as const], diets: [], note: "", consented: true as const, recordedAt: "", recordedBy: null };
+  const dietary = { allergens: ["eggs" as const], diets: [], note: "", consented: true as const, recordedAt: "", consentVersion: null, recordedBy: null };
   const recorded = { ...BOOKING, dietary };
 
   it("deletes them with no version, so that the deletion is never refused", async () => {

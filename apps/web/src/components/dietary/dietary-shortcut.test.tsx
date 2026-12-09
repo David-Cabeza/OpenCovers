@@ -82,7 +82,7 @@ async function recordPeanuts(user: ReturnType<typeof userEvent.setup>, dialog: H
   // The fields are already out, with focus on the first of them.
   expect(within(dialog).getByRole("button", { name: "Cereals containing gluten" })).toHaveFocus();
   await user.click(within(dialog).getByRole("button", { name: "Peanuts" }));
-  await user.click(within(dialog).getByRole("checkbox", { name: /I confirm the guest has agreed/ }));
+  await user.click(within(dialog).getByRole("checkbox", { name: /The guest told me they want this noted/ }));
   await user.click(within(dialog).getByRole("button", { name: "Save" }));
 }
 
@@ -120,7 +120,7 @@ describe("after seating from the waitlist", () => {
     await recordPeanuts(user, await editDialog());
 
     await waitFor(() => expect(api.calls("POST", MODIFY_PATH)).toHaveLength(1));
-    expect(api.calls("POST", MODIFY_PATH)[0].body).toMatchObject({ dietary: { allergens: ["peanuts"], consented: true } });
+    expect(api.calls("POST", MODIFY_PATH)[0].body).toMatchObject({ dietary: { allergens: ["peanuts"], consented: true, consentVersion: "2026-12-a" } });
     await waitFor(() => expect(screen.queryByRole("button", { name: RECORD })).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toHaveFocus());
   });
@@ -181,7 +181,7 @@ describe("on an occupied table card", () => {
   });
 
   it("says edit when something is already recorded", async () => {
-    const dietary = { allergens: ["milk" as const], diets: [], note: "", consented: true as const, recordedAt: "2026-11-20T10:00:00Z", recordedBy: null };
+    const dietary = { allergens: ["milk" as const], diets: [], note: "", consented: true as const, recordedAt: "2026-11-20T10:00:00Z", consentVersion: null, recordedBy: null };
     const { user } = setup(<FloorView venueId="v1" />, { reservation: { ...SEATED, dietary } });
     const { card } = await openCard(user);
     expect(await within(card).findByRole("button", { name: "Edit allergies and diets" })).toBeInTheDocument();

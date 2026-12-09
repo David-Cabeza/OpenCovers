@@ -20,7 +20,7 @@ const DIETARY: Dietary = {
   note: "intolerance to onion",
   consented: true,
   recordedAt: "2026-11-20T10:00:00Z",
-  recordedBy: "Jane Staff",
+  consentVersion: null, recordedBy: "Jane Staff",
 };
 
 function reservation(overrides: Partial<Reservation> = {}): Reservation {
@@ -71,7 +71,7 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const ADD = "Add allergies or diets";
-const TICK = /I confirm the guest has agreed/;
+const TICK = /The guest told me they want this noted/;
 
 afterEach(() => {
   resetApiMocks();
@@ -232,8 +232,23 @@ describe("writing it on a new booking", () => {
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toMatchObject({
-      dietary: { allergens: ["peanuts"], diets: ["halal"], note: "no onion", consented: true },
+      dietary: { allergens: ["peanuts"], diets: ["halal"], note: "no onion", consented: true, consentVersion: "2026-12-a" },
     });
+  });
+
+  it("shows the sentence to read to the guest, naming what will be recorded", async () => {
+    const { user } = setup(newDialog);
+
+    await user.click(await screen.findByRole("button", { name: ADD }));
+    await user.click(screen.getByRole("button", { name: "Peanuts" }));
+    const read = () => document.querySelector("[data-slot=dietary-read-aloud]")?.textContent ?? "";
+    expect(read()).toContain("note “Peanuts” on your booking");
+    expect(read()).toContain("This is health data.");
+    expect(read()).not.toContain("religious belief");
+
+    await user.click(screen.getByRole("button", { name: "Halal" }));
+    expect(read()).toContain("Peanuts, Halal");
+    expect(read()).toContain("This is health data. This can reveal a religious belief.");
   });
 
   it("leaves the field out when nothing was chosen", async () => {
@@ -270,7 +285,7 @@ describe("writing it on a new booking", () => {
     await user.click(screen.getByRole("button", { name: "Seat guest" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
-    expect(api.writes()[0].body).toMatchObject({ dietary: { allergens: ["fish"], diets: [], note: "", consented: true } });
+    expect(api.writes()[0].body).toMatchObject({ dietary: { allergens: ["fish"], diets: [], note: "", consented: true, consentVersion: "2026-12-a" } });
   });
 
   it.each([
@@ -379,7 +394,7 @@ describe("changing it on a booking", () => {
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toMatchObject({
-      dietary: { allergens: ["eggs", "peanuts", "milk"], diets: ["vegan"], note: "intolerance to onion", consented: true },
+      dietary: { allergens: ["eggs", "peanuts", "milk"], diets: ["vegan"], note: "intolerance to onion", consented: true, consentVersion: "2026-12-a" },
     });
   });
 

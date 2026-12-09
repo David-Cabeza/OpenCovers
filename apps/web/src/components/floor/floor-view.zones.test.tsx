@@ -151,7 +151,7 @@ describe("FloorView zones", () => {
   describe("allergies in a zone that is not on screen", () => {
     const booking = (dietary: object) => ({
       ...RESERVATION,
-      dietary: { diets: [], allergens: [], note: "", consented: true, recordedAt: "2026-11-18T10:00:00Z", recordedBy: null, ...dietary },
+      dietary: { diets: [], allergens: [], note: "", consented: true, recordedAt: "2026-11-18T10:00:00Z", consentVersion: null, recordedBy: null, ...dietary },
     });
 
     it("stays marked on the zone's button whichever zone is chosen, without saying what it is", async () => {

@@ -11,6 +11,7 @@ import {
   DIETS,
   dietaryChange,
   draftFrom,
+  isAllergyRisk,
   isEmptyDietary,
   type Dietary,
   type DietaryDraft,
@@ -87,6 +88,18 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
   const first = useRef<HTMLButtonElement>(null);
   const tick = useRef<HTMLInputElement>(null);
   const needsTick = dietaryChange({ ...draft, consented: false }, stored).kind === "needsConsent";
+  // The sentence staff read to the guest names what will be recorded, as it will be recorded (ADR-0046).
+  const item = [
+    ...ALLERGENS.filter((c) => draft.allergens.includes(c)).map((c) => t(`dietary.allergen.${c}`)),
+    ...DIETS.filter((c) => draft.diets.includes(c)).map((c) => t(`dietary.diet.${c}`)),
+    ...(draft.note.trim() ? [draft.note.trim()] : []),
+  ].join(", ");
+  const kinds = [
+    isAllergyRisk(draft) ? t("dietary.readAloud.health") : "",
+    draft.diets.some((c) => c === "halal" || c === "kosher") ? t("dietary.readAloud.belief") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   // The button that opened the fields is gone, so focus goes to the first of them.
   useEffect(() => {
@@ -176,6 +189,10 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
 
       {needsTick && (
         <div className="space-y-1">
+          <p id={`${id}-read`} className="text-sm font-medium">{t("dietary.readAloud.title")}</p>
+          <p data-slot="dietary-read-aloud" className="rounded-lg bg-muted px-3 py-2 text-sm">
+            {t("dietary.readAloud", { item, kinds }).replace(/ {2,}/g, " ")}
+          </p>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-sm">
             <input
               ref={tick}
