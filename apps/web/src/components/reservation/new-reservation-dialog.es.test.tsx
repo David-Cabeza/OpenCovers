@@ -38,6 +38,15 @@ describe("reservation dialogs in Spanish", () => {
     expect(screen.queryByText("Party size is required.")).not.toBeInTheDocument();
   });
 
+  it("the contact example is Spanish, not an English name", async () => {
+    mockApi({ "GET /v1/venues/v1/tables": { body: { tables: TABLES } } });
+    renderWithApp(
+      <NewReservationDialog venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open onOpenChange={vi.fn()} />,
+    );
+    expect(await screen.findByPlaceholderText("ana@ejemplo.com")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("jane@example.com")).not.toBeInTheDocument();
+  });
+
   it("walk-in: title at a table and the consent options", async () => {
     mockApi({});
     renderWithApp(<WalkInDialog venueId="v1" open onOpenChange={vi.fn()} tableId="t1" tableName="Mesa 1" />);
