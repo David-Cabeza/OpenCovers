@@ -6,6 +6,7 @@ import { sha256Hex } from "./reservations";
 import { enforceSandboxCap } from "../demo/limits";
 import { INVALID, oneOf, optional, text, type Check } from "./body";
 import { venueExists } from "./catalog";
+import { lockMemberRole } from "./memberships";
 
 export type Db = NodePgDatabase<typeof schema>;
 export type Role = "read" | "write" | "admin";
@@ -186,11 +187,18 @@ export async function addVenueKey(
   principal: string,
   role: Role = "read",
   createdBy: string | null = null,
-): Promise<{ ok: true } | KeyConflict | { ok: false; code: "venue_not_found" }> {
+): Promise<{ ok: true } | KeyConflict | { ok: false; code: "venue_not_found" | "forbidden" }> {
   const hash = await sha256Hex(key);
   return db.transaction(async (tx) => {
     const dbTx = tx as unknown as Db;
     if (!(await venueExists(dbTx, venueId))) return { ok: false, code: "venue_not_found" } as const;
+    // A key made by a staff member is checked against their role now: removal and demotion revoke the grants they
+    // gave, so one written after them would survive (ADR-0011). A key-made grant has no member to check.
+    if (createdBy !== null) {
+      const role = await lockMemberRole(dbTx, venueId, createdBy);
+      if (role === null) return { ok: false, code: "venue_not_found" } as const;
+      if (role !== "admin") return { ok: false, code: "forbidden" } as const;
+    }
     // A key made in a sandbox counts against the sandbox's cap, under its venue lock. A repeat of a key the venue
     // already holds adds no grant, so it is not refused at the cap.
     const [held] = await tx
