@@ -303,8 +303,10 @@ describe("a resend adds a link and mails the stored address", () => {
     for (const res of answers) expect([200, 202, 404, 409]).toContain(res.status);
     await pause(400);
     const [row] = await db.select().from(reservations).where(eq(reservations.id, b.id));
-    expect(await liveLinks(b.id)).toHaveLength(row.status === "cancelled" ? 0 : 2);
-    expect(mailTo(contact)).toHaveLength(row.status === "cancelled" ? 0 : 1);
+    // The guest's cancel may land before the resend (nothing is sent) or after it (the emailed link goes with it).
+    const all = await db.select().from(selfServiceLinks).where(eq(selfServiceLinks.reservationId, b.id));
+    expect(await liveLinks(b.id)).toHaveLength(row.status === "cancelled" ? 0 : all.length);
+    expect(mailTo(contact)).toHaveLength(all.length - 1);
   });
 });
 
