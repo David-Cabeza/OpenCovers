@@ -17,7 +17,7 @@ const LIMITS = {
   reportContact: "abuse@example.org" as string | null,
 };
 
-const LOGO = {
+const LOGO: { url: string | null; [k: string]: unknown } = {
   url: "https://book.example.org/w/logo/pub1/aaaa.png",
   version: 1,
   contentType: "image/png",
@@ -198,6 +198,36 @@ describe("Venue logo", () => {
       await within(box).findByText("The demo does not take logo uploads. Use Reset my demo to see the sample logo."),
     ).toBeInTheDocument();
     expect(within(box).queryByText(/It shows the logo of its template/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the demo's logo: no remove button there", async () => {
+    setup({ logo: LOGO, limits: { ...LIMITS, uploadAvailable: false, unavailableReason: "demo", reportContact: null } });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    const box = await section();
+
+    expect(await within(box).findByRole("img", { name: "The venue's uploaded logo" })).toBeInTheDocument();
+    expect(within(box).queryByRole("button", { name: "Remove logo" })).not.toBeInTheDocument();
+  });
+
+  it("draws the uploaded logo in the page preview", async () => {
+    setup({ logo: LOGO });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await section();
+
+    const preview = screen.getAllByRole("img", { name: "Preview of the booking page" })[0]!;
+    const image = preview.querySelector("img");
+    expect(image).toHaveAttribute("src", LOGO.url);
+    expect(within(preview).queryByText("Logo")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the placeholder in the preview when the logo has no address", async () => {
+    setup({ logo: { ...LOGO, url: null } });
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await section();
+
+    const preview = screen.getAllByRole("img", { name: "Preview of the booking page" })[0]!;
+    expect(preview.querySelector("img")).toBeNull();
+    expect(within(preview).getByText("Logo")).toBeInTheDocument();
   });
 
   it("names what the server operator must set when the instance takes no upload", async () => {

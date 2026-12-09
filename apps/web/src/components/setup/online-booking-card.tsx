@@ -145,11 +145,11 @@ function ThemePreview({
   radiusText,
   font,
   label,
-  uploadedLogo = false,
+  uploadedLogo = null,
 }: {
   theme: ThemeForm;
-  /** The venue uploaded a logo, which the widget shows whatever the logo address says. */
-  uploadedLogo?: boolean;
+  /** The venue's uploaded logo, which the widget shows whatever the logo address says. A null `url` shows the placeholder. */
+  uploadedLogo?: { url: string | null } | null;
   colors?: ThemeForm["colors"];
   /** Overrides the corner radius, as text. Empty or absent keeps the theme's. */
   radiusText?: string;
@@ -158,7 +158,11 @@ function ThemePreview({
   label?: string;
 }) {
   const t = useT();
+  const [logoFailed, setLogoFailed] = useState<string | null>(null);
   const c = colors ?? theme.colors;
+  const logoUrl = uploadedLogo?.url ?? null;
+  const showLogoImage = !!logoUrl && logoFailed !== logoUrl;
+  const showLogoPlaceholder = !!uploadedLogo || isLogoUrl(theme.logoUrl.trim());
   const radius = `${Math.min(24, Math.max(0, Number(radiusText?.trim() ? radiusText : theme.radius) || 0))}px`;
   return (
     <div
@@ -167,10 +171,14 @@ function ThemePreview({
       className="space-y-3 border p-4 text-sm"
       style={{ background: c.background, color: c.text, fontFamily: FONT_STACKS[font ?? theme.font], borderColor: c.border, borderRadius: radius }}
     >
-      {(uploadedLogo || isLogoUrl(theme.logoUrl.trim())) && (
-        <div className="flex h-8 w-20 items-center justify-center border border-dashed text-xs" style={{ borderColor: c.border, color: c.muted }}>
-          {t("onlinebooking.preview.logo")}
-        </div>
+      {showLogoImage ? (
+        <img src={logoUrl} alt="" className="h-8 max-w-24 object-contain object-left" onError={() => setLogoFailed(logoUrl)} />
+      ) : (
+        showLogoPlaceholder && (
+          <div className="flex h-8 w-20 items-center justify-center border border-dashed text-xs" style={{ borderColor: c.border, color: c.muted }}>
+            {t("onlinebooking.preview.logo")}
+          </div>
+        )
       )}
       <p className="text-base font-semibold">{t("onlinebooking.preview.title")}</p>
       <p style={{ color: c.muted }}>{t("onlinebooking.preview.pick")}</p>
@@ -884,11 +892,11 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                   </Button>
                 </div>
                 <div className="space-y-3 sm:sticky sm:top-36 sm:self-start">
-                  <ThemePreview theme={form.theme} uploadedLogo={!!data.logo} />
+                  <ThemePreview theme={form.theme} uploadedLogo={data.logo ?? null} />
                   {form.theme.darkColors && (
                     <ThemePreview
                       theme={form.theme}
-                      uploadedLogo={!!data.logo}
+                      uploadedLogo={data.logo ?? null}
                       colors={form.theme.darkColors}
                       radiusText={form.theme.darkRadius}
                       font={form.theme.darkFont || undefined}
