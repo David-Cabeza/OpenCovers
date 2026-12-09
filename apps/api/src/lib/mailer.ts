@@ -166,7 +166,7 @@ function legalFooter(locale: string, venue: EmailVenue | undefined, about: "book
         }
       : {}),
     why: name ? message(locale, why, { venue: name }) : message(locale, `${why}NoVenue` as EmailMessageId),
-    use: message(locale, "footer.use"),
+    use: message(locale, about === "waitlist" ? "footer.useWaitlist" : "footer.use"),
     rights: message(locale, "footer.rights"),
     ...(controllerName && contact ? { objection: message(locale, "footer.object") } : {}),
     ...(privacyNoticeUrl
