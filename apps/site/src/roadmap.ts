@@ -65,7 +65,7 @@ export const manifesto: string[] = [
   "Lo que sí existe es un motor que no deja reservar dos veces la misma mesa. Lo impide la base de datos, y la regla y su prueba están publicadas.",
   "En 2027 queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
-  "Lo que la sala necesita para trabajar es abierto y gratuito, y lo seguirá siendo.",
+  "Lo que la sala necesita para trabajar es abierto y gratuito, y lo seguirá siendo. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
   "Cada compromiso de esta página tiene fecha, medida y enlace a la prueba. Los que no cumplamos se quedan aquí, marcados, con el motivo.",
   "Ven a romperlo. Si lo consigues, lo publicamos con tu nombre y lo arreglamos.",
 ];
@@ -187,7 +187,7 @@ export const commitments: Commitment[] = [
     due: "30 sep",
     title: "Tres locales y Sin el Autor",
     measure:
-      "Tres locales en servicio, uno operado un mes por otra persona. Decisión escrita sobre la nube gestionada, con los costes reales.",
+      "Tres locales en servicio, uno operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
     gates: ["un local", "un tercero"],
     ifMissed:
       "No entra ningún local más hasta publicar por qué. La decisión se publica ese día con los datos que haya.",
@@ -317,7 +317,7 @@ export const quarters: Quarter[] = [
       { text: "Segundo y tercer local", done: "En servicio, con un alta que se hace en menos de dos horas siguiendo la guía.", gates: ["un local"] },
       { text: "Sin el Autor", done: "Un mes de servicio en una instancia que opera otra persona.", gates: ["un tercero"] },
       { text: "Revisión de seguridad externa", done: "Informe público, y sus hallazgos como tareas abiertas.", gates: ["un tercero"] },
-      { text: "Decisión sobre la nube gestionada", done: "Publicada el 30 de septiembre: sí, no o todavía no, con los costes reales.", gates: ["propietario"] },
+      { text: "Costes y precio de OpenCovers Cloud", done: "Publicados el 30 de septiembre, con los costes reales de operar los locales fundadores.", gates: ["propietario"] },
       { text: "Los cinco catálogos pendientes del widget", done: "Catalán, francés, alemán, italiano y portugués, revisados por un nativo. Es una mejora: para mostrar un idioma basta una traducción fiel.", gates: ["un tercero"] },
       { text: "Depósito con la cuenta del propio local", done: "Solo si un local en servicio lo pide: cobra y devuelve un depósito sin que guardemos una tarjeta.", gates: ["propietario", "un local"] },
     ],
@@ -408,11 +408,10 @@ export const today: Today[] = [
   { area: "Locales en servicio", works: "Ninguno.", preview: "", missing: "El primero." },
 ];
 
-export const todayLegend = "116 de los 125 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados.";
+export const todayLegend = "124 de los 133 casos de conformidad pasan y 9 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",
-  "Lanzar o anunciar una nube gestionada. En 2027 hay una instancia gratuita para un máximo de diez locales fundadores y una decisión escrita en septiembre. Lo que un local necesita para operar seguirá abierto y gratuito.",
   "Decir que hay pagos. 2027 trae la decisión de diseño y, como mucho, un depósito con un local voluntario y su propia cuenta.",
   "Marketing a clientes. Segmentos, campañas, recuperación, cumpleaños, encuestas que derivan a reseñas y tarjetas regalo chocan con la regla de guardar el dato mínimo.",
   "Alergias y dieta con clientes reales. El campo existe desde la decisión del 26 de noviembre de 2026, con un interruptor apagado por defecto. Es dato de salud y no vamos a pedir un dictamen, así que sigue apagado con clientes reales.",
@@ -424,20 +423,21 @@ export const notPlanned: string[] = [
   "Sacar reservas de otras plataformas con el acceso del local. Rompe sus condiciones de uso.",
   "Cobro con hardware y telefonía alojada. Piden dispositivos, licencias de pago y costes por minuto.",
   "Certificaciones de seguridad. Las tiene quien opera el servicio, no el código. Documentamos cómo autohospedar con seguridad.",
-  "Onboarding gestionado. Ofrecemos importadores, datos de ejemplo y documentación.",
+  "Alta en autoservicio de OpenCovers Cloud. En 2027 el alta es asistida y solo para hasta tres locales fundadores; para el resto, importadores, datos de ejemplo y documentación.",
 ];
 
 export const whyNotEstablished =
   "Si hoy necesitas depósitos, un CRM completo, soporte por teléfono o un portal que te traiga comensales, las plataformas consolidadas lo hacen bien y nosotros todavía no. OpenCovers es para quien pone otra cosa primero: que el libro viva en su propia base de datos, poder leer el código que decide una reserva, y abrir la puerta a cualquier web, TPV o agente sin esperar a que entre en el plan de producto de otro.";
 
 export const foundingVenues = {
-  title: "Buscamos el primer local",
-  lead: "Todavía no es para tu servicio de esta noche. Buscamos un restaurante que quiera ser el primero, con nosotros al lado.",
+  title: "Buscamos los primeros locales de OpenCovers Cloud",
+  lead: "OpenCovers Cloud es el servicio que opera OpenCovers por ti: alojamiento, copias, actualizaciones y soporte. Todavía no está abierto a cualquiera ni es para tu servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.",
   blocks: [
-    { h: "A quién buscamos", t: "Un local independiente, de una sala, que hoy lleva las reservas en un libro, una hoja de cálculo o por teléfono, con el dueño o el encargado en sala, y que no necesita garantía con tarjeta para funcionar." },
-    { h: "Qué ofrecemos", t: "Instalación, carga inicial y formación de sala. Una instancia que operamos nosotros, sin coste durante todo 2027, con copia diaria. Un canal directo con horario escrito. Tus peticiones ordenan esta hoja de ruta. Tus datos, exportados cuando quieras." },
+    { h: "A quién buscamos", t: "Un local independiente, de una sala, que hoy lleva las reservas en un libro, una hoja de cálculo, por teléfono o con un programa con el que no está contento, con el dueño o el encargado en sala, y que no necesita garantía con tarjeta para funcionar." },
+    { h: "Qué ofrecemos", t: "Alta asistida, carga inicial y formación de sala. Una instancia propia que operamos nosotros, con copia diaria. Un canal directo con horario escrito. Tus peticiones ordenan esta hoja de ruta. Tus datos, exportados cuando quieras." },
+    { h: "Cómo se entra", t: "De una de dos formas, que acordamos por escrito antes de empezar. Con un precio de fundador. O sin coste, a cambio de participar: probar funciones que aún están en desarrollo, darnos tu opinión y aceptar que puede haber incidencias, que resolvemos lo antes posible. En los dos casos te decimos por escrito qué se aplicaría después." },
     { h: "Qué pedimos", t: "Dos semanas con dos libros en paralelo. Una persona de contacto y quince minutos a la semana. Permiso para publicar el informe de incidencias, sin datos personales." },
-    { h: "Qué no prometemos", t: "Atención a cualquier hora, funciones con fecha, ni que el servicio alojado será gratuito después de 2027. Sí prometemos avisar con tres meses de cualquier cambio, y que la versión que instalas tú seguirá siendo gratuita." },
+    { h: "Qué no prometemos", t: "Atención a cualquier hora, funciones con fecha, ni disponibilidad garantizada. Sí prometemos avisar con tres meses de cualquier cambio, y que la versión que instalas tú seguirá siendo gratuita." },
   ],
   closing: "No empezaremos hasta que haya un acuerdo firmado. Los textos legales son provisionales y no los ha revisado ningún abogado, y no prometemos que cumplan ninguna norma. Cuando lo estén, lo diremos aquí. Tu nombre no aparece en ningún sitio sin tu permiso.",
   /** Buzón propio y mensaje preparado (mailto). La web no recoge ni envía datos: lo que se escribe sale del programa de email de quien escribe. */
@@ -445,7 +445,7 @@ export const foundingVenues = {
     address: "locales@opencovers.dev",
     subject: "Local fundador: quiero saber más",
     body: [
-      "Hola, soy de un restaurante y me interesa ser local fundador de OpenCovers.",
+      "Hola, soy de un restaurante y me interesa ser local fundador de OpenCovers Cloud.",
       "",
       "Nombre del local y ciudad:",
       "Tipo de cocina y número aproximado de cubiertos por servicio:",

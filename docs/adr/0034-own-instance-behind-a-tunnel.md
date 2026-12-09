@@ -1,6 +1,6 @@
 # ADR-0034: An own demo instance runs behind a Cloudflare Tunnel, with one host name
 
-- Status: Accepted (owner, 2026-12-02: an instance of its own for demos, on the current server behind a Cloudflare Tunnel; these details by merging the pull request that adds this record). Decision 6 amended on 2026-12-02 to bring back per-visitor rate limits. Nothing is deployed.
+- Status: Accepted (owner, 2026-12-02: an instance of its own for demos, on the current server behind a Cloudflare Tunnel; these details by merging the pull request that adds this record). Decision 6 amended on 2026-12-02 to bring back per-visitor rate limits. Amended on 2026-12-09 (a widget name and `DIETARY` per instance, see [Amendment](#amendment-of-2026-12-09-a-widget-name-and-dietary-per-instance)). Nothing is deployed.
 - Date: 2026-12-02
 - Deciders: David Cabeza (owner)
 
@@ -74,6 +74,19 @@ Added on 2026-12-02, after the table above showed that every visitor shared one 
 | Forged headers through the hop | Visitor B rotating `Cf-Connecting-Ip`, `X-Forwarded-For`, `X-Real-IP` and `True-Client-IP` got 30 and then `429`. Visitor D naming visitor C's address got 30 and then `429`, and C's next sign-in got `401`. |
 | Straight to `web:80`, skipping the hop, with forged headers | A container on `edge`, a container on the default network, the `api` container and the host each got 30 and then `429`, rotating the header or naming visitor C or `10.213.34.2`. C's next sign-in through the hop got `401`. |
 | Sign-up, session and integrator | Sign-up in Chrome, a reload, sign-out and sign-in worked. `scripts/smoke.mjs` exited `0` in read-only and write mode. The API logged no `X-Forwarded-For` warning. |
+
+## Amendment of 2026-12-09: a widget name and `DIETARY` per instance
+
+The owner decided that each customer instance needs a name for the guest widget and a `DIETARY` of its own. This amends decisions 2, 4 and 5 and the "guest channel" loss below. The earlier text stays as it was decided.
+
+1. **Two public names.** The tunnel has two published applications, the staff name (`PUBLIC_URL`) and the widget name (`WIDGET_ADDRESS`, a bare host such as `book-restaurante.example.com`), and both point to `http://web:80`. `cloudflared` still reaches `web` only. Caddy tells the names apart by host with the shipped `apps/web/Caddyfile`, unchanged: the widget name has its own site block, `http://` plus `WIDGET_ADDRESS`, which `compose.tunnel.yaml` builds from the same variable the API reads. Plain HTTP, so Caddy asks for no certificate, and the API still builds `https://` links from the bare name.
+2. **What each name serves.** The staff name keeps answering `404` to `/w/*`, `/r`, `/r/waitlist` and `/v1/public/*`. The widget name forwards `/w/*`, `/r`, `/r/waitlist`, `/favicon.ico` and `/v1/public/*` to the API and answers `404` to everything else: the staff app, `/api/*`, the rest of `/v1/*` and `/health`.
+3. **One trusted hop for both.** The server options in `compose.tunnel.Caddyfile` trust `Cf-Connecting-Ip` from `10.213.34.2/32` only, and they apply to both site blocks. `API_UPSTREAM` is pasted after every `reverse_proxy` in both, so the widget name keeps per-visitor budgets, the proof-of-work budget among them ([#539](https://github.com/David-Cabeza/OpenCovers/pull/539)). `scripts/check-tunnel-caddy.mjs` now also fails when either site block is missing, when a site block sets its own trust, or when the hop is not the one address.
+4. **`WIDGET_ADDRESS` is required** in the env file and must not share the staff name's host (the API refuses to start otherwise).
+5. **`DIETARY` is the instance's own.** It defaults to `off` and an operator sets `on` in `.env.tunnel`. Any other value stops the API at startup, as everywhere. Health data goes through Cloudflare in clear (see "Privacy from the tunnel's operator" below): turning it on is the instance's controller's decision, taken with that in view.
+6. **Not changed.** No port is published, `cloudflared` has no route to the API or the database, `apps/web/Caddyfile`, `compose.prod.yaml` and the API do not change.
+
+**Measured** on 2026-12-09 with the stack from `compose.tunnel.yaml` running `db`, `api` and `web`, and a `curl` container holding `10.213.34.2` on the `edge` network in `cloudflared`'s place. **No real tunnel and no Cloudflare account was used.** Staff host (`Host: staff.example`): `/w/x`, `/r` and `/v1/public/nokey` gave `404`, `/` and `/health` `200`. Widget host (`Host: book.example.com`): `/`, `/health`, `/v1/venues` and `/api/auth/get-session` gave `404` from Caddy, `/r` `200`, `/favicon.ico` `204`, and `/v1/public/nokey` the API's JSON `venue_not_found`. With `RATE_LIMIT_PUBLIC_READ=3/15m`, visitor A named in `Cf-Connecting-Ip` got `404` three times and then `429`, visitor B's first call got `404`, A sending a two-address `X-Forwarded-For` was still `429`, and a container that was not the hop rotating `Cf-Connecting-Ip` got three calls and then `429`. `DIETARY=maybe` stopped the API, `on` and unset started it with `dietary: on` and `dietary: off`.
 
 ## Consequences
 

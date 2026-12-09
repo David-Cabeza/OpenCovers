@@ -54,6 +54,7 @@ const rules = [
   { name: "conformance total", re: /\b(\d+) conformance cases\b/gi, expect: [cases], source: "conformance-status.md" },
   { name: "pass and partial", re: /\b(\d+) conformance cases, (\d+) pass and (\d+) are partial/gi, expect: [cases, count.PASS, count.PARTIAL], source: "conformance-status.md" },
   { name: "pass and partial", re: /\b(\d+) of the (\d+) conformance cases pass and (\d+) are partial/gi, expect: [count.PASS, cases, count.PARTIAL], source: "conformance-status.md" },
+  { name: "pass and partial", re: /\b(\d+) de los (\d+) casos de conformidad pasan y (\d+) están a medias/gi, expect: [count.PASS, cases, count.PARTIAL], source: "conformance-status.md" },
 ];
 
 const files = [

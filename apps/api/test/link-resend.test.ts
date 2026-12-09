@@ -203,8 +203,8 @@ describe("the answer is the same whatever the address matches (C51)", () => {
   });
 });
 
-describe("a resend rotates the link and mails the stored address", () => {
-  it("kills the old token, mails a working one to the address on the booking, and changes no version", async () => {
+describe("a resend adds a link and mails the stored address", () => {
+  it("keeps the old token working, mails a second working one to the address on the booking, and changes no version", async () => {
     const v = await makeVenue();
     const stored = nextContact();
     const b = await book(v, `  ${stored} `);
@@ -215,11 +215,28 @@ describe("a resend rotates the link and mails the stored address", () => {
     const [token] = tokensIn(message.text);
     expect(message.text).toContain("http://localhost:3000/r?lang=es#");
     expect(message.text).not.toContain("Ana");
-    expect((await read(b.token)).status).toBe(404);
+    // Anyone who knows the address can ask for a resend, so it must not revoke the guest's own link.
+    expect((await read(b.token)).status).toBe(200);
     const fresh = await read(token);
     expect(fresh.status).toBe(200);
     expect((await fresh.json()).version).toBe(1);
-    expect(await liveLinks(b.id)).toHaveLength(1);
+    expect(await liveLinks(b.id)).toHaveLength(2);
+  });
+
+  it("revokes every link of the booking when the guest cancels through one of them", async () => {
+    const v = await makeVenue();
+    const contact = nextContact();
+    const b = await book(v, contact);
+    await resend(v.key, { email: contact });
+    const [message] = await waitFor(() => mailTo(contact), (m) => m.length === 1);
+    const [emailed] = tokensIn(message.text);
+    const cancelled = await app.request("/v1/public/self-service/cancel", {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID(), "X-Self-Service-Token": b.token },
+    });
+    expect(cancelled.status).toBe(200);
+    expect(await liveLinks(b.id)).toHaveLength(0);
+    expect((await read(emailed)).status).toBe(404);
   });
 
   it("puts at most perEmail bookings in one email, the earliest first, and leaves the rest alone", async () => {
@@ -286,8 +303,10 @@ describe("a resend rotates the link and mails the stored address", () => {
     for (const res of answers) expect([200, 202, 404, 409]).toContain(res.status);
     await pause(400);
     const [row] = await db.select().from(reservations).where(eq(reservations.id, b.id));
-    expect(await liveLinks(b.id)).toHaveLength(row.status === "cancelled" ? 0 : 1);
-    expect(mailTo(contact)).toHaveLength(row.status === "cancelled" ? 0 : 1);
+    // The guest's cancel may land before the resend (nothing is sent) or after it (the emailed link goes with it).
+    const all = await db.select().from(selfServiceLinks).where(eq(selfServiceLinks.reservationId, b.id));
+    expect(await liveLinks(b.id)).toHaveLength(row.status === "cancelled" ? 0 : all.length);
+    expect(mailTo(contact)).toHaveLength(all.length - 1);
   });
 });
 
@@ -411,8 +430,8 @@ describe("tokens stay out of logs, events and the ledger", () => {
     }
     expect((await resend(v.key, { email: contact })).status).toBe(202);
     await waitFor(() => JSON.stringify(logged), (text) => text.includes("self_service_link failed"));
-    const [link] = await liveLinks(b.id);
-    expect(link.id).not.toBe(b.token.split(".")[0]);
+    const link = (await liveLinks(b.id)).find((l) => l.id !== b.token.split(".")[0])!;
+    expect(link).toBeDefined();
     const text = JSON.stringify(logged);
     expect(text).toContain("self_service_link failed");
     expect(text).not.toContain(link.id);

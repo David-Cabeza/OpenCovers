@@ -109,7 +109,7 @@ export const faqs = [
   {
     t: "Alcance",
     q: "¿Es un CRM o un TPV?",
-    a: "No. OpenCovers es el motor de reservas: disponibilidad, reservas, mesas y eventos. No sustituye a tu TPV ni a tu CRM. Guarda una ficha mínima de cliente por local. Hoy no gestiona pagos y está abierto a combinarse con lo que ya usas.",
+    a: "No. OpenCovers es el motor de reservas: disponibilidad, reservas, mesas y eventos. No sustituye a tu TPV ni a tu CRM. Guarda una ficha mínima de cliente por local. Hoy no cobra depósitos ni pagos a los comensales y está abierto a combinarse con lo que ya usas.",
   },
   {
     t: "Privacidad",
@@ -144,7 +144,7 @@ export const faqs = [
   {
     t: "Precio",
     q: "¿Cuánto cuesta?",
-    a: "Nada: es open source. Si algún día hay hosting gestionado, se anunciará aparte.",
+    a: "El motor y la app son gratis y open source: los instalas tú y no pagas nada. OpenCovers Cloud es el servicio que los opera por ti, y es de pago. Todavía no está abierto: hay hasta tres plazas de local fundador, con precio de fundador o sin coste a cambio de participar. Sin cifras todavía. Está explicado en la página para restaurantes.",
   },
 ];
 
@@ -168,6 +168,7 @@ export default function App() {
       <Nav />
       <main id="contenido" tabIndex={-1}>
         <Hero />
+        <Doors />
         <Intro />
         <Features />
         <Showcase />
@@ -231,6 +232,32 @@ function Hero() {
           </p>
         )}
         <p className="status rv" style={d(260)}>Pre-alfa, todavía no es para un restaurante real · Apache-2.0 · 21 herramientas MCP</p>
+      </div>
+    </section>
+  );
+}
+
+function Doors() {
+  return (
+    <section id="puertas" className="doors" aria-label="Elige tu puerta">
+      <div className="door rv" style={{ ...d(0), "--c": "var(--f2)" } as CSSProperties}>
+        <h2>Soy restaurante</h2>
+        <p>
+          No quiero montar un servidor. OpenCovers Cloud es el motor de reservas operado por nosotros. Todavía no está abierto a cualquiera: buscamos hasta tres locales fundadores.
+        </p>
+        <p className="acts">
+          <a className="btn accent" href="/restaurantes/">Ver OpenCovers Cloud</a>
+        </p>
+      </div>
+      <div className="door rv" style={{ ...d(80), "--c": "var(--f3)" } as CSSProperties}>
+        <h2>Soy desarrollador</h2>
+        <p>
+          Quiero instalarlo, leer el código, conectarlo a mi web o a un agente, o colaborar. Todo es abierto y gratuito.
+        </p>
+        <p className="acts">
+          <a className="btn" href={`${REPO}#quick-start`}>Instálalo tú</a>
+          <a className="btn ghost" href="/brigada/">Colaborar en la Brigada</a>
+        </p>
       </div>
     </section>
   );

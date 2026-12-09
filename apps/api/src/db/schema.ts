@@ -808,7 +808,8 @@ export const blockedDataAccess = pgTable(
   ],
 );
 
-// ADR-0017: one capability link per reservation. Only the SHA-256 of the secret is stored.
+// ADR-0017: the capability links of a reservation. Only the SHA-256 of the secret is stored. A create, a replay and a
+// staff reissue leave one live link; a lost-link resend adds one without revoking the guest's (C51).
 export const selfServiceLinks = pgTable(
   "self_service_links",
   {
@@ -827,7 +828,7 @@ export const selfServiceLinks = pgTable(
     cancelKey: text("cancel_key"),
   },
   (t) => [
-    uniqueIndex("uq_self_service_links_live").on(t.reservationId).where(sql`${t.revokedAt} IS NULL`),
+    index("idx_self_service_links_live").on(t.reservationId).where(sql`${t.revokedAt} IS NULL`),
     index("idx_self_service_links_expires").on(t.expiresAt),
     check("self_service_links_hash", sql`${t.secretHash} ~ '^[0-9a-f]{64}$'`),
     check("self_service_links_cancel_revoked", sql`${t.cancelKey} IS NULL OR ${t.revokedAt} IS NOT NULL`),
