@@ -123,7 +123,7 @@ export function WalkInDialog({
               <Label htmlFor="walkin-contact">{t("reservation.contact")}</Label>
               <Input
                 id="walkin-contact"
-                placeholder="jane@example.com" // i18n-ok
+                placeholder={t("reservation.contact.placeholder")}
                 {...register("contact")}
               />
             </div>

@@ -196,8 +196,9 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem` and a sign-up that carries `X-Invitation-Token`. |
 | `RATE_LIMIT_VENUE_CREATION` | `10/1h` | `POST /v1/venues`. Every call counts, including one refused with `401`, `403` or `400`. |
 | `RATE_LIMIT_PUBLIC_READ` | `300/15m` | Every `GET` under `/v1/public`: the widget config and public availability. |
-| `RATE_LIMIT_PUBLIC_BOOKING` | `10/1h` | Public creates and link resends, per client address. |
-| `RATE_LIMIT_PUBLIC_VENUE` | `100/1h` | The same routes, per booking key, all addresses together. Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched. |
+| `RATE_LIMIT_PUBLIC_BOOKING` | `10/1h` | Public creates, waitlist joins and link resends, per client address. |
+| `RATE_LIMIT_PUBLIC_RESEND` | `100/1h` | Link resends, per booking key, all addresses together. Whoever spends it stops lost-link emails in that venue until the window ends. Online booking is untouched. |
+| `RATE_LIMIT_PUBLIC_VENUE` | `100/1h` | Public creates and waitlist joins, per booking key, all addresses together. Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched. |
 | `RATE_LIMIT_PUBLIC_SELF_SERVICE` | `60/15m` | Every `/v1/public/self-service` request, per client address. |
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=experimental` only. `GET /api/auth/oauth2/authorize`, per client address. |
@@ -211,7 +212,7 @@ A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value sto
 - With `TRUST_PROXY=false` behind a proxy, every client shares the proxy's address, so one abuser refuses everyone. The API logs a warning when it sees the header in that state.
 - Behind a CDN or a second proxy in front of Caddy, all clients behind one proxy address share a budget. The one documented setup of that kind, [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel), gives each visitor its own budget again by trusting `Cf-Connecting-Ip` from `cloudflared`'s address only. Others are not supported. Limit at the CDN, or accept the shared budget.
 - Counters live in the API process. A restart clears them, and two API instances count separately.
-- Each rule tracks at most 10,000 clients. When one is full, new clients of that rule get `429` until the oldest window ends, and the API logs a warning naming the rule. Spent budgets are never dropped to make room.
+- Each rule tracks at most 10,000 clients. When one is full, a new client takes the place of the oldest client that has not spent its budget, so a flood of addresses cannot lock out real clients. A spent budget is never dropped to make room. Only when every tracked client of the rule has spent its budget do new clients get `429` until the oldest window ends, and the API logs a warning naming the rule.
 - An IPv6 client is counted by its `/48`, so clients that share one, such as some mobile carriers, share a budget.
 - A public create that fails with `400` or `404` (a malformed body, a failed challenge, an unknown key) does not spend `RATE_LIMIT_PUBLIC_VENUE`. It still spends the sender's `RATE_LIMIT_PUBLIC_BOOKING`.
 
@@ -474,15 +475,17 @@ The API reads these variables regardless of host:
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | `postgres://…` connection string. |
-| `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32`. |
+| `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32`. With `NODE_ENV=production`, which the API image sets, the API refuses to start when it is unset, empty or the public development value. |
+| `BLOCKLIST_KEY` | yes | `openssl rand -base64 32`, a different value. With `NODE_ENV=production` the API refuses to start without it. Outside production a development value is used. |
 | `BETTER_AUTH_URL` | yes | Public base URL of the API. |
 | `TRUSTED_ORIGINS` | yes | Comma-separated origins allowed to call auth and to send cookie-authenticated writes (the staff app origin). |
 | `SIGNUP` | no | `open` (default), `first-user` or `closed`. See Sign-up control. |
 | `RATE_LIMIT` | no | `on` or `off`. Default `on` in `compose.prod.yaml`. See Rate limiting. |
 | `TRUST_PROXY` | no | `false` (default) or `true`. See Rate limiting. |
-| `RATE_LIMIT_AUTH`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
+| `RATE_LIMIT_AUTH`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
 | `MCP_REMOTE` | no | `experimental` or `off` (default). `on` is refused until the `/mcp` endpoint is built, so the API does not start with it. Experimental, the API runs the OAuth authorization server only (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The `/mcp` endpoint does not exist yet (issue #67, parts 2 and 3), so a remote MCP client cannot connect. An authorization request must name a scope and the `/mcp` resource, never skips consent and is refused to an account that is a member of no venue. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, and refuses `DEMO_MODE=1`. Set it for the `web` service too. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=experimental` only. Budgets as `max/window`. See Rate limiting. |
+| `OAUTH_CLIENT_RETENTION_DAYS` | no | With `MCP_REMOTE=experimental` only. Days an OAuth client stored from a metadata document is kept with no token and no consent before the retention job deletes it (default `30`; whole number from 1 up, else the default). Clients an operator registered by hand are kept. |
 | `DEMO_MODE` | no | `1` runs the hosted demo, `0` or unset does not. See Hosted demo. |
 | `DIETARY` | no | `on` or `off` (default). Any other value stops the API at startup. On, reservations take allergies and diets (ADR-0027, C82). It is health data: do not turn it on for real guests before the legal review. `compose.demo.yaml` defaults it to `on`, for invented data only; every other stack defaults to `off`. Off, stored values are kept and hidden, the API logs at startup how many reservations hold one, and a venue's config reads `dietaryValuesHidden: true` while a current or upcoming booking holds one. |
 | `BLOCKING` | no | `on` (default) or `off`. Any other value stops the API at startup. On, the engine seals the guest values that erasure and retention clear and keeps them for the venue's `blockingYears`, for Spain's LOPDGDD art. 32 (ADR-0045, C136). Set `off` where the law does not ask for it. `DEMO_MODE=1` seals nothing whatever it says. |

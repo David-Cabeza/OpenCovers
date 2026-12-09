@@ -6,7 +6,15 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { magicLink } from "better-auth/plugins";
 import { db } from "../db/client";
-import { betterAuthSchema, oauthClient, user, venueMemberships } from "../db/schema";
+import {
+  betterAuthSchema,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+  user,
+  venueMemberships,
+} from "../db/schema";
 import { eq } from "drizzle-orm";
 import { admissionFor, admissionForEmail, DemoRefusal, REFUSALS, type Refusal } from "../demo/admission";
 import { isDisposableEmail } from "../demo/disposable";
@@ -15,6 +23,7 @@ import { magicLinkChallenges, type MagicLinkChallenges } from "../demo/magic-lin
 import { provisionSandbox } from "../demo/provision";
 import { demoSettings, type DemoSettings } from "../demo/settings";
 import { deleteSandboxlessAccount } from "../demo/cleanup";
+import { authSecretFromEnv } from "./startup-secrets";
 import {
   INVITATION_TOKEN_HEADER,
   claimForSignup,
@@ -23,7 +32,6 @@ import {
 import {
   ACCESS_TOKEN_TTL_S,
   AUTHORIZATION_CODE_TTL_S,
-  DEV_AUTH_SECRET,
   MCP_SCOPES,
   OFFLINE_ACCESS,
   REFRESH_TOKEN_TTL_S,
@@ -207,6 +215,24 @@ function redirectTo(ctx: HookContext, url: string) {
  * Only the browser's own authorization request gets `prompt=consent` added. Added to every call, it would send the
  * approved consent back to the consent screen.
  */
+/**
+ * "Sign out everywhere" (Better Auth's revoke-sessions) deletes the person's sessions, but the plugin keeps refresh
+ * tokens issued with offline_access by design, and a deleted session only nulls a token's session_id. An agent they
+ * connected would keep refreshing for ever. Their tokens and consents go first, in one transaction: if the sessions
+ * are not deleted afterwards the person only has to connect the agent again.
+ */
+async function revokeOAuthGrants(ctx: HookContext) {
+  const session = await getSessionFromCtx(ctx);
+  if (!session) return;
+  const userId = session.user.id;
+  // Access tokens first: they reference refresh tokens.
+  await db.transaction(async (tx) => {
+    await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
+    await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId));
+    await tx.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
+  });
+}
+
 async function oauthRules(ctx: HookContext, resource: string) {
   if (ctx.path !== "/oauth2/authorize" && ctx.path !== "/oauth2/consent") return;
   const session = await getSessionFromCtx(ctx);
@@ -344,7 +370,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
   }
 
   return betterAuth({
-    secret: process.env.BETTER_AUTH_SECRET ?? DEV_AUTH_SECRET,
+    secret: authSecretFromEnv(),
     baseURL,
     database: drizzleAdapter(db, { provider: "pg", schema: betterAuthSchema }),
     emailAndPassword: { enabled: !demo },
@@ -377,6 +403,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (mcpRemote) {
+          if (ctx.path === "/revoke-sessions") await revokeOAuthGrants(ctx);
           refuseUnsafeClient(ctx.path, ctx.body);
           const answer = await oauthRules(ctx, mcpResourceUri(baseURL));
           if (answer) return answer;

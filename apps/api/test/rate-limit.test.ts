@@ -87,6 +87,7 @@ describe("rateLimitConfigFromEnv", () => {
       public_read: { max: 300, windowMs: 15 * 60_000 },
       public_booking: { max: 10, windowMs: 60 * 60_000 },
       public_venue: { max: 100, windowMs: 60 * 60_000 },
+      public_resend: { max: 100, windowMs: 60 * 60_000 },
       self_service: { max: 60, windowMs: 15 * 60_000 },
       public_days: { max: 60, windowMs: 15 * 60_000 },
       magic_link: { max: 1, windowMs: 60_000 },
@@ -292,12 +293,13 @@ describe("keys", () => {
     expect(limiter.size()).toBe(5);
   });
 
-  it("refuses a new client while a rule tracks its most clients, and says when one window ends", async () => {
+  it("refuses a new client only while every client a rule tracks has spent its budget, and says when one window ends", async () => {
     let now = 0;
     const warn = vi.fn();
-    const { app } = build({ ...TRUST, RATE_LIMIT_AUTH: "5/1m" }, { maxKeys: 3, now: () => now, warn });
+    const { app } = build({ ...TRUST, RATE_LIMIT_AUTH: "2/1m" }, { maxKeys: 3, now: () => now, warn });
     for (let i = 0; i < 3; i += 1) {
       now = i * 1_000;
+      expect((await call(app, "POST", SIGN_IN, { ip: `203.0.113.${i}` })).status).toBe(200);
       expect((await call(app, "POST", SIGN_IN, { ip: `203.0.113.${i}` })).status).toBe(200);
     }
     now = 5_000;
@@ -306,9 +308,25 @@ describe("keys", () => {
     expect(refused.headers.get("retry-after")).toBe("55");
     expect((await refused.json()).code).toBe("rate_limited");
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/auth/));
-    expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.1" })).status).toBe(200);
+    expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.1" })).status).toBe(429);
     now = 60_000;
     expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.50" })).status).toBe(200);
+  });
+
+  it("makes room in a full table by dropping the oldest unspent client, never a spent one", async () => {
+    let now = 0;
+    const { app, limiter } = build({ ...TRUST, RATE_LIMIT_AUTH: "2/1m" }, { maxKeys: 3, now: () => now });
+    // The oldest client spends its whole budget, two others make one request each.
+    for (let i = 0; i < 2; i += 1) expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.1" })).status).toBe(200);
+    now = 1_000;
+    expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.2" })).status).toBe(200);
+    expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.3" })).status).toBe(200);
+    // An attacker floods new addresses: each one is served, none resets the spent client, and memory stays bounded.
+    for (let i = 0; i < 20; i += 1) {
+      expect((await call(app, "POST", SIGN_IN, { ip: `198.51.100.${i}` })).status).toBe(200);
+    }
+    expect(limiter.size()).toBeLessThanOrEqual(3);
+    expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.1" })).status).toBe(429);
   });
 
   it("keeps a spent sign-in budget however many new addresses arrive", async () => {
@@ -528,6 +546,15 @@ describe("public routes (C52)", () => {
     const paths = [CREATE_A, `/v1/public/${KEY_B}/self-service/resend`, `${CREATE_A}/`];
     const out = await statuses(3, (i) => call(app, "POST", paths[i]!, { ip: "203.0.113.72" }));
     expect(out).toEqual([200, 200, 429]);
+  });
+
+  it("limits resends per booking key across addresses with public_resend, and leaves public_venue alone", async () => {
+    const { app } = build({ ...TRUST, RATE_LIMIT_PUBLIC_RESEND: "2/1h", RATE_LIMIT_PUBLIC_VENUE: "2/1h" });
+    const resend = `/v1/public/${KEY_A}/self-service/resend`;
+    const out = await statuses(3, (i) => call(app, "POST", resend, { ip: `203.0.113.${100 + i}` }));
+    expect(out).toEqual([200, 200, 429]);
+    expect((await call(app, "POST", CREATE_A, { ip: "203.0.113.110" })).status).toBe(200);
+    expect((await call(app, "POST", `/v1/public/${KEY_B}/self-service/resend`, { ip: "203.0.113.111" })).status).toBe(200);
   });
 
   it("limits public creates per booking key across addresses with public_venue, and nothing else", async () => {

@@ -126,6 +126,8 @@ export interface VenueConfig {
   dayChangeTime?: string;
   /** Days the venue keeps guest data (C111). A stored value can be outside the range a save accepts. */
   retentionDays?: number;
+  /** Years erased data stays sealed before it is destroyed, 1 to 6 (C133). Only an engine with `acceptsBlockingYears` sends it. */
+  blockingYears?: number;
   /** Read only. Anything but `true` means the instance does not take `dietary` (C82). */
   dietaryEnabled?: boolean;
   /** Read only. `true` means stored values exist that no answer returns. `false` or absent says nothing (C82). */
@@ -140,6 +142,8 @@ export interface VenueConfig {
     reportsMailSender?: boolean;
     /** The config reads and writes `retentionDays` (C111). */
     acceptsRetentionDays?: boolean;
+    /** The config reads and writes `blockingYears` (C133). An older engine drops it from a save. */
+    acceptsBlockingYears?: boolean;
     /** The config reads and writes `notificationsChoice` and reads `emailDefault` (C115). */
     defaultsGuestEmail?: boolean;
   };
@@ -461,6 +465,7 @@ export const api = {
       blockedDates?: { from: string; to: string }[];
       dayChangeTime?: string;
       retentionDays?: number;
+      blockingYears?: number;
     },
   ) =>
     request<VenueConfig & { warnings?: ConfigWarning[] }>(`/v1/venues/${venueId}/config`, {
