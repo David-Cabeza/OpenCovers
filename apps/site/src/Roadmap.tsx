@@ -198,6 +198,12 @@ function SaturdayGate() {
   );
 }
 
+const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+function longDate(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} de ${MONTHS[m - 1]} de ${y}`;
+}
+
 function TodayRow({ r }: { r: Today }) {
   const cell = (s: string) => (s ? s : "–");
   return (
@@ -299,7 +305,7 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
       <div className="now" id="donde-estamos-hoy">
         <details className="qtr" open>
           <summary>
-            <span className="hz">Dónde estamos hoy</span> Verificado en el repositorio el 9 de diciembre de 2026
+            <span className="hz">Dónde estamos hoy</span> Verificado en el repositorio el {longDate(updatedAt)}
           </summary>
           <table className="today">
             <caption className="sr">Estado actual por área: qué funciona, qué está en pruebas y qué falta</caption>

@@ -9,6 +9,15 @@ import { siteFileExists } from "./test-site";
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8");
 
 describe("roadmap page", () => {
+  it("prints every area of status.json in the today table, with its date", () => {
+    const status = JSON.parse(read("status.json")) as { updatedAt: string; areas: { es: { area: string } }[] };
+    const { container } = render(<RoadmapPage />);
+    const rows = [...container.querySelectorAll("table.today tbody th")].map((th) => th.textContent);
+    expect(rows).toEqual(status.areas.map((a) => a.es.area));
+    const [, , d] = status.updatedAt.split("-").map(Number);
+    expect(container.querySelector("#donde-estamos-hoy summary")?.textContent).toContain(`${d} de`);
+  });
+
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",

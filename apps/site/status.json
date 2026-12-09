@@ -1,0 +1,230 @@
+{
+  "updatedAt": "2026-12-09",
+  "areas": [
+    {
+      "id": "bookings",
+      "es": {
+        "area": "Reservas y disponibilidad",
+        "works": "Crear, modificar, cancelar y sentar. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.",
+        "preview": "",
+        "missing": "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)."
+      },
+      "en": {
+        "area": "Bookings and availability",
+        "works": "Create, modify, cancel and seat. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed.",
+        "preview": "",
+        "missing": "Moving a booking from the MCP tools. Showing in the staff app where it was before (the API already keeps it)."
+      }
+    },
+    {
+      "id": "tables",
+      "es": {
+        "area": "Mesas y sala",
+        "works": "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión.",
+        "preview": "",
+        "missing": ""
+      },
+      "en": {
+        "area": "Tables and floor",
+        "works": "Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout.",
+        "preview": "",
+        "missing": ""
+      }
+    },
+    {
+      "id": "late",
+      "es": {
+        "area": "Aviso de retraso",
+        "works": "Una integración, como un agente de chat o un conserje, avisa de 1 a 30 minutos de retraso de un comensal; la agenda muestra la hora prevista y el personal lo marca como visto. El motor solo lo guarda: no retiene ni libera la mesa.",
+        "preview": "",
+        "missing": "Ninguna promesa al comensal de que la mesa se guarda."
+      },
+      "en": {
+        "area": "Late-guest notice",
+        "works": "An integration, such as a chat agent or a concierge, reports that a guest is running 1 to 30 minutes late; the agenda shows the expected time and staff mark it as seen. The engine only records it: it does not hold or release the table.",
+        "preview": "",
+        "missing": "Any promise to the guest that the table is kept."
+      }
+    },
+    {
+      "id": "guests",
+      "es": {
+        "area": "Clientes",
+        "works": "Una ficha por local emparejada por email o teléfono, fusión y lista de bloqueados, por API.",
+        "preview": "",
+        "missing": "Pantalla en la app de sala."
+      },
+      "en": {
+        "area": "Guests",
+        "works": "One record per venue, matched by email or phone, merge and a block list, through the API.",
+        "preview": "",
+        "missing": "A screen in the staff app."
+      }
+    },
+    {
+      "id": "waitlist",
+      "es": {
+        "area": "Lista de espera y sin reserva",
+        "works": "En la app de sala.",
+        "preview": "La lista pública: construida, apagada por defecto en cada local y encendida en los restaurantes de prueba nuevos de la demo; textos sin revisión de abogado.",
+        "missing": "Aviso de mesa lista."
+      },
+      "en": {
+        "area": "Waitlist and walk-ins",
+        "works": "In the staff app.",
+        "preview": "The public waitlist: built, off by default in every venue and on in new test venues of the demo; texts with no lawyer review.",
+        "missing": "A table-ready notice."
+      }
+    },
+    {
+      "id": "guest-facing",
+      "es": {
+        "area": "Cara al comensal",
+        "works": "",
+        "preview": "Widget de reservas y enlace para ver, cambiar o cancelar. Antes de enviar sus datos, el widget muestra quién es el responsable y, si el local los ha puesto, cómo contactarle y dónde está su aviso. Siete idiomas, de los que español e inglés están revisados.",
+        "missing": "El enlace dentro del email, sin decidir; revisión nativa de los otros catálogos; pruebas en navegadores reales."
+      },
+      "en": {
+        "area": "Guest side",
+        "works": "",
+        "preview": "Booking widget and a link to view, change or cancel. Before sending their details, the widget shows who is responsible and, if the venue set them, how to contact it and where its notice is. Seven languages, of which Spanish and English are reviewed.",
+        "missing": "The link inside the email is undecided; native review of the other catalogs; tests in real browsers."
+      }
+    },
+    {
+      "id": "messages",
+      "es": {
+        "area": "Mensajes",
+        "works": "",
+        "preview": "Emails de confirmación, cambio, cancelación y reenvío del enlace: solo en español, texto provisional sin revisión profesional. Salen por defecto cuando un administrador del local confirma el remitente y la identidad; el local puede encenderlos o apagarlos. Cada email al comensal termina con un pie fijo: quién responde de sus datos y cómo contactarlo, por qué le escribimos, para qué se usan sus datos, cómo pedir acceso, rectificación o supresión y cómo oponerse, y el enlace al aviso de privacidad del local. Es un texto provisional, escrito a partir de la ley y de la guía de la AEPD, sin revisión profesional.",
+        "missing": "Recordatorio, baja por STOP, SMS y WhatsApp."
+      },
+      "en": {
+        "area": "Messages",
+        "works": "",
+        "preview": "Confirmation, change, cancellation and link-resend emails: Spanish only, provisional text with no professional review. They go out by default once a venue admin confirms the sender and identity; the venue can turn them on or off. Every guest email ends with a fixed footer: who answers for their data and how to contact them, why we write, what the data is used for, how to ask for access, rectification or erasure and how to object, and the link to the venue's privacy notice. The text is provisional, written from the law and the AEPD guidance, with no professional review.",
+        "missing": "Reminders, STOP opt-out, SMS and WhatsApp."
+      }
+    },
+    {
+      "id": "noshow-payments",
+      "es": {
+        "area": "No presentados y pagos",
+        "works": "Estados de la reserva y estado de reconfirmación, puestos a mano.",
+        "preview": "",
+        "missing": "Reconfirmación por el comensal, depósitos y garantía con tarjeta."
+      },
+      "en": {
+        "area": "No-shows and payments",
+        "works": "Booking states and a reconfirmation state, set by hand.",
+        "preview": "",
+        "missing": "Reconfirmation by the guest, deposits and card guarantees."
+      }
+    },
+    {
+      "id": "agents",
+      "es": {
+        "area": "Agentes e integraciones",
+        "works": "API documentada, webhooks firmados, feed de eventos y servidor MCP con 21 herramientas, publicado en npm.",
+        "preview": "MCP remoto: la primera de sus tres partes, apagada.",
+        "missing": "El punto de entrada /mcp, contrato con versión, kit de conformidad, instancia estable para integradores."
+      },
+      "en": {
+        "area": "Agents and integrations",
+        "works": "Documented API, signed webhooks, an event feed and an MCP server with 21 tools, published on npm.",
+        "preview": "Remote MCP: the first of its three parts, off.",
+        "missing": "The /mcp entry point, a versioned contract, the conformance kit, a stable instance for integrators."
+      }
+    },
+    {
+      "id": "reports",
+      "es": {
+        "area": "Informes",
+        "works": "Una vista de ritmo.",
+        "preview": "",
+        "missing": "Cubiertos, no presentados, origen y exportaciones."
+      },
+      "en": {
+        "area": "Reports",
+        "works": "A pacing view.",
+        "preview": "",
+        "missing": "Covers, no-shows, source and exports."
+      }
+    },
+    {
+      "id": "multi-venue",
+      "es": {
+        "area": "Varios locales",
+        "works": "Locales aislados entre sí. Equipo con invitaciones, roles y registro de auditoría.",
+        "preview": "",
+        "missing": "Panel de grupo."
+      },
+      "en": {
+        "area": "Several venues",
+        "works": "Venues isolated from each other. A team with invitations, roles and an audit log.",
+        "preview": "",
+        "missing": "A group dashboard."
+      }
+    },
+    {
+      "id": "privacy",
+      "es": {
+        "area": "Privacidad",
+        "works": "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva. Bloqueo al borrar: lo que se borra o se corrige se guarda sellado durante el plazo de bloqueo del local, que un administrador ajusta, y solo lo abre un comando del operador (ADR-0045).",
+        "preview": "",
+        "missing": "Centro de confianza."
+      },
+      "en": {
+        "area": "Privacy",
+        "works": "Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045).",
+        "preview": "",
+        "missing": "A trust center."
+      }
+    },
+    {
+      "id": "operations",
+      "es": {
+        "area": "Operación",
+        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. Copias cifradas cada 4 horas, con un script de restauración.",
+        "preview": "",
+        "missing": "Restauración ensayada cada semana, alertas, marcha atrás."
+      },
+      "en": {
+        "area": "Operations",
+        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. Encrypted backups every 4 hours, with a restore script.",
+        "preview": "",
+        "missing": "A restore rehearsed every week, alerts, a rollback."
+      }
+    },
+    {
+      "id": "community",
+      "es": {
+        "area": "Comunidad",
+        "works": "Guía de contribución, gobernanza, política de seguridad.",
+        "preview": "",
+        "missing": "Ninguna contribución externa acreditada todavía."
+      },
+      "en": {
+        "area": "Community",
+        "works": "Contributing guide, governance, security policy.",
+        "preview": "",
+        "missing": "No outside contribution credited yet."
+      }
+    },
+    {
+      "id": "venues",
+      "es": {
+        "area": "Locales en servicio",
+        "works": "Ninguno.",
+        "preview": "",
+        "missing": "El primero."
+      },
+      "en": {
+        "area": "Venues in service",
+        "works": "None.",
+        "preview": "",
+        "missing": "The first one."
+      }
+    }
+  ]
+}
