@@ -45,6 +45,9 @@ function parseKey(name: string, value: string): BlocklistKey {
 
 export function blocklistKeyringFromEnv(env: NodeJS.ProcessEnv = process.env): BlocklistKeyring {
   const previous = env.BLOCKLIST_KEY_PREVIOUS;
+  if (!env.BLOCKLIST_KEY && env.NODE_ENV === "production") {
+    throw new Error("BLOCKLIST_KEY is not set and NODE_ENV=production. Generate one with openssl rand -base64 32.");
+  }
   return {
     current: parseKey("BLOCKLIST_KEY", env.BLOCKLIST_KEY || DEV_BLOCKLIST_KEY),
     previous: previous ? parseKey("BLOCKLIST_KEY_PREVIOUS", previous) : null,

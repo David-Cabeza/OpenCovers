@@ -474,7 +474,8 @@ The API reads these variables regardless of host:
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | `postgres://…` connection string. |
-| `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32`. |
+| `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32`. With `NODE_ENV=production`, which the API image sets, the API refuses to start when it is unset, empty or the public development value. |
+| `BLOCKLIST_KEY` | yes | `openssl rand -base64 32`, a different value. With `NODE_ENV=production` the API refuses to start without it. Outside production a development value is used. |
 | `BETTER_AUTH_URL` | yes | Public base URL of the API. |
 | `TRUSTED_ORIGINS` | yes | Comma-separated origins allowed to call auth and to send cookie-authenticated writes (the staff app origin). |
 | `SIGNUP` | no | `open` (default), `first-user` or `closed`. See Sign-up control. |
