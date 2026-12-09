@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeftIcon, PencilIcon, XIcon } from "lucide-react";
+import { LateNotice } from "@/components/agenda/late-notice";
 import { StatusBadge } from "@/components/agenda/status-badge";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
+import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import { ReconfirmationPill } from "@/components/preshift/pre-shift-view";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -243,6 +245,7 @@ function CardBody({
   onDietaryRequest?: () => void;
 }) {
   const t = useT();
+  const canWrite = canEditSetup(useNavigation()?.role);
   const { data, isPending, isError } = useQuery({
     queryKey: ["reservation", venueId, reservationId],
     queryFn: () => api.getReservation(venueId, reservationId),
@@ -304,6 +307,9 @@ function CardBody({
           {r.commentary && <Row label={t("floor.card.notes")}>{r.commentary}</Row>}
         </dl>
       )}
+
+      {/* The same notice as the agenda (ADR-0043). It only ever shows for a booked reservation with minutes. */}
+      {r && <LateNotice venueId={venueId} reservation={r} canAcknowledge={canWrite} className="rounded-md border border-border p-2" />}
 
       {/* The statuses the engine lets a booking's allergies be written on. */}
       {onDietaryRequest && r && ["booked", "seated", "attended"].includes(r.status) && (
