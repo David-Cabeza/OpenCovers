@@ -98,6 +98,8 @@ describe("rateLimitConfigFromEnv", () => {
       oauth_token: { max: 60, windowMs: 15 * 60_000 },
       logo_write: { max: 20, windowMs: 60 * 60_000 },
       logo_read: { max: 3000, windowMs: 15 * 60_000 },
+      staff_availability: { max: 120, windowMs: 60_000 },
+      staff_search: { max: 120, windowMs: 60_000 },
     });
   });
 

@@ -525,7 +525,8 @@ function ReservationRow({
           venueId={venueId}
           reservation={reservation}
           canAcknowledge={canWrite}
-          className="col-span-3 md:col-span-5 md:col-start-2"
+          // After the menu, as the allergy line below, so the menu stays on the first line.
+          className="order-last col-span-3 md:col-span-5 md:col-start-2"
         />
       )}
       {reservation.dietary && (
