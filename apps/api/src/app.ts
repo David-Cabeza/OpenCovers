@@ -1183,7 +1183,11 @@ app.post("/v1/venues/:venueId/reservations/:id/status", async (c) => {
   return writeResponse(c, result, venueId);
 });
 
-app.get("/v1/venues/:venueId/reservations/search", async (c) => {
+// Each rule is one budget per principal and venue, shared by the routes that name it.
+const staffReadLimit = (name: "staff_availability" | "staff_search") =>
+  rateLimiter.routeRule(name, (c) => JSON.stringify([c.req.param("venueId"), c.get("principal")]));
+
+app.get("/v1/venues/:venueId/reservations/search", staffReadLimit("staff_search"), async (c) => {
   const venueId = c.req.param("venueId");
   const dateStart = c.req.query("dateStart");
   const dateEnd = c.req.query("dateEnd");
@@ -1219,7 +1223,7 @@ app.get("/v1/venues/:venueId/reservations/:id/trace", async (c) => {
   return c.json(trace);
 });
 
-app.get("/v1/venues/:venueId/reservations", async (c) => {
+app.get("/v1/venues/:venueId/reservations", staffReadLimit("staff_search"), async (c) => {
   const venueId = c.req.param("venueId");
   const principal = c.get("principal") as string;
   const reservations = await listByPrincipal(db, venueId, principal);
@@ -1267,7 +1271,7 @@ app.get("/v1/venues/:venueId/events", async (c) => {
   });
 });
 
-app.get("/v1/venues/:venueId/availability", async (c) => {
+app.get("/v1/venues/:venueId/availability", staffReadLimit("staff_availability"), async (c) => {
   const venueId = c.req.param("venueId");
   const date = c.req.query("date");
   const partySizeRaw = c.req.query("partySize");
@@ -1287,7 +1291,7 @@ app.get("/v1/venues/:venueId/availability", async (c) => {
   return c.json({ availability });
 });
 
-app.get("/v1/venues/:venueId/availability/explain", async (c) => {
+app.get("/v1/venues/:venueId/availability/explain", staffReadLimit("staff_availability"), async (c) => {
   const venueId = c.req.param("venueId");
   const date = c.req.query("date") ?? "";
   const time = c.req.query("time") ?? "";
