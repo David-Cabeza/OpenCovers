@@ -235,6 +235,8 @@ export interface Reservation {
   version: number;
   bookedVia: string;
   guest: {
+    /** The engine's guest record, when the contact linked one. */
+    guestId?: string;
     name?: string;
     contact?: string;
     consent?: Consent;
@@ -608,6 +610,9 @@ export const api = {
 
   getReservation: (venueId: string, id: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}`),
+
+  guest: (venueId: string, guestId: string) =>
+    request<{ reservations: { id: string; status: string }[] }>(`/v1/venues/${venueId}/guests/${guestId}`),
 
   reservationTrace: (venueId: string, id: string) =>
     request<ReservationTraceDto>(`/v1/venues/${venueId}/reservations/${id}/trace`),

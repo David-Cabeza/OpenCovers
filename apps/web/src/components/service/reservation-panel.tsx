@@ -1,0 +1,79 @@
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftIcon } from "lucide-react";
+import { LateNotice } from "@/components/agenda/late-notice";
+import { StatusBadge } from "@/components/agenda/status-badge";
+import { BookingTime } from "@/components/booking-time";
+import { DietarySummary } from "@/components/dietary/dietary-summary";
+import { guestsText } from "@/components/floor/guests-text";
+import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
+import { api, type Reservation } from "@/lib/api";
+
+/** One booking as the room needs it, with what can be done to it now. */
+export function ReservationPanel({
+  venueId,
+  reservation: r,
+  tableNames,
+  canWrite,
+  saving,
+  onBack,
+  onStatus,
+  onTables,
+  onEdit,
+}: {
+  venueId: string;
+  reservation: Reservation;
+  tableNames: Map<string, string>;
+  canWrite: boolean;
+  saving: boolean;
+  onBack: () => void;
+  onStatus: (status: string) => void;
+  onTables: () => void;
+  onEdit: () => void;
+}) {
+  const t = useT();
+  const guestId = r.guest.guestId;
+  const guest = useQuery({
+    queryKey: ["guest", venueId, guestId],
+    queryFn: () => api.guest(venueId, guestId as string),
+    enabled: Boolean(guestId),
+  });
+  const visits = guest.data?.reservations.filter((x) => x.id !== r.id && x.status === "attended").length ?? 0;
+  const live = r.status === "booked" || r.status === "seated";
+  const tables = (r.tables ?? []).map((id) => tableNames.get(id) ?? id).join(", ");
+
+  return (
+    <div data-slot="service-panel" className="space-y-4 p-4">
+      <Button variant="ghost" size="sm" className="-ml-2 min-h-11" onClick={onBack}>
+        <ArrowLeftIcon className="size-4" aria-hidden="true" /> {t("service.back")}
+      </Button>
+      <div>
+        <h2 className="font-display text-2xl break-words">{r.guest.name || "—"}</h2>
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <span className="tabular-nums"><BookingTime reservation={r} /></span>
+          <span>{guestsText(r.partySize)}</span>
+          <span>{tables || t("service.noTable")}</span>
+          <StatusBadge status={r.status} />
+        </p>
+        {visits > 0 && <p className="mt-1 text-sm">{t("service.visits", { count: visits })}</p>}
+      </div>
+      {r.dietary && <DietarySummary dietary={r.dietary} />}
+      {r.commentary && <p className="rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-line">{r.commentary}</p>}
+      <LateNotice venueId={venueId} reservation={r} canAcknowledge={canWrite} />
+      {r.guest.contact && <p className="text-sm break-all text-muted-foreground">{r.guest.contact}</p>}
+      {canWrite && live && (
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={saving} onClick={() => onStatus(r.status === "booked" ? "seated" : "attended")}>
+            {t(r.status === "booked" ? "service.seat" : "service.attended")}
+          </Button>
+          <Button variant="outline" disabled={saving} onClick={onTables}>
+            {t("service.changeTable")}
+          </Button>
+          <Button variant="outline" disabled={saving} onClick={onEdit}>
+            {t("service.edit")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

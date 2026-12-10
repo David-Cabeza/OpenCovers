@@ -6,6 +6,8 @@ export const OFFLINE_ACCESS = "offline_access";
 
 export const ACCESS_TOKEN_TTL_S = 15 * 60;
 export const REFRESH_TOKEN_TTL_S = 30 * 24 * 60 * 60;
+/** A grant ends this long after the person approved it, however often its refresh token has rotated. */
+export const GRANT_TTL_S = 90 * 24 * 60 * 60;
 export const AUTHORIZATION_CODE_TTL_S = 10 * 60;
 
 /** The fallback in `auth.ts`. Public, so it never signs or encrypts anything of a remote client. */

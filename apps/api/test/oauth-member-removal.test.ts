@@ -239,4 +239,33 @@ describe("member removal and OAuth grants (ADR-0014 Revocation)", () => {
     expect(refresh.body.error).toBe("invalid_grant");
     expect(await oauthRows(other.id)).toEqual({ access: 1, refresh: 1, consent: 1 });
   });
+
+  it("ends a grant 90 days after the approval, whatever its refresh token's age, and a new approval starts again", async () => {
+    const admin = await signUp();
+    await createVenue(db, admin.id, { id: "v1", name: "v1" });
+    const clientId = await registerClient(admin);
+    const waiter = await signUp();
+    const other = await signUp();
+    await addMembership(db, waiter.id, "v1", "write");
+    await addMembership(db, other.id, "v1", "write");
+    const tokens = await grantTokens(waiter.cookie, clientId);
+    await grantTokens(other.cookie, clientId);
+    const approved = (days: number) =>
+      db.update(oauthConsent).set({ updatedAt: new Date(Date.now() - days * 86_400_000) }).where(eq(oauthConsent.userId, waiter.id));
+    const refresh = (refresh_token: string) => token({ grant_type: "refresh_token", refresh_token, client_id: clientId });
+
+    await approved(89);
+    const rotated = await refresh(tokens.refresh_token);
+    expect(rotated.status).toBe(200);
+
+    await approved(91);
+    const refused = await refresh(rotated.body.refresh_token);
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("invalid_grant");
+    expect(await oauthRows(waiter.id)).toEqual({ access: 0, refresh: 0, consent: 0 });
+    expect(await oauthRows(other.id)).toEqual({ access: 1, refresh: 1, consent: 1 });
+
+    const again = await grantTokens(waiter.cookie, clientId);
+    expect((await refresh(again.refresh_token)).status).toBe(200);
+  });
 });

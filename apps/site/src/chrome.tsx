@@ -149,6 +149,7 @@ export function Footer() {
           <li><a href={REPO}>Repositorio</a></li>
           <li><a href={`${REPO}/issues`}>Incidencias</a></li>
           <li><a href="/restaurantes/">OpenCovers Cloud</a></li>
+          <li><a href="/contacto.html">Contacto</a></li>
         </ul>
         <ul>
           <li><a href={`${REPO}/blob/main/CONTRIBUTING.md`}>Contribuir</a></li>
@@ -160,6 +161,8 @@ export function Footer() {
           <li><a href={`${REPO}/blob/main/LICENSE`}>Apache-2.0</a></li>
           <li><a href="/privacidad.html">Privacidad</a></li>
           <li><a href="/condiciones.html">Condiciones</a></li>
+          <li><a href="/aviso-legal.html">Aviso legal</a></li>
+          <li><a href="/aviso-legal.html#cookies">Cookies</a></li>
           <li><a href="/en/" hrefLang="en" lang="en">English</a></li>
         </ul>
         <p className="who">Motor de reservas open source para restaurantes, y OpenCovers Cloud para quien no quiere montarlo. Pre-alfa.</p>

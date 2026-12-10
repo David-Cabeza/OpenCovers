@@ -233,6 +233,8 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=experimental` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=experimental` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
+| `RATE_LIMIT_STAFF_AVAILABILITY` | `120/1m` | `GET availability` and `availability/explain` of a venue, per account or API key and venue (C28). |
+| `RATE_LIMIT_STAFF_SEARCH` | `120/1m` | `GET reservations` and `reservations/search` of a venue, per account or API key and venue (C28). |
 | `RATE_LIMIT_LOGO_WRITE` | `20/1h` | `PUT /v1/venues/{venueId}/online-booking/logo`, per venue, accepted or refused ([ADR-0042](adr/0042-venue-logo-upload.md)). A call refused for its credentials, its role or its venue does not count. |
 | `RATE_LIMIT_LOGO_READ` | `3000/15m` | `GET` and `HEAD` of `/w/logo/{publicId}/{file}`, per address, apart from `RATE_LIMIT_PUBLIC_READ`. High because mail image proxies fetch for many recipients from few addresses ([ADR-0042](adr/0042-venue-logo-upload.md)). |
 
