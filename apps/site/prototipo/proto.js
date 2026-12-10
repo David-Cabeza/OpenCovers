@@ -1,4 +1,5 @@
 import data from "../features.json";
+import status from "../status.json";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -111,3 +112,19 @@ for (const chapter of data.chapters) {
     visible ? play() : video.pause();
   }, { threshold: 0.5 }).observe(video);
 }
+
+// Where we are, read from status.json so it never drifts from the rest of the site.
+const areas = status.areas.map((a) => a.es);
+const columns = [
+  ["Funciona", areas.filter((a) => a.works && a.works !== "Ninguno.")],
+  ["En pruebas", areas.filter((a) => a.preview)],
+  ["Le falta", areas.filter((a) => a.missing && a.missing !== "El primero.")],
+];
+for (const [title, list] of columns) {
+  document.querySelector("#state").append(
+    make("div", {}, make("h3", { textContent: title }), make("ul", {}, ...list.map((a) => title === "Le falta"
+      ? make("li", {}, make("b", { textContent: `${a.area}. ` }), a.missing.split(/\.\s/)[0].replace(/\.$/, ""))
+      : make("li", { textContent: a.area })))),
+  );
+}
+document.querySelector("#updated").textContent = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeZone: "UTC" }).format(new Date(status.updatedAt));

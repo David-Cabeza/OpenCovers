@@ -66,7 +66,45 @@
   <p class="small">Grabaciones y respuestas reales de la aplicación, con un restaurante de prueba y datos inventados.</p>
 </section>
 
-<section class="ch ch-end"><p>Fin del prototipo: faltan para quién es, dónde estamos y el cierre.</p></section>
+<!-- 5. Para quién -->
+<section class="ch ch-who" aria-labelledby="wh-h">
+  <h2 id="wh-h">Para quién es</h2>
+  <ul class="who">
+    <li class="t-green">
+      <h3>Si programas</h3>
+      <p>API con contrato público, webhooks firmados y servidor MCP. Lo levantas en tu equipo y lees cómo decide.</p>
+      <a href="https://github.com/David-Cabeza/OpenCovers">Ver el código</a>
+    </li>
+    <li class="t-warm">
+      <h3>Si tienes un restaurante</h3>
+      <p>Hoy puedes probar la demo con un restaurante inventado. OpenCovers Cloud, para que no tengas que instalar nada, todavía no está abierto.</p>
+      <a href="/restaurantes/">OpenCovers Cloud</a>
+    </li>
+    <li class="t-ink">
+      <h3>Si quieres ayudar</h3>
+      <p>Programar, traducir, probarlo en tu móvil o contar cómo es un viernes por la noche en una sala.</p>
+      <a href="/brigada/">La Brigada</a>
+    </li>
+  </ul>
+</section>
+
+<!-- 6. Dónde estamos, desde status.json -->
+<section class="ch ch-state" aria-labelledby="st-h">
+  <h2 id="st-h">Dónde estamos hoy</h2>
+  <p class="lead">Pre-alfa: ningún restaurante lo usa todavía y no es para reservas reales. Actualizado el <span id="updated"></span>.</p>
+  <div class="cols" id="state"></div>
+  <p><a href="/hoja-de-ruta/#donde-estamos-hoy">El detalle de cada área y la hoja de ruta</a></p>
+</section>
+
+<!-- 7. Cierre -->
+<section class="ch ch-close" aria-labelledby="cl-h">
+  <h2 id="cl-h">Pruébalo. Es tuyo.</h2>
+  <p>La demo te da un restaurante de prueba con datos inventados. Entras con tu email o con Google y se borra a los 14 días sin uso.</p>
+  <p class="acts"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="https://github.com/David-Cabeza/OpenCovers#quick-start">Instalarlo</a></p>
+  <pre tabindex="0" aria-label="Instalar el servidor MCP"><code>npx -y @opencovers/mcp</code></pre>
+  <p class="small">Necesita una clave de tu restaurante en OPENCOVERS_API_KEY. Apache-2.0.</p>
+</section>
+<footer class="foot"><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/en/">English</a><a href="/privacidad.html">Privacidad</a><a href="/condiciones.html">Condiciones</a></footer>
 </main>
 <script type="module" src="./proto.js"></script>
 </body>
