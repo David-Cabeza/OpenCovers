@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
+import App, { faqs } from "./App";
 import { siteFileExists } from "./test-site";
 import { counters } from "./roadmap";
 
@@ -30,24 +30,45 @@ describe("public site", () => {
     );
   });
 
-  it("gives each content section one h2 under the common header, with the eyebrow reusing the nav label", () => {
+  it("gives each content section one h2 under the common header", () => {
     const { container } = render(<App />);
-    for (const sel of [".show", ".how", ".mod", ".road", ".brig", ".faq"]) {
-      expect(container.querySelectorAll(`${sel} h2`), sel).toHaveLength(1);
+    for (const sel of [".try", ".integrate", ".inside", ".state", ".next", ".faq", ".start"]) {
+      expect(container.querySelectorAll(`${sel} > .sh h2, ${sel} .sh h2`), sel).toHaveLength(1);
     }
-    expect(container.querySelector(".show .eyebrow")?.textContent).toBe("Pruébalo");
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
   });
 
-  it("keeps the Brigada hook on the home and sends the reader to the page", () => {
+  it("shows evidence next to every claim: a constraint, a request, the shape of its error and an MCP install", () => {
     const { container } = render(<App />);
-    const section = container.querySelector("#brigada")!;
-    expect(section.getAttribute("aria-labelledby")).toBe("brigada-t");
-    expect(screen.getByRole("heading", { level: 2, name: "La Brigada" })).toBeInTheDocument();
-    expect(section.querySelector("ul.tracks")).toBeNull();
-    expect(section.textContent).toContain("docker compose up -d");
-    expect(section.querySelectorAll("a[href='/brigada/']")).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Ver toda la Brigada" })).toHaveAttribute("href", "/brigada/");
-    expect(screen.getByRole("link", { name: "Ver todas las tareas de la Brigada" })).toBeInTheDocument();
+    const code = [...container.querySelectorAll("#integracion pre")].map((p) => p.textContent ?? "");
+    expect(code.join("\n")).toContain("EXCLUDE USING gist");
+    expect(code.join("\n")).toContain("Idempotency-Key");
+    expect(code.join("\n")).toContain("slot_taken");
+    expect(code.join("\n")).toContain("npx -y @opencovers/mcp");
+  });
+
+  it("has no switches that switch nothing and nothing that hides until a scroll", () => {
+    const { container } = render(<App />);
+    expect(container.querySelectorAll("[role='switch']")).toHaveLength(0);
+    expect(container.querySelectorAll(".rv")).toHaveLength(0);
+  });
+
+  it("prints the numbers of the proof strip from status.json and the status from its areas", () => {
+    const { container } = render(<App />);
+    const status = JSON.parse(readFileSync(resolve(process.cwd(), "status.json"), "utf8"));
+    const proof = container.querySelector(".proof")!.textContent!;
+    expect(proof).toContain(`${status.facts.conformancePass}/${status.facts.conformanceTotal}`);
+    expect(proof).toContain(String(status.facts.mcpTools));
+    const state = container.querySelector("#estado")!.textContent!;
+    expect(state).toContain("Funciona");
+    expect(state).toContain("En pruebas");
+    expect(state).toContain("Sin construir");
+    expect(state).toContain("Locales en servicio");
+  });
+
+  it("points the reader to the Brigada page", () => {
+    const { container } = render(<App />);
+    expect(container.querySelector("#brigada a[href='/brigada/']")).not.toBeNull();
   });
 
   it("points every README anchor at a heading the README has", () => {
@@ -78,9 +99,10 @@ describe("public site", () => {
     const { container } = render(<App />);
 
     expect(screen.getByRole("heading", { name: "Hoja de ruta 2027" })).toBeInTheDocument();
-    for (const id of ["features", "motor", "hoja-de-ruta", "faq", "empezar"]) {
+    for (const id of ["prueba", "integracion", "dentro", "estado", "hoja-de-ruta", "faq", "empezar"]) {
       expect(container.querySelector(`#${id}`), id).not.toBeNull();
     }
+    expect(container.querySelectorAll("#faq details")).toHaveLength(faqs.length);
     const roadmap = container.querySelector("#hoja-de-ruta")!;
     expect(roadmap.querySelectorAll("a[href='/hoja-de-ruta/']")).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Ver la hoja de ruta 2027" })).toHaveAttribute("href", "/hoja-de-ruta/");
@@ -125,7 +147,7 @@ describe("hosted demo link", () => {
   });
 
   it("explains the demo in the hero only when the switch is set", async () => {
-    const line = /^La demo te da un restaurante de prueba con datos inventados/;
+    const line = /La demo es un restaurante de prueba con datos inventados/;
     const off = await renderWith("");
     expect(screen.queryByText(line)).toBeNull();
     off.unmount();
@@ -197,17 +219,6 @@ describe("discoverability", () => {
     for (const [, path] of links) {
       expect(existsSync(resolve(process.cwd(), "../..", path)), base + path).toBe(true);
     }
-  });
-});
-
-describe("demo video", () => {
-  it("does not load or start on its own", () => {
-    render(<App />);
-    const video = document.querySelector("video");
-    expect(video).not.toBeNull();
-    expect(video).not.toHaveAttribute("autoplay");
-    expect(video).toHaveAttribute("preload", "none");
-    expect(screen.getByRole("button", { name: "Reproducir vídeo" })).toBeInTheDocument();
   });
 });
 

@@ -1,7 +1,7 @@
 import { REPO, allTasksHref } from "./brigada";
 import { H, HeadingShift, SectionHead, d } from "./chrome";
 import {
-  boardRule, boardWarning, commitments, counters, countersNote, foundingVenues, manifesto, milestones, northStar, notPlanned,
+  longDate, boardRule, boardWarning, commitments, counters, countersNote, foundingVenues, manifesto, milestones, northStar, notPlanned,
   quarters, saturdayGate, saturdayGateIntro, today, todayLegend, updatedAt, whyNotEstablished,
   type CommitmentState, type Gate, type Quarter, type Today,
 } from "./roadmap";
@@ -198,12 +198,6 @@ function SaturdayGate() {
   );
 }
 
-const MONTHS = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-function longDate(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return `${d} de ${MONTHS[m - 1]} de ${y}`;
-}
-
 function TodayRow({ r }: { r: Today }) {
   const cell = (s: string) => (s ? s : "–");
   return (
@@ -349,23 +343,3 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
 }
 
 /* The home shows the same counters as the page, then sends the reader on. */
-export function RoadmapTeaser() {
-  return (
-    <section id="hoja-de-ruta" className="road teaser" aria-labelledby="road-h">
-      <div className="top">
-        <SectionHead id="road-h">Hoja de ruta 2027</SectionHead>
-        <p className="rv" style={d(90)}>{ROAD_LEDE}</p>
-      </div>
-      <div className="manifesto">
-        <p className="star">{northStar}</p>
-      </div>
-      <div className="board">
-        <H n={3}>El cuadro · actualizado el {updatedAt}</H>
-        <Counters />
-      </div>
-      <div className="acts rv">
-        <a className="btn accent" href="/hoja-de-ruta/">Ver la hoja de ruta 2027</a>
-      </div>
-    </section>
-  );
-}

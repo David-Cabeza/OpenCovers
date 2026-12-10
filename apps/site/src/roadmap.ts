@@ -58,6 +58,13 @@ export type Today = { area: string; works: string; preview: string; missing: str
 /** Se cambia en cada actualización mensual del cuadro. */
 export const updatedAt = status.updatedAt;
 
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** "2026-12-09" as "9 de diciembre de 2026". */
+export function longDate(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} de ${MONTHS[m - 1]} de ${y}`;
+}
+
 export const northStar =
   "Que un restaurante dé un servicio completo con un software que puede leer, alojar y abandonar, y que cualquiera pueda comprobar que funciona.";
 
