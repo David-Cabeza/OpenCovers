@@ -19,13 +19,14 @@ import { MobileNav, Sidebar, viewLabel, type ViewId } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
 import { PacingView } from "./pacing/pacing-view";
 import { PreShiftView } from "./preshift/pre-shift-view";
+import { ServiceView } from "./service/service-view";
 import { SetupView } from "./setup/setup-view";
 import { TeamView } from "./team/team-view";
 import { EmptyVenues } from "./venue/empty-venues";
 import { WaitlistView } from "./waitlist/waitlist-view";
 
 /** The screens where service decisions are made. */
-const SERVICE_VIEWS: readonly ViewId[] = ["agenda", "preshift", "floor", "waitlist"];
+const SERVICE_VIEWS: readonly ViewId[] = ["agenda", "service", "preshift", "floor", "waitlist"];
 
 export function Dashboard() {
   const t = useT();
@@ -134,6 +135,7 @@ export function Dashboard() {
               // Keyed by venue, so what was typed on one venue's screen is never saved to another.
               <Fragment key={venueId}>
                 {active === "agenda" && <AgendaView venueId={venueId} />}
+                {active === "service" && <ServiceView venueId={venueId} />}
                 {active === "preshift" && <PreShiftView venueId={venueId} />}
                 {active === "floor" && <FloorView venueId={venueId} />}
                 {active === "availability" && <AvailabilityView venueId={venueId} />}

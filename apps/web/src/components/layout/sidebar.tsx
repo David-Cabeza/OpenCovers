@@ -4,6 +4,7 @@ import {
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   ClipboardListIcon,
+  ConciergeBellIcon,
   GaugeIcon,
   LayoutGridIcon,
   SettingsIcon,
@@ -20,6 +21,7 @@ import { t, useT, type MessageKey } from "@/i18n";
 
 export type ViewId =
   | "agenda"
+  | "service"
   | "floor"
   | "availability"
   | "waitlist"
@@ -35,6 +37,7 @@ const NAV: {
   adminOnly?: boolean;
 }[] = [
   { id: "agenda", labelKey: "layout.nav.agenda", icon: CalendarDaysIcon },
+  { id: "service", labelKey: "layout.nav.service", icon: ConciergeBellIcon },
   { id: "preshift", labelKey: "layout.nav.preshift", icon: ClipboardListIcon },
   { id: "floor", labelKey: "layout.nav.floor", icon: LayoutGridIcon },
   { id: "availability", labelKey: "layout.nav.availability", icon: CalendarClockIcon },

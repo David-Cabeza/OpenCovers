@@ -15,6 +15,7 @@ import pacing from "./pacing";
 import preshift from "./preshift";
 import publicprofile from "./publicprofile";
 import reservation from "./reservation";
+import service from "./service";
 import setup from "./setup";
 import team from "./team";
 import venue from "./venue";
@@ -39,6 +40,7 @@ export const AREAS = {
   preshift,
   publicprofile,
   reservation,
+  service,
   setup,
   team,
   venue,
@@ -62,6 +64,7 @@ const en = {
   ...preshift.en,
   ...publicprofile.en,
   ...reservation.en,
+  ...service.en,
   ...setup.en,
   ...team.en,
   ...venue.en,
@@ -87,6 +90,7 @@ const es: Record<MessageKey, Message> = {
   ...preshift.es,
   ...publicprofile.es,
   ...reservation.es,
+  ...service.es,
   ...setup.es,
   ...team.es,
   ...venue.es,
