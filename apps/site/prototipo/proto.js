@@ -1,3 +1,5 @@
+import data from "../features.json";
+
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Chapter 1: eight seats around the table fill up as the visitor scrolls.
@@ -34,18 +36,60 @@ addEventListener("scroll", () => queued || (queued = true, requestAnimationFrame
 addEventListener("resize", draw);
 draw();
 
-// Demo panel: plays while on screen, stays paused after a manual pause, never starts with reduced motion.
-const video = document.querySelector("video");
-const button = document.querySelector(".toggle");
-let stopped = false;
-const label = () => (button.textContent = video.paused ? "Reproducir" : "Pausar");
-video.addEventListener("play", label);
-video.addEventListener("pause", label);
-button.addEventListener("click", () => {
-  stopped = !video.paused;
-  video.paused ? video.play() : video.pause();
-});
-new IntersectionObserver(([e]) => {
-  if (!e.isIntersecting) video.pause();
-  else if (!stopped && !calm.matches) video.play().catch(() => {});
-}, { threshold: 0.5 }).observe(video);
+// One panel per chapter of features.json: pick a feature, watch it. A finished clip moves on to the next one.
+const make = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children);
+  return n;
+};
+const states = { works: "Funciona", preview: "En pruebas" };
+
+for (const chapter of data.chapters) {
+  const features = data.features.filter((f) => f.chapter === chapter.id);
+  const video = make("video", { muted: true, playsInline: true, preload: "none" });
+  const toggle = make("button", { type: "button", className: "toggle" });
+  let current = 0;
+  let visible = false;
+  let stopped = calm.matches;
+  const play = () => visible && !stopped && video.play().catch(() => {});
+  const items = features.map((f, i) => {
+    const button = make("button", { type: "button" }, make("span", { textContent: f.title }), make("small", { textContent: states[f.state], className: f.state }));
+    button.addEventListener("click", () => (show(i), play()));
+    const detail = make("p", { textContent: f.text });
+    if (f.note) detail.append(make("em", { textContent: f.note }));
+    return { button, detail, li: make("li", {}, button, detail) };
+  });
+  const show = (i) => {
+    current = i;
+    const f = features[i];
+    video.poster = `/features/${f.id}.webp`;
+    video.src = `/features/${f.id}.mp4`;
+    video.setAttribute("aria-label", f.alt);
+    items.forEach((item, n) => {
+      item.button.setAttribute("aria-pressed", String(n === i));
+      item.detail.hidden = n !== i;
+    });
+  };
+  const label = () => (toggle.textContent = video.paused ? "Reproducir" : "Pausar");
+  video.addEventListener("play", label);
+  video.addEventListener("pause", label);
+  video.addEventListener("ended", () => (show((current + 1) % features.length), play()));
+  toggle.addEventListener("click", () => {
+    stopped = !video.paused;
+    video.paused ? video.play() : video.pause();
+  });
+  show(0);
+  label();
+  document.querySelector("#panels").append(
+    make("article", { className: "panel" },
+      make("div", { className: "panel-copy" },
+        make("h3", { textContent: chapter.title }),
+        make("p", { textContent: chapter.text }),
+        make("ul", { className: "features" }, ...items.map((item) => item.li))),
+      make("figure", {}, video, toggle)),
+  );
+  new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    visible ? play() : video.pause();
+  }, { threshold: 0.5 }).observe(video);
+}

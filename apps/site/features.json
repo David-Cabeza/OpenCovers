@@ -1,0 +1,171 @@
+{
+  "areas": {
+    "bookings": {
+      "seen": "d97a37626c"
+    },
+    "tables": {
+      "seen": "32cfe6b596"
+    },
+    "late": {
+      "untold": "Pendiente de grabar: el aviso lo envía una integración y la escena tiene que provocarlo.",
+      "seen": "5c0089b32a"
+    },
+    "guests": {
+      "untold": "No tiene pantalla: se usa por la API.",
+      "seen": "92a91562c3"
+    },
+    "waitlist": {
+      "seen": "fb8d1b6456"
+    },
+    "guest-facing": {
+      "seen": "63e19dd3e5"
+    },
+    "messages": {
+      "untold": "Pendiente: enseñar un email necesita una cuenta de envío de pruebas.",
+      "seen": "b4ea7ae2cc"
+    },
+    "noshow-payments": {
+      "untold": "Solo estados puestos a mano; no hay nada que enseñar todavía.",
+      "seen": "c258c057ab"
+    },
+    "agents": {
+      "untold": "Se cuenta con código en su propio capítulo, aún sin construir.",
+      "seen": "4974442fc5"
+    },
+    "reports": {
+      "seen": "8a8dddde4f"
+    },
+    "multi-venue": {
+      "seen": "c437d1562c"
+    },
+    "privacy": {
+      "untold": "Pendiente de grabar: borrado y plazos en Ajustes.",
+      "seen": "b71318aae5"
+    },
+    "operations": {
+      "untold": "Se cuenta en la documentación de despliegue.",
+      "seen": "703b75ef2b"
+    },
+    "community": {
+      "untold": "Se cuenta en el repositorio.",
+      "seen": "5f6f4677f3"
+    },
+    "venues": {
+      "untold": "No hay ninguno; la web lo dice en el estado.",
+      "seen": "f9f411148c"
+    }
+  },
+  "chapters": [
+    {
+      "id": "booking",
+      "title": "La reserva entra",
+      "text": "Por tu web o por teléfono, queda en el mismo libro."
+    },
+    {
+      "id": "service",
+      "title": "El servicio en marcha",
+      "text": "Quién viene, quién llega sin avisar y quién está esperando."
+    },
+    {
+      "id": "venue",
+      "title": "Tu local, a tu manera",
+      "text": "La sala, el equipo y cuánto te queda por llenar."
+    }
+  ],
+  "features": [
+    {
+      "id": "online-booking",
+      "chapter": "booking",
+      "area": "guest-facing",
+      "state": "preview",
+      "title": "El comensal reserva solo",
+      "text": "Elige día, personas y hora en tu web. La reserva aparece en la agenda con su mesa y la marca «En línea».",
+      "alt": "Un comensal reserva para dos en la página de reservas y la reserva aparece en la agenda de la sala"
+    },
+    {
+      "id": "phone-booking",
+      "chapter": "booking",
+      "area": "bookings",
+      "state": "works",
+      "title": "La del teléfono, en segundos",
+      "text": "Hora, personas y nombre. El motor elige la mesa, o la eliges tú.",
+      "alt": "La sala crea una reserva para cuatro y aparece en la agenda con su mesa"
+    },
+    {
+      "id": "move-booking",
+      "chapter": "booking",
+      "area": "bookings",
+      "state": "works",
+      "title": "Cambiar sin cancelar",
+      "text": "Mueve la reserva a otra fecha, hora o zona desde la agenda. Sigue siendo la misma reserva.",
+      "alt": "Una reserva de las 13:30 se mueve a las 21:45 desde la agenda",
+      "note": "Desde las herramientas MCP todavía no se puede mover."
+    },
+    {
+      "id": "closed-slot",
+      "chapter": "booking",
+      "area": "bookings",
+      "state": "works",
+      "title": "Te dice por qué no hay hueco",
+      "text": "Toca una hora tachada y ves el motivo y las horas libres más cercanas.",
+      "alt": "Al tocar las 21:00, tachadas, aparece el motivo y tres horas libres cercanas",
+      "note": "El motivo todavía sale en inglés."
+    },
+    {
+      "id": "pre-service",
+      "chapter": "service",
+      "area": "tables",
+      "state": "works",
+      "title": "Antes de abrir",
+      "text": "Quién viene, los grupos grandes y las notas de cada mesa, en una vista que también se imprime.",
+      "alt": "La vista previa al servicio, con una nota de cumpleaños y un grupo de seis destacado"
+    },
+    {
+      "id": "walk-in",
+      "chapter": "service",
+      "area": "waitlist",
+      "state": "works",
+      "title": "Alguien entra por la puerta",
+      "text": "Toca una mesa libre en el plano y queda sentado. Esa mesa ya no se ofrece a nadie más.",
+      "alt": "La sala toca una mesa libre del plano y sienta a un cliente sin reserva"
+    },
+    {
+      "id": "waitlist",
+      "chapter": "service",
+      "area": "waitlist",
+      "state": "works",
+      "title": "Lista de espera",
+      "text": "Apuntas a quien espera, ves cuánto lleva y lo sientas desde la lista.",
+      "alt": "La sala apunta a un grupo de tres en la lista de espera y lo sienta",
+      "note": "No avisa al cliente cuando su mesa está lista."
+    },
+    {
+      "id": "room-editor",
+      "chapter": "venue",
+      "area": "tables",
+      "state": "works",
+      "title": "Dibuja tu sala",
+      "text": "Arrastra mesas y elementos hasta que el plano se parezca a tu comedor.",
+      "alt": "Se arrastra una mesa de la terraza a otro punto del plano"
+    },
+    {
+      "id": "team",
+      "chapter": "venue",
+      "area": "multi-venue",
+      "state": "works",
+      "title": "Cada persona, su permiso",
+      "text": "Cada uno entra con su cuenta: lectura, escritura o administrador.",
+      "alt": "Una administradora cambia el permiso de una persona del equipo"
+    },
+    {
+      "id": "pacing",
+      "chapter": "venue",
+      "area": "reports",
+      "state": "works",
+      "title": "Cuánto queda por llenar",
+      "text": "Cubiertos reservados frente a capacidad, franja por franja.",
+      "alt": "Las barras de ocupación por franja de un día y del siguiente",
+      "note": "Es la única vista de informes."
+    }
+  ]
+}
