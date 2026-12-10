@@ -124,6 +124,10 @@ info:
     operator command (C135) add no field. `consentVersion` of `DietaryInput`
     and `Dietary` (C82) is built from `0.13.0`: an engine older than that
     refuses it as an unknown key on a write and returns none on a read.
+    The venue export (ADR-0047, C137 to C140) is specified and not built:
+    `POST /venues/{venueId}/export`, the `VenueExport` document, the
+    audit action `venue_exported` and the per-venue rule `venue_export`.
+    An engine older than it answers the route with `404`.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -2830,6 +2834,91 @@ paths:
                     nullable: true
         default:
           $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/export:
+    post:
+      operationId: venue.export
+      summary: Export everything the venue holds
+      description: |
+        Specified, not built (C137 to C140, ADR-0047). Answers one JSON
+        document, `VenueExport`, with every row the venue holds, read in one
+        consistent snapshot and streamed as it is read. The body is empty or
+        `{}`, and any field fails with `invalid_request`. With a session
+        cookie the request needs a trusted `Origin` and `application/json`,
+        as every staff write does. It takes no `Idempotency-Key`: a repeat
+        is a new export and writes a new audit entry.
+
+        Only the staff session of a venue `admin` may call it. An API key of
+        every role fails with `forbidden`, an `admin` key and a key granted
+        every venue (`*`) included. A `read` or `write` session fails with
+        `forbidden`, and a caller outside the venue with `venue_not_found`.
+        No MCP tool exports.
+
+        Before the snapshot opens, the engine commits one membership audit
+        entry with the action `venue_exported` and the caller as
+        `actorUserId`, so the export holds its own entry. A refusal writes
+        no entry.
+
+        Bounds: one export of a venue at a time, and `EXPORT_CONCURRENCY`
+        (2 unless set) on the instance; beyond either the call fails with
+        `503` `venue_busy` and `Retry-After`, and writes nothing. At most 10
+        exports per venue in 24 hours (rule `venue_export`), counted only
+        for calls that passed the role checks; beyond it `429`
+        `rate_limited`. The snapshot lasts at most 10 minutes, and a client
+        that reads nothing for 60 seconds is dropped. Then the stream stops
+        before `counts` and `complete`, so the document is not valid JSON
+        and no reader takes it for a whole export.
+
+        Left out: secrets (API keys and their hashes, webhook secrets, the
+        Resend key, invitation and link tokens, sessions, OAuth rows), the
+        blocklist's keyed hash, and sealed data, which only the operator
+        command of C135 opens. `blocked` gives only how many sealed rows
+        exist and until when. `dietary` is in, and `containsHealthData`
+        says so.
+
+        The answer sends `Cache-Control: no-store`,
+        `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
+        default-src 'none'; sandbox` and `Content-Disposition: attachment;
+        filename="opencovers-{venueId}-{YYYYMMDD}T{HHMMSS}Z.json"`, the
+        snapshot time in UTC. The hosted demo exports as any instance does.
+        See docs/adr/0047-a-venue-exports-everything-it-holds.md.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NoFields" }
+      responses:
+        "200":
+          description: The venue's data, as one JSON document.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VenueExport" }
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: |
+            `venue_busy`: another export of this venue is running, or the
+            instance runs as many exports as it allows. Nothing was written.
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C137, C138, C139, C140]
+        adr: docs/adr/0047-a-venue-exports-everything-it-holds.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/blocklist:
     get:
@@ -5628,7 +5717,12 @@ components:
               guest_unblocked,
               retention_changed,
               email_identity_confirmed,
+              venue_exported,
             ]
+          description: |
+            `venue_exported` is planned (ADR-0047, C138): an admin's export
+            of the venue, with `actorUserId` and every other field null. No
+            engine writes it yet.
         actorUserId: { type: string, nullable: true }
         targetUserId:
           type: string
@@ -6549,6 +6643,126 @@ components:
             The key itself, not its hash. Not held to the length rule of
             `NewKey`, so a key stored before that rule can be revoked.
           example: oc_example_not_a_real_key
+
+    VenueExport:
+      type: object
+      description: |
+        Specified, not built (C137, ADR-0047). The document
+        `POST /venues/{venueId}/export` answers. Each section holds the rows
+        of one table of the venue, with the columns ADR-0047 lists in its
+        table "Every table", keyed by their camelCase names. `venue_id` is
+        in no section: the document names its venue once. A timestamp is
+        ISO 8601 in UTC, a date is `YYYY-MM-DD`, a stored JSON value is
+        JSON, and an absent value is `null`, never a missing key. A reader
+        ignores keys it does not know: a new section or key keeps
+        `formatVersion`, and removing, renaming or changing the meaning of a
+        key raises it. The keys come in the order listed, and `counts` and
+        `complete` come last, so a stream cut short is not valid JSON.
+      required:
+        [
+          format, formatVersion, contractVersion, venueId, exportedAt, exportedBy,
+          auditEntryId, containsHealthData, venue, onlineBooking, logo, services,
+          tables, floorItems, members, invitations, apiKeys, webhooks, guests,
+          guestAudit, reservations, tableAllocations, waitlist, blocklist,
+          tombstones, sentEmails, audit, events, blocked, counts, complete,
+        ]
+      properties:
+        format: { type: string, enum: [opencovers-venue-export] }
+        formatVersion: { type: integer, minimum: 1, example: 1 }
+        contractVersion: { type: string, description: "`info.version` of the engine that wrote the file." }
+        venueId: { type: string }
+        exportedAt: { type: string, format: date-time, description: When the snapshot was taken. }
+        exportedBy: { type: string, description: The account id of the admin who asked. }
+        auditEntryId: { type: string, description: "The `id` of this export's `venue_exported` entry, which `audit` holds." }
+        containsHealthData:
+          type: boolean
+          description: True when at least one reservation in the file has a `dietary` value (ADR-0027).
+        venue:
+          type: object
+          description: |
+            The `venues` row: name, time zone, `enabled`, notice address,
+            the email choice and its last confirmation, `fromEmail`, the
+            booking rules, `retentionDays`, `blockingYears`, turn times,
+            blocked dates, the day change time and the public profile
+            fields. Never `resendApiKey`.
+        onlineBooking:
+          type: object
+          nullable: true
+          description: The `venue_online_booking` row, `bookingKey` included. Null when the venue never saved one.
+        logo:
+          type: object
+          nullable: true
+          description: |
+            The `venue_logos` row with its stored bytes in `data`, base64.
+            Null when the venue never uploaded a logo. After a removal the
+            image fields and `data` are null and `version` stays.
+        services: { type: array, items: { type: object } }
+        tables: { type: array, items: { type: object } }
+        floorItems: { type: array, items: { type: object } }
+        members:
+          type: array
+          description: "`userId`, `name`, `email` and `role` of each member, as `GET /members` returns them. Never another venue's membership."
+          items: { type: object }
+        invitations:
+          type: array
+          description: Every invitation row of the venue, without its token hash.
+          items: { type: object }
+        apiKeys:
+          type: array
+          description: |
+            The keys granted this venue by name: `keyId` (the reference
+            events carry in `actor`), `principal`, `role`, `createdBy` and
+            `grantedBy`. Never the key or its hash. A key granted only `*`
+            is not listed.
+          items: { type: object }
+        webhooks:
+          type: array
+          description: Every endpoint of the venue, without its secret.
+          items: { type: object }
+        guests: { type: array, items: { type: object } }
+        guestAudit:
+          type: array
+          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge.
+          items: { type: object }
+        reservations:
+          type: array
+          description: Every reservation row, `dietary` included, an erased one as erasure left it.
+          items: { type: object }
+        tableAllocations: { type: array, items: { type: object } }
+        waitlist: { type: array, items: { type: object } }
+        blocklist:
+          type: array
+          description: Each entry as the blocklist read returns it. Never the keyed hash of the contact.
+          items: { type: object }
+        tombstones:
+          type: array
+          description: "`reservationId`, `hash` (the SHA-256 of the reservation id) and `createdAt`."
+          items: { type: object }
+        sentEmails: { type: array, items: { type: object } }
+        audit:
+          type: array
+          items: { $ref: "#/components/schemas/MembershipAuditEntry" }
+        events:
+          type: array
+          description: The venue's retained events, oldest first, `id` being the venue's own number (C128).
+          items: { type: object }
+        blocked:
+          type: object
+          required: [rows, lastDestroyAfter]
+          description: What the sealed store holds for the venue, with no value (ADR-0045).
+          properties:
+            rows: { type: integer, minimum: 0 }
+            lastDestroyAfter: { type: string, format: date-time, nullable: true }
+        counts:
+          type: object
+          description: The number of rows in each array section, by its key.
+          additionalProperties: { type: integer, minimum: 0 }
+        complete: { type: boolean, enum: [true] }
+      x-planned:
+        cases: [C137, C139]
+        adr: docs/adr/0047-a-venue-exports-everything-it-holds.md
+        description: |
+          Not built. No engine writes this document yet.
 
     ErasureResult:
       type: object
