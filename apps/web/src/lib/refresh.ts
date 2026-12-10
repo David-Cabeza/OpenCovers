@@ -1,6 +1,6 @@
 import type { Query } from "@tanstack/react-query";
 
-/** How often a service screen left open asks again. Reads under `/v1/venues` are not rate limited. */
+/** How often a service screen left open asks again. The agenda is not rate limited (C28). */
 export const REFRESH_MS = 30_000;
 
 /**

@@ -7,8 +7,8 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
 - Webhook delivery keeps 2 of its 8 lanes for endpoints that are not slow. Before this, slow endpoints in a few venues could take every lane and add seconds to every other venue's deliveries. An endpoint is slow when its last visit with something to send took more than 3 seconds; the mark lives in the API process and a quick visit clears it. No migration, no new setting, and the contract version stays `0.13.0`.
-
 - An OAuth grant now ends 90 days after the person approved it, as ADR-0014 says. Before this, each rotation of a refresh token gave it 30 more days, so an agent that refreshed stayed connected for ever. No contract change and no migration. This applies only while `MCP_REMOTE` is `experimental`.
+- Four staff reads are now rate limited per account or API key and venue (C28): `availability` with `availability/explain` (`RATE_LIMIT_STAFF_AVAILABILITY`), and `reservations` with `reservations/search` (`RATE_LIMIT_STAFF_SEARCH`), 120 a minute each by default. Over the limit they answer `429` with `rate_limited` and `Retry-After`. Limits are on by default only with `NODE_ENV=production`. No migration, and the contract version stays `0.13.0`.
 
 ## 0.3.0 - engine and apps
 
