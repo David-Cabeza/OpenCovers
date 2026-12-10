@@ -181,3 +181,7 @@ A security review showed two ways to reset or spend a budget at no cost. One sha
 ## Amendment 2026-11-19: public days
 
 `GET /v1/public/{bookingKey}/days` ([ADR-0021](0021-widget-day-status-zones-waitlist.md)) adds a rule, `public_days`, per client address, 60 per 15 minutes by default (`RATE_LIMIT_PUBLIC_DAYS`), counted on top of `public_read` like the other two-rule requests (C52). Built in ADR-0021 stage 2.
+
+## Amendment 2026-12-10: staff reads
+
+A security pass found that an authorized caller could repeat the costliest staff reads without bound. The decision above limits only writes under `/api/auth`, sign-up, invitation redemption and venue creation. It now also limits four reads: `availability` and `availability/explain` share `staff_availability`, and `reservations` and `reservations/search` share `staff_search`, 120 a minute each. The subject is the principal and the venue, not the address, because a restaurant's staff share one. The route charges them after the caller is authorized, so an anonymous flood spends nothing. The agenda and the other reads stay unlimited: the staff app polls the agenda every 30 seconds, and it reads one night.

@@ -6,6 +6,8 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+- Four staff reads are now rate limited per account or API key and venue (C28): `availability` with `availability/explain` (`RATE_LIMIT_STAFF_AVAILABILITY`), and `reservations` with `reservations/search` (`RATE_LIMIT_STAFF_SEARCH`), 120 a minute each by default. Over the limit they answer `429` with `rate_limited` and `Retry-After`. Limits are on by default only with `NODE_ENV=production`. No migration, and the contract version stays `0.13.0`.
+
 ## 0.3.0 - engine and apps
 
 Tag `v0.3.0`, 2026-12-10. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.2.0` of 2026-12-06. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release.

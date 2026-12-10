@@ -24,6 +24,8 @@ export const RULE_NAMES = [
   "oauth_token",
   "logo_write",
   "logo_read",
+  "staff_availability",
+  "staff_search",
 ] as const;
 export type RuleName = (typeof RULE_NAMES)[number];
 
@@ -63,6 +65,10 @@ export const DEFAULT_RULES: Rules = {
   // ADR-0042, C120: the public logo, per address. Mail image proxies (Gmail, Apple Mail) fetch for many recipients from
   // few addresses, so it is ten times `public_read`. Each read is one indexed row of at most 200 KB.
   logo_read: { max: 3000, windowMs: 15 * 60_000 },
+  // The staff reads that cost the most, per principal and venue, so one key in a loop cannot hold the process. Charged
+  // by the route (`routeRule`) once the caller is known.
+  staff_availability: { max: 120, windowMs: 60_000 },
+  staff_search: { max: 120, windowMs: 60_000 },
 };
 
 export interface RateLimitConfig {
@@ -98,6 +104,8 @@ const RULE_ENV: Record<RuleName, string> = {
   oauth_token: "RATE_LIMIT_OAUTH_TOKEN",
   logo_write: "RATE_LIMIT_LOGO_WRITE",
   logo_read: "RATE_LIMIT_LOGO_READ",
+  staff_availability: "RATE_LIMIT_STAFF_AVAILABILITY",
+  staff_search: "RATE_LIMIT_STAFF_SEARCH",
 };
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
