@@ -1,5 +1,6 @@
 import data from "../features.json";
 import status from "../status.json";
+import { faqs } from "../src/App";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -100,11 +101,14 @@ for (const chapter of data.chapters) {
   show(0);
   label();
   document.querySelector("#panels").append(
-    make("article", { className: "panel" },
+    make("article", { className: "panel", id: chapter.id },
       make("div", { className: "panel-copy" },
         make("h3", { textContent: chapter.title }),
         make("p", { textContent: chapter.text }),
-        make("ul", { className: "features" }, ...items.map((item) => item.li))),
+        make("ul", { className: "features" }, ...items.map((item) => item.li)),
+        chapter.id === "agents"
+          ? make("a", { className: "big", href: "https://github.com/David-Cabeza/OpenCovers/tree/main/apps/mcp#readme", textContent: "Conectar mi agente" })
+          : make("a", { className: "big", href: "https://demo.opencovers.dev", textContent: "Probarlo en la demo" })),
       make("figure", {}, video, code, toggle)),
   );
   new IntersectionObserver(([e]) => {
@@ -128,3 +132,7 @@ for (const [title, list] of columns) {
   );
 }
 document.querySelector("#updated").textContent = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeZone: "UTC" }).format(new Date(status.updatedAt));
+
+for (const f of faqs) {
+  document.querySelector("#faq").append(make("details", {}, make("summary", { textContent: f.q }), make("p", { textContent: f.a })));
+}

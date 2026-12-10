@@ -11,6 +11,8 @@
 <body>
 <header class="bar">
   <a href="/" class="brand"><img src="/mark.svg" alt="" width="28" height="28">OpenCovers</a>
+  <nav class="links" aria-label="Secciones"><a href="#cloud">OpenCovers Cloud</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/brigada/">La Brigada</a><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">Contrato</a><a href="https://github.com/David-Cabeza/OpenCovers">GitHub</a></nav>
+  <details class="menu"><summary>Menú</summary><nav aria-label="Secciones"><a href="#cloud">OpenCovers Cloud</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/brigada/">La Brigada</a><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">Contrato</a><a href="https://github.com/David-Cabeza/OpenCovers">GitHub</a></nav></details>
   <a class="btn" href="https://demo.opencovers.dev">Probar la demo</a>
 </header>
 
@@ -22,6 +24,7 @@
       <h1>Tu libro de reservas es tuyo</h1>
       <p>Un motor de reservas para restaurantes, con el código abierto. Lo lees, lo alojas y, si quieres irte, te lo llevas.</p>
       <p class="small">Pre-alfa: ningún restaurante lo usa todavía.</p>
+      <p class="acts left"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="#de-h">Ver cómo funciona</a></p>
     </div>
     <svg class="table" viewBox="0 0 600 600" role="img" aria-label="Una mesa redonda que se va llenando de comensales"></svg>
   </div>
@@ -52,11 +55,13 @@
       <p>Cuando un hueco aparece cerrado o una mesa sale dos veces, nadie te enseña la regla.</p>
     </li>
   </ol>
+  <p class="acts"><a class="big dark" href="#de-h">Cómo lo resolvemos</a></p>
 </section>
 
 <!-- 3. La frase -->
 <section class="ch ch-line">
-  <p>La misma mesa no se reserva dos veces. Lo impide la base de datos.</p>
+  <p class="claim">La misma mesa no se reserva dos veces. Lo impide la base de datos.</p>
+  <p class="acts"><a class="big" href="#agents">Mira cómo se lo niega a un agente</a></p>
 </section>
 
 <!-- 4. Un panel por capítulo, generado desde features.json -->
@@ -78,7 +83,7 @@
     <li class="t-warm">
       <h3>Si tienes un restaurante</h3>
       <p>Hoy puedes probar la demo con un restaurante inventado. OpenCovers Cloud, para que no tengas que instalar nada, todavía no está abierto.</p>
-      <a href="/restaurantes/">OpenCovers Cloud</a>
+      <a href="#cloud">OpenCovers Cloud</a>
     </li>
     <li class="t-ink">
       <h3>Si quieres ayudar</h3>
@@ -86,6 +91,24 @@
       <a href="/brigada/">La Brigada</a>
     </li>
   </ul>
+</section>
+
+<!-- OpenCovers Cloud -->
+<section class="ch ch-cloud" id="cloud" aria-labelledby="cl-title">
+  <div class="cloud">
+    <div>
+      <h2 id="cl-title">OpenCovers Cloud</h2>
+      <p>El mismo motor, operado por nosotros. Tú atiendes la sala; nosotros lo hacemos funcionar.</p>
+      <p class="small">Todavía no está abierto. Buscamos hasta tres restaurantes que quieran ser los primeros, con precio de fundador o sin coste a cambio de participar.</p>
+      <p class="acts left"><a class="big dark" href="/restaurantes/#como-se-entra">Quiero ser local fundador</a><a class="big line" href="/restaurantes/">Qué incluye y qué falta</a></p>
+    </div>
+    <ul>
+      <li><b>Una instancia propia</b>, solo para tu local.</li>
+      <li><b>Alta asistida</b>, carga inicial y formación de sala.</li>
+      <li><b>Copias cifradas cada 4 horas</b>, actualizaciones y vigilancia a nuestro cargo.</li>
+      <li><b>Si te vas</b>, puedes instalar tú esa misma versión, y es gratis.</li>
+    </ul>
+  </div>
 </section>
 
 <!-- 6. Dónde estamos, desde status.json -->
@@ -96,6 +119,12 @@
   <p><a href="/hoja-de-ruta/#donde-estamos-hoy">El detalle de cada área y la hoja de ruta</a></p>
 </section>
 
+<!-- Preguntas -->
+<section class="ch ch-faq" aria-labelledby="fq-h">
+  <h2 id="fq-h">Preguntas</h2>
+  <div id="faq"></div>
+</section>
+
 <!-- 7. Cierre -->
 <section class="ch ch-close" aria-labelledby="cl-h">
   <h2 id="cl-h">Pruébalo. Es tuyo.</h2>
@@ -104,7 +133,7 @@
   <pre tabindex="0" aria-label="Instalar el servidor MCP"><code>npx -y @opencovers/mcp</code></pre>
   <p class="small">Necesita una clave de tu restaurante en OPENCOVERS_API_KEY. Apache-2.0.</p>
 </section>
-<footer class="foot"><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/en/">English</a><a href="/privacidad.html">Privacidad</a><a href="/condiciones.html">Condiciones</a></footer>
+<footer class="foot"><a href="https://github.com/David-Cabeza/OpenCovers">Repositorio</a><a href="/restaurantes/">OpenCovers Cloud</a><a href="/brigada/">La Brigada</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/en/">English</a><a href="/privacidad.html">Privacidad</a><a href="/condiciones.html">Condiciones</a></footer>
 </main>
 <script type="module" src="./proto.js"></script>
 </body>

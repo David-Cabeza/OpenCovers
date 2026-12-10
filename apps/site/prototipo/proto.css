@@ -1,7 +1,7 @@
 :root { --paper: #f7f7f5; --ink: #000; --green: #0e7c5a; --warm: #fed878; --m: clamp(20px, 4vw, 64px); --display: "League Spartan", Arial, sans-serif; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--paper); color: var(--ink); font: 1.125rem/1.5 "Figtree", system-ui, sans-serif; }
-h1, h2, h3, .ch-line p { font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; line-height: 0.98; text-wrap: balance; }
+h1, h2, h3, .ch-line .claim { font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; line-height: 0.98; text-wrap: balance; }
 h1 { font-size: clamp(3rem, 7.5vw, 7.5rem); }
 h2 { font-size: clamp(2.25rem, 5vw, 5rem); }
 h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
@@ -36,8 +36,8 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .stack .paper { fill: var(--paper); }
 .stack .q { font: 700 76px var(--display); fill: var(--paper); }
 
-.ch-line { background: var(--ink); color: #fff; min-height: 100vh; display: grid; place-items: center; padding: 0 var(--m); }
-.ch-line p { font-size: clamp(2.5rem, 6.5vw, 6.5rem); max-width: 17ch; text-align: center; }
+.ch-line { background: var(--ink); color: #fff; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 40px; scroll-margin-top: 80px; padding: 0 var(--m); }
+.ch-line .claim { font-size: clamp(2.5rem, 6.5vw, 6.5rem); max-width: 17ch; text-align: center; }
 
 .ch-demo { padding: 14vh var(--m); }
 .ch-demo h2 { margin-bottom: 8vh; }
@@ -62,8 +62,8 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .session code { font: 0.875rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
 .panel video[hidden], .session[hidden], .toggle[hidden] { display: none; }
 .ch-demo > .small { margin-top: 20px; }
-.ch-who, .ch-state { padding: 14vh var(--m); }
-.ch-who h2, .ch-state h2 { margin-bottom: 6vh; }
+.ch-who, .ch-state, .ch-faq, .ch-cloud { padding: 14vh var(--m); }
+.ch-who h2, .ch-state h2, .ch-faq h2 { margin-bottom: 6vh; }
 .who { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 .who li { display: flex; flex-direction: column; gap: 16px; border-radius: 32px; padding: clamp(24px, 3vw, 40px); min-height: 340px; }
 .who a { margin-top: auto; align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; color: inherit; font-weight: 600; }
@@ -101,4 +101,29 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
   .ch-hero .pin { position: static; min-height: 100vh; height: auto; }
   .stack { gap: 24px; }
   .stack li { position: static; rotate: none; min-height: 0; }
+}
+
+.panel, [id] { scroll-margin-top: 88px; }
+.links { display: flex; gap: clamp(12px, 2vw, 28px); }
+.links a, .menu a { color: var(--ink); text-decoration: none; font-size: 0.9375rem; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.menu { display: none; }
+.menu summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.9375rem; list-style: none; }
+.menu nav { position: absolute; top: calc(100% + 8px); left: 0; right: 0; display: grid; background: var(--paper); border-radius: 24px; padding: 12px 24px; border: 2px solid var(--ink); }
+.acts.left { justify-content: flex-start; margin-top: 28px; }
+.ch-hero .acts { max-width: none; }
+.big.dark { background: var(--ink); color: #fff; }
+.big.line { background: none; color: var(--ink); border: 2px solid var(--ink); }
+.panel-copy > .big { justify-self: start; margin-top: 8px; }
+.cloud { background: var(--warm); border-radius: 32px; padding: clamp(24px, 4vw, 64px); display: grid; grid-template-columns: 7fr 5fr; gap: var(--m); align-items: center; }
+.cloud h2 { margin-bottom: 20px; }
+.cloud > div > p { max-width: 44ch; margin-bottom: 14px; }
+.cloud ul { list-style: none; }
+.cloud li { border-top: 2px solid var(--ink); padding: 16px 0; }
+.ch-faq details { border-top: 2px solid var(--ink); max-width: 800px; }
+.ch-faq summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.ch-faq details p { padding-bottom: 20px; }
+@media (max-width: 1000px) {
+  .links { display: none; }
+  .menu { display: block; margin-left: auto; margin-right: 12px; }
+  .cloud { grid-template-columns: 1fr; }
 }
