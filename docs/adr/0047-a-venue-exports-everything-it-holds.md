@@ -1,10 +1,10 @@
 # ADR-0047: A venue exports everything it holds
 
-- Status: Proposed
+- Status: Accepted (the owner's answers are under [Answers](#answers-of-the-owner))
 - Date: 2026-12-10
 - Deciders: David Cabeza (owner)
 
-Nothing in this record is built. It specifies the export of [issue #692](https://github.com/David-Cabeza/OpenCovers/issues/692) for the owner to approve before any code. The contract entry is `x-planned` and its cases, C137 to C140, are GAP in [conformance-status.md](../contract/conformance-status.md).
+This record changes the contract and the docs only: it specifies the export of [issue #692](https://github.com/David-Cabeza/OpenCovers/issues/692), which the owner approved on 2026-12-10. No code builds it yet. The contract entry is `x-planned` and its cases, C137 to C140, are GAP in [conformance-status.md](../contract/conformance-status.md) until step 2 of the [rollout](#rollout), which also rewrites this paragraph.
 
 ## Context
 
@@ -186,6 +186,10 @@ The building step adds one source of truth, `EXPORT_PLAN` in `apps/api/src/lib/e
 2. **Database.** After the migrations, `information_schema.columns` of the `public` schema of `opencovers_test` lists the same tables and columns as `schema.ts`. A migration that adds a column the schema file does not declare fails here.
 3. **Behaviour.** A fixture fills every exported table for two venues, A and B, with a sentinel string in every text column, and the test checks that it wrote at least one row to every exported table, so a newly exported table without a fixture fails. The export of A holds every exported column of every section, none of B's sentinels, and none of the secrets the fixture wrote: an API key and its hash, a webhook secret, a Resend key, invitation and link tokens and their hashes, a session token, an OAuth token, and the sealed bytes of a blocked row.
 
+### The operator command
+
+`pnpm --filter @opencovers/api venue:export -- --venue VENUE_ID --reason "REFERENCE"` writes the same document, from the same function and `EXPORT_PLAN`, to standard output. It exits non-zero with nothing written when the venue or the reason is missing or the venue is unknown. It writes the `venue_exported` audit entry with `actorUserId` null, which in this action means the operator, so the venue sees that its data was taken. The reason is written to the operator's log line with the venue id and the entry id: the audit log holds ids and counts, never free text. The rate limit and the concurrency bounds of the route do not apply to it, since it runs outside the API process. The snapshot and statement time limits do.
+
 ### The audit entry
 
 `membership_audit` gains the action `venue_exported`, with `actorUserId` the admin who asked and every other field null. Its shape needs no new column: who and when is the record. The check constraint `membership_audit_action` lists the actions, so the building step changes it through `pnpm db:generate`: one migration that drops the check and adds it with the new value. No data moves. The `MembershipAuditEntry` union in `apps/api/src/lib/membership-audit.ts` and the `action` enum of the contract gain the value. The entry is kept and pruned like every audit entry.
@@ -226,7 +230,7 @@ When a venue leaves a hosted instance, the operator delivers two JSON files: thi
 Each step is one pull request on `main`.
 
 1. This record, the contract entry and C137 to C140. No code, no migration.
-2. The engine: the migration of the audit action, `EXPORT_PLAN` and its test, the route, the rate rule, the concurrency bounds and their startup check, the snapshot and the stream, the log line, the `venue_busy` and `rate_limited` lines of `docs/contract/errors.md`, the contract at `0.14.0`, and C137 to C140 PASS. The pull request states the measured time and size of a seeded venue of 40,000 reservations.
+2. The engine: the operator command `venue:export` (see [The operator command](#the-operator-command)), the migration of the audit action, `EXPORT_PLAN` and its test, the route, the rate rule, the concurrency bounds and their startup check, the snapshot and the stream, the log line, the `venue_busy` and `rate_limited` lines of `docs/contract/errors.md`, the contract at `0.14.0`, and C137 to C140 PASS. The pull request states the measured time and size of a seeded venue of 40,000 reservations.
 3. The staff app: an Export card in Settings for admins, with the health-data step, and the site and legal texts. Owned by the sessions that own those files.
 
 ## Consequences
@@ -246,11 +250,13 @@ We accept that an `admin` key cannot export, and that an agent must page through
 - **Letting `GET` do it.** A cross-site page could start an export through the admin's cookie and spend the venue's budget.
 - **Including the operator's access log of sealed data.** ADR-0045 keeps it for the operator. See the open questions.
 
-## Open questions for the owner
+## Answers of the owner
 
-1. **Health data switch.** Should the request take an option to leave `dietary` out, for an admin who wants to hand the file to someone who should not see health data? This record says no.
-2. **Keys.** Should an `admin` key granted the venue by name also export, for backups run by an integration? This record says no.
-3. **Operator command now.** Should the building step also add `pnpm --filter @opencovers/api venue:export --venue … --reason …` for the operator, so that clause 13 can be met when the venue's admins have lost access, before a venue removal exists?
-4. **The sealed-data access log.** Should a venue see in its export when the operator opened its sealed data (`blocked_data_access`: date, reason reference, row count, no value)? It is the venue's controller duty to know. ADR-0045 chose the operator.
-5. **The bounds.** 10 exports per venue a day, 2 at a time per instance and 10 minutes per export are estimates. The building step's measurement may change them.
-6. **The idempotency reading.** This record reads the design rule "every write carries an idempotency key" as about writes of the venue's data, and treats the export's audit entry like a log line. The owner confirms or overrides that reading.
+Answered on 2026-12-10.
+
+1. **Health data switch.** None. The request has no option to leave `dietary` out.
+2. **Keys.** No API key exports, an `admin` key included.
+3. **Operator command.** Yes. The building step also adds `pnpm --filter @opencovers/api venue:export -- --venue VENUE_ID --reason "REFERENCE"`, so that clause 13 can be met when the venue's admins have lost access.
+4. **The sealed-data access log.** `blocked_data_access` stays out of the file.
+5. **The bounds.** Accepted as proposed, to be revisited with the building step's measurement.
+6. **Idempotency.** Confirmed: the export takes no `Idempotency-Key`.
