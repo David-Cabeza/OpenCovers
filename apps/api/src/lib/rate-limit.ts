@@ -26,6 +26,7 @@ export const RULE_NAMES = [
   "logo_read",
   "staff_availability",
   "staff_search",
+  "venue_export",
 ] as const;
 export type RuleName = (typeof RULE_NAMES)[number];
 
@@ -69,6 +70,9 @@ export const DEFAULT_RULES: Rules = {
   // by the route (`routeRule`) once the caller is known.
   staff_availability: { max: 120, windowMs: 60_000 },
   staff_search: { max: 120, windowMs: 60_000 },
+  // ADR-0047, C140: a venue exports at most 10 times a day. Charged by the route once the caller is the venue admin's
+  // staff session, as `logo_write` is.
+  venue_export: { max: 10, windowMs: 24 * 3_600_000 },
 };
 
 export interface RateLimitConfig {
@@ -106,6 +110,7 @@ const RULE_ENV: Record<RuleName, string> = {
   logo_read: "RATE_LIMIT_LOGO_READ",
   staff_availability: "RATE_LIMIT_STAFF_AVAILABILITY",
   staff_search: "RATE_LIMIT_STAFF_SEARCH",
+  venue_export: "RATE_LIMIT_VENUE_EXPORT",
 };
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000 } as const;
@@ -121,6 +126,8 @@ const REFUNDED_ON: Partial<Record<RuleName, ReadonlySet<number>>> = {
   magic_link: new Set([400, 403, 404, 429]),
   magic_link_day: new Set([400, 403, 404, 429]),
   magic_link_ip: new Set([400, 403, 404, 429]),
+  // An export refused as busy wrote and sent nothing.
+  venue_export: new Set([503]),
 };
 const MAGIC_LINK_RULES: RuleName[] = ["auth", "magic_link", "magic_link_day", "magic_link_ip"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

@@ -250,6 +250,18 @@ oc exec -T api pnpm -s blocked:export -- --key-file - --venue VENUE_ID --reason 
 
 The key goes through standard input into the command's memory and is never written on the server. `--key-file PATH` reads a file instead, on a machine that reaches the database with `DATABASE_URL`. `--subject ID` narrows the export to one reservation, guest, waitlist entry or blocklist entry id. The command writes the opened rows as JSON to standard output and counts, kinds and ids to standard error. Each run that opens a row writes one row in `blocked_data_access` with the venue, the reason, the subject filter, the number of rows and the time, and no value. A run without a venue or a reason, or with a key that opens nothing, fails and records nothing. A row sealed with another key is named and skipped. `export.json` holds the guest values: hand it over by a protected channel and delete your copy.
 
+## Venue export
+
+A venue admin takes everything the venue holds with `POST /v1/venues/{venueId}/export` from the staff app ([ADR-0047](adr/0047-a-venue-exports-everything-it-holds.md)). The operator runs the same export when the venue's admins have lost access, or when a venue leaves a hosted instance (processor agreement, clause 13):
+
+```sh
+oc exec -T api pnpm -s venue:export -- --venue VENUE_ID --reason "REQUEST REFERENCE" > venue-export.json
+```
+
+It writes one JSON document to standard output, the same one the route answers, and one line to standard error with the venue id, the audit entry id, `complete` or `cut` and its cause, the rows of each section, the duration and the reason. The reason is the reference of the request the export answers, up to 500 characters, and it goes only to that line: write it down with the date in the venue's register. The venue sees the export in its audit log as `venue_exported` with no actor. A run without `--venue` or `--reason` exits 2 and an unknown venue exits 1, both with nothing written. The exit code is 0 only when the document is complete. A cut run (10 minutes of snapshot, or 30 seconds for one page query) exits 1, and its output is not valid JSON: run it again. The route's rate limit and concurrency bounds do not apply to the command.
+
+`venue-export.json` holds every guest's data, allergies and diets included, and the team's emails. Hand it over by a protected channel and delete your copy. It does not hold sealed values: when a venue leaves, deliver this file and the output of `blocked:export` ([Open sealed data](#open-sealed-data)) together.
+
 ## Updates
 
 On an instance that serves real guests, update with `scripts/update.sh` to a release tag, not with `git pull`. It refuses a dirty tree, runs `scripts/backup.sh` first and stops if there is no valid backup, checks out the tag, rebuilds, and waits for `/health`. See [Updating a pinned instance](deploy.md#updating-a-pinned-instance) for the rollback, which restores the backup into a new database when a migration was applied. The manual way, for a machine that has no backup setup yet:

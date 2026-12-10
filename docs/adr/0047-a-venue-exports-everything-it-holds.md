@@ -4,7 +4,7 @@
 - Date: 2026-12-10
 - Deciders: David Cabeza (owner)
 
-This record changes the contract and the docs only: it specifies the export of [issue #692](https://github.com/David-Cabeza/OpenCovers/issues/692), which the owner approved on 2026-12-10. No code builds it yet. The contract entry is `x-planned` and its cases, C137 to C140, are GAP in [conformance-status.md](../contract/conformance-status.md) until step 2 of the [rollout](#rollout), which also rewrites this paragraph.
+This record specifies the export of [issue #692](https://github.com/David-Cabeza/OpenCovers/issues/692), which the owner approved on 2026-12-10. Step 2 of the [rollout](#rollout) built it in the engine: the route, `EXPORT_PLAN` in `apps/api/src/lib/export.ts` and its test, the bounds, the operator command `venue:export` and migration `0067_venue_exported_audit`, with the contract at `0.14.0` and C137 to C140 PASS in [conformance-status.md](../contract/conformance-status.md). Step 3, the Export card of the staff app, is not built. What step 2 did differently from the text below is under [Notes from the building step](#notes-from-the-building-step).
 
 ## Context
 
@@ -249,6 +249,19 @@ We accept that an `admin` key cannot export, and that an agent must page through
 - **An export per section** (only reservations, only guests). Several files from several moments, and the audit trail would not show what left together. A later filter can be added without changing this format.
 - **Letting `GET` do it.** A cross-site page could start an export through the admin's cookie and spend the venue's budget.
 - **Including the operator's access log of sealed data.** ADR-0045 keeps it for the operator. See the open questions.
+
+## Notes from the building step
+
+Step 2 kept the decisions above. Where the text left a detail open, or the code needed a small change, it did this:
+
+- **`exportedBy` is null for the operator's command**, as `actorUserId` of its audit entry is. The contract marks it nullable.
+- **A plan entry carries `decision`**: `exported` with `section`, `columns` and `omit`, or `excluded` or `notVenueData` with `reason`. The fields are the ones this record names.
+- **`venue_id` is omitted in every exported table**, with its reason in `omit`, as "The file" says. `venues.id` stays: it is the row's own id. The `user` row's `id` is omitted because the member's `userId` already holds it.
+- **A busy refusal gives its rate charge back.** A `503` `venue_busy` wrote and sent nothing, so it does not spend one of the venue's 10 exports. A body with a field is refused before the charge.
+- **The demo's build concurrency counts only with `DEMO_MODE=1`.** Elsewhere no sandbox is built, so the startup check is `DATABASE_POOL_MAX` minus `EXPORT_CONCURRENCY`, at least 3.
+- **A reader idle for 60 seconds is cut with cause `timeout`**, as the snapshot limit and the statement limit are. `client_gone` is a reader that closed the connection. The engine runs its own 60-second timer and sets `idle_in_transaction_session_timeout` behind it.
+- **The measurement.** A seeded venue of 40,000 reservations (with 120,000 events, 40,000 allocations, 40,000 sent-email rows, 15,000 guests and their history, 2,000 waitlist entries and 500 tombstones) exports in 3.0 to 3.8 seconds over HTTP on localhost, 90,159,409 bytes (86 MiB), first byte after 20 to 70 ms. Machine: an AMD Ryzen 7 5800X (16 threads, 31 GB) under WSL2, PostgreSQL 16.16 in Docker on the same machine, the API on Node 26 through `tsx`, with other work loading the machine (load average 14 to 18). The API process's CPU limits it: 3.3 s of user CPU for a 3.5 s export, while Postgres renders the two largest sections in 0.54 s. Over a real link the reader's bandwidth decides: at 2 MB/s it took 42.5 s, and the 10-minute cap is reached below about 150 KB/s for this size. The API's resident memory stayed flat while a slow reader had taken 4 to 26 MB, so the stream follows the reader. The bounds stand.
+- **Each row is rendered as JSON by Postgres** (`json_build_object` over the plan's columns), and the engine joins the rows of a page. No row is parsed in the API process.
 
 ## Answers of the owner
 

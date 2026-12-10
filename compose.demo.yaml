@@ -73,6 +73,9 @@ services:
       RATE_LIMIT_PUBLIC_RESEND: ${RATE_LIMIT_PUBLIC_RESEND:-}
       RATE_LIMIT_PUBLIC_SELF_SERVICE: ${RATE_LIMIT_PUBLIC_SELF_SERVICE:-}
       RATE_LIMIT_PUBLIC_DAYS: ${RATE_LIMIT_PUBLIC_DAYS:-}
+      # The venue export (ADR-0047). With the builds, the exports must leave 3 pool connections free.
+      RATE_LIMIT_VENUE_EXPORT: ${RATE_LIMIT_VENUE_EXPORT:-}
+      EXPORT_CONCURRENCY: ${EXPORT_CONCURRENCY:-}
       # Remote MCP (ADR-0014). The API refuses to start with MCP_REMOTE=experimental and DEMO_MODE=1, so the demo keeps it off.
       MCP_REMOTE: ${MCP_REMOTE:-off}
       # Allergies and diets on a reservation (ADR-0027, decision 4): on here, for invented data only. Every other

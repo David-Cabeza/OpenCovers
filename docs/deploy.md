@@ -237,6 +237,7 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_STAFF_SEARCH` | `120/1m` | `GET reservations` and `reservations/search` of a venue, per account or API key and venue (C28). |
 | `RATE_LIMIT_LOGO_WRITE` | `20/1h` | `PUT /v1/venues/{venueId}/online-booking/logo`, per venue, accepted or refused ([ADR-0042](adr/0042-venue-logo-upload.md)). A call refused for its credentials, its role or its venue does not count. |
 | `RATE_LIMIT_LOGO_READ` | `3000/15m` | `GET` and `HEAD` of `/w/logo/{publicId}/{file}`, per address, apart from `RATE_LIMIT_PUBLIC_READ`. High because mail image proxies fetch for many recipients from few addresses ([ADR-0042](adr/0042-venue-logo-upload.md)). |
+| `RATE_LIMIT_VENUE_EXPORT` | `10/24h` | `POST /v1/venues/{venueId}/export`, per venue ([ADR-0047](adr/0047-a-venue-exports-everything-it-holds.md)). Only the venue admin's staff session spends it; a call refused for its credentials or role, or refused as `venue_busy`, does not. The operator command `venue:export` is not limited. |
 
 A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value stops the API at startup and names the variable. An empty value means the default.
 
@@ -536,6 +537,7 @@ The API reads these variables regardless of host:
 | `DEMO_MAX_SANDBOXES`, `DEMO_MAX_NEW_PER_DAY` | no | Demo mode only. Live sandboxes (default 500) and new sandboxes per 24 hours (default 100). |
 | `DEMO_PROVISION_CONCURRENCY`, `DEMO_PROVISION_QUEUE` | no | Demo mode only. Builds at once (default 3, at least 3 below the pool) and sign-ins waiting (default 50). |
 | `DATABASE_POOL_MAX`, `DATABASE_CONNECTION_TIMEOUT_MS` | no | Database pool size (default 10) and the wait for a free connection before a request fails (default 10000). |
+| `EXPORT_CONCURRENCY` | no | Venue exports running at once in the API process (default 2, [ADR-0047](adr/0047-a-venue-exports-everything-it-holds.md)). Each holds one pool connection for up to 10 minutes. A positive integer. The API refuses to start when the exports, plus `DEMO_PROVISION_CONCURRENCY` in demo mode, leave fewer than 3 connections of `DATABASE_POOL_MAX`. |
 | `RATE_LIMIT_MAGIC_LINK`, `RATE_LIMIT_MAGIC_LINK_DAY`, `RATE_LIMIT_MAGIC_LINK_IP`, `RATE_LIMIT_DEMO_CHALLENGE` | no | Demo mode only. Magic links per address (default `1/1m`), per address per day (`5/24h`) and per IP (`10/1h`); challenge requests per IP (`60/1h`). Same `max/window` form as the other `RATE_LIMIT_*` variables. |
 | `PUBLIC_POW_DIFFICULTY` | no | Proof-of-work bits for a public booking, 0 to 32. Default `12`. `0` turns the proof of work off and keeps the signed challenge. The API logs the effective difficulty at startup, and a warning when it is `0` with `NODE_ENV=production`. See ADR-0017. |
 | `PUBLIC_CHALLENGE_SECRET` | no | Signs the public form challenge, at least 32 characters. Default: a random key per process, which is enough for one API process. Set it when several serve the widget. With `NODE_ENV=production` and no value, the API logs a warning at startup. |

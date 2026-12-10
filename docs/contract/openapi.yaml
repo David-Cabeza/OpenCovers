@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.13.0
+  version: 0.14.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -127,10 +127,10 @@ info:
     operator command (C135) add no field. `consentVersion` of `DietaryInput`
     and `Dietary` (C82) is built from `0.13.0`: an engine older than that
     refuses it as an unknown key on a write and returns none on a read.
-    The venue export (ADR-0047, C137 to C140) is specified and not built:
+    The venue export (ADR-0047, C137 to C140) is built from `0.14.0`:
     `POST /venues/{venueId}/export`, the `VenueExport` document, the
     audit action `venue_exported` and the per-venue rule `venue_export`.
-    An engine older than it answers the route with `404`.
+    An engine older than that answers the route with `404`.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -2847,7 +2847,7 @@ paths:
       operationId: venue.export
       summary: Export everything the venue holds
       description: |
-        Specified, not built (C137 to C140, ADR-0047). Answers one JSON
+        Built from `0.14.0` (C137 to C140, ADR-0047). Answers one JSON
         document, `VenueExport`, with every row the venue holds, read in one
         consistent snapshot and streamed as it is read. The body is empty or
         `{}`, and any field fails with `invalid_request`. With a session
@@ -2921,11 +2921,6 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         default:
           $ref: "#/components/responses/Error"
-      x-planned:
-        cases: [C137, C138, C139, C140]
-        adr: docs/adr/0047-a-venue-exports-everything-it-holds.md
-        description: |
-          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/blocklist:
     get:
@@ -5727,9 +5722,9 @@ components:
               venue_exported,
             ]
           description: |
-            `venue_exported` is planned (ADR-0047, C138): an admin's export
-            of the venue, with `actorUserId` and every other field null. No
-            engine writes it yet.
+            `venue_exported` is an export of the venue (ADR-0047, C138), from
+            `0.14.0`: `actorUserId` is the admin who asked, or null for the
+            operator's command `venue:export`, and every other field is null.
         actorUserId: { type: string, nullable: true }
         targetUserId:
           type: string
@@ -6654,8 +6649,8 @@ components:
     VenueExport:
       type: object
       description: |
-        Specified, not built (C137, ADR-0047). The document
-        `POST /venues/{venueId}/export` answers. Each section holds the rows
+        The document `POST /venues/{venueId}/export` answers (C137,
+        ADR-0047), and the operator's command `venue:export` writes. Each section holds the rows
         of one table of the venue, with the columns ADR-0047 lists in its
         table "Every table", keyed by their camelCase names. `venue_id` is
         in no section: the document names its venue once. A timestamp is
@@ -6679,7 +6674,10 @@ components:
         contractVersion: { type: string, description: "`info.version` of the engine that wrote the file." }
         venueId: { type: string }
         exportedAt: { type: string, format: date-time, description: When the snapshot was taken. }
-        exportedBy: { type: string, description: The account id of the admin who asked. }
+        exportedBy:
+          type: string
+          nullable: true
+          description: The account id of the admin who asked, or null when the operator's command `venue:export` wrote the file.
         auditEntryId: { type: string, description: "The `id` of this export's `venue_exported` entry, which `audit` holds." }
         containsHealthData:
           type: boolean
@@ -6765,11 +6763,6 @@ components:
           description: The number of rows in each array section, by its key.
           additionalProperties: { type: integer, minimum: 0 }
         complete: { type: boolean, enum: [true] }
-      x-planned:
-        cases: [C137, C139]
-        adr: docs/adr/0047-a-venue-exports-everything-it-holds.md
-        description: |
-          Not built. No engine writes this document yet.
 
     ErasureResult:
       type: object

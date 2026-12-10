@@ -42,10 +42,12 @@ import type { TurnTime } from "./turn-times";
 export type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+/** The `info.version` of docs/contract/openapi.yaml. */
+export const CONTRACT_VERSION = "0.14.0";
+
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {
-  /** The `info.version` of docs/contract/openapi.yaml. */
-  contractVersion: "0.13.0",
+  contractVersion: CONTRACT_VERSION,
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
     enforcesEnabled: true,

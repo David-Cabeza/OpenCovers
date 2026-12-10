@@ -55,6 +55,9 @@ services:
       RATE_LIMIT_LOGO_READ: ${RATE_LIMIT_LOGO_READ:-}
       RATE_LIMIT_STAFF_AVAILABILITY: ${RATE_LIMIT_STAFF_AVAILABILITY:-}
       RATE_LIMIT_STAFF_SEARCH: ${RATE_LIMIT_STAFF_SEARCH:-}
+      # The venue export (ADR-0047): per venue in 24 hours, and at once in the API process.
+      RATE_LIMIT_VENUE_EXPORT: ${RATE_LIMIT_VENUE_EXPORT:-}
+      EXPORT_CONCURRENCY: ${EXPORT_CONCURRENCY:-}
       PUBLIC_POW_DIFFICULTY: ${PUBLIC_POW_DIFFICULTY:-}
       PUBLIC_CHALLENGE_SECRET: ${PUBLIC_CHALLENGE_SECRET:-}
       # Unset, the API serves no widget page. Set, it serves it only for requests to that host (ADR-0017, Q1).
