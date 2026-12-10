@@ -21,7 +21,7 @@ const steps = [
 
 const missing = [
   "Restauración ensayada cada semana y alertas de caída: las estamos construyendo. Las copias cifradas cada 4 horas ya existen.",
-  "Exportar tus datos desde la app. Todavía no está construido.",
+  "Exportar tus datos desde la app. Todavía no está construido: mientras tanto, te los entregamos cuando nos los pidas.",
   "Depósitos y pagos con tarjeta del comensal. OpenCovers no cobra al comensal ni guarda datos de tarjeta.",
   "Avisos por SMS o WhatsApp, recordatorios y un informe de ocupación más allá del ritmo del servicio.",
   "Conexión con tu TPV.",

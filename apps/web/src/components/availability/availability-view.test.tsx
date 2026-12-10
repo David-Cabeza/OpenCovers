@@ -81,12 +81,20 @@ describe("AvailabilityView", () => {
     const { api, user } = setup2();
     await user.click(await screen.findByRole("button", { name: "20:15" }));
     expect(await screen.findByText("Why 20:15 is not available")).toBeInTheDocument();
-    expect(await screen.findByText("No table fits 2 guests.")).toBeInTheDocument();
+    expect(await screen.findByText("No free table or combination of tables fits the party.")).toBeInTheDocument();
     expect(screen.getByText("Nearest free times")).toBeInTheDocument();
     const req = api.requests.find((r) => r.path.includes("/availability/explain"));
     expect(req?.path).toContain("time=20:15");
     expect(req?.path).toContain("partySize=2");
     expect(req?.path).toContain("date=");
+  });
+
+  it("shows the API's own text for a reason it has no message for", async () => {
+    const { user } = setup2({
+      body: { available: false, reasons: [{ code: "new_rule", message: "A new rule says no.", details: {} }], nearest: [] },
+    });
+    await user.click(await screen.findByRole("button", { name: "20:15" }));
+    expect(await screen.findByText("A new rule says no.")).toBeInTheDocument();
   });
 
   it("opens the new reservation dialog when a nearest time is picked", async () => {
