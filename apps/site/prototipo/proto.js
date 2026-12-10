@@ -1,6 +1,7 @@
 import data from "../features.json";
 import status from "../status.json";
 import { faqs } from "../src/App";
+import { motion } from "./motion";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -21,22 +22,6 @@ const seats = Array.from({ length: 8 }, (_, i) => {
     diner: el("circle", { cx: 300, cy: 70, r: 34, class: "diner", transform: t }),
   };
 });
-
-const scene = document.querySelector("[data-scene]");
-let queued = false;
-function draw() {
-  queued = false;
-  const span = scene.offsetHeight - innerHeight;
-  const p = calm.matches || span <= 0 ? 1 : Math.min(1, Math.max(0, scrollY / span));
-  const n = Math.round(p * seats.length);
-  seats.forEach((s, i) => {
-    s.plate.classList.toggle("on", i < n);
-    s.diner.classList.toggle("on", i < n);
-  });
-}
-addEventListener("scroll", () => queued || (queued = true, requestAnimationFrame(draw)), { passive: true });
-addEventListener("resize", draw);
-draw();
 
 // One panel per chapter of features.json: pick a feature, watch it. A finished clip moves on to the next one.
 const make = (tag, props = {}, ...children) => {
@@ -137,3 +122,5 @@ document.querySelector("#updated").textContent = new Intl.DateTimeFormat("es-ES"
 for (const f of faqs) {
   document.querySelector("#faq").append(make("details", {}, make("summary", { textContent: f.q }), make("p", { textContent: f.a })));
 }
+
+motion(seats);

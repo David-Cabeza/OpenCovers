@@ -17,9 +17,8 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .ch-hero p.small { font-size: 0.875rem; }
 .table { width: 100%; max-height: 78vh; justify-self: center; }
 .table .top, .table .chair { fill: var(--paper); }
-.table .plate { fill: var(--green); opacity: 0; transition: opacity 0.3s; }
-.table .diner { fill: var(--warm); opacity: 0; transition: opacity 0.3s; }
-.table .on { opacity: 1; }
+.table .plate { fill: var(--green); }
+.table .diner { fill: var(--warm); }
 
 .ch-problem { background: var(--warm); padding: 18vh var(--m) 10vh; border-radius: 32px 32px 0 0; margin-top: -32px; position: relative; }
 .ch-problem h2 { max-width: 16ch; margin: 0 auto 10vh; text-align: center; }
@@ -136,3 +135,21 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .ch-close pre { text-align: left; font-size: 0.875rem; }
 .cols details { border-top: 2px solid var(--ink); align-self: start; }
 .cols summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; font: 700 clamp(1.5rem, 2.4vw, 2.25rem) var(--display); }
+
+body { overflow-x: clip; }
+.table { overflow: visible; }
+.claim span { display: inline; }
+html { overflow-x: clip; }
+.bar .btn { white-space: nowrap; }
+@media (max-width: 860px) {
+  .bar { gap: 8px; left: 12px; right: 12px; padding: 6px 6px 6px 14px; }
+  .bar .btn { padding: 10px 14px; font-size: 0.875rem; }
+  .bar .brand { margin-right: auto; }
+  .menu { margin: 0 8px 0 0; }
+  .ch-hero .pin { height: 100svh; padding-top: 88px; padding-bottom: 16px; align-content: start; grid-template-rows: auto minmax(0, 1fr); }
+  .ch-hero h1 { font-size: clamp(2.25rem, 11vw, 3.5rem); }
+  .ch-hero p { margin-top: 14px; font-size: 1rem; }
+  .ch-hero .acts { margin-top: 16px; }
+  .ch-hero .big { min-height: 48px; padding: 0 20px; font-size: 1rem; }
+  .table { max-height: 100%; height: 100%; }
+}
