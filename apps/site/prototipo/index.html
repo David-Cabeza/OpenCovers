@@ -22,7 +22,7 @@
   <div class="pin">
     <div class="copy">
       <h1>Tu libro de reservas es tuyo</h1>
-      <p>Un motor de reservas para restaurantes, con el código abierto. Lo lees, lo alojas y, si quieres irte, te lo llevas.</p>
+      <p>Motor de reservas open source para restaurantes: reservas, mesas y plano de sala. Puedes leer el código e instalarlo en tu propio servidor.</p>
       <p class="small">Pre-alfa: ningún restaurante lo usa todavía.</p>
       <p class="acts left"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="#de-h">Ver cómo funciona</a></p>
     </div>
@@ -47,7 +47,7 @@
     <li style="--i:2">
       <svg viewBox="0 0 240 150" aria-hidden="true"><rect x="22" y="20" width="44" height="72" rx="9" class="ln"/><circle cx="120" cy="56" r="34" class="ln"/><path d="M86 56h68M120 22c-18 20-18 48 0 68M120 22c18 20 18 48 0 68" class="ln"/><rect x="172" y="30" width="50" height="50" rx="12" class="fill"/><circle cx="187" cy="52" r="5" class="paper"/><circle cx="207" cy="52" r="5" class="paper"/><path d="M44 104v18M120 102v20M197 92v30" class="dash"/></svg>
       <h3>Cada canal va por su lado</h3>
-      <p>El teléfono, la web, las plataformas y ahora los agentes de IA. Si no escriben en el mismo sitio, la misma mesa se promete dos veces.</p>
+      <p>El teléfono, la web, la puerta y los asistentes de IA. Si no apuntan en el mismo libro, la misma mesa se promete dos veces.</p>
     </li>
     <li style="--i:3">
       <svg viewBox="0 0 240 150" aria-hidden="true"><rect x="60" y="24" width="120" height="100" rx="14" class="ink"/><text x="120" y="96" text-anchor="middle" class="q">?</text></svg>
@@ -55,13 +55,13 @@
       <p>Cuando un hueco aparece cerrado o una mesa sale dos veces, nadie te enseña la regla.</p>
     </li>
   </ol>
-  <p class="acts"><a class="big dark" href="#de-h">Cómo lo resolvemos</a></p>
+  <p class="acts"><a class="textlink" href="#de-h">Cómo lo resolvemos</a></p>
 </section>
 
 <!-- 3. La frase -->
 <section class="ch ch-line">
-  <p class="claim">La misma mesa no se reserva dos veces. Lo impide la base de datos.</p>
-  <p class="acts"><a class="big" href="#agents">Mira cómo se lo niega a un agente</a></p>
+  <p class="claim">La misma mesa no se reserva dos veces a la misma hora. Lo impide la base de datos.</p>
+  <p class="acts"><a class="textlink" id="refusal" href="#agents">Mira cómo se lo niega a un agente</a></p>
 </section>
 
 <!-- 4. Un panel por capítulo, generado desde features.json -->
@@ -71,42 +71,20 @@
   <p class="small">Grabaciones y respuestas reales de la aplicación, con un restaurante de prueba y datos inventados.</p>
 </section>
 
-<!-- 5. Para quién -->
-<section class="ch ch-who" aria-labelledby="wh-h">
-  <h2 id="wh-h">Para quién es</h2>
-  <ul class="who">
-    <li class="t-green">
-      <h3>Si programas</h3>
-      <p>API con contrato público, webhooks firmados y servidor MCP. Lo levantas en tu equipo y lees cómo decide.</p>
-      <a href="https://github.com/David-Cabeza/OpenCovers">Ver el código</a>
-    </li>
-    <li class="t-warm">
-      <h3>Si tienes un restaurante</h3>
-      <p>Hoy puedes probar la demo con un restaurante inventado. OpenCovers Cloud, para que no tengas que instalar nada, todavía no está abierto.</p>
-      <a href="#cloud">OpenCovers Cloud</a>
-    </li>
-    <li class="t-ink">
-      <h3>Si quieres ayudar</h3>
-      <p>Programar, traducir, probarlo en tu móvil o contar cómo es un viernes por la noche en una sala.</p>
-      <a href="/brigada/">La Brigada</a>
-    </li>
-  </ul>
-</section>
-
 <!-- OpenCovers Cloud -->
 <section class="ch ch-cloud" id="cloud" aria-labelledby="cl-title">
   <div class="cloud">
     <div>
       <h2 id="cl-title">OpenCovers Cloud</h2>
-      <p>El mismo motor, operado por nosotros. Tú atiendes la sala; nosotros lo hacemos funcionar.</p>
-      <p class="small">Todavía no está abierto. Buscamos hasta tres restaurantes que quieran ser los primeros, con precio de fundador o sin coste a cambio de participar.</p>
-      <p class="acts left"><a class="big dark" href="/restaurantes/#como-se-entra">Quiero ser local fundador</a><a class="big line" href="/restaurantes/">Qué incluye y qué falta</a></p>
+      <p>El código es el mismo y es gratis si lo instalas tú. Cloud es que lo operemos nosotros: un servicio de pago, todavía sin abrir.</p>
+      <p class="small">Buscamos hasta tres restaurantes que quieran ser los primeros, con precio de fundador o sin coste a cambio de participar.</p>
+      <p class="acts left"><a class="big dark" href="/restaurantes/#como-se-entra">Cómo ser local fundador</a><a class="big line" href="/restaurantes/">Qué incluye y qué falta</a></p>
     </div>
     <ul>
       <li><b>Una instancia propia</b>, solo para tu local.</li>
       <li><b>Alta asistida</b>, carga inicial y formación de sala.</li>
-      <li><b>Copias cifradas cada 4 horas</b>, actualizaciones y vigilancia a nuestro cargo.</li>
-      <li><b>Si te vas</b>, puedes instalar tú esa misma versión, y es gratis.</li>
+      <li><b>Copias cifradas cada 4 horas</b> y actualizaciones a nuestro cargo. No abriremos sin haber ensayado la restauración y tener las alertas listas.</li>
+      <li><b>Si te vas</b>, puedes instalar tú esa misma versión, y es gratis. Exportar tus datos desde la app todavía no está construido.</li>
     </ul>
   </div>
 </section>
@@ -125,13 +103,45 @@
   <div id="faq"></div>
 </section>
 
+<!-- 5. Para quién -->
+<section class="ch ch-who" aria-labelledby="wh-h">
+  <h2 id="wh-h">Para quién es</h2>
+  <ul class="who">
+    <li class="t-green">
+      <h3>Si programas</h3>
+      <p>API con contrato público, webhooks firmados y servidor MCP. Lo levantas en tu equipo y lees cómo decide.</p>
+      <a href="#dev">Ver cómo se integra</a>
+    </li>
+    <li class="t-warm">
+      <h3>Si tienes un restaurante</h3>
+      <p>Hoy puedes probar la demo con un restaurante inventado. OpenCovers Cloud, para que no tengas que instalar nada, todavía no está abierto.</p>
+      <a href="#cloud">OpenCovers Cloud</a>
+    </li>
+    <li class="t-ink">
+      <h3>Si quieres ayudar</h3>
+      <p>Programar, traducir, probarlo en tu móvil o contar cómo es un viernes por la noche en una sala.</p>
+      <a href="/brigada/">La Brigada</a>
+    </li>
+  </ul>
+</section>
+
+<!-- Para quien programa: el código al final -->
+<section class="ch ch-dev" id="dev" aria-labelledby="dv-h">
+  <h2 id="dv-h">Si programas, compruébalo</h2>
+  <p class="lead"><span id="facts"></span> <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">Contrato</a> · <a href="https://github.com/David-Cabeza/OpenCovers">Código</a> · <a href="https://github.com/David-Cabeza/OpenCovers#quick-start">Instalación</a></p>
+  <div id="dev-panel"></div>
+</section>
+
 <!-- 7. Cierre -->
 <section class="ch ch-close" aria-labelledby="cl-h">
   <h2 id="cl-h">Pruébalo. Es tuyo.</h2>
   <p>La demo te da un restaurante de prueba con datos inventados. Entras con tu email o con Google y se borra a los 14 días sin uso.</p>
   <p class="acts"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="https://github.com/David-Cabeza/OpenCovers#quick-start">Instalarlo</a></p>
-  <pre tabindex="0" aria-label="Instalar el servidor MCP"><code>npx -y @opencovers/mcp</code></pre>
-  <p class="small">Necesita una clave de tu restaurante en OPENCOVERS_API_KEY. Apache-2.0.</p>
+  <pre tabindex="0" aria-label="Instalar el servidor MCP"><code>claude mcp add opencovers \
+  --env OPENCOVERS_API_KEY=tu-clave \
+  --env OPENCOVERS_BASE_URL=https://demo.opencovers.dev \
+  -- npx -y @opencovers/mcp</code></pre>
+  <p class="small">La clave se crea en la demo, en Ajustes. Apache-2.0.</p>
 </section>
 <footer class="foot"><a href="https://github.com/David-Cabeza/OpenCovers">Repositorio</a><a href="/restaurantes/">OpenCovers Cloud</a><a href="/brigada/">La Brigada</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/en/">English</a><a href="/privacidad.html">Privacidad</a><a href="/condiciones.html">Condiciones</a></footer>
 </main>

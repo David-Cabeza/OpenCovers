@@ -84,7 +84,8 @@
       "state": "preview",
       "title": "El comensal reserva solo",
       "text": "Elige día, personas y hora en tu web. La reserva aparece en la agenda con su mesa y la marca «En línea».",
-      "alt": "Un comensal reserva para dos en la página de reservas y la reserva aparece en la agenda de la sala"
+      "alt": "Un comensal reserva para dos en la página de reservas y la reserva aparece en la agenda de la sala",
+      "note": "Con su enlace privado puede cambiar o cancelar. Los emails salen solo en español, con texto provisional, y no hay recordatorios."
     },
     {
       "id": "phone-booking",

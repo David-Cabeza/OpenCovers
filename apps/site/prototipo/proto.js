@@ -100,7 +100,9 @@ for (const chapter of data.chapters) {
   });
   show(0);
   label();
-  document.querySelector("#panels").append(
+  if (chapter.id === "agents")
+    document.querySelector("#refusal").addEventListener("click", () => show(features.findIndex((f) => f.id === "agent-refused")));
+  document.querySelector(chapter.id === "agents" ? "#dev-panel" : "#panels").append(
     make("article", { className: "panel", id: chapter.id },
       make("div", { className: "panel-copy" },
         make("h3", { textContent: chapter.title }),
@@ -118,19 +120,18 @@ for (const chapter of data.chapters) {
 }
 
 // Where we are, read from status.json so it never drifts from the rest of the site.
-const areas = status.areas.map((a) => a.es);
-const columns = [
-  ["Funciona", areas.filter((a) => a.works && a.works !== "Ninguno.")],
-  ["En pruebas", areas.filter((a) => a.preview)],
-  ["Le falta", areas.filter((a) => a.missing && a.missing !== "El primero.")],
-];
-for (const [title, list] of columns) {
-  document.querySelector("#state").append(
-    make("div", {}, make("h3", { textContent: title }), make("ul", {}, ...list.map((a) => title === "Le falta"
-      ? make("li", {}, make("b", { textContent: `${a.area}. ` }), a.missing.split(/\.\s/)[0].replace(/\.$/, ""))
-      : make("li", { textContent: a.area })))),
-  );
-}
+const areas = status.areas.filter((a) => !["operations", "community", "venues"].includes(a.id)).map((a) => a.es);
+const first = (text) => text.split(/\.\s/)[0].replace(/\.$/, "");
+const list = (key) => make("ul", {}, ...areas.filter((a) => a[key]).map((a) =>
+  make("li", {}, make("b", { textContent: `${a.area}. ` }), first(a[key]))));
+document.querySelector("#state").append(
+  make("div", {}, make("h3", { textContent: "Funciona" }), list("works")),
+  make("div", {}, make("h3", { textContent: "En pruebas" }), list("preview")),
+  make("details", {}, make("summary", { textContent: "Lo que le falta" }), list("missing")),
+);
+const { facts } = status;
+document.querySelector("#facts").textContent =
+  `${facts.conformancePass} de ${facts.conformanceTotal} casos de conformidad pasan y ${facts.conformancePartial} están a medias, con su motivo. ${facts.mcpTools} herramientas MCP.`;
 document.querySelector("#updated").textContent = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeZone: "UTC" }).format(new Date(status.updatedAt));
 
 for (const f of faqs) {

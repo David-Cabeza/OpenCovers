@@ -127,3 +127,12 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
   .menu { display: block; margin-left: auto; margin-right: 12px; }
   .cloud { grid-template-columns: 1fr; }
 }
+
+.textlink { color: inherit; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.ch-line .textlink { color: #fff; }
+.ch-dev { padding: 14vh var(--m); }
+.ch-dev .lead { max-width: 60ch; margin: 24px 0 40px; }
+.ch-dev .lead a { color: var(--ink); font-weight: 600; }
+.ch-close pre { text-align: left; font-size: 0.875rem; }
+.cols details { border-top: 2px solid var(--ink); align-self: start; }
+.cols summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; font: 700 clamp(1.5rem, 2.4vw, 2.25rem) var(--display); }
