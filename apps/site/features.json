@@ -113,8 +113,7 @@
       "state": "works",
       "title": "Te dice por qué no hay hueco",
       "text": "Toca una hora tachada y ves el motivo y las horas libres más cercanas.",
-      "alt": "Al tocar las 21:00, tachadas, aparece el motivo y tres horas libres cercanas",
-      "note": "El motivo todavía sale en inglés."
+      "alt": "Al tocar las 21:00, tachadas, aparece el motivo y tres horas libres cercanas"
     },
     {
       "id": "pre-service",
