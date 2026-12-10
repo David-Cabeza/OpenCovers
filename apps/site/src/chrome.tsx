@@ -1,11 +1,10 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import demo from "../demo.json";
 import { REPO } from "./brigada";
 
 const REPO_API = "https://api.github.com/repos/David-Cabeza/OpenCovers";
 // The hosted demo (ADR-0022). Empty hides every demo link. Set `url` in apps/site/demo.json once the demo is live.
 export const DEMO_URL: string = demo.url;
-export const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
 /* Sub-block headings keep the level they have on the home, under a section h2. A page whose title is an h1 sets the shift to 1 so no level is skipped.
    The CSS selects on data-lv (the home level), not on the tag. */
@@ -25,29 +24,6 @@ export function SectionHead({ id, eyebrow, Title = "h2", children }: { id?: stri
   );
 }
 
-
-export function useReveal() {
-  useEffect(() => {
-    const els = document.querySelectorAll<HTMLElement>(".rv");
-    if (!("IntersectionObserver" in window)) {
-      els.forEach((e) => e.classList.add("in"));
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("in");
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, []);
-}
 
 /* Live star count from the public GitHub API. Nothing is stored in the visitor's browser:
    the buttons that mount together share one request, and the count lives in memory only.

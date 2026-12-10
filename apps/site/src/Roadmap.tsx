@@ -1,5 +1,5 @@
 import { REPO, allTasksHref } from "./brigada";
-import { H, HeadingShift, SectionHead, d } from "./chrome";
+import { H, HeadingShift, SectionHead } from "./chrome";
 import {
   longDate, boardRule, boardWarning, commitments, counters, countersNote, foundingVenues, manifesto, milestones, northStar, notPlanned,
   quarters, saturdayGate, saturdayGateIntro, today, todayLegend, updatedAt, whyNotEstablished,
@@ -70,10 +70,21 @@ function Counters() {
 function Board() {
   return (
     <div className="board" id="el-cuadro">
-      <H n={3}>El cuadro · actualizado el {updatedAt}</H>
+      <H n={3}>El cuadro · actualizado el {longDate(updatedAt)}</H>
       <Counters />
       <p className="fine">{countersNote}</p>
       <p className="rule"><b>La regla del cuadro.</b> {boardRule}</p>
+      <ol className="brief" aria-label="Los diez compromisos, en corto">
+        {commitments.map((c) => (
+          <li key={c.id}>
+            <a href={`#${c.id.toLowerCase()}`}><b className="cid">{c.id}</b> {c.title}</a>
+            <span className="due">{c.due}</span>
+            <StatePill state={c.state} />
+          </li>
+        ))}
+      </ol>
+      <details className="full" id="compromisos">
+        <summary>Ver medida, evidencia, qué pasa si falla y qué lo frena</summary>
       <table className="commit">
         <caption className="sr">Compromisos de 2027, con fecha, estado, evidencia y de quién dependen</caption>
         <thead>
@@ -121,6 +132,7 @@ function Board() {
           ))}
         </tbody>
       </table>
+      </details>
       <p className="rule warn">{boardWarning}</p>
     </div>
   );
@@ -288,7 +300,7 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
     <section id="hoja-de-ruta" className="road" aria-labelledby="road-h">
       <div className="top">
         <SectionHead id="road-h" Title={Title}>Hoja de ruta 2027</SectionHead>
-        <p className="rv" style={d(90)}>{ROAD_LEDE}</p>
+        <p>{ROAD_LEDE}</p>
       </div>
       {pageTitle && <PageIndex />}
       <Manifesto />
@@ -333,7 +345,7 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
         <p className="why">{whyNotEstablished}</p>
       </div>
       <FoundingVenues />
-      <div className="acts rv">
+      <div className="acts">
         <a className="btn accent" href={ROADMAP_URL}>Ver la hoja de ruta completa</a>
         <a className="btn ghost" href={allTasksHref}>Ver tareas abiertas</a>
       </div>

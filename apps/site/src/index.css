@@ -21,7 +21,7 @@
   --head: clamp(2rem, 1.3rem + 3.2vw, 4rem);
   --hero: clamp(2.75rem, 7.2vw, 7.5rem);
   --m: clamp(16px, 2.2vw, 32px);
-  --gap: clamp(88px, 12vw, 180px); /* between the large blocks of the roadmap and Brigada pages */
+  --gap: clamp(64px, 8vw, 112px); /* between the large blocks of the roadmap and Brigada pages */
   --pad: clamp(64px, 8vw, 120px); /* top and bottom of every home section */
   --hs: 48px; /* header to content */
   --blk: 24px; /* block to block */
@@ -50,10 +50,6 @@ a { color: inherit; }
 .wrap { padding-inline: var(--m); }
 .small { font-size: var(--small); }
 .muted { color: var(--muted); }
-
-/* ---------- entrance motion ---------- */
-.js .rv { opacity: 0; transform: translateY(26px); transition: opacity 0.8s var(--ease) var(--d, 0ms), transform 0.8s var(--ease) var(--d, 0ms); }
-.js .rv.in { opacity: 1; transform: none; }
 
 /* ---------- buttons (one shape: the circle's pill) ---------- */
 .btn { display: inline-flex; align-items: center; gap: 0.5em; border-radius: 999px; padding: 0.85em 1.6em; font-weight: 600; font-size: var(--body); text-decoration: none; background: var(--ink); color: #fff; cursor: pointer; transition: transform 0.25s var(--ease), background 0.25s; }
@@ -101,10 +97,9 @@ main:focus { outline: none; }
 
 /* ---------- roadmap: phases as rows on the table ---------- */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.road { background: var(--surface); padding: var(--gap) var(--m); }
+.road { padding: var(--pad) var(--m); }
 .road .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
 .road h1 { font-size: var(--hero); line-height: 0.95; }
-.road.teaser { background: var(--bg); }
 .road .top p { font-size: var(--lead); max-width: 28ch; line-height: 1.25; }
 .road .now, .road .never { margin-top: var(--gap); }
 .road .now [data-lv="3"], .road .never [data-lv="3"] { font-size: var(--head); margin-bottom: 40px; }
@@ -162,8 +157,8 @@ main:focus { outline: none; }
 .road .gates { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .road td .gates { margin-top: 0; }
 .road .gates li { padding: 1px 10px; border: 1px solid var(--muted); border-radius: 999px; font-size: 0.8125rem; color: var(--muted); background: var(--bg); }
-.road .miles ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--m); }
-.road .miles li { background: var(--bg); padding: 20px; border-top: 4px solid var(--accent); display: grid; gap: 10px; align-content: start; }
+.road .miles > ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--m); }
+.road .miles > ul > li { padding: 16px 0 0; border-top: 4px solid var(--accent); display: grid; gap: 10px; align-content: start; }
 .road .miles [data-lv="4"] { font-family: var(--display); font-size: var(--lead); line-height: 1.05; }
 .road .miles .when { font-size: var(--small); font-weight: 600; }
 .road .miles .head { font-weight: 700; }
@@ -180,9 +175,6 @@ main:focus { outline: none; }
 .road .never [data-lv="4"] { margin-top: 32px; font-weight: 700; }
 .road .why { max-width: 70ch; margin-top: 8px; }
 .road tbody tr[id], .road .founding, .brig .founding { scroll-margin-top: 84px; }
-.road.teaser { padding-block: var(--pad); }
-.road.teaser .top + .manifesto { margin-top: var(--hs); }
-.road.teaser .manifesto + .board, .road.teaser .board + .acts { margin-top: var(--blk); }
 .road .founding, .brig .founding { border-top: 2px solid var(--ink); padding-top: 24px; max-width: 70ch; }
 .road .founding [data-lv="4"], .brig .founding [data-lv="4"] { font-family: var(--display); font-size: var(--lead); margin-bottom: 8px; }
 .road .founding dl, .brig .founding dl { display: grid; gap: 12px; margin: 16px 0; }
@@ -191,7 +183,7 @@ main:focus { outline: none; }
 @media (max-width: 860px) {
   .road tbody th { width: auto; }
   .road .never ul { grid-template-columns: 1fr; }
-  .road .counters, .road .miles ul { grid-template-columns: 1fr; }
+  .road .counters, .road .miles > ul { grid-template-columns: 1fr; }
   .road table.commit th[scope="row"] { width: auto; }
 }
 /* On a phone each table row becomes a stacked card, so nothing forces a sideways scroll. */
@@ -205,7 +197,7 @@ main:focus { outline: none; }
 }
 
 /* ---------- brigada: plain rows on a field ---------- */
-.brig { background: var(--f2); padding: var(--gap) var(--m); }
+.brig { padding: var(--pad) var(--m); }
 .brig .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
 .brig h1 { font-size: var(--hero); }
 .brig .top p { font-size: var(--lead); max-width: 28ch; line-height: 1.25; }
@@ -235,14 +227,9 @@ main:focus { outline: none; }
 .brig .sub code { font-size: 0.9em; overflow-wrap: anywhere; }
 .brig .sub.acts { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
 .brig .sub.acts a { text-decoration: none; }
-.brig.teaser { padding-block: var(--pad); }
-.brig.teaser .top { align-items: flex-start; }
-.brig.teaser .top + .sub { margin-top: var(--hs); }
-.brig.teaser .sub + .sub { margin-top: var(--blk); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .js .rv { opacity: 1; transform: none; transition: none; }
   * { transition-duration: 0.01ms !important; }
 }
 
@@ -376,3 +363,30 @@ pre:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .foot .last { margin-top: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: var(--small); }
 .foot .last .btn { background: #fff; color: var(--ink); padding: 0.5em 1.2em; }
 @media (max-width: 760px) { .foot .cols { grid-template-columns: 1fr 1fr; } .foot .who { grid-column: 1 / -1; } }
+
+/* ---------- inner pages: same paper, rules between blocks, content uses the width ---------- */
+.nav ul a[aria-current="page"] { color: var(--accent); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 8px; }
+.brig .top, .road .top { align-items: flex-end; padding-bottom: var(--hs); border-bottom: 2px solid var(--ink); }
+.brig h1, .road h1 { font-size: clamp(2.5rem, 6vw, 5.5rem); }
+.brig .top p, .road .top p { max-width: 44ch; }
+.brig .sub { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); column-gap: calc(var(--m) * 2); align-content: start; max-width: none; margin-top: 0; padding-block: 40px; border-bottom: 1px solid var(--ink); }
+.brig .sub > * { grid-column: 2; max-width: 68ch; }
+.brig .sub > [data-lv="3"] { grid-column: 1; grid-row: 1 / span 12; align-self: start; font-size: var(--h3); }
+.brig .sub > ul.tracks { max-width: none; margin-top: 0; }
+.brig .sub ul:not(.tracks) { list-style: disc; }
+.brig .sub ol { list-style: decimal; }
+.brig .sub li::marker { color: var(--accent); }
+.brig .founding { margin-top: 0; max-width: none; border-top: 0; border-bottom: 1px solid var(--ink); padding-block: 40px; }
+.brig .founding > * { max-width: 70ch; }
+.brig .founding.sub { padding-top: 40px; }
+@media (max-width: 860px) { .brig .sub { grid-template-columns: 1fr; } .brig .sub > *, .brig .sub > [data-lv="3"] { grid-column: 1; grid-row: auto; } }
+
+.road .brief { list-style: none; margin: 24px 0; border-top: 2px solid var(--ink); }
+.road .brief li { display: grid; grid-template-columns: minmax(0, 1fr) 13rem 11rem; align-items: center; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--ink); }
+.road .brief a { display: flex; gap: 8px; align-items: center; min-height: 32px; font-weight: 600; text-decoration: none; }
+.road .brief a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.road .brief .due { font-size: var(--small); color: var(--muted); }
+.road .brief .pill { justify-self: start; font-size: var(--small); }
+.road details.full > summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
+.road details.full[open] > summary { margin-bottom: 24px; }
+@media (max-width: 760px) { .road .brief li { grid-template-columns: 1fr auto; } .road .brief a { grid-column: 1 / -1; } }

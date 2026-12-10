@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { prerendered } from "./pages.mjs";
+import { applyShell, shellPages } from "./shell.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const ssrDir = path.join(root, "dist-ssr");
@@ -42,6 +43,10 @@ if (demoUrl) {
   if (!llms.includes(anchor)) throw new Error("prerender: '## Start here' not found in dist/llms.txt");
   const entry = `- [Try the demo](${demoUrl}): a hosted sandbox restaurant for each visitor, no setup.\n`;
   await writeFile(llmsPath, llms.replace(anchor, () => anchor + entry));
+}
+for (const file of shellPages) {
+  const target = path.join(root, "dist", file);
+  await writeFile(target, applyShell(await readFile(target, "utf8"), demoUrl, file));
 }
 console.log(`prerender: demo link ${demoUrl ? `on (${demoUrl})` : "off"}`);
 console.log(`prerender: rendered ${prerendered.map((p) => p.file).join(", ")}`);
