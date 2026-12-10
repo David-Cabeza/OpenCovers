@@ -6,6 +6,8 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+- An availability read takes the venue's tables and bookings from the database once and judges every start in memory, so its queries no longer grow with the number of starts. Answers are the same, and create and modify still read inside their transaction.
+
 ## 0.3.0 - engine and apps
 
 Tag `v0.3.0`, 2026-12-10. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.2.0` of 2026-12-06. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release.
