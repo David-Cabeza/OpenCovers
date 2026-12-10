@@ -221,10 +221,18 @@ function redirectTo(ctx: HookContext, url: string) {
  * approved consent back to the consent screen.
  */
 /**
+ * The calls that end the person's sessions or change the credential they proved: sign out everywhere, sign out the
+ * other sessions, and a password change. Each takes their OAuth grants with it (see revokeOAuthGrants).
+ */
+const REVOKES_OAUTH_GRANTS = new Set(["/revoke-sessions", "/revoke-other-sessions", "/change-password"]);
+
+/**
  * "Sign out everywhere" (Better Auth's revoke-sessions) deletes the person's sessions, but the plugin keeps refresh
  * tokens issued with offline_access by design, and a deleted session only nulls a token's session_id. An agent they
  * connected would keep refreshing for ever. Their tokens and consents go first, in one transaction: if the sessions
- * are not deleted afterwards the person only has to connect the agent again.
+ * are not deleted afterwards the person only has to connect the agent again. The same holds for signing out the other
+ * sessions and for changing the password: a grant is not tied to one session, so it cannot be told apart from the
+ * ones being ended, and a changed credential should not leave an agent signed in on the old one.
  */
 async function revokeOAuthGrants(ctx: HookContext) {
   const session = await getSessionFromCtx(ctx);
@@ -408,7 +416,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (mcpRemote) {
-          if (ctx.path === "/revoke-sessions") await revokeOAuthGrants(ctx);
+          if (REVOKES_OAUTH_GRANTS.has(ctx.path)) await revokeOAuthGrants(ctx);
           refuseUnsafeClient(ctx.path, ctx.body);
           const answer = await oauthRules(ctx, mcpResourceUri(baseURL));
           if (answer) return answer;

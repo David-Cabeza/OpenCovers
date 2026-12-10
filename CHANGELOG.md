@@ -6,6 +6,8 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+- Signing out the other sessions (`POST /api/auth/revoke-other-sessions`) and changing the password (`POST /api/auth/change-password`) now delete the person's OAuth tokens and consents, offline refresh tokens included, as `revoke-sessions` already did. An agent they had connected stops at once and has to be connected again. No contract change and no migration. This applies only while `MCP_REMOTE` is `experimental`; the remote server is still refused at startup, so no agent holds a grant today.
+
 ## 0.3.0 - engine and apps
 
 Tag `v0.3.0`, 2026-12-09. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.2.0` of 2026-12-06. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release.
