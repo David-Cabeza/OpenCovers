@@ -85,7 +85,10 @@ info:
     docs/adr/0021-widget-day-status-zones-waitlist.md: `public_read`,
     `public_booking`, `public_venue`, `self_service` and `public_days`.
     The logo upload is limited per venue by `logo_write` (C119), counting
-    only requests from a staff session of the venue's admin.
+    only requests from a staff session of the venue's admin. A venue's
+    `availability` and `availability/explain` share one budget per account
+    or key and venue, and its `reservations` and `reservations/search`
+    another (C28).
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
     fails with `invalid_request`. A write made with a staff session
@@ -336,6 +339,7 @@ paths:
             that zone count (C92).
           schema: { type: string }
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: The bookable slots, keyed by service name
           content:
@@ -427,6 +431,7 @@ paths:
           description: The reservation a move would change, left out of the answer (C92).
           schema: { type: string }
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: The explanation
           content:
@@ -555,6 +560,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/venueId"
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: The guest's reservations
           content:
@@ -737,6 +743,7 @@ paths:
             type: array
             items: { $ref: "#/components/schemas/ReservationStatus" }
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Matching reservations
           content:
