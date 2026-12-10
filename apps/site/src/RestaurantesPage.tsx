@@ -1,9 +1,7 @@
-import { Footer, Nav, useReveal } from "./chrome";
+import { Footer, Nav } from "./chrome";
 import { Restaurantes } from "./Restaurantes";
 
 export default function RestaurantesPage() {
-  useReveal();
-
   return (
     <>
       <a className="skip" href="#contenido">Saltar al contenido</a>

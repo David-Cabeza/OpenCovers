@@ -9,26 +9,26 @@
     <meta name="theme-color" content="#0e7c5a" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
-    <style>
-      :root { --bg: #f7f7f5; --ink: #000; --muted: #55554f; --accent: #0e7c5a; }
-      * { box-sizing: border-box; }
-      body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 1.0625rem; line-height: 1.6; }
-      main { max-width: 36rem; margin: 0 auto; padding: 64px 16px 96px; }
-      h1 { font-family: "League Spartan", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; line-height: 1.05; font-size: clamp(2rem, 8vw, 3rem); margin: 0 0 16px; }
-      p { margin: 0 0 16px; }
-      .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 48px; color: var(--ink); text-decoration: none; font-family: "League Spartan", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; font-size: 1.0625rem; }
-      .brand img { width: 30px; height: 30px; }
-      a { color: var(--accent); overflow-wrap: anywhere; }
-      .muted { color: var(--muted); }
-      :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-    </style>
+    <link rel="stylesheet" href="/shell.css" />
   </head>
   <body>
-    <main>
-      <a class="brand" href="/" aria-label="OpenCovers, inicio"><img src="/mark.svg" alt="" width="30" height="30" />OpenCovers</a>
-      <h1>Esta página no existe</h1>
-      <p>La dirección no es correcta o la página ya no está. <a href="/">Volver al inicio</a>.</p>
-      <p class="muted" lang="en">This page does not exist. <a href="/en/">Go to the English page</a>.</p>
+    <!--shell:nav-->
+    <main id="contenido" tabindex="-1">
+      <div class="lost">
+        <div>
+          <h1>Esta mesa no existe</h1>
+          <p>La dirección no es correcta o la página ya no está.</p>
+          <ul>
+            <li><a class="btn accent" href="/">Volver al inicio</a></li>
+            <li><a class="btn" href="https://demo.opencovers.dev">Probar la demo</a></li>
+            <li><a class="btn" href="/hoja-de-ruta/">Hoja de ruta</a></li>
+            <li><a class="btn" href="https://github.com/David-Cabeza/OpenCovers">GitHub</a></li>
+          </ul>
+          <p class="muted" lang="en">This page does not exist. <a href="/en/">Go to the English page</a>.</p>
+        </div>
+        <img class="art" src="/mark.svg" alt="" width="420" height="420" />
+      </div>
     </main>
+    <!--shell:footer-->
   </body>
 </html>

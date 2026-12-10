@@ -46,45 +46,26 @@
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
       }
     </script>
-    <style>
-      :root { --bg: #f7f7f5; --ink: #000; --muted: #55554f; --accent: #0e7c5a; }
-      @media (prefers-color-scheme: dark) {
-        :root { --bg: #111210; --ink: #f2f2ee; --muted: #a8a8a0; --accent: #4fd1a5; }
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
-        font-size: 1.0625rem;
-        line-height: 1.6;
-      }
-      main { max-width: 42rem; margin: 0 auto; padding: 48px 16px 96px; }
-      h1, h2 { font-family: "League Spartan", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; line-height: 1.05; }
-      h1 { font-size: clamp(2.25rem, 8vw, 3.5rem); margin: 0 0 8px; }
-      h2 { font-size: 1.5rem; margin: 40px 0 8px; }
-      p, ul { margin: 0 0 16px; }
-      ul { padding-left: 1.25rem; }
-      a { color: var(--accent); }
-      pre { background: rgba(127,127,127,.14); padding: 16px; overflow-x: auto; border-radius: 8px; font-size: .9rem; line-height: 1.5; }
-      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
-      nav.lang { font-size: .95rem; margin-bottom: 24px; }
-      @media (pointer: coarse) { nav.lang a, li > a:only-child, p > a:only-child { display: inline-flex; align-items: center; min-height: 44px; } }
-      a.demo { display: inline-block; background: var(--accent); color: var(--bg); padding: .6em 1.4em; border-radius: 999px; font-weight: 600; text-decoration: none; }
-      .muted { color: var(--muted); }
-      :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-    </style>
+    <link rel="stylesheet" href="/shell.css" />
   </head>
   <body>
-    <main>
-      <nav class="lang" aria-label="Language"><a href="/" hreflang="es" lang="es">Español</a> · English</nav>
-      <h1>OpenCovers</h1>
-      <p>OpenCovers is an open source reservation engine for restaurants. It handles availability, bookings, tables and a signed event feed. You use it through an HTTP API or an MCP server.</p>
+    <!--shell:nav-->
+    <main id="contenido" class="en" tabindex="-1">
+      <div class="en-hero">
+        <div>
+          <h1>Your reservation book is yours</h1>
+          <p>OpenCovers is an open source reservation engine for restaurants. It handles availability, bookings, tables and a signed event feed. You use it through an HTTP API or an MCP server.</p>
+          <p><a href="https://github.com/David-Cabeza/OpenCovers">Source code on GitHub</a> · <a href="/" hreflang="es" lang="es">Español</a></p>
+          <!--demo-link-->
+        </div>
+        <img src="/media/agenda-hero.webp" width="1160" height="500" alt="The day's agenda in the staff app (in Spanish): time, guest, party size, table and status of each booking" />
+      </div>
+
+      <h2>Status</h2>
+      <p>Pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 124 of the 133 conformance cases pass and 9 are partial. License: Apache-2.0. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
       <p>The same engine runs a staff app (agenda, availability, floor plan and settings, in Spanish and English) and a booking widget a venue embeds on its own site, in seven languages (five of them machine-assisted and waiting for native review) and a light or dark look.</p>
-      <p class="muted">Status: pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 124 of the 133 conformance cases pass and 9 are partial. The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. In OpenCovers Cloud, allergies and diets may be turned on for real guests: staff record them after the guest accepts a versioned consent text (ADR-0046, contract 0.13.0). No lawyer has reviewed that text, and the impact assessment, the split of responsibilities and the retention period are still to be decided. Guest emails (Spanish only, provisional text with no professional review) go out once a venue's admin confirms the sender and identity. An integration, such as a chat agent or a concierge, can report that a guest is running late (1 to 30 minutes): the agenda shows it and staff mark it as seen, and the engine does not hold or release the table. License: Apache-2.0. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
-      <p><a href="https://github.com/David-Cabeza/OpenCovers">Source code on GitHub</a></p>
-      <!--demo-link-->
+      <p>The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. An integration, such as a chat agent or a concierge, can report that a guest is running late (1 to 30 minutes): the agenda shows it and staff mark it as seen, and the engine does not hold or release the table. Guest emails (Spanish only, provisional text with no professional review) go out once a venue's admin confirms the sender and identity.</p>
+      <p>Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. In OpenCovers Cloud, allergies and diets may be turned on for real guests: staff record them after the guest accepts a versioned consent text (ADR-0046, contract 0.13.0). No lawyer has reviewed that text, and the impact assessment, the split of responsibilities and the retention period are still to be decided.</p>
 
       <!-- status:start -->
 <h2>Status by area</h2>
@@ -170,5 +151,6 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
         <li><a href="/condiciones.html" hreflang="es" lang="es">Condiciones</a> (terms of use)</li>
       </ul>
     </main>
+    <!--shell:footer-->
   </body>
 </html>

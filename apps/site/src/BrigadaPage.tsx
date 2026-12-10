@@ -1,9 +1,7 @@
-import { Footer, Nav, useReveal } from "./chrome";
+import { Footer, Nav } from "./chrome";
 import { Brigada } from "./Brigada";
 
 export default function BrigadaPage() {
-  useReveal();
-
   return (
     <>
       <a className="skip" href="#contenido">Saltar al contenido</a>

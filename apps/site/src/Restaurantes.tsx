@@ -1,5 +1,5 @@
 import { REPO } from "./brigada";
-import { DEMO_URL, H, HeadingShift, SectionHead, d } from "./chrome";
+import { DEMO_URL, H, HeadingShift, SectionHead } from "./chrome";
 import { FoundingVenues } from "./Roadmap";
 
 export const RESTAURANTES_PAGE = "/restaurantes/";
@@ -31,7 +31,7 @@ const missing = [
 const Lede = () => (
   <div className="top">
     <SectionHead id="cloud-t" Title="h1">OpenCovers Cloud</SectionHead>
-    <p className="rv" style={d(90)}>
+    <p>
       El motor de reservas de OpenCovers, operado por nosotros. Tú atiendes la sala; nosotros lo hacemos funcionar.
     </p>
   </div>
