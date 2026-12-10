@@ -3,6 +3,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   en: {
     "layout.nav.agenda": "Agenda",
+    "layout.nav.service": "Service",
     "layout.nav.preshift": "Pre-shift",
     "layout.nav.floor": "Floor plan",
     "layout.nav.availability": "Availability",
@@ -36,6 +37,7 @@ export default defineMessages({
   },
   es: {
     "layout.nav.agenda": "Agenda",
+    "layout.nav.service": "Servicio",
     "layout.nav.preshift": "Previo al servicio",
     "layout.nav.floor": "Plano de sala",
     "layout.nav.availability": "Disponibilidad",

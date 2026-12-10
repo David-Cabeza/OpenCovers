@@ -201,6 +201,8 @@ export function FloorCanvas({
   onTableUpdate,
   onItemUpdate,
   onDeleteItem,
+  onSelect,
+  selected,
 }: {
   tables: CanvasTable[];
   items?: CanvasItem[];
@@ -226,6 +228,10 @@ export function FloorCanvas({
     layout: { x?: number; y?: number; rotation?: number; width?: number; height?: number },
   ) => void;
   onDeleteItem?: (itemId: string) => void;
+  /** View mode: every table is a button that calls this, in place of its card, dragging and seating. */
+  onSelect?: (tableId: string) => void;
+  /** The tables drawn as picked. */
+  selected?: ReadonlySet<string>;
 }) {
   const tr = useT();
   const keysHintId = useId();
@@ -556,7 +562,7 @@ export function FloorCanvas({
           );
           const written = label.name?.text === t.name;
           return (
-            <FloorTableCard key={t.id} venueId={venueId} table={t} tableNames={tableNames} enabled={Boolean(movableInView)} onMoveRequest={onMoveRequest ? () => onMoveRequest(t.id) : undefined} onDietaryRequest={onDietaryRequest}>
+            <FloorTableCard key={t.id} venueId={venueId} table={t} tableNames={tableNames} enabled={!onSelect && Boolean(movableInView)} onMoveRequest={onMoveRequest ? () => onMoveRequest(t.id) : undefined} onDietaryRequest={onDietaryRequest}>
             <div
               data-object={`table:${t.id}`}
               style={{ left: pos.x, top: pos.y, width: NODE, height: NODE }}
@@ -564,8 +570,9 @@ export function FloorCanvas({
                 "group absolute select-none outline-none",
                 mode === "edit" ? cn("cursor-move touch-none", FOCUS_RING) : movableInView ? "cursor-grab" : "cursor-pointer",
               )}
-              role={seatable || movableInView ? "button" : mode === "edit" ? "group" : undefined}
-              tabIndex={seatable || movableInView || mode === "edit" ? 0 : undefined}
+              role={onSelect || seatable || movableInView ? "button" : mode === "edit" ? "group" : undefined}
+              aria-pressed={onSelect ? Boolean(selected?.has(t.id)) : undefined}
+              tabIndex={onSelect || seatable || movableInView || mode === "edit" ? 0 : undefined}
               aria-describedby={mode === "edit" ? keysHintId : undefined}
               // A free table is named by its own text, so the name always contains what is drawn on it.
               // The mark's words follow the table's name, which keeps the drawn text first (WCAG 2.5.3).
@@ -584,7 +591,14 @@ export function FloorCanvas({
                       : undefined
               }
               onKeyDown={
-                seatable
+                onSelect
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelect(t.id);
+                      }
+                    }
+                  : seatable
                   ? (e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
@@ -595,7 +609,7 @@ export function FloorCanvas({
                     ? (e) => onObjectKeyDown(e, "table", t.id, t.name, pos.x, pos.y)
                     : undefined
               }
-              draggable={movableInView}
+              draggable={!onSelect && movableInView}
               onDragStart={
                 movableInView
                   ? (e) => {
@@ -619,7 +633,8 @@ export function FloorCanvas({
                 }
               }}
               onClick={() => {
-                if (mode === "view" && !t.occupied) onSeat?.(t.id);
+                if (onSelect) onSelect(t.id);
+                else if (mode === "view" && !t.occupied) onSeat?.(t.id);
               }}
             >
               <div className="absolute inset-0" style={{ transform: `rotate(${rotation}deg)` }}>
@@ -656,6 +671,7 @@ export function FloorCanvas({
                         ? "border-border bg-tabletop text-[oklch(0.25_0.02_70)]"
                         : "border-wood-edge bg-wood text-[oklch(0.25_0.02_70)]",
                     !t.occupied && mode === "view" && "group-hover:border-primary group-hover:ring-2 group-hover:ring-primary/40",
+                    selected?.has(t.id) && "ring-4 ring-primary ring-offset-2 ring-offset-background",
                   )}
                   style={{
                     left: NODE / 2 - size.w / 2,
