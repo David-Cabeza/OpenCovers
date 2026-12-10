@@ -4,18 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>Prototipo · OpenCovers</title>
+<title>Inicio · OpenCovers (prototipo)</title>
 <link rel="stylesheet" href="/fonts/fonts.css">
-<link rel="stylesheet" href="./proto.css">
+<link rel="stylesheet" href="/prototipo/proto.css">
 </head>
 <body>
-<header class="bar">
-  <a href="/" class="brand"><img src="/mark.svg" alt="" width="28" height="28">OpenCovers</a>
-  <nav class="links" aria-label="Secciones"><a href="#cloud">OpenCovers Cloud</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/brigada/">La Brigada</a><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">Contrato</a><a href="https://github.com/David-Cabeza/OpenCovers">GitHub</a></nav>
-  <details class="menu"><summary>Menú</summary><nav aria-label="Secciones"><a href="#cloud">OpenCovers Cloud</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/brigada/">La Brigada</a><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">Contrato</a><a href="https://github.com/David-Cabeza/OpenCovers">GitHub</a></nav></details>
-  <a class="btn" href="https://demo.opencovers.dev">Probar la demo</a>
-</header>
-
+<header class="bar"></header>
 <main>
 <!-- 1. Qué es -->
 <section class="ch ch-hero" data-scene>
@@ -23,8 +17,8 @@
     <div class="copy">
       <h1>Tu libro de reservas es tuyo</h1>
       <p>Motor de reservas open source para restaurantes: reservas, mesas y plano de sala. Puedes leer el código e instalarlo en tu propio servidor.</p>
-      <p class="small">Pre-alfa: ningún restaurante lo usa todavía.</p>
-      <p class="acts left"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="#de-h">Ver cómo funciona</a></p>
+      <p class="small">Pre-alfa: ningún restaurante lo usa todavía. <a href="/prototipo/estado/">Qué funciona hoy</a></p>
+      <p class="acts left"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="/prototipo/funciones/">Ver cómo funciona</a></p>
     </div>
     <svg class="table" viewBox="0 0 600 600" role="img" aria-label="Una mesa redonda que se va llenando de comensales"></svg>
   </div>
@@ -55,52 +49,36 @@
       <p>Cuando un hueco aparece cerrado o una mesa sale dos veces, nadie te enseña la regla.</p>
     </li>
   </ol>
-  <p class="acts"><a class="textlink" href="#de-h">Cómo lo resolvemos</a></p>
+  <p class="acts"><a class="textlink" href="/prototipo/funciones/">Cómo lo resolvemos</a></p>
 </section>
 
 <!-- 3. La frase -->
 <section class="ch ch-line">
   <p class="claim">La misma mesa no se reserva dos veces a la misma hora. Lo impide la base de datos.</p>
-  <p class="acts"><a class="textlink" id="refusal" href="#agents">Mira cómo se lo niega a un agente</a></p>
+  <p class="acts"><a class="textlink" href="/prototipo/desarrolladores/#rechazo">Mira cómo se lo niega a un agente</a></p>
 </section>
 
-<!-- 4. Un panel por capítulo, generado desde features.json -->
-<section class="ch ch-demo" aria-labelledby="de-h">
-  <h2 id="de-h">Cómo lo resolvemos</h2>
-  <div id="panels"></div>
-  <p class="small">Grabaciones y respuestas reales de la aplicación, con un restaurante de prueba y datos inventados.</p>
+<!-- Accesos -->
+<section class="ch ch-more" aria-labelledby="mo-h">
+  <h2 id="mo-h">Cómo lo resolvemos</h2>
+  <ul class="more">
+    <li><a href="/prototipo/funciones/#booking"><img src="/features/online-booking.webp" alt="" width="1024" height="640" loading="lazy"><h3>La reserva entra</h3><p>Por tu web o por teléfono, en el mismo libro.</p><span>Ver</span></a></li>
+    <li><a href="/prototipo/funciones/#service"><img src="/features/pre-service.webp" alt="" width="1024" height="640" loading="lazy"><h3>El servicio en marcha</h3><p>Quién viene, quién entra y quién espera.</p><span>Ver</span></a></li>
+    <li><a href="/prototipo/funciones/#venue"><img src="/features/room-editor.webp" alt="" width="1024" height="640" loading="lazy"><h3>Tu local, a tu manera</h3><p>La sala, el equipo y lo que queda por llenar.</p><span>Ver</span></a></li>
+    <li><a href="/prototipo/desarrolladores/"><img src="/features/closed-slot.webp" alt="" width="1024" height="640" loading="lazy"><h3>Para tu agente y tu código</h3><p>API, servidor MCP y webhooks.</p><span>Ver</span></a></li>
+  </ul>
 </section>
 
 <!-- OpenCovers Cloud -->
 <section class="ch ch-cloud" id="cloud" aria-labelledby="cl-title">
-  <div class="cloud">
+  <div class="cloud solo">
     <div>
       <h2 id="cl-title">OpenCovers Cloud</h2>
       <p>El código es el mismo y es gratis si lo instalas tú. Cloud es que lo operemos nosotros: un servicio de pago, todavía sin abrir.</p>
       <p class="small">Buscamos hasta tres restaurantes que quieran ser los primeros, con precio de fundador o sin coste a cambio de participar.</p>
-      <p class="acts left"><a class="big dark" href="/restaurantes/#como-se-entra">Cómo ser local fundador</a><a class="big line" href="/restaurantes/">Qué incluye y qué falta</a></p>
+      <p class="acts left"><a class="big dark" href="/restaurantes/#como-se-entra">Cómo ser local fundador</a><a class="big line" href="/prototipo/cloud/">Qué incluye y qué falta</a></p>
     </div>
-    <ul>
-      <li><b>Una instancia propia</b>, solo para tu local.</li>
-      <li><b>Alta asistida</b>, carga inicial y formación de sala.</li>
-      <li><b>Copias cifradas cada 4 horas</b> y actualizaciones a nuestro cargo. No abriremos sin haber ensayado la restauración y tener las alertas listas.</li>
-      <li><b>Si te vas</b>, puedes instalar tú esa misma versión, y es gratis. Te entregamos tus datos cuando nos los pidas; exportarlos desde la app todavía no está construido.</li>
-    </ul>
   </div>
-</section>
-
-<!-- 6. Dónde estamos, desde status.json -->
-<section class="ch ch-state" aria-labelledby="st-h">
-  <h2 id="st-h">Dónde estamos hoy</h2>
-  <p class="lead">Pre-alfa: ningún restaurante lo usa todavía y no es para reservas reales. Actualizado el <span id="updated"></span>.</p>
-  <div class="cols" id="state"></div>
-  <p><a href="/hoja-de-ruta/#donde-estamos-hoy">El detalle de cada área y la hoja de ruta</a></p>
-</section>
-
-<!-- Preguntas -->
-<section class="ch ch-faq" aria-labelledby="fq-h">
-  <h2 id="fq-h">Preguntas</h2>
-  <div id="faq"></div>
 </section>
 
 <!-- 5. Para quién -->
@@ -110,12 +88,12 @@
     <li class="t-green">
       <h3>Si programas</h3>
       <p>API con contrato público, webhooks firmados y servidor MCP. Lo levantas en tu equipo y lees cómo decide.</p>
-      <a href="#dev">Ver cómo se integra</a>
+      <a href="/prototipo/desarrolladores/">Ver cómo se integra</a>
     </li>
     <li class="t-warm">
       <h3>Si tienes un restaurante</h3>
       <p>Hoy puedes probar la demo con un restaurante inventado. OpenCovers Cloud, para que no tengas que instalar nada, todavía no está abierto.</p>
-      <a href="#cloud">OpenCovers Cloud</a>
+      <a href="/prototipo/cloud/">OpenCovers Cloud</a>
     </li>
     <li class="t-ink">
       <h3>Si quieres ayudar</h3>
@@ -123,13 +101,6 @@
       <a href="/brigada/">La Brigada</a>
     </li>
   </ul>
-</section>
-
-<!-- Para quien programa: el código al final -->
-<section class="ch ch-dev" id="dev" aria-labelledby="dv-h">
-  <h2 id="dv-h">Si programas, compruébalo</h2>
-  <p class="lead"><span id="facts"></span> <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">Contrato</a> · <a href="https://github.com/David-Cabeza/OpenCovers">Código</a> · <a href="https://github.com/David-Cabeza/OpenCovers#quick-start">Instalación</a></p>
-  <div id="dev-panel"></div>
 </section>
 
 <!-- 7. Cierre -->
@@ -145,6 +116,7 @@
 </section>
 <footer class="foot"><a href="https://github.com/David-Cabeza/OpenCovers">Repositorio</a><a href="/restaurantes/">OpenCovers Cloud</a><a href="/brigada/">La Brigada</a><a href="/hoja-de-ruta/">Hoja de ruta</a><a href="/en/">English</a><a href="/privacidad.html">Privacidad</a><a href="/condiciones.html">Condiciones</a></footer>
 </main>
-<script type="module" src="./proto.js"></script>
+<footer class="foot"></footer>
+<script type="module" src="/prototipo/proto.js"></script>
 </body>
 </html>
