@@ -6,6 +6,8 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+- An OAuth grant now ends 90 days after the person approved it, as ADR-0014 says. Before this, each rotation of a refresh token gave it 30 more days, so an agent that refreshed stayed connected for ever. No contract change and no migration. This applies only while `MCP_REMOTE` is `experimental`.
+
 ## 0.3.0 - engine and apps
 
 Tag `v0.3.0`, 2026-12-10. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.2.0` of 2026-12-06. The MCP package has its own sections and tags (`mcp-vX`) below and is not part of this release.
