@@ -113,7 +113,7 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 
 .panel, [id] { scroll-margin-top: 88px; }
 .links { display: flex; gap: clamp(12px, 2vw, 28px); }
-.links a, .menu a { color: var(--ink); text-decoration: none; font-size: 0.9375rem; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.links a, .menu a { color: var(--ink); text-decoration: none; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
 .menu { display: none; }
 .menu summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.9375rem; list-style: none; }
 .menu nav { position: absolute; top: calc(100% + 8px); left: 0; right: 0; display: grid; background: var(--paper); border-radius: 24px; padding: 12px 24px; border: 2px solid var(--ink); }
@@ -130,7 +130,7 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .ch-faq details { border-top: 2px solid var(--ink); max-width: 800px; }
 .ch-faq summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .ch-faq details p { padding-bottom: 20px; }
-@media (max-width: 1240px) {
+@media (max-width: 1360px) {
   .links, .barcta .cta { display: none; }
   .barcta { margin-left: 0; }
   .menu { display: block; margin-left: auto; margin-right: 12px; }
