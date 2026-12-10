@@ -15,7 +15,7 @@ import {
   user,
   venueMemberships,
 } from "../db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, exists, lt } from "drizzle-orm";
 import { admissionFor, admissionForEmail, DemoRefusal, REFUSALS, type Refusal } from "../demo/admission";
 import { isDisposableEmail } from "../demo/disposable";
 import { normalizeEmail } from "../demo/normalize";
@@ -35,6 +35,7 @@ import {
   MCP_SCOPES,
   OFFLINE_ACCESS,
   REFRESH_TOKEN_TTL_S,
+  GRANT_TTL_S,
   mcpRemoteEnabled,
   mcpResourceUri,
 } from "./mcp-remote";
@@ -246,6 +247,28 @@ async function revokeOAuthGrants(ctx: HookContext) {
   });
 }
 
+/**
+ * ADR-0014: a grant ends 90 days after the approval. The plugin only dates each refresh token from its own issue, so
+ * rotation would keep one alive for ever. Before the token endpoint answers, the grants past their time are deleted,
+ * and the plugin then refuses their refresh tokens as unknown. A new approval moves the consent's `updatedAt`.
+ */
+async function endExpiredGrants() {
+  const cutoff = new Date(Date.now() - GRANT_TTL_S * 1000);
+  await db.transaction(async (tx) => {
+    // Access tokens first: they reference refresh tokens.
+    for (const table of [oauthAccessToken, oauthRefreshToken]) {
+      await tx.delete(table).where(
+        exists(
+          tx.select({ id: oauthConsent.id }).from(oauthConsent).where(
+            and(eq(oauthConsent.userId, table.userId), eq(oauthConsent.clientId, table.clientId), lt(oauthConsent.updatedAt, cutoff)),
+          ),
+        ),
+      );
+    }
+    await tx.delete(oauthConsent).where(lt(oauthConsent.updatedAt, cutoff));
+  });
+}
+
 async function oauthRules(ctx: HookContext, resource: string) {
   if (ctx.path !== "/oauth2/authorize" && ctx.path !== "/oauth2/consent") return;
   const session = await getSessionFromCtx(ctx);
@@ -417,6 +440,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       before: createAuthMiddleware(async (ctx) => {
         if (mcpRemote) {
           if (REVOKES_OAUTH_GRANTS.has(ctx.path)) await revokeOAuthGrants(ctx);
+          if (ctx.path === "/oauth2/token") await endExpiredGrants();
           refuseUnsafeClient(ctx.path, ctx.body);
           const answer = await oauthRules(ctx, mcpResourceUri(baseURL));
           if (answer) return answer;
