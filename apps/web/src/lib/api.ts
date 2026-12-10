@@ -266,7 +266,7 @@ export type Availability = Record<string, AvailabilitySlot[]>;
 
 export interface ExplainReason {
   code: string;
-  /** Human-readable server text; it may change, so show it as is. */
+  /** English server text that may change; shown only for a code this app has no message for. */
   message: string;
   details: Record<string, unknown>;
 }

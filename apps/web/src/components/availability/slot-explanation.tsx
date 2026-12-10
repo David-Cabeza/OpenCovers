@@ -4,9 +4,10 @@ import { SlotTime } from "@/components/booking-time";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
+import { CATALOG } from "@/i18n/catalog";
 import type { NightSlot } from "@/hooks/use-availability";
-import { api } from "@/lib/api";
+import { api, type ExplainReason } from "@/lib/api";
 import { minutesOf } from "@/lib/date";
 
 /** Up to `count` free times of the night, nearest to `slot` first. */
@@ -42,6 +43,11 @@ export function SlotExplanation({
   const t = useT();
   const [open, setOpen] = useState(false);
   const { date, time } = slot;
+  // The API's `message` is English text that may change; its `code` is the contract.
+  const reasonText = ({ code, message }: ExplainReason) => {
+    const key = `availability.reason.${code}` as MessageKey;
+    return Object.hasOwn(CATALOG.en, key) ? t(key) : message;
+  };
   const why = t(slot.nextDay ? "availability.whyNextDay" : "availability.why", { time });
   const { data, isPending, isError } = useQuery({
     queryKey: ["availability-explain", venueId, date, time, partySize],
@@ -88,7 +94,7 @@ export function SlotExplanation({
           <>
             <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
               {data.reasons.map((r, i) => (
-                <li key={`${r.code}-${i}`}>{r.message}</li>
+                <li key={`${r.code}-${i}`}>{reasonText(r)}</li>
               ))}
             </ul>
             {nearest.length > 0 && (
