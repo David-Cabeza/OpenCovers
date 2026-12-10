@@ -11,6 +11,7 @@ export const scenes = [
     async setup(p, h) {
       await p.goto(h.APP + h.widget);
       await p.waitForSelector("input[type=radio]");
+      await p.getByText(/Cargando días|Buscando horas libres/).first().waitFor({ state: "hidden" });
     },
     async run(p, h) {
       await h.wait(600);
@@ -23,6 +24,8 @@ export const scenes = [
       const fields = p.locator("input:not([type=radio]):not([type=checkbox]), textarea");
       await h.type(fields.nth(0), "Nuria Campos");
       await h.type(fields.nth(1), "nuria.campos@example.com");
+      // The confirmation shows the guest's private link, token included. It must not be readable.
+      await p.addStyleTag({ content: "input[readonly] { filter: blur(7px) }" });
       await h.click(p.getByRole("button", { name: /^Reservar/ }));
       await h.wait(2500);
       await h.view(`agenda&date=${h.date(2)}`);
@@ -144,7 +147,7 @@ export const scenes = [
       await h.point(table);
       const box = await table.boundingBox();
       await p.mouse.down();
-      await p.mouse.move(box.x - 150, box.y + 10, { steps: 25 });
+      await p.mouse.move(box.x - Math.min(150, box.x - 70), box.y + 10, { steps: 25 });
       await p.mouse.up();
       await h.wait(900);
     },
@@ -157,6 +160,7 @@ export const scenes = [
     async run(p, h) {
       await h.wait(800);
       const role = row(p, "Andrés Roca").locator("select");
+      await h.show(role);
       await h.point(role);
       await role.selectOption({ label: "lectura" });
       await h.wait(900);

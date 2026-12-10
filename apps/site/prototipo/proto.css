@@ -55,6 +55,12 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .features small.preview { background: var(--warm); border-color: var(--warm); color: var(--ink); }
 .features p { padding-bottom: 16px; font-size: 1rem; }
 .features em { display: block; margin-top: 8px; font-size: 0.875rem; font-style: normal; opacity: 0.85; }
+.session { list-style: none; display: grid; gap: 10px; background: var(--ink); border-radius: 16px; padding: clamp(14px, 2vw, 28px); min-width: 0; }
+.session li { display: grid; gap: 4px; }
+.session li.engine { padding-left: clamp(12px, 3vw, 32px); }
+.session strong { font-size: 0.75rem; font-weight: 600; color: var(--warm); }
+.session code { font: 0.875rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.panel video[hidden], .session[hidden], .toggle[hidden] { display: none; }
 .ch-demo > .small { margin-top: 20px; }
 .ch-end { padding: 8vh var(--m); text-align: center; border-top: 2px solid var(--ink); font-size: 0.9375rem; }
 
@@ -64,6 +70,7 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
   .stack li { min-height: 56vh; }
   .panel { grid-template-columns: 1fr; }
   .panel figure { order: -1; }
+  .panel video { aspect-ratio: 2 / 3; }
   .toggle { position: static; display: block; margin: 8px 0 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) {

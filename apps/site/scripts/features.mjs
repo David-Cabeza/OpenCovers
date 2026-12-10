@@ -29,7 +29,7 @@ export function problems(data = read("features.json"), status = read("status.jso
     else if (!area.es[f.state]) found.push(`${f.id}: says ${f.state}, status.json has nothing under ${f.state} for ${f.area}`);
     if (!chapters.has(f.chapter)) found.push(`${f.id}: unknown chapter ${f.chapter}`);
     for (const key of ["title", "text", "alt"]) if (!f[key]) found.push(`${f.id}: ${key} is empty`);
-    for (const ext of ["mp4", "webp"])
+    for (const ext of f.kind === "code" ? ["json"] : ["mp4", "webp", "m.mp4", "m.webp"])
       if (!existsSync(new URL(`public/features/${f.id}.${ext}`, root))) found.push(`${f.id}: missing public/features/${f.id}.${ext}`);
   }
   return found;

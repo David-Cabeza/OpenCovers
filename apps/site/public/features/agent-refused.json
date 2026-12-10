@@ -1,0 +1,10 @@
+[
+  {
+    "from": "agent",
+    "text": "reservation.create {\"date\":\"2026-12-13\",\"time\":\"20:00\",\"partySize\":2,\"guestName\":\"Iván Reyes\",\"tables\":[\"1\"]}"
+  },
+  {
+    "from": "engine",
+    "text": "API error 409: slot_taken (not retryable)"
+  }
+]

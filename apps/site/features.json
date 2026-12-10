@@ -29,7 +29,6 @@
       "seen": "c258c057ab"
     },
     "agents": {
-      "untold": "Se cuenta con código en su propio capítulo, aún sin construir.",
       "seen": "4974442fc5"
     },
     "reports": {
@@ -70,6 +69,11 @@
       "id": "venue",
       "title": "Tu local, a tu manera",
       "text": "La sala, el equipo y cuánto te queda por llenar."
+    },
+    {
+      "id": "agents",
+      "title": "Un agente también reserva",
+      "text": "Un asistente de IA usa el mismo libro que tu sala, con las mismas reglas. El servidor MCP está en npm: npx -y @opencovers/mcp"
     }
   ],
   "features": [
@@ -166,6 +170,37 @@
       "text": "Cubiertos reservados frente a capacidad, franja por franja.",
       "alt": "Las barras de ocupación por franja de un día y del siguiente",
       "note": "Es la única vista de informes."
+    },
+    {
+      "id": "agent-books",
+      "chapter": "agents",
+      "area": "agents",
+      "state": "works",
+      "kind": "code",
+      "title": "Reserva por ti",
+      "text": "El asistente mira si hay hueco y reserva. La mesa la elige el motor, y queda escrito quién la hizo.",
+      "alt": "Una sesión en la que un agente consulta las 20:00 y crea una reserva para dos",
+      "note": "El servidor corre en tu ordenador; todavía no hay un punto de entrada remoto."
+    },
+    {
+      "id": "agent-refused",
+      "chapter": "agents",
+      "area": "agents",
+      "state": "works",
+      "kind": "code",
+      "title": "Tampoco puede doblar una mesa",
+      "text": "Pide la mesa que acaba de ocuparse y el motor responde que no. La regla la aplica la base de datos.",
+      "alt": "El mismo agente pide la mesa ocupada y recibe el error 409 slot_taken"
+    },
+    {
+      "id": "agent-events",
+      "chapter": "agents",
+      "area": "agents",
+      "state": "works",
+      "kind": "code",
+      "title": "Tus sistemas se enteran",
+      "text": "Cada cambio queda en un registro de eventos que se puede leer en orden. También hay webhooks firmados.",
+      "alt": "El agente lee el registro y ve el evento de la reserva creada"
     }
   ]
 }

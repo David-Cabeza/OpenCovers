@@ -42,16 +42,18 @@ const make = (tag, props = {}, ...children) => {
   n.append(...children);
   return n;
 };
+const narrow = matchMedia("(max-width: 860px)");
 const states = { works: "Funciona", preview: "En pruebas" };
 
 for (const chapter of data.chapters) {
   const features = data.features.filter((f) => f.chapter === chapter.id);
   const video = make("video", { muted: true, playsInline: true, preload: "none" });
   const toggle = make("button", { type: "button", className: "toggle" });
+  const code = make("ol", { className: "session" });
   let current = 0;
   let visible = false;
   let stopped = calm.matches;
-  const play = () => visible && !stopped && video.play().catch(() => {});
+  const play = () => visible && !stopped && video.getAttribute("src") && video.play().catch(() => {});
   const items = features.map((f, i) => {
     const button = make("button", { type: "button" }, make("span", { textContent: f.title }), make("small", { textContent: states[f.state], className: f.state }));
     button.addEventListener("click", () => (show(i), play()));
@@ -59,16 +61,32 @@ for (const chapter of data.chapters) {
     if (f.note) detail.append(make("em", { textContent: f.note }));
     return { button, detail, li: make("li", {}, button, detail) };
   });
-  const show = (i) => {
+  const show = async (i) => {
     current = i;
     const f = features[i];
-    video.poster = `/features/${f.id}.webp`;
-    video.src = `/features/${f.id}.mp4`;
-    video.setAttribute("aria-label", f.alt);
+    const isCode = f.kind === "code";
+    code.hidden = !isCode;
+    video.hidden = toggle.hidden = isCode;
+    if (isCode) {
+      video.pause();
+      video.removeAttribute("src");
+      code.setAttribute("aria-label", f.alt);
+    } else {
+      const file = `/features/${f.id}${narrow.matches ? ".m" : ""}`;
+      video.poster = `${file}.webp`;
+      video.src = `${file}.mp4`;
+      video.setAttribute("aria-label", f.alt);
+    }
     items.forEach((item, n) => {
       item.button.setAttribute("aria-pressed", String(n === i));
       item.detail.hidden = n !== i;
     });
+    if (!isCode) return;
+    const lines = await (await fetch(`/features/${f.id}.json`)).json();
+    if (current !== i) return;
+    code.replaceChildren(...lines.map((l) => make("li", { className: l.from },
+      make("strong", { textContent: l.from === "agent" ? "El agente pide" : "El motor responde" }),
+      make("code", { textContent: l.text }))));
   };
   const label = () => (toggle.textContent = video.paused ? "Reproducir" : "Pausar");
   video.addEventListener("play", label);
@@ -86,7 +104,7 @@ for (const chapter of data.chapters) {
         make("h3", { textContent: chapter.title }),
         make("p", { textContent: chapter.text }),
         make("ul", { className: "features" }, ...items.map((item) => item.li))),
-      make("figure", {}, video, toggle)),
+      make("figure", {}, video, code, toggle)),
   );
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;

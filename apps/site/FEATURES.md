@@ -17,32 +17,30 @@ Every feature is told the same way, so that adding the next one is routine.
 
 The site's copy is in Spanish.
 
-## One clip per card
+## One recording per card
 
 - The real application with the demo restaurant. Every name and address is invented.
-- One action, ending on its result. Under 25 seconds, silent, 1024×640.
-- Look at every clip before committing it: no invitation links, API keys or tokens on screen.
-- Clips are never edited by hand. Change the scene and record again.
+- One action, ending on its result. Under 25 seconds, silent.
+- Every video card has two takes of the same scene: wide (1024×640) and narrow, for phones (800×1200).
+- A card with `"kind": "code"` has no video. `scripts/record/agents.mjs` runs a real MCP session and keeps what was
+  asked and answered.
+- Look at every recording before committing it: no invitation links, API keys or tokens on screen.
+- Recordings are never edited by hand. Change the scene and record again.
 
-Record them with the app running on a fresh database (needs Chrome and ffmpeg):
+Record everything (needs Docker, Chrome and ffmpeg). It starts the API itself on a fresh database:
 
 ```sh
 docker compose up -d
-# stop the API if it is running
-sh apps/site/scripts/record/reset.sh
-export DATABASE_URL=postgres://postgres:postgres@localhost:5432/opencovers_proto
 pnpm --filter @opencovers/widget build
-pnpm --filter @opencovers/api dev &
-pnpm --filter @opencovers/web dev &
-ALLDAY=1 pnpm demo:seed
-cd apps/site && node scripts/record/record.mjs   # or: record.mjs walk-in team
+pnpm --filter @opencovers/web dev &     # leave port 3000 free
+sh apps/site/scripts/record/all.sh
 ```
 
 ## When something new ships
 
 1. Update `status.json` (as always).
 2. The site tests now fail: `status.json` says something the cards have not been reviewed against.
-3. Add or change the card and its scene in `scripts/record/scenes.mjs`, and record it.
+3. Add or change the card and its scene in `scripts/record/scenes.mjs`, and run `all.sh`.
 4. `node scripts/features.mjs --seen <area>`, then `pnpm --filter @opencovers/site test`.
 
 An area with nothing to show keeps an `untold` reason in `features.json` instead of a card.

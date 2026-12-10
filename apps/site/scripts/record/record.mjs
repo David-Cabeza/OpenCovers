@@ -9,16 +9,32 @@ import { scenes } from "./scenes.mjs";
 
 const APP = process.env.APP ?? "http://localhost:5173";
 const OUT = new URL("../../public/features/", import.meta.url).pathname;
-const SIZE = { width: 1024, height: 640 };
-const only = process.argv.slice(2);
+// --mobile records the same scenes in a narrow window at twice the pixel density, as <id>.m.mp4.
+const mobile = process.argv.includes("--mobile");
+const SIZE = mobile ? { width: 800, height: 1200 } : { width: 1024, height: 640 };
+const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 mkdirSync(OUT, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "oc-record-"));
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
-const base = { locale: "es-ES", viewport: SIZE };
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME ?? "/usr/bin/google-chrome",
+  args: mobile ? ["--force-device-scale-factor=2"] : [],
+});
+const base = { locale: "es-ES", viewport: mobile ? null : SIZE };
+
+// Only a real window keeps the pixel density in the recording, so the window is sized until the page is 400x600.
+const narrow = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  const { windowId } = await cdp.send("Browser.getWindowForTarget");
+  const resize = (width, height) => cdp.send("Browser.setWindowBounds", { windowId, bounds: { width, height } });
+  await resize(400, 700);
+  await page.waitForTimeout(200);
+  const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
+  await resize(400 + 400 - w, 700 + 600 - h);
+};
 
 // Signing in happens off camera.
-const login = await browser.newContext(base);
+const login = await browser.newContext({ ...base, viewport: { width: 1024, height: 640 } });
 const lp = await login.newPage();
 await lp.goto(APP);
 await lp.locator("input[type=email]").fill("demo@opencovers.test");
@@ -47,6 +63,7 @@ for (const scene of scenes.filter((s) => only.length === 0 || only.includes(s.id
   const started = Date.now();
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  if (mobile) await narrow(page);
   const wait = (ms) => page.waitForTimeout(ms);
   const point = async (target) => {
     await target.scrollIntoViewIfNeeded();
@@ -77,10 +94,11 @@ for (const scene of scenes.filter((s) => only.length === 0 || only.includes(s.id
     await wait(2200);
     const video = page.video();
     await context.close();
-    const mp4 = join(OUT, `${scene.id}.mp4`);
+    const name = mobile ? `${scene.id}.m` : scene.id;
+    const mp4 = join(OUT, `${name}.mp4`);
     const ffmpeg = (...args) => execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args]);
     ffmpeg("-ss", from.toFixed(2), "-i", await video.path(), "-an", "-c:v", "libx264", "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4);
-    ffmpeg("-sseof", "-0.4", "-i", mp4, "-frames:v", "1", "-c:v", "libwebp", join(OUT, `${scene.id}.webp`));
+    ffmpeg("-sseof", "-0.4", "-i", mp4, "-frames:v", "1", "-c:v", "libwebp", join(OUT, `${name}.webp`));
     console.log("ok  ", scene.id);
   } catch (error) {
     failed++;
