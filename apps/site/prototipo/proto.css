@@ -6,8 +6,6 @@ h1 { font-size: clamp(3rem, 7.5vw, 7.5rem); }
 h2 { font-size: clamp(2.25rem, 5vw, 5rem); }
 h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .small { font-size: 0.875rem; opacity: 0.8; }
-.bar { position: fixed; z-index: 10; top: 14px; left: var(--m); right: var(--m); display: flex; justify-content: space-between; align-items: center; background: var(--paper); border-radius: 999px; padding: 8px 8px 8px 18px; }
-.brand { display: flex; gap: 10px; align-items: center; color: var(--ink); text-decoration: none; font-family: var(--display); font-weight: 700; }
 .btn { background: var(--ink); color: #fff; border-radius: 999px; padding: 10px 20px; font-size: 0.9375rem; font-weight: 600; text-decoration: none; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
@@ -91,8 +89,6 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .big.ghost { background: none; color: #fff; border: 2px solid #fff; }
 .ch-close pre { background: var(--ink); border-radius: 16px; padding: 16px 24px; max-width: 100%; overflow-x: auto; }
 .ch-close :focus-visible { outline-color: #fff; }
-.foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; padding: 24px var(--m); }
-.foot a { color: var(--ink); min-height: 44px; display: inline-flex; align-items: center; }
 
 @media (max-width: 860px) {
   .ch-hero .pin { grid-template-columns: 1fr; align-content: center; gap: 16px; }
@@ -112,11 +108,6 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 }
 
 .panel, [id] { scroll-margin-top: 88px; }
-.links { display: flex; gap: clamp(12px, 2vw, 28px); }
-.links a, .menu a { color: var(--ink); text-decoration: none; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
-.menu { display: none; }
-.menu summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.9375rem; list-style: none; }
-.menu nav { position: absolute; top: calc(100% + 8px); left: 0; right: 0; display: grid; background: var(--paper); border-radius: 24px; padding: 12px 24px; border: 2px solid var(--ink); }
 .acts.left { justify-content: flex-start; margin-top: 28px; }
 .ch-hero .acts { max-width: none; }
 .big.dark { background: var(--ink); color: #fff; }
@@ -131,9 +122,6 @@ h3 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .ch-faq summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .ch-faq details p { padding-bottom: 20px; }
 @media (max-width: 1360px) {
-  .links, .barcta .cta { display: none; }
-  .barcta { margin-left: 0; }
-  .menu { display: block; margin-left: auto; margin-right: 12px; }
   .cloud { grid-template-columns: 1fr; }
 }
 
@@ -150,12 +138,7 @@ body { overflow-x: clip; }
 .table { overflow: visible; }
 .claim span { display: inline; }
 html { overflow-x: clip; }
-.bar .btn { white-space: nowrap; }
 @media (max-width: 860px) {
-  .bar { gap: 8px; left: 12px; right: 12px; padding: 6px 6px 6px 14px; }
-  .bar .btn { padding: 10px 14px; font-size: 0.875rem; }
-  .bar .brand { margin-right: auto; }
-  .menu { margin: 0 8px 0 0; }
   .ch-hero .pin { height: 100svh; padding-top: 88px; padding-bottom: 16px; align-content: start; grid-template-rows: auto minmax(0, 1fr); }
   .ch-hero h1 { font-size: clamp(2.25rem, 11vw, 3.5rem); }
   .ch-hero p { margin-top: 14px; font-size: 1rem; }
@@ -165,13 +148,6 @@ html { overflow-x: clip; }
 }
 .panel video, .session { scroll-margin-top: 88px; }
 
-.barcta { display: flex; align-items: center; gap: 8px; }
-.cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 0.9375rem; font-weight: 600; text-decoration: none; color: var(--ink); white-space: nowrap; }
-.cloudbtn, .menu a.cloudbtn { background: var(--warm); }
-.ghbtn, .menu a.ghbtn { border: 2px solid var(--ink); }
-.stars { background: var(--ink); color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-.menu nav .cta { margin-top: 8px; }
-.links a[aria-current="page"], .menu a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
 .ch-hero .small a { color: inherit; }
 main > section:first-child:not(.ch-hero) { padding-top: 128px; }
 h1 + .lead, .ch-dev h1 + .lead { margin-top: 24px; }

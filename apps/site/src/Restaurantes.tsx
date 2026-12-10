@@ -42,7 +42,7 @@ export function Restaurantes() {
     <HeadingShift value={1}>
       <section id="cloud" className="brig" aria-labelledby="cloud-t">
         <Lede />
-        <div className="sub">
+        <div className="sub warm">
           <H n={3}>Dónde estamos, antes de que sigas leyendo</H>
           <p>
             Hoy ningún restaurante usa OpenCovers. Está en pre-alfa. OpenCovers Cloud todavía no está abierto a cualquiera, ni es para el servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.
@@ -61,13 +61,13 @@ export function Restaurantes() {
             Una reserva no se puede hacer dos veces sobre la misma mesa a la misma hora: lo impide la base de datos, no la aplicación.
           </p>
         </div>
-        <div className="sub">
+        <div className="sub green">
           <H n={3}>Qué incluye</H>
-          <ul>
+          <ul className="cards">
             {includes.map((t) => <li key={t}>{t}</li>)}
           </ul>
         </div>
-        <div className="sub">
+        <div className="sub ink">
           <H n={3}>Qué todavía no hay</H>
           <p>Mejor que lo sepas ahora que descubrirlo en el servicio.</p>
           <ul>
@@ -79,7 +79,7 @@ export function Restaurantes() {
         </div>
         <div className="sub">
           <H n={3}>Cómo funciona el alta</H>
-          <ol>
+          <ol className="cards">
             {steps.map((s) => <li key={s.h}><b>{s.h}.</b> {s.t}</li>)}
           </ol>
         </div>
@@ -101,7 +101,7 @@ export function Restaurantes() {
         <div id="como-se-entra">
           <FoundingVenues id="entrar" />
         </div>
-        <div className="sub">
+        <div className="sub green">
           <H n={3}>Si prefieres instalarlo tú</H>
           <p>
             El código es abierto (Apache-2.0) y gratis. Hace falta Node.js, pnpm y Docker, y alguien que lo mantenga.

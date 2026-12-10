@@ -47,6 +47,7 @@
       }
     </script>
     <link rel="stylesheet" href="/shell.css" />
+    <link rel="stylesheet" href="/chrome.css" />
   </head>
   <body>
     <!--shell:nav-->
@@ -61,12 +62,15 @@
         <img src="/media/agenda-hero.webp" width="1160" height="500" alt="The day's agenda in the staff app (in Spanish): time, guest, party size, table and status of each booking" />
       </div>
 
+      <section class="warm">
       <h2>Status</h2>
       <p>Pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 124 of the 133 conformance cases pass and 9 are partial. License: Apache-2.0. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
       <p>The same engine runs a staff app (agenda, availability, floor plan and settings, in Spanish and English) and a booking widget a venue embeds on its own site, in seven languages (five of them machine-assisted and waiting for native review) and a light or dark look.</p>
       <p>The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. An integration, such as a chat agent or a concierge, can report that a guest is running late (1 to 30 minutes): the agenda shows it and staff mark it as seen, and the engine does not hold or release the table. Guest emails (Spanish only, provisional text with no professional review) go out once a venue's admin confirms the sender and identity.</p>
       <p>Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. In OpenCovers Cloud, allergies and diets may be turned on for real guests: staff record them after the guest accepts a versioned consent text (ADR-0046, contract 0.13.0). No lawyer has reviewed that text, and the impact assessment, the split of responsibilities and the retention period are still to be decided.</p>
 
+      </section>
+      <section>
       <!-- status:start -->
 <h2>Status by area</h2>
       <p class="muted">Checked against the repository on 9 December 2026. The same data feeds the Spanish roadmap and llms.txt.</p>
@@ -88,7 +92,8 @@
         <li><b>Venues in service.</b> Works today: None. Not built: The first one.</li>
       </ul>
 <!-- status:end -->
-
+      </section>
+      <section class="green">
       <h2>Guarantees</h2>
       <ul>
         <li>One transaction decides availability and booking.</li>
@@ -98,15 +103,18 @@
         <li>The engine stores the minimum guest data a booking needs. Erasure returns counts and <code>blockedUntil</code>, and keeps hashes. It also keeps an encrypted copy of what it erases, which only an operator command can read, with a key that is not on the server, until the end of the venue's blocking period (1 to 6 years, 3 by default). Then the copy is destroyed. The hosted demo keeps no such copy, because its data is invented. This describes what the engine does and is not legal advice.</li>
         <li>Webhooks are signed. They push events from the venue's event feed to your HTTPS endpoint.</li>
       </ul>
-
+      </section>
+      <section>
       <h2>HTTP API</h2>
       <p>The API lives under <code>/v1</code>. It is described in <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/openapi.yaml">an OpenAPI contract</a>. Errors use a fixed vocabulary, listed in <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/errors.md">errors.md</a>. The contract and its <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/conformance.md">conformance cases</a> come before the implementation. <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/webhooks.md">Webhooks</a> are documented separately.</p>
-
+      </section>
+      <section class="ink">
       <h2>MCP server</h2>
       <p>The MCP server exposes 21 tools over stdio: <code>reservation.*</code>, <code>waitlist.*</code> and <code>venue.*</code>. It wraps the HTTP API. It is published on npm as <a href="https://www.npmjs.com/package/@opencovers/mcp">@opencovers/mcp</a> and listed in the official MCP registry as <code>io.github.David-Cabeza/opencovers</code>.</p>
       <pre><code>npx -y @opencovers/mcp</code></pre>
       <p>Create an agent key in the staff app under Settings, API keys. See the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/contract/mcp.md">MCP contract</a> and the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/apps/mcp/README.md">package README</a>.</p>
-
+      </section>
+      <section>
       <h2>Run it locally</h2>
       <p>You need Node.js 22.9 or newer, pnpm and Docker.</p>
       <pre><code>git clone https://github.com/David-Cabeza/OpenCovers.git
@@ -116,12 +124,14 @@ pnpm install
 pnpm db:migrate
 pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
       <p>Open <code>http://localhost:5173</code>, sign up and create a venue. A new venue takes no booking from an API key or a guest until an admin turns on <strong>Accepting reservations</strong> under Settings.</p>
-
+      </section>
+      <section class="warm">
       <h2>For restaurants: OpenCovers Cloud</h2>
       <p>OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as the open source engine. The engine and the apps stay free to install and run yourself.</p>
       <p>It is not open to everyone, and no restaurant uses OpenCovers today. We are looking for up to three founding venues, with assisted sign-up and an instance of their own. A venue joins at a founder price, or at no cost in exchange for taking part: testing features still in development, giving feedback and accepting that incidents can happen and are fixed as soon as possible. No price is published yet.</p>
       <p>Encrypted backups every four hours and a restore script exist. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them. The page for restaurants is in Spanish: <a href="https://opencovers.dev/restaurantes/" hreflang="es" lang="es">opencovers.dev/restaurantes/</a>.</p>
-
+      </section>
+      <section>
       <h2>Roadmap 2027</h2>
       <p>The goal for 2027: a restaurant runs a full service on software it can read, host and leave, and anyone can check that it works. Today no restaurant runs on OpenCovers.</p>
       <p>Three measures track the year. All three are zero today. The goals below are goals, not facts.</p>
@@ -133,7 +143,8 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
       <p>Three named milestones, with goals and no promises: the Double-Booking Trial (goal: 1 March to 30 April, anyone may try to book the same table twice on a public instance with invented data), First Service (goal: June, depends on a venue) and Without the Author (goal: third quarter, depends on a third party).</p>
       <p>Dates are goals. A commitment that is missed stays on the board with its cause. It may get one new date, and if it misses twice it is cut in the open.</p>
       <p>Read the <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/ROADMAP.md">full roadmap on GitHub</a> or the <a href="https://opencovers.dev/hoja-de-ruta/">roadmap on the site</a> (in Spanish). The founding-venue programme for OpenCovers Cloud is described at <a href="https://opencovers.dev/hoja-de-ruta/#locales-fundadores">opencovers.dev/hoja-de-ruta/#locales-fundadores</a> (in Spanish). To contribute, start with the ten-minute route in <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
-
+      </section>
+      <section>
       <h2>More</h2>
       <ul>
         <li><a href="https://github.com/David-Cabeza/OpenCovers">README</a></li>
@@ -143,13 +154,15 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
         <li><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/deploy.md">Deployment guide</a> and <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/hardening.md">hardening guide</a></li>
         <li><a href="/llms.txt">llms.txt</a></li>
       </ul>
-
+      </section>
+      <section>
       <h2>Legal</h2>
       <p class="muted">The demo's legal pages are written in Spanish.</p>
       <ul>
         <li><a href="/privacidad.html" hreflang="es" lang="es">Privacidad</a> (privacy notice)</li>
         <li><a href="/condiciones.html" hreflang="es" lang="es">Condiciones</a> (terms of use)</li>
       </ul>
+      </section>
     </main>
     <!--shell:footer-->
   </body>

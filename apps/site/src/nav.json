@@ -1,0 +1,87 @@
+{
+  "home": "/prototipo/",
+  "sections": [
+    [
+      "/prototipo/funciones/",
+      "Funciones"
+    ],
+    [
+      "/prototipo/desarrolladores/",
+      "Desarrolladores"
+    ],
+    [
+      "/prototipo/estado/",
+      "Estado"
+    ],
+    [
+      "/hoja-de-ruta/",
+      "Hoja de ruta"
+    ],
+    [
+      "/brigada/",
+      "La Brigada"
+    ],
+    [
+      "/contacto.html",
+      "Contacto"
+    ]
+  ],
+  "cloud": [
+    "/restaurantes/",
+    "OpenCovers Cloud"
+  ],
+  "footer": [
+    [
+      "https://github.com/David-Cabeza/OpenCovers",
+      "Repositorio"
+    ],
+    [
+      "https://github.com/David-Cabeza/OpenCovers/issues",
+      "Incidencias"
+    ],
+    [
+      "https://github.com/David-Cabeza/OpenCovers/blob/main/CONTRIBUTING.md",
+      "Contribuir"
+    ],
+    [
+      "/restaurantes/",
+      "OpenCovers Cloud"
+    ],
+    [
+      "/brigada/",
+      "La Brigada"
+    ],
+    [
+      "/hoja-de-ruta/",
+      "Hoja de ruta"
+    ],
+    [
+      "/contacto.html",
+      "Contacto"
+    ],
+    [
+      "https://github.com/David-Cabeza/OpenCovers/blob/main/LICENSE",
+      "Apache-2.0"
+    ],
+    [
+      "/privacidad.html",
+      "Privacidad"
+    ],
+    [
+      "/condiciones.html",
+      "Condiciones"
+    ],
+    [
+      "/aviso-legal.html",
+      "Aviso legal"
+    ],
+    [
+      "/aviso-legal.html#cookies",
+      "Cookies"
+    ],
+    [
+      "/en/",
+      "English"
+    ]
+  ]
+}

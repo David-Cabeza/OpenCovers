@@ -235,21 +235,20 @@ describe("GitHub star count", () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it("hides the count and the number in the aria-label below 50 stars", async () => {
-    stubStars(2);
+  it("shows only the label when the repository has no stars", async () => {
+    stubStars(0);
     render(<App />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     const buttons = screen.getAllByRole("link", { name: "GitHub" });
     expect(buttons.length).toBeGreaterThan(0);
     for (const b of buttons) expect(b.querySelector(".stars")).toBeNull();
-    expect(screen.queryByRole("link", { name: /estrellas/ })).toBeNull();
   });
 
-  it("shows the count and a matching aria-label from 50 stars", async () => {
-    stubStars(50);
+  it("shows a small count with a matching aria-label", async () => {
+    stubStars(2);
     render(<App />);
-    const buttons = await screen.findAllByRole("link", { name: "GitHub, 50 estrellas" });
-    for (const b of buttons) expect(b.querySelector(".stars")).toHaveTextContent("50");
+    const buttons = await screen.findAllByRole("link", { name: "GitHub, 2 estrellas" });
+    for (const b of buttons) expect(b.querySelector(".stars")).toHaveTextContent("2");
   });
 });
