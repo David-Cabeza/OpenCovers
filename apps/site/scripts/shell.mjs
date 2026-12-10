@@ -29,9 +29,9 @@ const text = {
 };
 
 export const FOOTER_LINKS = [
-  [[REPO, "Repositorio"], [`${REPO}/issues`, "Incidencias"], ["/restaurantes/", "OpenCovers Cloud"]],
+  [[REPO, "Repositorio"], [`${REPO}/issues`, "Incidencias"], ["/restaurantes/", "OpenCovers Cloud"], ["/contacto.html", "Contacto"]],
   [[`${REPO}/blob/main/CONTRIBUTING.md`, "Contribuir"], ["/brigada/", "La Brigada"], ["/hoja-de-ruta/", "Hoja de ruta"], ["/hoja-de-ruta/#locales-fundadores", "Locales fundadores"]],
-  [[`${REPO}/blob/main/LICENSE`, "Apache-2.0"], ["/privacidad.html", "Privacidad"], ["/condiciones.html", "Condiciones"], ["/en/", "English"]],
+  [[`${REPO}/blob/main/LICENSE`, "Apache-2.0"], ["/privacidad.html", "Privacidad"], ["/condiciones.html", "Condiciones"], ["/aviso-legal.html", "Aviso legal"], ["/aviso-legal.html#cookies", "Cookies"], ["/en/", "English"]],
 ];
 
 export function nav(lang, demoUrl) {
@@ -62,4 +62,4 @@ export function applyShell(html, demoUrl, file) {
   return html.replace(NAV_MARKER, () => nav(lang, demoUrl)).replace(FOOTER_MARKER, () => footer(lang));
 }
 
-export const shellPages = ["en/index.html", "404.html", "privacidad.html", "condiciones.html"];
+export const shellPages = ["en/index.html", "404.html", "privacidad.html", "condiciones.html", "aviso-legal.html", "contacto.html"];
