@@ -1,106 +1,40 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import status from "../status.json";
 import { REPO } from "./brigada";
-import { BrigadaTeaser } from "./Brigada";
-import { DEMO_URL, Footer, GithubButton, Nav, SectionHead, d, useReveal } from "./chrome";
-import { RoadmapTeaser } from "./Roadmap";
+import { DEMO_URL, Footer, Nav, SectionHead } from "./chrome";
+import { counters, longDate, updatedAt } from "./roadmap";
 
 /* ------------------------------------------------------------------ data */
 
-const bands = [
-  {
-    s: "Cambias de front sin perder nada.",
-    c: "Plataformas, app de sala y agentes escriben por el mismo contrato y emiten el mismo feed de eventos. Tu libro de reservas no depende de ninguno.",
-    on: "var(--f1)",
-    start: true,
-  },
-  {
-    s: "Ninguna mesa se reserva dos veces.",
-    c: "Una restricción de exclusión GiST en PostgreSQL rechaza cualquier solapamiento de mesa, con cualquier número de escritores a la vez.",
-    on: "var(--f2)",
-    start: true,
-  },
-  {
-    s: "Tu agente de IA puede reservar.",
-    c: "El servidor MCP expone 21 herramientas (reservation.*, waitlist.* y venue.*) a Claude, Cursor y otros hosts. Se instala con npx.",
-    on: "var(--f4)",
-    start: true,
-  },
-  {
-    s: "Dibujas tu sala y la usas.",
-    c: "Mesas redondas, ovaladas, cuadradas, rectangulares y largas con sillas, y elementos de sala como barra, cocina, columnas o chimenea. Arrastra, rota y redimensiona con ajuste a rejilla. La app de sala está en español e inglés, con modo claro y oscuro.",
-    on: "var(--f3)",
-    start: true,
-  },
-  {
-    s: "Es tuyo: código abierto, Apache-2.0.",
-    c: "Auditable, extensible y sin lock-in. Se arranca con Node.js, pnpm y Docker.",
-    on: "var(--f1)",
-    start: true,
-  },
-];
-
-const tiles = [
-  {
-    h: "Primero, el contrato.",
-    p: "Disponibilidad y reserva se deciden en una sola transacción. El contrato y los casos de conformidad van antes que el código.",
-  },
-  {
-    h: "Después, la base de datos.",
-    p: "La regla de no-solapamiento vive en PostgreSQL, no en la aplicación. Cada local queda aislado: pedir otro local devuelve no encontrado.",
-  },
-  {
-    h: "Por último, todos por la misma puerta.",
-    p: "El personal entra con sesión; las plataformas y los agentes, con claves con roles y permisos por local. Todos escriben por el mismo camino y emiten el mismo feed.",
-  },
-];
-
-const modules = [
+const screens = [
   {
     name: "Agenda",
-    tag: "Sala",
-    body: "Las reservas del día con su estado. Cada una guarda su traza: por qué canal entró (widget, app, API o MCP) y quién la cambió después. Mover, cancelar o sentar. Una reserva pasada la medianoche cuenta en la noche de servicio a la que pertenece.",
+    body: "Las reservas del día con su estado y su traza: por qué canal entró cada una (widget, app, API o MCP) y quién la cambió después. Una reserva pasada la medianoche cuenta en la noche de servicio a la que pertenece.",
     img: "/media/agenda.webp",
-    pos: "18% 28%",
-    alt: "Agenda del día en la app de sala",
-  },
-  {
-    name: "Lista de espera y walk-ins",
-    tag: "Sala",
-    body: "Los dos flujos físicos más comunes en sala, con el ritmo del servicio a la vista. Los comensales también pueden apuntarse a la lista pública desde el widget, si el local la enciende en Ajustes. En pruebas.",
-    img: "/media/waitlist.webp",
-    pos: "50% 20%",
-    alt: "Lista de espera con dos grupos y el botón Sentar",
+    alt: "Agenda del día en la app de sala, con las reservas de comida y cena y su estado",
   },
   {
     name: "Plano de sala",
-    tag: "Sala",
-    body: "Mesas con sillas y símbolos de barra, cocina, puerta y planta, sobre suelo de madera.",
+    body: "Mesas con sillas y símbolos de barra, cocina, puerta y planta. Disponibilidad por zona y mesa automática cuando el cliente solo dice hora y personas.",
     img: "/media/floor-plan.webp",
-    pos: "26% 50%",
     alt: "Plano de sala con mesas y sillas",
   },
   {
-    name: "Zonas y asignación",
-    tag: "Motor",
-    body: "Disponibilidad por zona y mesa automática cuando el cliente solo dice hora y personas.",
-    img: "/media/floor-plan.webp",
-    pos: "78% 40%",
-    alt: "Plano con zonas",
-  },
-  {
     name: "Editor de plano",
-    tag: "Sala",
-    body: "Arrastra, rota 90° y redimensiona con ajuste a rejilla.",
+    body: "Mesas redondas, ovaladas, cuadradas y largas, y elementos de sala. Arrastra, rota 90° y redimensiona con ajuste a rejilla.",
     img: "/media/floor-editor.webp",
-    pos: "40% 50%",
     alt: "Editor del plano de sala",
   },
   {
+    name: "Lista de espera",
+    body: "Dos grupos esperando y el botón Sentar, con el ritmo del servicio a la vista. La lista pública, para que el comensal se apunte desde el widget, está en pruebas.",
+    img: "/media/waitlist.webp",
+    alt: "Lista de espera con dos grupos y el botón Sentar",
+  },
+  {
     name: "Reserva online",
-    tag: "Cliente",
-    body: "El cliente reserva desde tu web, recibe un enlace privado y cambia o cancela sin llamar. Con tus colores, en siete idiomas y con emails al comensal (solo en español, texto provisional). En pruebas.",
+    body: "El cliente reserva desde tu web, recibe un enlace privado y cambia o cancela sin llamar. Con tus colores y en siete idiomas. En pruebas: los emails al comensal solo salen en español y su texto es provisional.",
     img: "/media/online-booking.webp",
-    pos: "50% 50%",
     alt: "Formulario de reserva del widget y página de autoservicio de una reserva, con el restaurante de prueba La Taberna del Faro",
   },
 ];
@@ -119,7 +53,7 @@ export const faqs = [
   {
     t: "Estado",
     q: "¿En qué estado está?",
-    a: "Pre-alfa. El motor, la app de sala y el servidor MCP funcionan en local y pasan sus tests. El widget de reservas para la web del local está en curso. Hay una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. Todavía no hay un servicio gestionado en producción y aún no recomendamos usarlo para las reservas de un restaurante real. Los textos legales de la demo no los ha revisado un abogado.",
+    a: "Pre-alfa. Funcionan hoy el motor y su API, la app de sala, el servidor MCP, las copias cifradas con su script de restauración y una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. En pruebas están el widget de reservas para la web del local, la lista de espera pública y los emails al comensal, solo en español y con texto provisional. Sin construir: pagos y depósitos, SMS y WhatsApp, recordatorios y adaptadores de TPV. Ningún restaurante lo usa hoy y aún no recomendamos usarlo para reservas reales. OpenCovers Cloud todavía no está abierto. Los textos legales de la demo no los ha revisado un abogado.",
   },
   {
     t: "Hosting",
@@ -148,8 +82,6 @@ export const faqs = [
   },
 ];
 
-const cardColors = ["var(--f2)", "var(--f1)", "var(--f3)", "var(--f4)", "var(--f2)", "var(--f1)"];
-
 const commands = `git clone ${REPO}.git
 cd OpenCovers
 docker compose up -d
@@ -157,11 +89,33 @@ pnpm install
 pnpm db:migrate
 pnpm dev`;
 
+const mcpInstall = `claude mcp add opencovers \\
+  --env OPENCOVERS_API_KEY=tu-clave \\
+  --env OPENCOVERS_BASE_URL=https://demo.opencovers.dev \\
+  -- npx -y @opencovers/mcp`;
+
+const sqlRule = `ALTER TABLE "table_allocations"
+  ADD CONSTRAINT "table_allocations_no_overlap"
+  EXCLUDE USING gist (
+    "venue_id" WITH =,
+    "table_id" WITH =,
+    tstzrange("starts_at", "ends_at", '[)') WITH &&
+  ) WHERE ("active");`;
+
+const curlCreate = `curl -X POST "$API/v1/venues/$VENUE/reservations" \\
+  -H "apikey: $KEY" \\
+  -H "Idempotency-Key: $(uuidgen)" \\
+  -H "content-type: application/json" \\
+  -d '{"date":"2026-12-12","time":"21:00","partySize":4}'`;
+
+const errorShape = `HTTP 409
+{ "code": "slot_taken", "message": "…", "retryable": false }`;
+
+const { facts } = status;
+
 /* ------------------------------------------------------------------ app */
 
 export default function App() {
-  useReveal();
-
   return (
     <>
       <a className="skip" href="#contenido">Saltar al contenido</a>
@@ -169,16 +123,13 @@ export default function App() {
       <main id="contenido" tabIndex={-1}>
         <Hero />
         <Proof />
-        <Doors />
-        <Intro />
-        <Features />
-        <Showcase />
-        <How />
-        <Modules />
-        <RoadmapTeaser />
-        <BrigadaTeaser />
+        <Try />
+        <Integrate />
+        <Inside />
+        <Status />
+        <Next />
         <Faq />
-        <Cta />
+        <Start />
       </main>
       <Footer />
     </>
@@ -214,46 +165,47 @@ function Table() {
 function Hero() {
   return (
     <section className="hero">
-      <div className="table-art rv" style={d(0)}>
-        <Table />
-      </div>
-      <figure className="hero-shot rv" style={d(120)}>
-        <div className="bar" aria-hidden="true"><i style={{ background: "#ff5f57" }} /><i style={{ background: "#febc2e" }} /><i style={{ background: "#28c840" }} /></div>
-        <img src="/media/agenda.webp" width={1440} height={900} alt="Agenda del día en la app de sala, con las reservas de comida y cena y su estado" fetchPriority="high" decoding="async" />
-      </figure>
       <div className="copy">
-        <h1 className="rv" style={d(0)}>Tu libro de reservas es tuyo</h1>
-        <p className="lead rv" style={d(90)}>
-          Motor de reservas open source para restaurantes, con API y servidor MCP.
-        </p>
-        <div className="acts rv" style={d(180)}>
+        <h1>Tu libro de reservas es tuyo</h1>
+        <p className="lead">Motor de reservas open source para restaurantes, con API y servidor MCP.</p>
+        <div className="acts">
           {DEMO_URL && <a className="btn accent" href={DEMO_URL}>Probar la demo</a>}
           {!DEMO_URL && <a className="btn accent" href={`${REPO}#quick-start`}>Empieza ahora</a>}
           <a className="btn ghost" href={REPO}>Ver en GitHub</a>
         </div>
-        {DEMO_URL && (
-          <p className="status rv" style={{ ...d(220), marginTop: 20 }}>
-            La demo te da un restaurante de prueba con datos inventados. Entras con tu email o con Google y se borra a los 14 días sin uso.
-          </p>
-        )}
-        <p className="status rv" style={d(260)}>Pre-alfa, todavía no es para un restaurante real · Apache-2.0 · 21 herramientas MCP</p>
+        <p className="status">
+          Pre-alfa: ningún restaurante lo usa todavía.{DEMO_URL && " La demo es un restaurante de prueba con datos inventados: entras con tu email o con Google y se borra a los 14 días sin uso."}
+        </p>
+        <p className="door">
+          ¿Tienes un restaurante? <a href="/restaurantes/">OpenCovers Cloud</a>
+        </p>
       </div>
+      <figure className="hero-shot">
+        <div className="table-art"><Table /></div>
+        <img
+          src="/media/agenda-hero.webp"
+          width={1160}
+          height={500}
+          alt="Agenda del día en la app de sala: las reservas de comida con su hora, el nombre, las personas, la mesa y el estado"
+          fetchPriority="high"
+          decoding="async"
+        />
+      </figure>
     </section>
   );
 }
 
-const proof: [string, string][] = [
-  ["Apache-2.0", "licencia libre, sin cuota"],
-  ["21", "herramientas MCP para agentes"],
-  ["GiST", "restricción de PostgreSQL contra el solape de mesas"],
-  ["/v1", "API con contrato OpenAPI público"],
-];
-
 function Proof() {
+  const items: [string, string][] = [
+    [`${facts.conformancePass}/${facts.conformanceTotal}`, `casos de conformidad pasan y ${facts.conformancePartial} están a medias, con su motivo`],
+    [String(facts.mcpTools), "herramientas MCP, publicadas en npm y en el registro oficial"],
+    ["0", "dobles reservas: lo impide una restricción de PostgreSQL, no la aplicación"],
+    ["Apache-2.0", "licencia libre, sin cuota. Lo lees, lo alojas y te vas"],
+  ];
   return (
     <ul className="proof" aria-label="Datos verificables en el repositorio">
-      {proof.map(([k, v]) => (
-        <li key={k} className="rv">
+      {items.map(([k, v]) => (
+        <li key={k}>
           <b>{k}</b>
           <span>{v}</span>
         </li>
@@ -262,126 +214,14 @@ function Proof() {
   );
 }
 
-function Doors() {
-  return (
-    <section id="puertas" className="doors" aria-label="Elige tu puerta">
-      <div className="door rv" style={{ ...d(0), "--c": "var(--f2)" } as CSSProperties}>
-        <h2>Soy restaurante</h2>
-        <p>
-          No quiero montar un servidor. OpenCovers Cloud es el motor de reservas operado por nosotros. Todavía no está abierto a cualquiera: buscamos hasta tres locales fundadores.
-        </p>
-        <p className="acts">
-          <a className="btn accent" href="/restaurantes/">Ver OpenCovers Cloud</a>
-        </p>
-      </div>
-      <div className="door rv" style={{ ...d(80), "--c": "var(--f3)" } as CSSProperties}>
-        <h2>Soy desarrollador</h2>
-        <p>
-          Quiero instalarlo, leer el código, conectarlo a mi web o a un agente, o colaborar. Todo es abierto y gratuito.
-        </p>
-        <p className="acts">
-          <a className="btn" href={`${REPO}#quick-start`}>Instálalo tú</a>
-          <a className="btn ghost" href="/brigada/">Colaborar en la Brigada</a>
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function Intro() {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const userPaused = useRef(false);
-  const [playing, setPlaying] = useState(false);
-  // The video costs 838 KB, so nothing loads until it is on screen. It plays only while visible and
-  // never on its own with reduced motion; after a manual pause it stays paused.
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) v.pause();
-        else if (!userPaused.current && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) v.play().catch(() => {});
-      },
-      { threshold: 0.25 },
-    );
-    io.observe(v);
-    return () => io.disconnect();
-  }, []);
-  const toggle = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) {
-      userPaused.current = false;
-      void v.play();
-    } else {
-      userPaused.current = true;
-      v.pause();
-    }
-  };
-  return (
-    <section className="intro">
-      <p className="rv">
-        Tu libro de reservas vive dentro del CRM o del proveedor, y cambiar es arriesgar el histórico.
-        OpenCovers lo separa de todo.
-      </p>
-      <div className="win rv" style={d(120)} data-ui>
-        <WinBar>OpenCovers — La Taberna del Faro</WinBar>
-        <video ref={videoRef} muted loop playsInline preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} poster="/media/opencovers-demo-poster.webp" aria-label="Demo de OpenCovers: la agenda del día, una reserva hecha desde el widget que aparece en la agenda, el rechazo de una doble reserva en la misma mesa y hora, y un agente de IA que choca con la misma regla">
-          <source src="/media/opencovers-demo.mp4" type="video/mp4" />
-        </video>
-        <button type="button" className="vtoggle" onClick={toggle}>
-          {playing ? "Pausar vídeo" : "Reproducir vídeo"}
-        </button>
-      </div>
-    </section>
-  );
-}
-
-function Features() {
-  const [on, setOn] = useState<boolean[]>(bands.map((b) => !!b.start));
-  const toggle = (i: number) => setOn((o) => o.map((v, j) => (j === i ? !v : v)));
-  return (
-    <section id="features" aria-label="Por qué OpenCovers">
-      {bands.map((b, i) => (
-        <div
-          key={b.s}
-          className="sw rv"
-          data-on={on[i]}
-          style={{ ...d(0), "--on": b.on } as CSSProperties}
-          onClick={() => toggle(i)}
-        >
-          <div className="txt">
-            <h2 className="s">{b.s}</h2>
-            <div className="c">
-              <p>{b.c}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on[i]}
-            aria-label={b.s}
-            className="tg"
-            data-ui
-            onClick={(e) => {
-              e.stopPropagation();
-              toggle(i);
-            }}
-          />
-        </div>
-      ))}
-    </section>
-  );
-}
-
 /* The live thing: book table 4 and watch the database refuse a double booking. */
 const SLOTS = [18, 19, 20, 21, 22];
 type Booking = { start: number; who: string };
-const fmt = (h: number) => `${h}:00`;
+const fmt = (h: number) => `${h % 24}:00`;
 const overlaps = (a: number, b: number) => Math.abs(a - b) < 2;
 const START_MSG = "Marta ya tiene la mesa de 20:00 a 22:00. Elige una hora que se solape y pulsa reservar. Es una simulación en tu navegador de la regla que aplica PostgreSQL.";
 
-function Showcase() {
+function Try() {
   const initial: Booking[] = [{ start: 20, who: "Marta · 4" }];
   const [bookings, setBookings] = useState<Booking[]>(initial);
   const [sel, setSel] = useState<number>(19);
@@ -423,16 +263,15 @@ function Showcase() {
   };
 
   const word = state === "free" ? "libre" : state === "ok" ? "reservada" : "rechazada";
-  const field = state === "free" ? "var(--f3)" : state === "ok" ? "var(--f2)" : "var(--f1)";
 
   return (
-    <section id="prueba" className="show" style={{ "--st": field } as CSSProperties}>
+    <section id="prueba" className="try" data-state={state} aria-labelledby="try-h">
       <div className="copy">
-        <SectionHead eyebrow="Pruébalo">Mesa 4: {word}</SectionHead>
-        <p className="rv" style={d(90)} aria-live="polite">{msg}</p>
-        <button className="again rv" style={d(160)} type="button" onClick={reset}>Empezar de nuevo</button>
+        <SectionHead id="try-h">Intenta reservar la misma mesa dos veces</SectionHead>
+        <p aria-live="polite" className="msg"><b>Mesa 4: {word}.</b> {msg}</p>
+        <button className="again" type="button" onClick={reset}>Empezar de nuevo</button>
       </div>
-      <div className="ctl rv" style={d(120)} data-ui role="radiogroup" aria-label="Hora de la reserva, dos horas por reserva" onKeyDown={onRadioKeys}>
+      <div className="ctl" role="radiogroup" aria-label="Hora de la reserva, dos horas por reserva" onKeyDown={onRadioKeys}>
         {SLOTS.map((h) => {
           const who = whoAt(h);
           return (
@@ -457,124 +296,64 @@ function Showcase() {
   );
 }
 
-function How() {
+function Code({ label, children }: { label: string; children: string }) {
   return (
-    <section className="how" aria-labelledby="how-h">
-      <SectionHead id="how-h">Así está hecho</SectionHead>
-      <div className="tiles">
-        {tiles.map((t, i) => (
-          <div key={t.h} className="tile rv" style={d(i * 80)}>
-            <h3>{t.h}</h3>
-            <p>{t.p}</p>
+    <pre tabIndex={0} aria-label={label}><code>{children}</code></pre>
+  );
+}
+
+function Integrate() {
+  return (
+    <section id="integracion" className="integrate" aria-labelledby="integrate-h">
+      <SectionHead id="integrate-h">Cómo se integra</SectionHead>
+      <div className="proofs">
+        <article>
+          <div className="claim">
+            <h3>La base de datos decide, no la aplicación.</h3>
+            <p>
+              Una restricción de exclusión GiST rechaza cualquier solapamiento de mesa, con cualquier número de escritores a la vez. Es la migración real del repositorio.
+            </p>
           </div>
-        ))}
+          <Code label="Restricción de exclusión de PostgreSQL contra el solape de mesas">{sqlRule}</Code>
+        </article>
+        <article>
+          <div className="claim">
+            <h3>Una API con contrato público.</h3>
+            <p>
+              Toda escritura lleva una clave de idempotencia y produce una versión monótona: reintentar tras un fallo no reserva dos veces. Si no queda mesa, el error dice si merece la pena reintentar. Hay webhooks firmados y un feed de eventos, y todos los puntos de entrada escriben por el mismo camino.
+            </p>
+            <p><a href={`${REPO}/blob/main/docs/contract/openapi.yaml`}>Ver el contrato OpenAPI</a></p>
+          </div>
+          <div className="pair">
+            <Code label="Petición para crear una reserva con curl">{curlCreate}</Code>
+            <Code label="Forma del error cuando la mesa ya no está libre">{errorShape}</Code>
+          </div>
+        </article>
+        <article>
+          <div className="claim">
+            <h3>Tu agente de IA puede reservar.</h3>
+            <p>
+              El servidor MCP expone {facts.mcpTools} herramientas (<code>reservation.*</code>, <code>waitlist.*</code> y <code>venue.*</code>) a Claude, Cursor y otros hosts, también <code>reservation.availability_explain</code>, que explica por qué un hueco está cerrado. Corre en tu equipo y se instala con npx.
+            </p>
+            <p><a href={`${REPO}/blob/main/docs/contract/mcp.md`}>Ver el catálogo de herramientas</a></p>
+          </div>
+          <Code label="Comando para añadir el servidor MCP a Claude Code contra la demo">{mcpInstall}</Code>
+        </article>
       </div>
     </section>
   );
 }
 
-function WinBar({ children }: { children?: ReactNode }) {
+function Inside() {
   return (
-    <div className="bar" aria-hidden>
-      <i style={{ background: "#ff5f57" }} />
-      <i style={{ background: "#febc2e" }} />
-      <i style={{ background: "#28c840" }} />
-      {children && <b>{children}</b>}
-    </div>
-  );
-}
-
-function Modules() {
-  const [active, setActive] = useState(2);
-  const [compact, setCompact] = useState(false);
-  const listRef = useRef<HTMLUListElement>(null);
-
-  // The same query as the stylesheet: on a phone, or a short screen, the pictures sit inside the list.
-  useEffect(() => {
-    if (!window.matchMedia) return;
-    const query = window.matchMedia("(max-width: 860px), (max-height: 560px)");
-    const update = () => setCompact(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
-  useEffect(() => {
-    // In the compact layout opening a module moves the ones below it, so scrolling must not pick the module.
-    if (compact) return;
-    const items = listRef.current?.querySelectorAll<HTMLElement>("li");
-    if (!items || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.i));
-        });
-      },
-      { rootMargin: "-45% 0px -45% 0px" },
-    );
-    items.forEach((i) => io.observe(i));
-    return () => io.disconnect();
-  }, [compact]);
-
-  return (
-    <section id="motor" className="mod">
-      <SectionHead>Dentro del motor</SectionHead>
-      <div className="pic win rv">
-        <WinBar />
-        <div className="shot">
-          {modules.map((m, i) => (
-            <img
-              key={m.name}
-              src={m.img}
-              alt={i === active ? m.alt : ""}
-              aria-hidden={i === active ? undefined : true}
-              loading="lazy"
-              className={i === active ? "on" : ""}
-            />
-          ))}
-        </div>
-      </div>
-      <ul ref={listRef}>
-        {modules.map((m, i) => (
-          <li key={m.name} data-i={i} data-on={i === active}>
-            <button
-              type="button"
-              aria-expanded={compact ? i === active : undefined}
-              onClick={(e) => {
-                setActive(i);
-                if (!compact) return;
-                // The module that was open folds away and moves this one, so bring it back into view once it has settled.
-                const li = e.currentTarget.closest("li");
-                const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-                window.setTimeout(() => li?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" }), 480);
-              }}
-              // Hover and focus open a module only in the sticky-picture layout. In the compact one they would move the list
-              // in the middle of a tap, so the click lands elsewhere, and only the click opens a module.
-              onMouseEnter={() => {
-                if (!compact) setActive(i);
-              }}
-              onFocus={() => {
-                if (!compact) setActive(i);
-              }}
-            >
-              <span className="head">
-                <span><i />{m.name}</span>
-                <small>{m.tag}</small>
-              </span>
-              <span className="more">
-                <span>{m.body}</span>
-              </span>
-            </button>
-            <div className="inl win">
-              <WinBar />
-              <img
-                src={m.img}
-                alt={i === active ? m.alt : ""}
-                aria-hidden={i === active ? undefined : true}
-                loading="lazy"
-                style={{ objectPosition: m.pos }}
-              />
-            </div>
+    <section id="dentro" className="inside" aria-labelledby="inside-h">
+      <SectionHead id="inside-h">Lo que hay dentro</SectionHead>
+      <ul>
+        {screens.map((s) => (
+          <li key={s.name}>
+            <img src={s.img} alt={s.alt} loading="lazy" decoding="async" />
+            <h3>{s.name}</h3>
+            <p>{s.body}</p>
           </li>
         ))}
       </ul>
@@ -582,49 +361,84 @@ function Modules() {
   );
 }
 
-function Faq() {
-  const [open, setOpen] = useState(0);
-  // The card that was open closes as this one opens and everything below it moves up,
-  // so once that transition ends bring the tapped card back under the header if it left.
-  const openCard = (i: number, card: Element | null) => {
-    setOpen(open === i ? -1 : i);
-    if (open === i || !card) return;
-    window.setTimeout(() => {
-      const nav = document.querySelector(".nav")?.getBoundingClientRect().bottom ?? 0;
-      const top = card.getBoundingClientRect().top;
-      if (top < nav + 8 || top > window.innerHeight * 0.6) card.scrollIntoView({ block: "start" });
-    }, 520);
-  };
+const firstSentence = (t: string) => t.split(/\.\s/)[0].replace(/\.$/, "");
+
+function Status() {
+  const areas = status.areas.map((a) => a.es);
+  const works = areas.filter((a) => a.works && a.works !== "Ninguno.");
+  const preview = areas.filter((a) => a.preview);
+  const missing = areas.filter((a) => a.missing);
   return (
-    <section id="faq" className="faq">
-      <div className="col">
-        <SectionHead>Preguntas</SectionHead>
-        <div className="stack">
-          {faqs.map((f, i) => (
-            <div
-              key={f.q}
-              className="card rv"
-              data-open={open === i}
-              style={{ ...d(0), "--c": cardColors[i % cardColors.length], "--i": i, "--n": faqs.length, zIndex: i + 1 } as CSSProperties}
-            >
-              <span className="tab" aria-hidden />
-              <button className="q" type="button" aria-expanded={open === i} onClick={(e) => openCard(i, e.currentTarget.closest(".card"))}>
-                {f.q}
-              </button>
-              <div className="a">
-                <div>
-                  <p>{f.a}</p>
-                </div>
-              </div>
-            </div>
-          ))}
+    <section id="estado" className="state" aria-labelledby="state-h">
+      <SectionHead id="state-h">Dónde estamos hoy</SectionHead>
+      <p className="lead">Verificado en el repositorio el {longDate(updatedAt)}. Pre-alfa: no es para las reservas de un restaurante real.</p>
+      <div className="cols">
+        <div>
+          <h3>Funciona</h3>
+          <ul>{works.map((a) => <li key={a.area}>{a.area}</li>)}</ul>
+        </div>
+        <div>
+          <h3>En pruebas</h3>
+          <ul>{preview.map((a) => <li key={a.area}>{a.area}</li>)}</ul>
+        </div>
+        <div>
+          <h3>Sin construir</h3>
+          <ul>{missing.map((a) => <li key={a.area}><b>{a.area}.</b> {firstSentence(a.missing)}</li>)}</ul>
+        </div>
+      </div>
+      <p className="more"><a href="/hoja-de-ruta/#donde-estamos-hoy">Ver el detalle de cada área</a></p>
+    </section>
+  );
+}
+
+function Next() {
+  return (
+    <section id="hoja-de-ruta" className="next" aria-labelledby="next-h">
+      <div className="road-row">
+        <div>
+          <SectionHead id="next-h">Hoja de ruta 2027</SectionHead>
+          <p>Tres números, a cero, y así los publicamos. Cada compromiso tiene fecha, medida y prueba a la vista.</p>
+          <ul className="counters">
+            {counters.map((c) => (
+              <li key={c.label}>
+                <span className="v">{c.value}</span>
+                <span className="l">{c.label}</span>
+                <span className="o">{c.value} de {c.goal} · objetivo {c.goal} · suelo {c.floor}</span>
+                {c.note && <span className="o">{c.note}</span>}
+              </li>
+            ))}
+          </ul>
+          <p><a className="btn" href="/hoja-de-ruta/">Ver la hoja de ruta 2027</a></p>
+        </div>
+        <div id="brigada" className="brig-row">
+          <h3>La Brigada</h3>
+          <p>
+            En una cocina, la brigada es el equipo y cada persona tiene su partida. Aquí también: hay sitio para quien programa, traduce, prueba en su móvil o ha llevado una sala un viernes por la noche.
+          </p>
+          <p><a className="btn" href="/brigada/">Ver la Brigada</a></p>
         </div>
       </div>
     </section>
   );
 }
 
-function Cta() {
+function Faq() {
+  return (
+    <section id="faq" className="faq" aria-labelledby="faq-h">
+      <SectionHead id="faq-h">Preguntas</SectionHead>
+      <div className="list">
+        {faqs.map((f) => (
+          <details key={f.q}>
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Start() {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -636,25 +450,22 @@ function Cta() {
     }
   };
   return (
-    <section id="empezar" className="cta">
+    <section id="empezar" className="start" aria-labelledby="start-h">
       <div className="l">
-        <h2 className="rv">Hazlo tuyo.</h2>
-        <p className="rv" style={d(90)}>
-          Clona el repositorio, levanta PostgreSQL con Docker y monta tu primer local. Necesitas Node.js 22.9+, pnpm y Docker.
+        <SectionHead id="start-h">Hazlo tuyo</SectionHead>
+        <p>Clona el repositorio, levanta PostgreSQL con Docker y monta tu primer local. Necesitas Node.js 22.9+, pnpm y Docker.</p>
+        <p className="acts">
+          <a className="btn accent" href={`${REPO}#quick-start`}>Ir al repositorio</a>
+          {DEMO_URL && <a className="btn ghost" href={DEMO_URL}>o prueba la demo</a>}
         </p>
       </div>
       <div className="r">
-        <div className="dlg rv" style={d(120)} data-ui>
-          <h3>Arranca en local</h3>
-          <pre tabIndex={0} aria-label="Comandos para empezar"><code>{commands}</code></pre>
-          <div className="acts">
-            <a className="btn accent" href={`${REPO}#quick-start`}>Ir al repositorio</a>
-            <button className="btn alt" type="button" onClick={copy}>{copied ? "Copiado" : "Copiar comandos"}</button>
-          </div>
+        <Code label="Comandos para empezar">{commands}</Code>
+        <div className="acts">
+          <button className="btn alt" type="button" onClick={copy}>{copied ? "Copiado" : "Copiar comandos"}</button>
           <small>API en :3000, web en :5173. Crea una cuenta y monta tu primer local.</small>
         </div>
       </div>
     </section>
   );
 }
-

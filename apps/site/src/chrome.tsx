@@ -19,14 +19,12 @@ export function H({ n, children }: { n: 3 | 4; children: ReactNode }) {
 export function SectionHead({ id, eyebrow, Title = "h2", children }: { id?: string; eyebrow?: string; Title?: "h1" | "h2"; children: ReactNode }) {
   return (
     <div className="sh">
-      {eyebrow && <p className="eyebrow rv">{eyebrow}</p>}
-      <Title id={id} className="rv">{children}</Title>
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+      <Title id={id}>{children}</Title>
     </div>
   );
 }
 
-const markColors = ["var(--f1)", "var(--f2)", "var(--f3)", "var(--f4)", "var(--f1)", "var(--f2)", "var(--f3)", "var(--f4)", "var(--f1)", "var(--f2)"];
-const markHeights = [100, 78, 92, 70, 100, 84, 66, 94, 72, 88];
 
 export function useReveal() {
   useEffect(() => {
@@ -111,12 +109,9 @@ const RESTAURANTES_PAGE = "/restaurantes/";
 
 const SECTIONS = [
   { href: RESTAURANTES_PAGE, label: "Para restaurantes" },
-  { href: "#features", label: "Por qué" },
-  { href: "#prueba", label: "Pruébalo" },
-  { href: "#motor", label: "Dentro" },
   { href: ROADMAP_PAGE, label: "Hoja de ruta" },
   { href: BRIGADA_PAGE, label: "La Brigada" },
-  { href: "#faq", label: "Preguntas" },
+  { href: `${REPO}/blob/main/docs/contract/openapi.yaml`, label: "Contrato" },
 ];
 
 /** The nav lives on the home and on the pages. Off the home, in-page anchors point back to the home. */
@@ -170,11 +165,8 @@ export function Footer() {
   return (
     <footer className="foot">
       <div className="mark" aria-label="OpenCovers" role="img">
-        {"OpenCovers".split("").map((ch, i) => (
-          <span key={i} aria-hidden style={{ "--c": markColors[i], "--h": `${markHeights[i]}%` } as CSSProperties}>
-            {ch}
-          </span>
-        ))}
+        <img src="/mark.svg" alt="" width={72} height={72} />
+        <span aria-hidden>OpenCovers</span>
       </div>
       <div className="cols">
         <ul>

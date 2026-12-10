@@ -57,6 +57,15 @@ const rules = [
   { name: "pass and partial", re: /\b(\d+) de los (\d+) casos de conformidad pasan y (\d+) están a medias/gi, expect: [count.PASS, cases, count.PARTIAL], source: "conformance-status.md" },
 ];
 
+// The facts the site shows as numbers (apps/site/status.json) come from the same sources.
+{
+  const f = JSON.parse(read("apps/site/status.json")).facts;
+  const want = { conformancePass: count.PASS, conformanceTotal: cases, conformancePartial: count.PARTIAL, mcpTools: tools };
+  for (const [k, v] of Object.entries(want)) {
+    if (f?.[k] !== v) errors.push(`apps/site/status.json: facts.${k} is ${f?.[k]}, the sources give ${v}`);
+  }
+}
+
 const files = [
   "README.md",
   "apps/site/public/llms.txt",

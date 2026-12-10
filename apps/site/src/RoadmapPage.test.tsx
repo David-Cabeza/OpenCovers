@@ -37,8 +37,8 @@ describe("roadmap page", () => {
     const current = container.querySelectorAll("header a[aria-current='page']");
     expect(current.length).toBeGreaterThan(0);
     for (const a of current) expect(a).toHaveAttribute("href", "/hoja-de-ruta/");
-    // Off the home, the other nav items point back to it.
-    expect(container.querySelector("header a[href='/#features']")).not.toBeNull();
+    // The nav is the same on every page.
+    expect(container.querySelector("header a[href='/restaurantes/']")).not.toBeNull();
   });
 
   it("prints every not-planned item whole, also the ones with a single sentence", () => {

@@ -28,20 +28,6 @@ const Lede = ({ Title }: { Title: "h1" | "h2" }) => (
   </div>
 );
 
-/* The home keeps the hook: the lede, the ten-minute route and a way in. The page has the whole Brigada. */
-export function BrigadaTeaser() {
-  return (
-    <section id="brigada" className="brig teaser" aria-labelledby="brigada-t">
-      <Lede Title="h2" />
-      <RouteOfTen />
-      <div className="sub acts">
-        <a className="btn" href={BRIGADA_PAGE}>Ver toda la Brigada</a>
-        <a className="btn ghost" href={allTasksHref}>Ver todas las tareas de la Brigada</a>
-      </div>
-    </section>
-  );
-}
-
 export function Brigada() {
   return (
     <HeadingShift value={1}>

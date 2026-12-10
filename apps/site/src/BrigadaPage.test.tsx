@@ -59,7 +59,7 @@ describe("brigada page", () => {
     expect(container.querySelectorAll("dl.ranks > div")).toHaveLength(ranks.length);
     expect(ranks).toHaveLength(4);
     expect(firstTimes).toHaveLength(7);
-    expect(container.querySelector("header a[href='/#features']")).not.toBeNull();
+    expect(container.querySelector("header a[href='/restaurantes/']")).not.toBeNull();
   });
 
   it("links only to site pages that exist", () => {

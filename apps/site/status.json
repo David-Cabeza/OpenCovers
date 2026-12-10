@@ -226,5 +226,11 @@
         "missing": "The first one."
       }
     }
-  ]
+  ],
+  "facts": {
+    "conformancePass": 124,
+    "conformanceTotal": 133,
+    "conformancePartial": 9,
+    "mcpTools": 21
+  }
 }
