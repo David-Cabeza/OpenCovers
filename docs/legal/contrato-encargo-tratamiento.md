@@ -113,7 +113,7 @@ El Restaurante atiende los derechos de sus clientes y de su personal. El Proveed
 - **Supresión.** El Restaurante la hace él mismo, con un administrador, desde la aplicación o con `POST /v1/venues/{venueId}/erasure`. La respuesta da los recuentos de lo borrado (reservas, fichas de cliente, entradas de lista de espera, entradas de bloqueo que se mantienen) y `blockedUntil`, la fecha en que se destruirá la copia bloqueada (cláusula 12).
 - **Rectificación.** El personal puede cambiar o borrar la nota de la reserva y las alergias y dietas. El cliente puede cambiar la nota desde su enlace de autogestión. **El nombre y el contacto de una reserva no se pueden rectificar hoy**: ninguna ruta del motor lo hace. Si llega esa petición, el Proveedor ayudará al Restaurante a buscar una solución caso por caso, y lo dirá por escrito.
 - **Retirada del consentimiento de alergias.** El personal borra el valor desde la aplicación, o una integración envía `dietary: null`. El valor anterior queda bloqueado (cláusula 12).
-- **Acceso y portabilidad.** El Restaurante puede leer los datos de un cliente con la aplicación y con la API (búsqueda de reservas, ficha de cliente). No hay hoy una exportación preparada para entregar al cliente. Si el Restaurante la necesita, el Proveedor le ayudará a sacarla.
+- **Acceso y portabilidad.** El Restaurante puede leer los datos de un cliente con la aplicación y con la API (búsqueda de reservas, ficha de cliente). La exportación del local (cláusula 13) lleva los datos de todos los clientes: no hay hoy una exportación de un solo cliente para entregársela. Si el Restaurante la necesita, el Proveedor le ayudará a sacarla.
 - **Limitación y oposición.** El motor no tiene una función propia para ellas. El Proveedor ayudará al Restaurante a resolverlas a mano.
 
 Si un interesado escribe al Proveedor, el Proveedor no contesta sobre el fondo. Pasa la petición al Restaurante en un plazo de **5 días hábiles** (valor propuesto).
@@ -147,13 +147,13 @@ El Proveedor ayuda al Restaurante a cumplir sus obligaciones de los artículos 3
 Lo que existe hoy:
 
 - Mientras el servicio está activo, el Restaurante puede leer todos sus datos con la aplicación y con la API (reservas, clientes, lista de espera, eventos, registro de auditoría).
-- No existe todavía una exportación completa del local en un solo paso. Está en la hoja de ruta como condición previa a tratar datos reales ("Saturday Gate", [ROADMAP.md](../../ROADMAP.md)).
+- Un administrador del local descarga desde la aplicación, en un solo fichero JSON, todo lo que el local guarda ([ADR-0047](../adr/0047-a-venue-exports-everything-it-holds.md)). El fichero lleva las alergias y dietas, que son datos de salud. No lleva secretos ni los datos bloqueados. El Proveedor puede hacer la misma exportación con la orden `venue:export` si el Restaurante ha perdido el acceso.
 - No existe todavía la baja de un local en el motor. [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), decisión 14, dice que, al construirla, el local que se va recibe sus datos bloqueados abiertos y la instancia destruye su copia.
 
 Lo que se acuerda:
 
 1. Al terminar, el Restaurante elige por escrito entre recibir sus datos o que se supriman. Si no elige en **30 días** (valor propuesto), el Proveedor se los entrega y después los suprime.
-2. El Proveedor entrega los datos en el formato que exista en ese momento. Mientras no exista la exportación, entrega una copia de la base de datos de la instancia, cifrada, por un canal protegido, y explica cómo abrirla.
+2. El Proveedor entrega la exportación del local en JSON, cifrada, por un canal protegido, y explica cómo abrirla.
 3. Los datos bloqueados se entregan abiertos al Restaurante, que pasa a custodiarlos durante el resto de su periodo de bloqueo. Después el Proveedor destruye su copia.
 4. Tras la entrega, el Proveedor borra la instancia (contenedores, volúmenes y base de datos) en un plazo de **30 días** (valor propuesto), y avisa por escrito cuando lo ha hecho.
 5. Las copias de seguridad cifradas no se borran una a una. Caducan solas: la rotación las elimina a los 30 días como máximo ([docs/hardening.md](../hardening.md)).
