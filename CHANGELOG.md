@@ -6,12 +6,28 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
-- Webhook delivery keeps 2 of its 8 lanes for endpoints that are not slow. Before this, slow endpoints in a few venues could take every lane and add seconds to every other venue's deliveries. An endpoint is slow when its last visit with something to send took more than 3 seconds; the mark lives in the API process and a quick visit clears it. No migration, no new setting, and the contract version stays `0.13.0`.
-- An OAuth grant now ends 90 days after the person approved it, as ADR-0014 says. Before this, each rotation of a refresh token gave it 30 more days, so an agent that refreshed stayed connected for ever. No contract change and no migration. This applies only while `MCP_REMOTE` is `experimental`.
-- Four staff reads are now rate limited per account or API key and venue (C28): `availability` with `availability/explain` (`RATE_LIMIT_STAFF_AVAILABILITY`), and `reservations` with `reservations/search` (`RATE_LIMIT_STAFF_SEARCH`), 120 a minute each by default. Over the limit they answer `429` with `rate_limited` and `Retry-After`. Limits are on by default only with `NODE_ENV=production`. No migration, and the contract version stays `0.13.0`.
-- An availability read takes the venue's tables and bookings from the database once and judges every start in memory, so its queries no longer grow with the number of starts. Answers are the same, and create and modify still read inside their transaction.
 - A venue exports everything it holds, step 2 of [ADR-0047](docs/adr/0047-a-venue-exports-everything-it-holds.md) (C137 to C140, issue #692). `POST /v1/venues/{venueId}/export`, from the staff session of a venue admin only, answers one JSON document (`format` `opencovers-venue-export`, `formatVersion` 1) read in one snapshot and streamed in pages: settings, online booking, the logo in base64, services, tables, floor items, members, invitations, the keys granted the venue, webhooks, guests and their history, reservations with `dietary`, allocations, waitlist, blocklist, tombstones, sent emails, the audit log and the events, then `blocked`, `counts` and `complete: true`. It leaves out secrets, the blocklist's keyed hash and sealed values. An API key of any role, an `admin` key included, gets `forbidden`, and no MCP tool exports. Each export writes a `venue_exported` audit entry before it reads; a client that holds the list of audit actions closed has to accept the new one. Bounds: one export per venue and `EXPORT_CONCURRENCY` (2) at once, else `503` `venue_busy`; 10 per venue in 24 hours (`RATE_LIMIT_VENUE_EXPORT`), else `429`; a snapshot of 10 minutes at most and a reader dropped after 60 seconds without reading, which leaves a file that is not valid JSON. The operator command `pnpm --filter @opencovers/api venue:export -- --venue VENUE_ID --reason "REFERENCE"` writes the same document. The contract is `0.14.0` and has 137 conformance cases: 128 pass and 9 are partial. Migration `0067_venue_exported_audit` widens the check of the audit action and moves no data. Upgrade note: the API no longer starts when `EXPORT_CONCURRENCY`, plus `DEMO_PROVISION_CONCURRENCY` in demo mode, leaves fewer than 3 connections of `DATABASE_POOL_MAX`; the defaults pass. This changes `apps/api` and the database, so it redeploys the demo and runs the migration on its database. The Export card of the staff app is a later step.
 - The API no longer stops when a database connection fails while it waits in the pool or while it closes, as on a database restart: the pool logs the failure, with no value, and drops the connection. A cut export made this likely, since the server's own timeout can land on the connection the engine is closing.
+
+## 0.3.1 - engine and apps
+
+Tag `v0.3.1`, 2026-12-11. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.0` of 2026-12-10. The MCP package is not part of this release.
+
+### What is new since 0.3.0
+
+- **A service screen in the staff app:** tonight's list beside the floor plan.
+- **Security hardening** (the next three entries, and the grant lifetime):
+  - Four staff reads are rate limited per account or API key and venue (C28): `availability` with `availability/explain` (`RATE_LIMIT_STAFF_AVAILABILITY`), and `reservations` with `reservations/search` (`RATE_LIMIT_STAFF_SEARCH`), 120 a minute each by default. Over the limit they answer `429` with `rate_limited` and `Retry-After`.
+  - Webhook delivery keeps 2 of its 8 lanes for endpoints that are not slow, so slow endpoints in a few venues cannot take every lane. An endpoint is slow when its last visit with something to send took more than 3 seconds.
+  - An availability read takes the venue's tables and bookings from the database once, so its queries no longer grow with the number of starts. Create and modify still read inside their transaction.
+  - An OAuth grant ends 90 days after the person approved it, as ADR-0014 says. Rotating the refresh token no longer extends it. Only with `MCP_REMOTE=experimental`.
+- **Fixes:** the row menu of the agenda stays on the first line when a guest is late; a closed slot is explained in the user's language.
+- The venue export is specified and not built ([ADR-0047](docs/adr/0047-a-venue-exports-everything-it-holds.md), C137 to C140).
+- The contract version stays `0.13.0`. It has 137 conformance cases: 124 pass, 9 are partial and 4, the export, are gaps.
+
+### Upgrading from 0.3.0
+
+No database migration and no new required setting. A client that reads availability or reservations more than 120 times a minute with one account or key now gets `429`: wait for `Retry-After`, or raise the two limits above ([docs/deploy.md](docs/deploy.md)). Limits are on by default only with `NODE_ENV=production`.
 
 ## 0.3.0 - engine and apps
 

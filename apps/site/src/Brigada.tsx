@@ -5,9 +5,9 @@ const BRIGADA_PAGE = "/brigada/";
 
 function RouteOfTen() {
   return (
-    <div className="sub">
+    <div className="sub warm">
       <H n={3}>Ruta de diez minutos</H>
-      <ol>
+      <ol className="cards">
         {DEMO_URL && <li>Abre <a href={DEMO_URL}>la demo</a> y haz una reserva de prueba. Los datos son inventados.</li>}
         <li>Elige una partida y abre su lista de tareas.</li>
         <li>Comenta en la tarea que la quieres. Una persona del proyecto te la asigna.</li>
@@ -33,7 +33,7 @@ export function Brigada() {
     <HeadingShift value={1}>
     <section id="brigada" className="brig" aria-labelledby="brigada-t">
       <Lede Title="h1" />
-      <div className="sub">
+      <div className="sub warm">
         <H n={3}>Antes de que inviertas tu tiempo, cómo está esto</H>
         <p>
           OpenCovers es pre-alfa. Lo mantiene una persona. La mayor parte del código la escriben agentes de IA, y esa persona revisa cada cambio antes de fusionarlo. Todavía no sirve para las reservas de un restaurante real, y los textos legales de la demo no los ha revisado un abogado.
@@ -73,7 +73,7 @@ export function Brigada() {
           <li><b>Si usas un agente de IA, dilo.</b> Aquí no es un problema: es como trabajamos. Solo pedimos que conste y que detrás haya una persona que responda.</li>
         </ul>
       </div>
-      <div className="sub">
+      <div className="sub green">
         <H n={3}>De comensal a segundo de cocina</H>
         <p>Es nuestra propuesta de reconocimiento. Todavía no hay nadie en ningún rango.</p>
         <dl className="ranks">
@@ -86,7 +86,7 @@ export function Brigada() {
         </dl>
         <p>No hay puntos, clasificaciones ni rachas. Nadie sube por cantidad.</p>
       </div>
-      <div className="sub">
+      <div className="sub ink">
         <H n={3}>El muro de las primeras veces</H>
         <p>Cada línea ocurre una sola vez. Las vacías son la invitación.</p>
         <ul>

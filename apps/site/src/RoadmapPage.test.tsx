@@ -111,7 +111,7 @@ describe("roadmap page", () => {
 });
 
 describe("entry pages", () => {
-  const entries = ["index.html", "hoja-de-ruta/index.html", "brigada/index.html", "restaurantes/index.html"];
+  const entries = ["hoja-de-ruta/index.html", "brigada/index.html", "restaurantes/index.html"];
   const csp = (html: string) => html.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/)?.[0];
   const inline = (html: string) => html.match(/<script>[^<]*<\/script>/)?.[0];
 

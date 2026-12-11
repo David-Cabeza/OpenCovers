@@ -42,7 +42,7 @@ export function Restaurantes() {
     <HeadingShift value={1}>
       <section id="cloud" className="brig" aria-labelledby="cloud-t">
         <Lede />
-        <div className="sub">
+        <div className="sub warm">
           <H n={3}>Dónde estamos, antes de que sigas leyendo</H>
           <p>
             Hoy ningún restaurante usa OpenCovers. Está en pre-alfa. OpenCovers Cloud todavía no está abierto a cualquiera, ni es para el servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.
@@ -61,13 +61,13 @@ export function Restaurantes() {
             Una reserva no se puede hacer dos veces sobre la misma mesa a la misma hora: lo impide la base de datos, no la aplicación.
           </p>
         </div>
-        <div className="sub">
+        <div className="sub green">
           <H n={3}>Qué incluye</H>
-          <ul>
+          <ul className="cards">
             {includes.map((t) => <li key={t}>{t}</li>)}
           </ul>
         </div>
-        <div className="sub">
+        <div className="sub ink">
           <H n={3}>Qué todavía no hay</H>
           <p>Mejor que lo sepas ahora que descubrirlo en el servicio.</p>
           <ul>
@@ -79,7 +79,7 @@ export function Restaurantes() {
         </div>
         <div className="sub">
           <H n={3}>Cómo funciona el alta</H>
-          <ol>
+          <ol className="cards">
             {steps.map((s) => <li key={s.h}><b>{s.h}.</b> {s.t}</li>)}
           </ol>
         </div>
@@ -95,13 +95,13 @@ export function Restaurantes() {
             Las alergias y dietas son datos de salud, y algunas dietas pueden indicar una creencia religiosa. Solo las anota el personal del local, después de preguntar al comensal con un texto aprobado y de que acepte. El comensal no las escribe en el widget y puede pedir que se borren. Ese texto no lo ha revisado un abogado, y siguen por decidir la evaluación de impacto, el reparto exacto de responsabilidades y cuánto tiempo se conserva el dato.
           </p>
           <p>
-            El motor guarda lo mínimo que necesita una reserva. Si un cliente pide que lo borres, el motor lo hace y te dice hasta cuándo conserva una copia cifrada que solo abre un comando del operador. Léelo en las <a href="/#faq">preguntas</a>.
+            El motor guarda lo mínimo que necesita una reserva. Si un cliente pide que lo borres, el motor lo hace y te dice hasta cuándo conserva una copia cifrada que solo abre un comando del operador. Léelo en las <a href="/estado/#faq">preguntas</a>.
           </p>
         </div>
         <div id="como-se-entra">
           <FoundingVenues id="entrar" />
         </div>
-        <div className="sub">
+        <div className="sub green">
           <H n={3}>Si prefieres instalarlo tú</H>
           <p>
             El código es abierto (Apache-2.0) y gratis. Hace falta Node.js, pnpm y Docker, y alguien que lo mantenga.

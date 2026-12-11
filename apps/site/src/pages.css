@@ -1,0 +1,220 @@
+/* Roadmap, Brigada and OpenCovers Cloud pages. */
+/* ---------- roadmap: phases as rows on the table ---------- */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.road { padding: var(--pad) var(--m); }
+.road .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.road h1 { font-size: var(--hero); line-height: 0.95; }
+.road .top p { font-size: var(--lead); max-width: 28ch; line-height: 1.25; }
+.road .now, .road .never { margin-top: var(--gap); }
+.road .now [data-lv="3"], .road .never [data-lv="3"] { font-size: var(--head); margin-bottom: 40px; }
+.road table { width: 100%; border-collapse: collapse; font-size: var(--small); text-align: left; }
+.road th, .road td { padding: 14px 16px 14px 0; vertical-align: top; border-top: 1px solid var(--ink); }
+.road thead th { border-top: 0; color: var(--muted); font-weight: 600; padding-top: 0; }
+.road tbody th { font-weight: 700; width: 18%; }
+.road .never ul { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 28px var(--m); }
+.road .never li { max-width: 44ch; }
+.road .idx { margin-top: 28px; display: grid; gap: 8px; }
+.road .idx ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.road .idx a { display: flex; align-items: center; min-height: 32px; padding: 3px 12px; border: 1px solid var(--muted); border-radius: 999px; background: var(--bg); color: var(--ink); font-size: 0.8125rem; line-height: 1.15; text-decoration: none; }
+.road .idx a:hover { border-color: var(--ink); }
+.road .idx a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.road .idx b { font-family: var(--display); }
+.road .idx .t { white-space: pre; }
+.road [id]:is(tr, div, details) { scroll-margin-top: 84px; }
+@media (max-width: 760px) {
+  .road .idx { margin-top: 20px; gap: 6px; }
+  .road .idx .t { display: none; }
+  .road .idx ul { display: grid; gap: 4px; }
+  .road .idx-c { grid-template-columns: repeat(6, 1fr); }
+  .road .idx-c .idx-board { grid-column: span 2; }
+  .road .idx-s { grid-template-columns: repeat(3, 1fr); }
+  .road .idx a { justify-content: center; text-align: center; min-height: 40px; padding: 2px 6px; }
+}
+@media (pointer: coarse) { .road .idx a { min-height: 44px; } }
+.road .acts { margin-top: var(--gap); display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.road .top p { max-width: 44ch; font-size: var(--body); }
+.road [data-lv="3"] { font-family: var(--display); }
+.road .manifesto, .road .board, .road .miles, .road .quarters, .road .founding { margin-top: calc(var(--gap) * 0.6); }
+.road .manifesto { max-width: 62ch; }
+.road .star { font-family: var(--display); font-weight: 700; font-size: var(--lead); line-height: 1.15; letter-spacing: -0.02em; }
+.road .manifesto ul { list-style: none; margin-top: 24px; display: grid; gap: 10px; }
+.road .board [data-lv="3"], .road .miles [data-lv="3"], .road .quarters [data-lv="3"], .road .founding [data-lv="3"] { font-size: var(--lead); margin-bottom: 24px; }
+.road .counters { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px var(--m); }
+.road .counters li { display: grid; gap: 4px; align-content: start; border-top: 2px solid var(--ink); padding-top: 12px; }
+.road .counters .v { font-family: var(--display); font-weight: 700; font-size: var(--head); line-height: 1; }
+.road .counters .l { font-weight: 700; }
+.road .counters .o, .road .fine { color: var(--muted); font-size: var(--small); }
+.road .fine { margin-top: 12px; max-width: 70ch; }
+.road .rule { margin: 20px 0; max-width: 70ch; padding: 12px 16px; border-left: 4px solid var(--accent); background: var(--bg); }
+.road .rule.warn { border-left-color: var(--ink); }
+.road table.commit th[scope="row"] { width: 46%; }
+.road .cid { font-family: var(--display); font-weight: 700; margin-right: 0.4em; }
+.road .meas { display: block; margin-top: 6px; font-weight: 400; }
+.road details summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+.road details summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.road table details { margin-top: 6px; font-weight: 400; }
+.road .amend { margin-top: 6px; font-weight: 400; color: var(--muted); }
+.road .pill { display: inline-block; white-space: nowrap; padding: 2px 10px; border: 1.5px solid var(--ink); border-radius: 999px; font-weight: 700; background: var(--bg); color: var(--ink); }
+.road .pill[data-state="en-riesgo"], .road .pill[data-state="no-cumplido"] { border-style: dashed; border-width: 2.5px; }
+.road .pill[data-state="cumplido"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.road td a { display: block; text-underline-offset: 4px; }
+.road .gates { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.road td .gates { margin-top: 0; }
+.road .gates li { padding: 1px 10px; border: 1px solid var(--muted); border-radius: 999px; font-size: 0.8125rem; color: var(--muted); background: var(--bg); }
+.road .miles > ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--m); }
+.road .miles > ul > li { padding: 16px 0 0; border-top: 4px solid var(--accent); display: grid; gap: 10px; align-content: start; }
+.road .miles [data-lv="4"] { font-family: var(--display); font-size: var(--lead); line-height: 1.05; }
+.road .miles .when { font-size: var(--small); font-weight: 600; }
+.road .miles .head { font-weight: 700; }
+.road .qtr { border-top: 2px solid var(--ink); padding: 16px 0; }
+.road .qtr .hz { font-family: var(--display); font-weight: 700; font-size: var(--lead); margin-right: 0.5em; }
+.road .qtr .goal { margin: 12px 0; max-width: 70ch; }
+.road .qtr > ul { list-style: none; display: grid; gap: 14px; margin-top: 12px; }
+.road .qtr > ul > li { display: grid; gap: 4px; max-width: 80ch; }
+.road .qtr small { font-weight: 700; color: var(--ink); margin-right: 0.4em; }
+.road .qtr [data-lv="4"] { margin-top: 16px; font-weight: 700; }
+.road .qtr div > ul { margin: 6px 0 0 1.2em; }
+.road .now .qtr { margin-top: 0; }
+.road .never [data-lv="3"] { font-size: var(--lead); margin-bottom: 24px; }
+.road .never [data-lv="4"] { margin-top: 32px; font-weight: 700; }
+.road .why { max-width: 70ch; margin-top: 8px; }
+.road tbody tr[id], .road .founding, .brig .founding { scroll-margin-top: 84px; }
+.road .founding, .brig .founding { border-top: 2px solid var(--ink); padding-top: 24px; max-width: 70ch; }
+.road .founding [data-lv="4"], .brig .founding [data-lv="4"] { font-family: var(--display); font-size: var(--lead); margin-bottom: 8px; }
+.road .founding dl, .brig .founding dl { display: grid; gap: 12px; margin: 16px 0; }
+.road .founding dt, .brig .founding dt { font-weight: 700; }
+.road tbody th { overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .road tbody th { width: auto; }
+  .road .never ul { grid-template-columns: 1fr; }
+  .road .counters, .road .miles > ul { grid-template-columns: 1fr; }
+  .road table.commit th[scope="row"] { width: auto; }
+}
+/* On a phone each table row becomes a stacked card, so nothing forces a sideways scroll. */
+@media (max-width: 760px) {
+  .road table, .road tbody, .road tr, .road td, .road tbody th { display: block; width: auto; }
+  .road thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .road tbody tr { padding: 14px 0; border-top: 2px solid var(--ink); }
+  .road tbody th, .road td { border-top: 0; padding: 4px 0; }
+  .road td[data-l]::before { content: attr(data-l) ": "; font-weight: 700; display: block; font-size: 0.8125rem; color: var(--muted); }
+  .road .top p { max-width: none; }
+}
+
+/* ---------- brigada: plain rows on a field ---------- */
+.brig { padding: var(--pad) var(--m); }
+.brig .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.brig h1 { font-size: var(--hero); }
+.brig .top p { font-size: var(--lead); max-width: 28ch; line-height: 1.25; }
+.brig ul.tracks { list-style: none; margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 48px var(--m); }
+.brig .tracks li a, .brig .tracks li .static { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; text-decoration: none; transition: transform 0.3s var(--ease); }
+.brig .tracks li a:hover { transform: translateX(8px); }
+.brig .n { display: flex; align-items: center; gap: 14px; font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; font-size: var(--lead); line-height: 1; }
+.brig .n i { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--accent); flex: none; }
+.brig .tracks li small { font-size: var(--small); font-weight: 600; align-self: center; }
+.brig .tracks li p { grid-column: 1 / -1; max-width: 34ch; }
+.brig .tracks li p.idle { font-weight: 600; }
+@media (max-width: 760px) { .brig ul.tracks { grid-template-columns: 1fr; } }
+.brig .sub { margin-top: 72px; max-width: 60rem; }
+.brig .sub [data-lv="3"] { font-size: var(--lead); line-height: 1.1; margin-bottom: 16px; }
+.brig .founding { margin-top: calc(var(--gap) * 0.6); }
+.brig .founding [data-lv="3"] { font-size: var(--lead); margin-bottom: 24px; }
+.brig .founding a.btn { text-decoration: none; }
+.brig .sub p.acts { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+.brig .sub p.acts a.btn { text-decoration: none; }
+.brig .sub p + ul:not(.tracks), .brig .sub p + ol { margin-top: 12px; }
+.brig .founding .fine, .brig .founding.fine { font-size: var(--small); }
+.brig .sub p + p, .brig .sub ul + p, .brig .sub dl + p { margin-top: 12px; }
+.brig .sub ol, .brig .sub ul:not(.tracks) { padding-left: 1.25em; display: grid; gap: 8px; }
+.brig .sub dl { display: grid; gap: 12px; margin-top: 8px; }
+.brig .sub dt { font-weight: 700; }
+.brig .sub a { text-decoration: underline; text-underline-offset: 3px; }
+.brig .sub code { font-size: 0.9em; overflow-wrap: anywhere; }
+.brig .sub.acts { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.brig .sub.acts a { text-decoration: none; }
+
+/* ---------- inner pages: same paper, rules between blocks, content uses the width ---------- */
+.brig .top, .road .top { align-items: flex-end; padding-bottom: var(--hs); border-bottom: 2px solid var(--ink); }
+.brig h1, .road h1 { font-size: clamp(2.5rem, 6vw, 5.5rem); }
+.brig .top p, .road .top p { max-width: 44ch; }
+.brig .sub { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); column-gap: calc(var(--m) * 2); align-content: start; max-width: none; margin-top: 0; padding-block: 40px; border-bottom: 1px solid var(--ink); }
+.brig .sub > * { grid-column: 2; max-width: 68ch; }
+.brig .sub > [data-lv="3"] { grid-column: 1; grid-row: 1 / span 12; align-self: start; font-size: var(--h3); }
+.brig .sub > ul.tracks { max-width: none; margin-top: 0; }
+.brig .sub ul:not(.tracks) { list-style: disc; }
+.brig .sub ol { list-style: decimal; }
+.brig .sub li::marker { color: var(--accent); }
+.brig .founding { margin-top: 0; max-width: none; border-top: 0; border-bottom: 1px solid var(--ink); padding-block: 40px; }
+.brig .founding > * { max-width: 70ch; }
+.brig .founding.sub { padding-top: 40px; }
+@media (max-width: 860px) { .brig .sub { grid-template-columns: 1fr; } .brig .sub > *, .brig .sub > [data-lv="3"] { grid-column: 1; grid-row: auto; } }
+
+.road .brief { list-style: none; margin: 24px 0; border-top: 2px solid var(--ink); }
+.road .brief li { display: grid; grid-template-columns: minmax(0, 1fr) 13rem 11rem; align-items: center; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--ink); }
+.road .brief a { display: flex; gap: 8px; align-items: center; min-height: 32px; font-weight: 600; text-decoration: none; }
+.road .brief a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.road .brief .due { font-size: var(--small); color: var(--muted); }
+.road .brief .pill { justify-self: start; font-size: var(--small); }
+.road details.full > summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
+.road details.full[open] > summary { margin-bottom: 24px; }
+@media (max-width: 760px) { .road .brief li { grid-template-columns: 1fr auto; } .road .brief a { grid-column: 1 / -1; } }
+
+/* ---------- the home's style: green opening, rounded blocks, big type ---------- */
+.road, .brig { --m: clamp(20px, 4vw, 64px); --warm: #fed878; padding: 0 0 8vh; }
+.road .top, .brig .top { display: grid; justify-content: start; gap: 24px; background: var(--accent); color: #fff; border: 0; border-radius: 0 0 32px 32px; padding: 144px var(--m) 8vh; margin-bottom: 24px; }
+.road .top h1, .brig .top h1 { font-size: clamp(3rem, 7.5vw, 7.5rem); }
+.road .top p, .brig .top p { max-width: 44ch; font-size: var(--lead); line-height: 1.35; }
+
+.brig .sub, .brig .founding, .road > .manifesto, .road > .board, .road > .miles, .road > .quarters, .road > .gate, .road > .now, .road > .never, .road > .founding, .road > .idx {
+  margin: 0 var(--m) 24px; max-width: none; border: 0; border-radius: 32px; padding: clamp(24px, 4vw, 64px); background: #fff;
+}
+.brig .sub > [data-lv="3"], .brig .founding > [data-lv="3"], .road [data-lv="3"], .road .never [data-lv="3"], .road .now [data-lv="3"] { font-size: clamp(2rem, 3.2vw, 3rem); line-height: 0.98; }
+.brig .warm, .road > .founding, .brig #como-se-entra .founding { background: var(--warm); }
+.brig .green { background: var(--accent); color: #fff; }
+.brig .ink, .road > .never { background: var(--ink); color: #fff; }
+.brig .green :focus-visible, .brig .ink :focus-visible, .road > .never :focus-visible, .road .top :focus-visible, .brig .top :focus-visible { outline-color: #fff; }
+.brig .green li::marker, .brig .ink li::marker { color: var(--warm); }
+.brig .sub.acts { background: var(--accent); color: #fff; justify-content: center; }
+.brig .sub.acts a { flex: none; }
+
+/* lists that read as cards */
+.brig .sub ul.cards, .brig .sub ol.cards, .brig .sub dl.ranks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 16px; max-width: none; margin-top: 8px; counter-reset: step; }
+.brig .cards > li, .brig dl.ranks > div { background: var(--bg); color: var(--ink); border-radius: 24px; padding: 24px; }
+.brig .warm .cards > li, .brig .warm dl.ranks > div { background: #fff; }
+.brig ol.cards > li { counter-increment: step; }
+.brig ol.cards > li::before { content: counter(step); display: block; font: 700 3rem/1 var(--display); color: var(--accent); margin-bottom: 12px; }
+
+.brig .sub > ul.tracks { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 16px; }
+.brig .sub > [data-lv="3"]:has(+ ul.tracks) { grid-column: 1 / -1; grid-row: auto; margin-bottom: 24px; }
+.brig .tracks li a, .brig .tracks li .static { height: 100%; align-content: start; background: var(--accent); color: #fff; border-radius: 24px; padding: 24px; }
+.brig .tracks li:nth-child(3n+2) :is(a, .static) { background: var(--warm); color: var(--ink); }
+.brig .tracks li:nth-child(3n) :is(a, .static) { background: var(--ink); color: #fff; }
+.brig .tracks li a:hover { transform: translateY(-4px); }
+.brig .tracks .n i { background: currentColor; }
+
+.road > .idx { display: grid; gap: 8px; padding: 24px; }
+.road .idx a { background: var(--bg); }
+.road .counters li { background: var(--warm); border: 0; border-radius: 24px; padding: 24px; }
+.road .rule { border: 0; border-radius: 16px; background: var(--bg); }
+.road .rule.warn { background: var(--warm); }
+.road .miles > ul > li { border: 0; border-radius: 24px; padding: 24px; background: var(--accent); color: #fff; }
+.road .miles > ul > li:nth-child(2) { background: var(--warm); color: var(--ink); }
+.road .miles > ul > li:nth-child(3) { background: var(--ink); color: #fff; }
+.road .miles .gates li { background: #fff; color: var(--ink); border-color: #fff; }
+.road .qtr { border: 0; border-radius: 24px; background: var(--bg); padding: 16px 24px; margin-top: 12px; }
+.road > .gate { background: #fff; }
+.road > .never li::marker { color: var(--warm); }
+.road > .acts { margin: 48px var(--m) 0; justify-content: center; }
+
+.road .btn, .brig .btn { min-height: 56px; padding-inline: 32px; }
+.brig .green .btn, .brig .ink .btn { background: #fff; color: var(--ink); }
+.brig .green .btn.ghost, .brig .ink .btn.ghost, .brig .top .btn.ghost { background: none; border: 2px solid #fff; color: #fff; }
+
+@media (max-width: 860px) {
+  .road .top, .brig .top { padding-top: 104px; }
+  .brig .sub, .brig .founding, .road > .manifesto, .road > .board, .road > .miles, .road > .quarters, .road > .gate, .road > .now, .road > .never, .road > .founding, .road > .idx { margin-inline: 12px; border-radius: 24px; padding: 24px 20px; }
+}
+.road .top .sh, .brig .top .sh { margin: 0; }
+.brig .sub.acts .btn.ghost { color: #fff; }
+.road .founding, .brig .founding, .road > .founding, .brig #como-se-entra .founding { max-width: none; }
+.brig .founding > dl, .road .founding > dl { max-width: none; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 16px; }
+.brig .founding dl > div, .road .founding dl > div { background: #fff; border-radius: 24px; padding: 24px; }

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Funciones: reservas, sala y servicio · OpenCovers</title>
+    <meta name="description" content="Lo que hace OpenCovers, con grabaciones de la aplicación: reservar por la web o por teléfono, mover una reserva, la lista de espera, el plano de sala y el equipo." />
+    <link rel="canonical" href="https://opencovers.dev/funciones/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0e7c5a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OpenCovers" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:title" content="Funciones: reservas, sala y servicio · OpenCovers" />
+    <meta
+      property="og:description"
+      content="Lo que hace OpenCovers, con grabaciones de la aplicación: reservar por la web o por teléfono, mover una reserva, la lista de espera, el plano de sala y el equipo."
+    />
+    <meta property="og:url" content="https://opencovers.dev/funciones/" />
+    <meta property="og:image" content="https://opencovers.dev/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="OpenCovers: «Tu libro de reservas es tuyo». Motor de reservas open source con API y servidor MCP, junto a una mesa redonda verde vista desde arriba." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Funciones: reservas, sala y servicio · OpenCovers" />
+    <meta
+      name="twitter:description"
+      content="Lo que hace OpenCovers, con grabaciones de la aplicación: reservar por la web o por teléfono, mover una reserva, la lista de espera, el plano de sala y el equipo."
+    />
+    <meta name="twitter:image" content="https://opencovers.dev/og-image.png" />
+    <meta name="twitter:image:alt" content="OpenCovers: «Tu libro de reservas es tuyo». Motor de reservas open source con API y servidor MCP, junto a una mesa redonda verde vista desde arriba." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <link rel="preload" href="/fonts/league-spartan-700-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <link rel="stylesheet" href="/chrome.css" />
+    <link rel="stylesheet" href="/src/story/story.css" />
+  </head>
+  <body>
+<!--shell:nav-->
+<main id="contenido" tabindex="-1">
+<!-- 4. Un panel por capítulo, generado desde features.json -->
+<section class="ch ch-demo" aria-labelledby="de-h">
+  <h1 id="de-h">Cómo lo resolvemos</h1>
+  <div id="panels"><!--features--></div>
+  <p class="small">Grabaciones y respuestas reales de la aplicación, con un restaurante de prueba y datos inventados.</p>
+</section>
+
+<!-- 7. Cierre -->
+<section class="ch ch-close" aria-labelledby="cl-h">
+  <h2 id="cl-h">Pruébalo. Es tuyo.</h2>
+  <p>La demo te da un restaurante de prueba con datos inventados. Entras con tu email o con Google y se borra a los 14 días sin uso.</p>
+  <p class="acts"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="https://github.com/David-Cabeza/OpenCovers#quick-start">Instalarlo</a></p>
+  <pre tabindex="0" aria-label="Instalar el servidor MCP"><code>claude mcp add opencovers \
+  --env OPENCOVERS_API_KEY=tu-clave \
+  --env OPENCOVERS_BASE_URL=https://demo.opencovers.dev \
+  -- npx -y @opencovers/mcp</code></pre>
+  <p class="small">La clave se crea en la demo, en Ajustes. Apache-2.0.</p>
+</section>
+</main>
+<!--shell:footer-->
+<script type="module" src="/src/story/story.js"></script>
+</body>
+</html>

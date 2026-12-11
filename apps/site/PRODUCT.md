@@ -10,9 +10,9 @@ web
 
 ## Users
 
-Primary visitor (confirmed 2026-12-09): a developer or integrator who evaluates the engine: API, contract, MCP server, code, conformance. They decide in minutes whether it is real, whether it is honest, and whether they can run it.
+The home speaks to a restaurant first and leaves the code to the end (confirmed 2026-12-10). The developer or integrator who evaluates the engine (API, contract, MCP server, code, conformance) is still who the site must convince, and finds that block at the end of the home.
 
-Later audiences, reached through their own pages and not through the home: restaurant owners and managers (`/restaurantes/`, OpenCovers Cloud, up to three founding venues), contributors (`/brigada/`), and agents and crawlers (`llms.txt`, `/en/`).
+OpenCovers Cloud has its own block on the home and its page, `/restaurantes/` (up to three founding venues). Later audiences: contributors (`/brigada/`), and agents and crawlers (`llms.txt`, `/en/`).
 
 ## Product Purpose
 
