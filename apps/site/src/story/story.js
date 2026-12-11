@@ -125,6 +125,7 @@ for (const chapter of data.chapters) {
   }, { threshold: 0.5 }).observe(video);
 }
 
+motion(seats);
+
 // Panels arrive after the browser tried to follow the address, so follow it again.
 if (location.hash.length > 1 && location.hash !== "#rechazo") document.getElementById(location.hash.slice(1))?.scrollIntoView();
-motion(seats);

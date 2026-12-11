@@ -170,3 +170,7 @@ h1 + .lead, .ch-dev h1 + .lead { margin-top: 24px; }
 .cols h2 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); }
 .plain h2 { font-size: clamp(1.5rem, 2.4vw, 2.25rem); margin: 32px 0 8px; }
 .plain ul { padding-left: 1.25rem; max-width: 70ch; }
+
+/* The rule holds the screen while it reads itself; motion.js adds the wrapper. */
+.ch-line.pinned { display: block; min-height: 0; height: 190vh; padding: 0; }
+.line-pin { position: sticky; top: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 40px; padding: 0 var(--m); }

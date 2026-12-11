@@ -1,72 +1,124 @@
-// Scroll-driven motion. The page is complete without it: every tween starts from an offset and ends on the CSS layout,
+// Scroll-driven motion. The page is complete without it: everything starts from an offset and ends on the CSS layout,
 // and nothing here runs for visitors who ask for reduced motion.
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { animate, backOut, inView, scroll, stagger } from "motion";
 
-gsap.registerPlugin(ScrollTrigger);
+const clamp = (n) => Math.min(1, Math.max(0, n));
+const out = [0.22, 1, 0.36, 1];
+
+// Where an element sits in the page. offsetTop ignores the transforms being applied here.
+const pageTop = (el) => {
+  let y = 0;
+  for (let n = el; n; n = n.offsetParent) y += n.offsetTop;
+  return y;
+};
+// 0 to 1 while a point of the page travels from `from` to `to`, both fractions of the window height.
+const between = (y, from, to) => clamp((scrollY + innerHeight * from - y) / (innerHeight * (from - to)));
 
 export function motion(seats) {
-  const has = (selector) => document.querySelector(selector) !== null;
-  gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
-    if (has(".ch-hero")) {
-    // 1. The table fills up and turns while the hero stays pinned.
-    gsap.from(".ch-hero .copy > *", { y: 40, opacity: 0, duration: 0.7, ease: "power3.out", stagger: 0.08 });
-    gsap.from(".table", { scale: 0.7, rotate: -30, opacity: 0, duration: 0.9, ease: "back.out(1.4)" });
-    const hero = gsap.timeline({ scrollTrigger: { trigger: ".ch-hero", start: "top top", end: "bottom bottom", scrub: 0.6 } });
-    seats.forEach((s, i) => {
-      hero.from([s.plate, s.diner], { scale: 0, transformOrigin: "50% 50%", ease: "back.out(2.5)", duration: 1 }, i * 0.7);
-    });
-    hero.to(".table", { rotate: 45, scale: 1.08, ease: "none", duration: hero.duration() }, 0);
-    }
+  if (!matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const one = (selector) => document.querySelector(selector);
+  const frames = [];
 
-    // 2. Each problem card sinks back as the next one lands on it.
-    const cards = gsap.utils.toArray(".stack li");
-    cards.forEach((card, i) => {
-      gsap.from(card.querySelector("svg"), {
-        scale: 0.5, rotate: i % 2 ? 12 : -12, transformOrigin: "50% 50%", ease: "none",
-        scrollTrigger: { trigger: card, start: "top 95%", end: "top 35%", scrub: 0.6 },
+  // 1. The table fills up and turns while the hero stays pinned.
+  const hero = one(".ch-hero");
+  if (hero) {
+    animate(".ch-hero .copy > *", { y: [40, 0], opacity: [0, 1] }, { duration: 0.7, ease: out, delay: stagger(0.08) });
+    const table = one(".table");
+    animate(table, { scale: [0.7, 1], rotate: [-30, 0], opacity: [0, 1] }, { duration: 0.9, ease: backOut });
+    // The seats are SVG circles placed by a transform attribute, so they grow by radius.
+    frames.push(() => {
+      const p = clamp((scrollY - pageTop(hero)) / (hero.offsetHeight - innerHeight));
+      const step = p * (seats.length * 0.7 + 0.3);
+      seats.forEach((s, i) => {
+        const k = clamp(step - i * 0.7);
+        const grown = k && backOut(k);
+        s.plate.setAttribute("r", Math.max(0, 27 * grown));
+        s.diner.setAttribute("r", Math.max(0, 34 * grown));
       });
-      if (i < cards.length - 1)
-        gsap.to(card, {
-          scale: 0.9 + i * 0.02, ease: "none",
-          scrollTrigger: { trigger: cards[i + 1], start: "top 90%", end: "top 25%", scrub: true },
-        });
+      table.style.rotate = `${45 * p}deg`;
+      table.style.scale = 1 + 0.08 * p;
     });
+  }
 
-    const claim = document.querySelector(".claim");
-    const text = claim?.textContent;
-    if (claim) {
-    // 3. The rule reads itself, one word per bit of scroll, with the screen held still.
-        claim.replaceChildren(...text.split(" ").flatMap((word) => [Object.assign(document.createElement("span"), { textContent: word }), " "]));
-    gsap.from(claim.children, {
-      opacity: 0.2, stagger: 0.5, ease: "none",
-      scrollTrigger: { trigger: ".ch-line", start: "top top", end: "+=90%", pin: true, scrub: 0.4 },
+  // 2. Each problem card sinks back as the next one lands on it. The cards are sticky, so their place in the page
+  // is worked out from the list that holds them.
+  const stack = one(".stack");
+  if (stack) {
+    const cards = all(".stack li");
+    frames.push(() => {
+      const gap = parseFloat(getComputedStyle(stack).rowGap) || 0;
+      let y = pageTop(stack);
+      const tops = cards.map((card) => {
+        const top = y;
+        y += card.offsetHeight + gap;
+        return top;
+      });
+      cards.forEach((card, i) => {
+        const icon = card.querySelector("svg");
+        const left = 1 - between(tops[i], 0.95, 0.35);
+        icon.style.scale = 1 - 0.5 * left;
+        icon.style.rotate = `${(i % 2 ? 12 : -12) * left}deg`;
+        if (i < cards.length - 1) card.style.scale = 1 - (0.1 - i * 0.02) * between(tops[i + 1], 0.9, 0.25);
+      });
     });
-    }
+  }
 
-    // 4. Product panels rise into place and the recording settles inside them.
-    gsap.utils.toArray(".panel").forEach((panel) => {
-      gsap.from(panel, { y: 120, scale: 0.9, ease: "none", scrollTrigger: { trigger: panel, start: "top bottom", end: "top 45%", scrub: 0.5 } });
-      gsap.from(panel.querySelector("figure"), { xPercent: 8, rotate: 2, ease: "none", scrollTrigger: { trigger: panel, start: "top 80%", end: "top 20%", scrub: 0.5 } });
+  // 3. The rule reads itself, one word per bit of scroll, with the screen held still.
+  const line = one(".ch-line");
+  const claim = one(".claim");
+  if (line && claim) {
+    const held = document.createElement("div");
+    held.className = "line-pin";
+    held.append(...line.childNodes);
+    line.append(held);
+    line.classList.add("pinned");
+    const words = claim.textContent.split(" ").map((word) => Object.assign(document.createElement("span"), { textContent: word }));
+    claim.replaceChildren(...words.flatMap((span) => [span, " "]));
+    frames.push(() => {
+      const p = clamp((scrollY - pageTop(line)) / (line.offsetHeight - innerHeight));
+      words.forEach((span, i) => (span.style.opacity = 0.2 + 0.8 * clamp(p * (words.length + 1) - i)));
     });
+  }
 
-    // 5. The rest arrives once, in order.
-    const arrive = (targets, trigger, from) =>
-      has(trigger) &&
-      gsap.from(targets, { opacity: 0, y: 48, duration: 0.6, ease: "power3.out", stagger: 0.08, ...from, scrollTrigger: { trigger, start: "top 80%", once: true } });
-    arrive(".cloud > div > *", ".cloud");
-    arrive(".cloud li", ".cloud ul", { y: 0, x: 60 });
-    arrive(".who li", ".who", { y: 90, rotate: 4 });
-    arrive("#state li", "#state", { y: 16, stagger: 0.03 });
-    arrive(".more li", ".more", { y: 80 });
-    arrive("#faq details", "#faq", { y: 24, stagger: 0.05 });
-    if (has(".ch-close")) gsap.from(".ch-close h2", { scale: 0.6, ease: "none", scrollTrigger: { trigger: ".ch-close", start: "top bottom", end: "top 20%", scrub: 0.5 } });
+  // 4. Product panels rise into place and the recording settles inside them.
+  for (const panel of all(".panel")) {
+    const figure = panel.querySelector("figure");
+    frames.push(() => {
+      const top = pageTop(panel);
+      const rise = 1 - between(top, 1, 0.45);
+      panel.style.translate = `0 ${120 * rise}px`;
+      panel.style.scale = 1 - 0.1 * rise;
+      const settle = 1 - between(top, 0.8, 0.2);
+      figure.style.translate = `${8 * settle}% 0`;
+      figure.style.rotate = `${2 * settle}deg`;
+    });
+  }
+  const closing = one(".ch-close");
+  if (closing) {
+    const title = closing.querySelector("h2");
+    frames.push(() => (title.style.scale = 0.6 + 0.4 * between(pageTop(closing), 1, 0.2)));
+  }
 
-    return () => claim && (claim.textContent = text);
-  });
+  // 5. The rest arrives once, in order.
+  const arrive = (targets, trigger, { x = 0, y = 48, rotate = 0, step = 0.08 } = {}) => {
+    const items = all(targets);
+    if (!items.length) return;
+    for (const item of items) item.style.opacity = 0;
+    inView(trigger, () => {
+      animate(items, { opacity: [0, 1], x: [x, 0], y: [y, 0], rotate: [rotate, 0] }, { duration: 0.6, ease: out, delay: stagger(step) });
+    }, { margin: "0px 0px -20% 0px" });
+  };
+  arrive(".cloud > div > *", ".cloud");
+  arrive(".cloud li", ".cloud ul", { x: 60, y: 0 });
+  arrive(".who li", ".who", { y: 90, rotate: 4 });
+  arrive("#state li", "#state", { y: 16, step: 0.03 });
+  arrive(".more li", ".more", { y: 80 });
+  arrive("#faq details", "#faq", { y: 24, step: 0.05 });
 
-  // Anything that changes the page's height moves every trigger below it.
-  document.addEventListener("toggle", () => ScrollTrigger.refresh(), true);
-  document.fonts.ready.then(() => ScrollTrigger.refresh());
-  addEventListener("load", () => ScrollTrigger.refresh());
+  const draw = () => frames.forEach((frame) => frame());
+  scroll(draw);
+  draw();
+  // Anything that changes the page's height moves what is below it.
+  new ResizeObserver(draw).observe(document.body);
 }
