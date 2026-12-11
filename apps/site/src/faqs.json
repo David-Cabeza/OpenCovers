@@ -1,0 +1,42 @@
+[
+  {
+    "t": "Alcance",
+    "q": "¿Es un CRM o un TPV?",
+    "a": "No. OpenCovers es el motor de reservas: disponibilidad, reservas, mesas y eventos. No sustituye a tu TPV ni a tu CRM. Guarda una ficha mínima de cliente por local. Hoy no cobra depósitos ni pagos a los comensales y está abierto a combinarse con lo que ya usas."
+  },
+  {
+    "t": "Privacidad",
+    "q": "¿Qué datos de clientes guarda?",
+    "a": "Lo mínimo que necesita una reserva: nombre, un contacto, personas, fecha y hora, y una nota opcional de hasta 500 caracteres. Hay una ficha de cliente por local. Un administrador puede borrar los datos de un cliente y recibe un recuento y la fecha hasta la que se conserva una copia cifrada (blockedUntil). El motor conserva huellas y guarda esa copia cifrada de lo que borra. La lee solo un comando del operador, con una clave que no está en el servidor, hasta el fin del periodo de bloqueo del local (de 1 a 6 años, 3 por defecto). Tras ese periodo se destruye. Un trabajo cada hora borra, del mismo modo, los datos de clientes que superan el plazo de retención del local. La demo no guarda nada de esto, porque sus datos son inventados. Describe lo que hace el motor, no es asesoramiento legal."
+  },
+  {
+    "t": "Estado",
+    "q": "¿En qué estado está?",
+    "a": "Pre-alfa. Funcionan hoy el motor y su API, la app de sala, el servidor MCP, las copias cifradas con su script de restauración y una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. En pruebas están el widget de reservas para la web del local, la lista de espera pública y los emails al comensal, solo en español y con texto provisional. Sin construir: pagos y depósitos, SMS y WhatsApp, recordatorios y adaptadores de TPV. Ningún restaurante lo usa hoy y aún no recomendamos usarlo para reservas reales. OpenCovers Cloud todavía no está abierto. Los textos legales de la demo no los ha revisado un abogado."
+  },
+  {
+    "t": "Hosting",
+    "q": "¿Puedo autohospedarlo?",
+    "a": "Sí. Es Apache-2.0. Para probarlo basta Node.js, pnpm y Docker. Para producción, el repositorio incluye un Compose con PostgreSQL, la API y Caddy (que obtiene el certificado HTTPS), un runbook de despliegue y una guía de refuerzo. Sigue siendo pre-alfa."
+  },
+  {
+    "t": "Accesibilidad",
+    "q": "¿Es accesible?",
+    "a": "La app de sala ha tenido un repaso de accesibilidad: títulos y regiones, controles con etiqueta, contraste, devolución del foco en los diálogos y un foco visible en el plano de sala, con pruebas automáticas en las pantallas de acceso. No hay una auditoría formal, así que cuéntanos lo que encuentres."
+  },
+  {
+    "t": "Agentes",
+    "q": "¿Cómo lo opera un agente de IA?",
+    "a": "Con el servidor MCP incluido: el mismo catálogo de 21 herramientas que la API, expuesto por stdio. Está publicado en npm y en el registro oficial de MCP: npx -y @opencovers/mcp."
+  },
+  {
+    "t": "Pagos",
+    "q": "¿Y los depósitos y pagos con tarjeta?",
+    "a": "Todavía no existen: OpenCovers no cobra depósitos ni pagos. Para 2027 hay prevista una decisión de diseño sobre cómo hacerlo. OpenCovers no cobra comisión ni guarda datos de tarjeta."
+  },
+  {
+    "t": "Precio",
+    "q": "¿Cuánto cuesta?",
+    "a": "El motor y la app son gratis y open source: los instalas tú y no pagas nada. OpenCovers Cloud es el servicio que los opera por ti, y es de pago. Todavía no está abierto: hay hasta tres plazas de local fundador, con precio de fundador o sin coste a cambio de participar. Sin cifras todavía. Está explicado en la página para restaurantes."
+  }
+]

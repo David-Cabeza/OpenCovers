@@ -37,10 +37,12 @@
     />
     <meta name="twitter:image" content="https://opencovers.dev/og-image.png" />
     <meta name="twitter:image:alt" content="OpenCovers: «Tu libro de reservas es tuyo». Motor de reservas open source con API y servidor MCP, junto a una mesa redonda verde vista desde arriba." />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-WZRJfWvsnNCPcxzZwvyhovnZGqhZaC+8gPGPRbx6wTk='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <link rel="preload" href="/fonts/league-spartan-700-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/fonts/fonts.css" />
+    <link rel="stylesheet" href="/chrome.css" />
+    <link rel="stylesheet" href="/src/story/story.css" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -59,10 +61,115 @@
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
       }
     </script>
-    <script>document.documentElement.classList.add("js");</script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<!--shell:nav-->
+<main id="contenido" tabindex="-1">
+<!-- 1. Qué es -->
+<section class="ch ch-hero" data-scene>
+  <div class="pin">
+    <div class="copy">
+      <h1>Tu libro de reservas es tuyo</h1>
+      <p>Motor de reservas open source para restaurantes: reservas, mesas y plano de sala. Puedes leer el código e instalarlo en tu propio servidor.</p>
+      <p class="small">Pre-alfa: ningún restaurante lo usa todavía. <a href="/estado/">Qué funciona hoy</a></p>
+      <p class="acts left"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="/funciones/">Ver cómo funciona</a></p>
+    </div>
+    <svg class="table" viewBox="0 0 600 600" role="img" aria-label="Una mesa redonda que se va llenando de comensales"></svg>
+  </div>
+</section>
+
+<!-- 2. El problema -->
+<section class="ch ch-problem" aria-labelledby="pr-h">
+  <h2 id="pr-h">Hoy tu libro de reservas no está en tu mano</h2>
+  <ol class="stack">
+    <li style="--i:0">
+      <svg viewBox="0 0 240 150" aria-hidden="true"><rect x="48" y="14" width="144" height="122" rx="14" class="ln"/><rect x="82" y="40" width="76" height="70" rx="6" class="fill"/><path d="M96 60h48M96 76h48M96 92h28" class="lw"/><circle cx="170" cy="112" r="20" class="ink"/><path d="M162 112v-6a8 8 0 0 1 16 0v6" class="lw"/><rect x="159" y="111" width="22" height="15" rx="3" class="paper"/></svg>
+      <h3>Vive en casa del proveedor</h3>
+      <p>Las reservas y los clientes de años están en un sistema que no controlas.</p>
+    </li>
+    <li style="--i:1">
+      <svg viewBox="0 0 240 150" aria-hidden="true"><rect x="20" y="36" width="70" height="80" rx="8" class="fill"/><rect x="150" y="36" width="70" height="80" rx="8" class="ln"/><path d="M98 76h40m-12-12 12 12-12 12" class="ln"/><path d="M112 36l8 18-14 10 12 16" class="ln"/></svg>
+      <h3>Cambiar es arriesgar el histórico</h3>
+      <p>Irte a otro sistema significa confiar en que te devuelvan todo, y en un formato que sirva.</p>
+    </li>
+    <li style="--i:2">
+      <svg viewBox="0 0 240 150" aria-hidden="true"><rect x="22" y="20" width="44" height="72" rx="9" class="ln"/><circle cx="120" cy="56" r="34" class="ln"/><path d="M86 56h68M120 22c-18 20-18 48 0 68M120 22c18 20 18 48 0 68" class="ln"/><rect x="172" y="30" width="50" height="50" rx="12" class="fill"/><circle cx="187" cy="52" r="5" class="paper"/><circle cx="207" cy="52" r="5" class="paper"/><path d="M44 104v18M120 102v20M197 92v30" class="dash"/></svg>
+      <h3>Cada canal va por su lado</h3>
+      <p>El teléfono, la web, la puerta y los asistentes de IA. Si no apuntan en el mismo libro, la misma mesa se promete dos veces.</p>
+    </li>
+    <li style="--i:3">
+      <svg viewBox="0 0 240 150" aria-hidden="true"><rect x="60" y="24" width="120" height="100" rx="14" class="ink"/><text x="120" y="96" text-anchor="middle" class="q">?</text></svg>
+      <h3>No puedes ver cómo decide</h3>
+      <p>Cuando un hueco aparece cerrado o una mesa sale dos veces, nadie te enseña la regla.</p>
+    </li>
+  </ol>
+  <p class="acts"><a class="textlink" href="/funciones/">Cómo lo resolvemos</a></p>
+</section>
+
+<!-- 3. La frase -->
+<section class="ch ch-line">
+  <p class="claim">La misma mesa no se reserva dos veces a la misma hora. Lo impide la base de datos.</p>
+  <p class="acts"><a class="textlink" href="/desarrolladores/#rechazo">Mira cómo se lo niega a un agente</a></p>
+</section>
+
+<!-- Accesos -->
+<section class="ch ch-more" aria-labelledby="mo-h">
+  <h2 id="mo-h">Cómo lo resolvemos</h2>
+  <ul class="more">
+    <li><a href="/funciones/#booking"><img src="/features/online-booking.webp" alt="" width="1024" height="640" loading="lazy"><h3>La reserva entra</h3><p>Por tu web o por teléfono, en el mismo libro.</p><span>Ver</span></a></li>
+    <li><a href="/funciones/#service"><img src="/features/pre-service.webp" alt="" width="1024" height="640" loading="lazy"><h3>El servicio en marcha</h3><p>Quién viene, quién entra y quién espera.</p><span>Ver</span></a></li>
+    <li><a href="/funciones/#venue"><img src="/features/room-editor.webp" alt="" width="1024" height="640" loading="lazy"><h3>Tu local, a tu manera</h3><p>La sala, el equipo y lo que queda por llenar.</p><span>Ver</span></a></li>
+    <li><a href="/desarrolladores/"><img src="/features/closed-slot.webp" alt="" width="1024" height="640" loading="lazy"><h3>Para tu agente y tu código</h3><p>API, servidor MCP y webhooks.</p><span>Ver</span></a></li>
+  </ul>
+</section>
+
+<!-- OpenCovers Cloud -->
+<section class="ch ch-cloud" id="cloud" aria-labelledby="cl-title">
+  <div class="cloud solo">
+    <div>
+      <h2 id="cl-title">OpenCovers Cloud</h2>
+      <p>El código es el mismo y es gratis si lo instalas tú. Cloud es que lo operemos nosotros: un servicio de pago, todavía sin abrir.</p>
+      <p class="small">Buscamos hasta tres restaurantes que quieran ser los primeros, con precio de fundador o sin coste a cambio de participar.</p>
+      <p class="acts left"><a class="big dark" href="/restaurantes/#como-se-entra">Cómo ser local fundador</a><a class="big line" href="/restaurantes/">Qué incluye y qué falta</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Para quién -->
+<section class="ch ch-who" aria-labelledby="wh-h">
+  <h2 id="wh-h">Para quién es</h2>
+  <ul class="who">
+    <li class="t-green">
+      <h3>Si programas</h3>
+      <p>API con contrato público, webhooks firmados y servidor MCP. Lo levantas en tu equipo y lees cómo decide.</p>
+      <a href="/desarrolladores/">Ver cómo se integra</a>
+    </li>
+    <li class="t-warm">
+      <h3>Si tienes un restaurante</h3>
+      <p>Hoy puedes probar la demo con un restaurante inventado. OpenCovers Cloud, para que no tengas que instalar nada, todavía no está abierto.</p>
+      <a href="/restaurantes/">OpenCovers Cloud</a>
+    </li>
+    <li class="t-ink">
+      <h3>Si quieres ayudar</h3>
+      <p>Programar, traducir, probarlo en tu móvil o contar cómo es un viernes por la noche en una sala.</p>
+      <a href="/brigada/">La Brigada</a>
+    </li>
+  </ul>
+</section>
+
+<!-- 7. Cierre -->
+<section class="ch ch-close" aria-labelledby="cl-h">
+  <h2 id="cl-h">Pruébalo. Es tuyo.</h2>
+  <p>La demo te da un restaurante de prueba con datos inventados. Entras con tu email o con Google y se borra a los 14 días sin uso.</p>
+  <p class="acts"><a class="big" href="https://demo.opencovers.dev">Probar la demo</a><a class="big ghost" href="https://github.com/David-Cabeza/OpenCovers#quick-start">Instalarlo</a></p>
+  <pre tabindex="0" aria-label="Instalar el servidor MCP"><code>claude mcp add opencovers \
+  --env OPENCOVERS_API_KEY=tu-clave \
+  --env OPENCOVERS_BASE_URL=https://demo.opencovers.dev \
+  -- npx -y @opencovers/mcp</code></pre>
+  <p class="small">La clave se crea en la demo, en Ajustes. Apache-2.0.</p>
+</section>
+</main>
+<!--shell:footer-->
+<script type="module" src="/src/story/story.js"></script>
+</body>
 </html>
