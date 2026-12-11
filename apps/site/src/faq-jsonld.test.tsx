@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { faqs } from "./App";
+import faqs from "./faqs.json";
 import { faqJsonLdScript } from "./faq-jsonld";
 
 describe("FAQPage JSON-LD", () => {

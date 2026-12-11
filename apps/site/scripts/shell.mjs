@@ -27,7 +27,7 @@ export const FOOTER_LINKS = site.footer;
 export function nav(lang, demoUrl) {
   const t = text[lang];
   const items = t.nav.map(link).join("");
-  const github = `<a class="cta ghbtn" href="${REPO}">${mark}GitHub</a>`;
+  const github = `<a class="cta ghbtn" href="${REPO}">${mark}GitHub<span class="stars" hidden></span></a>`;
   const cloud = lang === "es" ? `<a class="cta cloudbtn" href="${site.cloud[0]}">${site.cloud[1]}</a>` : "";
   const demo = demoUrl ? `<a class="godemo" href="${demoUrl}">${t.demo}</a>` : "";
   return `<a class="skip" href="#contenido">${t.skip}</a>

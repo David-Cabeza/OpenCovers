@@ -1,16 +1,16 @@
 {
-  "home": "/prototipo/",
+  "home": "/",
   "sections": [
     [
-      "/prototipo/funciones/",
+      "/funciones/",
       "Funciones"
     ],
     [
-      "/prototipo/desarrolladores/",
+      "/desarrolladores/",
       "Desarrolladores"
     ],
     [
-      "/prototipo/estado/",
+      "/estado/",
       "Estado"
     ],
     [

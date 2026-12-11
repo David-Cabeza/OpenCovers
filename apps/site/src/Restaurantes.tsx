@@ -95,7 +95,7 @@ export function Restaurantes() {
             Las alergias y dietas son datos de salud, y algunas dietas pueden indicar una creencia religiosa. Solo las anota el personal del local, después de preguntar al comensal con un texto aprobado y de que acepte. El comensal no las escribe en el widget y puede pedir que se borren. Ese texto no lo ha revisado un abogado, y siguen por decidir la evaluación de impacto, el reparto exacto de responsabilidades y cuánto tiempo se conserva el dato.
           </p>
           <p>
-            El motor guarda lo mínimo que necesita una reserva. Si un cliente pide que lo borres, el motor lo hace y te dice hasta cuándo conserva una copia cifrada que solo abre un comando del operador. Léelo en las <a href="/#faq">preguntas</a>.
+            El motor guarda lo mínimo que necesita una reserva. Si un cliente pide que lo borres, el motor lo hace y te dice hasta cuándo conserva una copia cifrada que solo abre un comando del operador. Léelo en las <a href="/estado/#faq">preguntas</a>.
           </p>
         </div>
         <div id="como-se-entra">

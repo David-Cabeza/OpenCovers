@@ -1,10 +1,13 @@
-import data from "../features.json";
-import status from "../status.json";
-import { faqs } from "../src/App";
+import data from "../../features.json";
 import { motion } from "./motion";
-import "./chrome";
+import "./stars";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+// Addresses of the former home that people or other sites may still hold.
+const moved = { "#faq": "/estado/#faq", "#estado": "/estado/", "#locales-fundadores": "/hoja-de-ruta/#locales-fundadores" };
+const old = location.pathname === "/" && (moved[location.hash] ?? (/^#c([1-9]|10)$/.test(location.hash) ? `/hoja-de-ruta/${location.hash}` : null));
+if (old) location.replace(old);
 
 // Chapter 1: eight seats around the table fill up as the visitor scrolls.
 const svg = document.querySelector(".table");
@@ -98,6 +101,8 @@ for (const chapter of data.chapters) {
   });
   show(0);
   label();
+  // The build lists the cases as plain text for readers without scripts; the panel replaces it.
+  target.querySelector(".plain")?.remove();
   if (chapter.id === "agents" && location.hash === "#rechazo") {
     show(features.findIndex((f) => f.id === "agent-refused"));
     target.scrollIntoView();
@@ -118,30 +123,6 @@ for (const chapter of data.chapters) {
     visible = e.isIntersecting;
     visible ? play() : video.pause();
   }, { threshold: 0.5 }).observe(video);
-}
-
-// Where we are, read from status.json so it never drifts from the rest of the site.
-const areas = status.areas.filter((a) => !["operations", "community", "venues"].includes(a.id)).map((a) => a.es);
-const first = (text) => text.split(/\.\s/)[0].replace(/\.$/, "");
-const list = (key) => make("ul", {}, ...areas.filter((a) => a[key]).map((a) =>
-  make("li", {}, make("b", { textContent: `${a.area}. ` }), first(a[key]))));
-if (document.querySelector("#state")) {
-document.querySelector("#state").append(
-  make("div", {}, make("h3", { textContent: "Funciona" }), list("works")),
-  make("div", {}, make("h3", { textContent: "En pruebas" }), list("preview")),
-  make("details", {}, make("summary", { textContent: "Lo que le falta" }), list("missing")),
-);
-document.querySelector("#updated").textContent = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeZone: "UTC" }).format(new Date(status.updatedAt));
-}
-if (document.querySelector("#faq")) {
-for (const f of faqs) {
-  document.querySelector("#faq").append(make("details", {}, make("summary", { textContent: f.q }), make("p", { textContent: f.a })));
-}
-}
-if (document.querySelector("#facts")) {
-const { facts } = status;
-document.querySelector("#facts").textContent =
-  `${facts.conformancePass} de ${facts.conformanceTotal} casos de conformidad pasan y ${facts.conformancePartial} están a medias, con su motivo. ${facts.mcpTools} herramientas MCP.`;
 }
 
 // Panels arrive after the browser tried to follow the address, so follow it again.

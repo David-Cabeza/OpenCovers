@@ -1,4 +1,4 @@
-// Puts the rendered page into dist/index.html so crawlers that do not run
+// Puts the rendered page into the React pages of dist/ so crawlers that do not run
 // JavaScript see the text. Runs after `vite build` and `vite build --ssr`.
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -16,14 +16,12 @@ for (const { file, render } of prerendered) {
   const html = await readFile(htmlPath, "utf8");
   if (!html.includes(marker)) throw new Error(`prerender: ${marker} not found in dist/${file}`);
   if (!html.includes("</head>")) throw new Error(`prerender: </head> not found in dist/${file}`);
-  const page = html.replace(marker, () => `<div id="root">${ssr[render]()}</div>`);
-  // FAQPage structured data comes from the same `faqs` array as the visible FAQ, and only the home has a FAQ.
-  await writeFile(htmlPath, file === "index.html" ? page.replace("</head>", () => `${ssr.renderFaqJsonLd()}\n</head>`) : page);
+  await writeFile(htmlPath, html.replace(marker, () => `<div id="root">${ssr[render]()}</div>`));
 }
 await rm(ssrDir, { recursive: true, force: true });
 
 // The demo link of the English page and llms.txt. apps/site/demo.json holds the one switch: empty, no page links
-// to the demo. The Spanish page reads the same file in App.tsx.
+// to the demo. The Spanish pages read the same file.
 const { url: demoUrl } = JSON.parse(await readFile(path.join(root, "demo.json"), "utf8"));
 if (demoUrl !== "" && !/^https:\/\/[a-z0-9.-]+\/?$/.test(demoUrl)) {
   throw new Error(`prerender: demo.json url must be empty or an https origin. Got "${demoUrl}".`);
