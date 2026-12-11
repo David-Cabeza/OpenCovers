@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
@@ -31,8 +31,10 @@ import { longDate } from "@/lib/date";
 import { isAllergyRisk } from "@/lib/dietary";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
-import { byStart, matches, type ServiceFilter } from "@/lib/service";
+import { byStart, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, type ServiceFilter } from "@/lib/service";
 import { ReservationPanel } from "./reservation-panel";
+import { SwipeRow } from "./swipe-row";
+import { useDragToTable } from "./use-drag-to-table";
 
 export function ServiceView({ venueId }: { venueId: string }) {
   return <NightGate venueId={venueId}>{(clock) => <Service venueId={venueId} clock={clock} />}</NightGate>;
@@ -72,7 +74,18 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const tables = floor.data?.tables ?? [];
   const tableNames = new Map(tables.map((x) => [x.id, x.name]));
   const byId = new Map(live.map((r) => [r.id, r]));
-  const marked = tables.map((x) => ({ ...x, dietary: x.reservationId ? byId.get(x.reservationId)?.dietary : undefined }));
+  const upcoming = nextByTable(live);
+  const marked = tables.map((x) => {
+    const next = x.occupied ? undefined : upcoming.get(x.id);
+    const here = x.reservationId ? byId.get(x.reservationId) : undefined;
+    return {
+      ...x,
+      dietary: here?.dietary,
+      next: next && { time: next.time, guestName: next.guest.name, soon: minutesUntil(next, now) <= TABLE_SOON_MINUTES },
+      // Only what the engine moves: a booking to arrive or seated.
+      dragId: canWrite ? (here && (here.status === "booked" || here.status === "seated") ? here.id : next?.id) : undefined,
+    };
+  });
   const { zones, zone, setZone } = useZoneChoice("floor", venueId, tables.length > 0 ? marked : undefined, floor.isRefetching);
   const plan = zone ? frameZone(zone.tables, floorItems.data?.items ?? []) : { tables: marked, items: floorItems.data?.items ?? [], frame: undefined };
   const free = tables.filter((x) => !x.occupied).length;
@@ -80,7 +93,53 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const reservation = selection?.kind === "reservation" ? byId.get(selection.id) : undefined;
   const table = selection?.kind === "table" ? tables.find((x) => x.id === selection.id) : undefined;
   const nextAtTable = table && live.find((r) => r.status === "booked" && r.tables?.includes(table.id));
-  const selected = new Set(reservation?.tables ?? (table ? [table.id] : []));
+  // The list and the plan point at each other: what is under the mouse or the finger, or else what is open.
+  const [hover, setHover] = useState<{ reservation?: string; table?: string } | null>(null);
+
+  const move = useMutation({
+    mutationFn: ({ r, tableId }: { r: Reservation; tableId: string }) =>
+      api.modifyReservation(venueId, r.id, { tables: [tableId], version: r.version }),
+    onSuccess: (saved, { r, tableId }) => {
+      toast.success(t("service.moved", { name: r.guest.name || "—", table: tableNames.get(tableId) ?? tableId }));
+      rememberReservation(queryClient, venueId, saved);
+      refreshBookings(queryClient, venueId);
+    },
+    onError: (err) => {
+      if (isApiError(err, "party_size_too_large")) toast.error(t("floor.moveRefused.seats"), { duration: 10_000 });
+      else toast.error(errorMessage(err, t("floor.moveFailed")), { duration: 10_000 });
+      refreshBookings(queryClient, venueId);
+    },
+  });
+
+  const drag = useDragToTable({
+    label: (id) => byId.get(id)?.guest.name || "—",
+    onDrop: (id, tableId) => {
+      const r = byId.get(id);
+      if (r && !r.tables?.includes(tableId)) move.mutate({ r, tableId });
+    },
+  });
+
+  const hoveredReservation = hover?.reservation ? byId.get(hover.reservation) : undefined;
+  const hoveredTable = hover?.table ? marked.find((x) => x.id === hover.table) : undefined;
+  const atHovered = hoveredTable && (hoveredTable.reservationId ? byId.get(hoveredTable.reservationId) : upcoming.get(hoveredTable.id));
+  const selected = new Set([
+    ...(hoveredReservation?.tables ?? (hover?.table ? [hover.table] : (reservation?.tables ?? (table ? [table.id] : [])))),
+    ...(drag.dragging?.over ? [drag.dragging.over] : []),
+  ]);
+
+  // The plan takes what is left of the screen under the header, so no table is below the fold.
+  const planBox = useRef<HTMLDivElement>(null);
+  const [planHeight, setPlanHeight] = useState<number>();
+  const planReady = Boolean(floor.data);
+  useEffect(() => {
+    const measure = () => {
+      const top = planBox.current?.getBoundingClientRect().top;
+      if (top !== undefined) setPlanHeight(Math.max(320, window.innerHeight - (top + window.scrollY) - 72));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [planReady, zones.length]);
 
   function pickTable(id: string) {
     const picked = tables.find((x) => x.id === id);
@@ -145,7 +204,9 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-[minmax(17rem,2fr)_minmax(0,3fr)] md:items-start">
+      <div
+        {...drag.handlers}
+        className="grid gap-4 md:grid-cols-[minmax(17rem,2fr)_minmax(0,3fr)] md:items-start">
         <section
           aria-label={t("service.listLabel")}
           className="overflow-y-auto rounded-xl border bg-card md:max-h-[calc(100dvh-13rem)] md:min-h-96"
@@ -181,22 +242,22 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
             </div>
           ) : (
             <>
-              <div className="sticky top-0 z-10 space-y-2 border-b bg-card p-3">
+              <div className="sticky top-0 z-20 space-y-2 border-b bg-card p-3">
                 <div className="flex gap-2">
                   {(["upcoming", "seated", "all"] as const).map((tab) => (
                     <Button
                       key={tab}
-                      size="sm"
                       variant={filter === tab ? "default" : "outline"}
                       aria-pressed={filter === tab}
-                      className="min-h-11 flex-1"
+                      className="h-12 flex-1"
                       onClick={() => setFilter(tab)}
                     >
                       {t(`service.tab.${tab}`)}
                     </Button>
                   ))}
                 </div>
-                <Input type="search" aria-label={t("service.search")} placeholder={t("service.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
+                {canWrite && <p className="text-xs text-muted-foreground">{t("service.dragHint")}</p>}
+                <Input type="search" className="h-12" aria-label={t("service.search")} placeholder={t("service.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               {agenda.isPending ? (
                 <Loading className="p-3"><Skeleton className="h-48 w-full" /></Loading>
@@ -206,11 +267,33 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                 <p className="p-4 text-sm text-muted-foreground">{t("service.none")}</p>
               ) : (
                 <ul className="divide-y">
-                  {listed.map((r) => (
-                    <li key={r.id}>
-                      <Row reservation={r} tableNames={tableNames} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
-                    </li>
-                  ))}
+                  {listed.map((r) => {
+                    const movable = canWrite && (r.status === "booked" || r.status === "seated");
+                    const status = r.status === "booked" ? "seated" : "attended";
+                    return (
+                      <li
+                        key={r.id}
+                        data-drag-reservation={movable ? r.id : undefined}
+                        className={cn("select-none [-webkit-touch-callout:none]", hoveredTable && atHovered?.id === r.id && "bg-accent")}
+                        onPointerEnter={(e) => e.pointerType === "mouse" && setHover({ reservation: r.id })}
+                        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
+                      >
+                        <SwipeRow
+                          start={movable ? [{ label: t(r.status === "booked" ? "service.seat" : "service.attended"), tone: "primary", onPick: () => setStatus.mutate({ id: r.id, status }) }] : []}
+                          end={
+                            movable
+                              ? [
+                                  { label: t("service.rowTable"), tone: "neutral", onPick: () => setAssigning(r) },
+                                  ...(r.status === "booked" ? [{ label: t("service.noShow"), tone: "danger" as const, onPick: () => setStatus.mutate({ id: r.id, status: "no_show" }) }] : []),
+                                ]
+                              : []
+                          }
+                        >
+                          <Row reservation={r} tableNames={tableNames} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
+                        </SwipeRow>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </>
@@ -238,6 +321,20 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
           ) : floor.isError && !floor.data ? (
             <LoadError what={t("floor.loadWhat")} error={floor.error} retrying={floor.isRefetching} onRetry={() => void floor.refetch()} />
           ) : (
+            <div ref={planBox} className="relative">
+            {hoveredTable && (
+              <div data-slot="table-preview" aria-hidden="true" className="pointer-events-none absolute inset-x-2 top-2 z-20 rounded-lg border bg-popover px-3 py-2 text-sm shadow-md">
+                <span className="font-semibold">{hoveredTable.name}</span>
+                {atHovered ? (
+                  <>
+                    {" · "}{atHovered.time} · {atHovered.guest.name || "—"} · {t("common.partyOf", { count: atHovered.partySize })}
+                    {atHovered.commentary && <span className="block truncate text-muted-foreground">{atHovered.commentary}</span>}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground"> · {t("service.freeRest")}</span>
+                )}
+              </div>
+            )}
             <FloorCanvas
               key={zone ? `zone:${zone.zone}` : "all"}
               tables={plan.tables}
@@ -247,7 +344,10 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               mode="view"
               onSelect={pickTable}
               selected={selected}
+              onHover={(id) => setHover(id ? { table: id } : null)}
+              fitHeight={planHeight}
             />
+            </div>
           )}
         </div>
       </div>
@@ -261,6 +361,15 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         tableId={walkInTable?.id}
         tableName={walkInTable?.name}
       />
+      {drag.dragging && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[140%] rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground shadow-xl"
+          style={{ left: drag.dragging.x, top: drag.dragging.y }}
+        >
+          {drag.dragging.label}
+        </div>
+      )}
       <StaleNotice message={staleMessage} />
     </div>
   );
@@ -275,7 +384,7 @@ function Row({ reservation: r, tableNames, onSelect }: { reservation: Reservatio
     <button
       type="button"
       onClick={onSelect}
-      className="grid w-full grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 px-3 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+      className="grid w-full grid-cols-[3.5rem_minmax(0,1fr)] min-h-[4.5rem] gap-x-3 px-3 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
     >
       <span className="font-display text-lg tabular-nums"><BookingTime reservation={r} /></span>
       <span className="min-w-0">

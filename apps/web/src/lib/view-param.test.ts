@@ -21,9 +21,9 @@ describe("view param", () => {
     expect(readViewParam()).toBeNull();
   });
 
-  it("falls back to the agenda for a screen the role cannot see", () => {
-    expect(visibleView("team", "read")).toBe("agenda");
-    expect(visibleView("team", "write")).toBe("agenda");
+  it("falls back to the service screen for a screen the role cannot see", () => {
+    expect(visibleView("team", "read")).toBe("service");
+    expect(visibleView("team", "write")).toBe("service");
     expect(visibleView("team", "admin")).toBe("team");
     expect(visibleView("setup", "read")).toBe("setup");
   });
@@ -37,9 +37,9 @@ describe("view param", () => {
     expect(window.history.length).toBe(before);
   });
 
-  it("removes the param for the agenda and keeps the rest", () => {
+  it("removes the param for the service screen, the default, and keeps the rest", () => {
     go("/?view=floor&date=2026-12-06");
-    setViewParam("agenda");
+    setViewParam("service");
     expect(window.location.search).toBe("?date=2026-12-06");
   });
 });

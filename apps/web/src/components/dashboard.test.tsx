@@ -13,7 +13,7 @@ vi.mock("@/lib/auth-client", () => ({
 }));
 
 // The screens are not what is tested here, only the page around them.
-vi.mock("./agenda/agenda-view", () => ({ AgendaView: () => <p>AgendaView</p> }));
+vi.mock("./service/service-view", () => ({ ServiceView: () => <p>ServiceView</p> }));
 vi.mock("./preshift/pre-shift-view", () => ({ PreShiftView: () => <p>PreShiftView</p> }));
 vi.mock("./floor/floor-view", () => ({ FloorView: () => <p>FloorView</p> }));
 vi.mock("./availability/availability-view", () => ({ AvailabilityView: () => <p>AvailabilityView</p> }));
@@ -44,7 +44,7 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    await waitFor(() => expect(document.title).toBe("Agenda · La Taberna · OpenCovers"));
+    await waitFor(() => expect(document.title).toBe("Service · La Taberna · OpenCovers"));
 
     await user.click(screen.getAllByRole("button", { name: "Waitlist" })[0]);
     await waitFor(() => expect(document.title).toBe("Waitlist · La Taberna · OpenCovers"));
@@ -70,7 +70,7 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    await screen.findByText("AgendaView");
+    await screen.findByText("ServiceView");
 
     await user.tab();
 
@@ -85,7 +85,7 @@ describe("Dashboard accessibility", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    await screen.findByText("AgendaView");
+    await screen.findByText("ServiceView");
 
     await user.click(screen.getByRole("link", { name: "Skip to content" }));
 

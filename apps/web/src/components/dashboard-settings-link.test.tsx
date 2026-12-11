@@ -11,8 +11,8 @@ vi.mock("@/lib/auth-client", () => ({
 }));
 
 // The empty states of these screens link to Settings; stand in for them with the same calls.
-vi.mock("./agenda/agenda-view", () => ({
-  AgendaView: () => {
+vi.mock("./service/service-view", () => ({
+  ServiceView: () => {
     const nav = useNavigation();
     return (
       <>

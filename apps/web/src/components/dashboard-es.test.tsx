@@ -11,7 +11,7 @@ vi.mock("@/lib/auth-client", () => ({
     signOut: vi.fn(),
   },
 }));
-vi.mock("./agenda/agenda-view", () => ({ AgendaView: () => <p>AgendaView</p> }));
+vi.mock("./service/service-view", () => ({ ServiceView: () => <p>ServiceView</p> }));
 vi.mock("./waitlist/waitlist-view", () => ({ WaitlistView: () => <p>WaitlistView</p> }));
 
 import { Dashboard } from "./dashboard";
@@ -35,7 +35,7 @@ describe("Dashboard in Spanish", () => {
         <Dashboard />
       </ThemeProvider>,
     );
-    await waitFor(() => expect(document.title).toBe("Agenda · La Taberna · OpenCovers"));
+    await waitFor(() => expect(document.title).toBe("Servicio · La Taberna · OpenCovers"));
     await user.click(screen.getAllByRole("button", { name: "Lista de espera" })[0]);
     await waitFor(() => expect(document.title).toBe("Lista de espera · La Taberna · OpenCovers"));
     useUiStore.setState({ locale: "en" });

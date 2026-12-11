@@ -28,6 +28,10 @@ export default defineMessages({
     "service.freeNext": "Next here: {name} at {time}",
     "service.freeRest": "Nothing else booked here tonight.",
     "service.walkIn": "Seat a walk-in",
+    "service.noShow": "No-show",
+    "service.moved": "{name} is now at {table}",
+    "service.rowTable": "Table",
+    "service.dragHint": "Hold a reservation and drag it to a table. Swipe it for its actions.",
   },
   es: {
     "service.title": "Servicio",
@@ -56,5 +60,9 @@ export default defineMessages({
     "service.freeNext": "Después aquí: {name} a las {time}",
     "service.freeRest": "No hay nada más reservado aquí esta noche.",
     "service.walkIn": "Sentar sin reserva",
+    "service.noShow": "No vino",
+    "service.moved": "{name} pasa a {table}",
+    "service.rowTable": "Mesa",
+    "service.dragHint": "Mantén pulsada una reserva y arrástrala a una mesa. Deslízala para ver sus acciones.",
   },
 });
