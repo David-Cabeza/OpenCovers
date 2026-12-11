@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-10",
   "areas": [
     {
       "id": "bookings",
@@ -20,13 +20,13 @@
       "id": "tables",
       "es": {
         "area": "Mesas y sala",
-        "works": "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión.",
+        "works": "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador.",
         "preview": "",
         "missing": ""
       },
       "en": {
         "area": "Tables and floor",
-        "works": "Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout.",
+        "works": "Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer.",
         "preview": "",
         "missing": ""
       }

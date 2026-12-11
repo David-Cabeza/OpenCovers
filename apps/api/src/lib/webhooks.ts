@@ -21,6 +21,15 @@ const CONCURRENCY = 4;
 // Lanes running at once across overlapping passes, so a pass can start while
 // an earlier one still waits on a slow receiver without passes piling up.
 const MAX_LANES = 8;
+// Lanes that only endpoints not known to be slow may use. A cap per venue would
+// not do: whoever has several venues has several caps.
+const RESERVED_LANES = 2;
+// An endpoint is slow when its last visit that had something to send took
+// longer than this, DNS lookup included. Healthy receivers answer far sooner.
+const SLOW_VISIT_MS = 3_000;
+// Most slow endpoints one process remembers. Past it the oldest is forgotten,
+// and one visit classifies it again.
+const MAX_SLOW_REMEMBERED = 10_000;
 const TIMEOUT_MS = 5_000;
 // Wall-clock time one visit may spend sending. Past it the lane stops after
 // the event in flight and leaves the rest for the endpoint's next visit, so a
@@ -77,8 +86,10 @@ export type WebhookRequest = {
 
 export type WebhookFetch = (request: WebhookRequest) => Promise<{ status: number }>;
 
-// Shared by every pass of one process. `active` counts running lanes.
-export type LanePool = { max: number; active: number };
+// Shared by every pass of one process. `active` counts running lanes, and
+// `slowActive` those that are on, or may claim, a slow endpoint. `slow` holds
+// the ids of the slow endpoints. Both live in memory only.
+export type LanePool = { max: number; active: number; slowActive?: number; slow?: Set<string> };
 
 export type DeliveryDeps = TargetPolicy & {
   fetch: WebhookFetch;
@@ -197,19 +208,48 @@ export async function runWebhookDeliveries(db: Db, deps: DeliveryDeps): Promise<
   const count = pool ? Math.min(wanted, Math.max(0, pool.max - pool.active)) : wanted;
   if (pool) pool.active += count;
   const visited = new Set<string>();
+  // Visits one due endpoint, and says whether there was one.
+  const visit = async (): Promise<boolean> => {
+    // Taken before the claim, with no await in between, so two lanes cannot
+    // both see the last slow place free.
+    const maySlow = !pool || (pool.slowActive ?? 0) < Math.max(1, pool.max - RESERVED_LANES);
+    if (pool && maySlow) pool.slowActive = (pool.slowActive ?? 0) + 1;
+    let holdsSlowPlace = Boolean(pool) && maySlow;
+    const release = () => {
+      if (holdsSlowPlace) pool!.slowActive! -= 1;
+      holdsSlowPlace = false;
+    };
+    try {
+      const skip = maySlow ? visited : new Set([...visited, ...(pool?.slow ?? [])]);
+      const claim = await claimEndpoint(db, deps.now(), skip);
+      if (!claim) return false;
+      const { id } = claim.endpoint;
+      visited.add(id);
+      if (!pool?.slow?.has(id)) release();
+      const started = deps.now().getTime();
+      if (await deliverEndpoint(db, deps, claim)) remember(pool, id, deps.now().getTime() - started > SLOW_VISIT_MS);
+      return true;
+    } finally {
+      release();
+    }
+  };
   const lane = async () => {
     try {
-      for (;;) {
-        const claim = await claimEndpoint(db, deps.now(), visited);
-        if (!claim) return;
-        visited.add(claim.endpoint.id);
-        await deliverEndpoint(db, deps, claim);
-      }
+      while (await visit());
     } finally {
       if (pool) pool.active -= 1;
     }
   };
   await Promise.all(Array.from({ length: count }, lane));
+}
+
+function remember(pool: LanePool | undefined, endpointId: string, slow: boolean): void {
+  if (!pool) return;
+  const known = (pool.slow ??= new Set());
+  known.delete(endpointId);
+  if (!slow) return;
+  known.add(endpointId);
+  if (known.size > MAX_SLOW_REMEMBERED) known.delete(known.values().next().value as string);
 }
 
 // One statement both picks a due endpoint and pushes next_attempt_at out to
@@ -240,13 +280,14 @@ async function claimEndpoint(db: Db, now: Date, visited: Set<string>): Promise<C
   return endpoint ? { endpoint, leaseUntil } : null;
 }
 
-async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promise<void> {
+// Says whether the visit had something to send: an idle visit tells nothing about the receiver's speed.
+async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promise<boolean> {
   const { endpoint } = claim;
   // A sandbox sends no webhooks (ADR-0022, decision 8e). Creation is refused, so this only meets an endpoint that
   // reached a sandbox some other way: it is switched off and nothing is posted.
   if (await sandboxWebhooksBlocked(db, endpoint.venueId)) {
     await db.update(webhookEndpoints).set({ enabled: false }).where(eq(webhookEndpoints.id, endpoint.id));
-    return;
+    return false;
   }
   let cursor = endpoint.lastEventId;
   let dropped: string | null = null;
@@ -278,6 +319,7 @@ async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promis
     }
   }
   await finish(db, claim, cursor, outcome, progressed, dropped, deps.now());
+  return pending.length > 0;
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {

@@ -7,9 +7,9 @@ The product around the engine: a staff app (agenda, availability, floor plan, se
 No restaurant runs on OpenCovers yet. Guest emails ship in Spanish only and their text is provisional: written from the law and the AEPD guidance, with no professional review, and the venue answers for what it sends. The texts of the hosted demo (terms and privacy notice) were written without a lawyer's review. The hosted demo is a sandbox with invented data, not a service for running a real restaurant.
 
 <!-- status:start -->
-Status by area, checked against the repository on 9 December 2026:
+Status by area, checked against the repository on 10 December 2026:
 - Bookings and availability. Works today: Create, modify, cancel and seat. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed. Not built: Moving a booking from the MCP tools. Showing in the staff app where it was before (the API already keeps it).
-- Tables and floor. Works today: Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout.
+- Tables and floor. Works today: Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer.
 - Late-guest notice. Works today: An integration, such as a chat agent or a concierge, reports that a guest is running 1 to 30 minutes late; the agenda shows the expected time and staff mark it as seen. The engine only records it: it does not hold or release the table. Not built: Any promise to the guest that the table is kept.
 - Guests. Works today: One record per venue, matched by email or phone, merge and a block list, through the API. Not built: A screen in the staff app.
 - Waitlist and walk-ins. Works today: In the staff app. In testing: The public waitlist: built, off by default in every venue and on in new test venues of the demo; texts with no lawyer review. Not built: A table-ready notice.

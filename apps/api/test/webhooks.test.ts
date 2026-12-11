@@ -17,6 +17,7 @@ import {
   runWebhookDeliveries,
   type DeliveryDeps,
   type WebhookRequest,
+  type LanePool,
 } from "../src/lib/webhooks";
 import { PARK, dropParkTrigger, holdPark, installParkTrigger, parked, settlesOrBlocks, waitUntil } from "./event-park";
 
@@ -475,6 +476,60 @@ describe("webhook batch budget and overlapping passes", () => {
     await first;
     await tick();
     expect(receiver.idsFor(slow.url)).toEqual(idsA);
+    expect(lanes.active).toBe(0);
+  });
+
+  it("keeps two lanes for endpoints that are not slow", async () => {
+    const { receiver, clock, policy, deps } = setup();
+    const lanes = { max: 3, active: 0 } as LanePool;
+    const tickDeps: DeliveryDeps = { ...deps, lanes };
+    const venueA = await seedVenue();
+    const venueB = await seedVenue();
+    const venueC = await seedVenue();
+    const slowA = await register(venueA, "https://a.example/hook", policy);
+    const slowC = await register(venueC, "https://c.example/hook", policy);
+    const fast = await register(venueB, "https://b.example/hook", policy);
+    // A first visit that takes longer than the threshold marks each slow one.
+    receiver.respond = (r) => {
+      if (r.url.href !== fast.url) clock.advance(4_000);
+      return 200;
+    };
+    await book(venueA, 1);
+    await runWebhookDeliveries(db, { ...tickDeps, concurrency: 1 });
+    await book(venueC, 1);
+    await runWebhookDeliveries(db, { ...tickDeps, concurrency: 1 });
+    expect([...lanes.slow!].sort()).toEqual([slowA.id, slowC.id].sort());
+    // An idle visit does not clear the mark.
+    await runWebhookDeliveries(db, tickDeps);
+    expect(lanes.slow!.size).toBe(2);
+
+    // max 3 keeps 2 free, so one lane at most is on a slow endpoint.
+    const release = deferred();
+    const holding = deferred();
+    receiver.respond = async (r) => {
+      if (r.url.href !== fast.url) {
+        holding.resolve();
+        await release.promise;
+      }
+      return 200;
+    };
+    await book(venueA, 1);
+    await book(venueC, 1);
+    const before = receiver.requests.length;
+    const first = runWebhookDeliveries(db, tickDeps);
+    await holding.promise;
+    const idsB = await book(venueB, 1);
+    await runWebhookDeliveries(db, tickDeps);
+    expect(receiver.idsFor(fast.url)).toEqual(idsB);
+    expect(receiver.requests.slice(before).filter((r) => r.url.href !== fast.url)).toHaveLength(1);
+    expect(lanes.slowActive).toBe(1);
+
+    release.resolve();
+    await first;
+    await runWebhookDeliveries(db, tickDeps);
+    // Quick answers clear the mark.
+    expect(lanes.slow!.size).toBe(0);
+    expect(lanes.slowActive).toBe(0);
     expect(lanes.active).toBe(0);
   });
 
