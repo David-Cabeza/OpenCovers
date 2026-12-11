@@ -21,6 +21,7 @@ export interface Member {
 }
 
 export type AuditAction =
+  | "venue_exported"
   | "invited"
   | "invite_revoked"
   | "redeemed"
@@ -613,6 +614,25 @@ export const api = {
 
   guest: (venueId: string, guestId: string) =>
     request<{ reservations: { id: string; status: string }[] }>(`/v1/venues/${venueId}/guests/${guestId}`),
+
+  /** Everything the venue holds, as one JSON file (C137). A staff admin session only. */
+  exportVenue: async (venueId: string) => {
+    const res = await fetch(`/v1/venues/${venueId}/export`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      throw new ApiError(body?.code ?? "error", res.status);
+    }
+    const file = await res.blob();
+    // The engine writes `complete` last, so a stream cut short never ends with it.
+    if (!/"complete"\s*:\s*true\s*}\s*$/.test(await file.slice(-64).text())) throw new ApiError("export_incomplete", 200);
+    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+    return { file, name: name ?? "opencovers-export.json" }; // i18n-ok
+  },
 
   reservationTrace: (venueId: string, id: string) =>
     request<ReservationTraceDto>(`/v1/venues/${venueId}/reservations/${id}/trace`),
