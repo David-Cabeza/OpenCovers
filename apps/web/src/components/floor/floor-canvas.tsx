@@ -26,6 +26,10 @@ export interface CanvasTable {
   partySize?: number;
   guestName?: string;
   dietary?: Dietary;
+  /** The next booking of a table, drawn in place of its seats while it is free. `soon` marks the table. */
+  next?: { time: string; guestName?: string; soon: boolean };
+  /** The booking a finger can drag off this table. */
+  dragId?: string;
 }
 
 export interface CanvasItem {
@@ -48,6 +52,7 @@ const MIN_HEIGHT = 480;
 const MIN_FRAMED_HEIGHT = 240;
 // A plan that needs less shrinking than this to fit the screen is shrunk by default (a tablet). Below it the names
 // would be too small to read, so the plan opens at its real size and scrolls sideways (a phone).
+const FINGER_FIT_MIN = 0.8;
 const AUTO_FIT_MIN = 0.7;
 
 // Edit handles are 20 px discs. Their tap area grows to 44 px, mostly outwards, so it takes little from the table or
@@ -203,6 +208,8 @@ export function FloorCanvas({
   onDeleteItem,
   onSelect,
   selected,
+  onHover,
+  fitHeight,
 }: {
   tables: CanvasTable[];
   items?: CanvasItem[];
@@ -232,6 +239,10 @@ export function FloorCanvas({
   onSelect?: (tableId: string) => void;
   /** The tables drawn as picked. */
   selected?: ReadonlySet<string>;
+  /** With `onSelect`: the table under the mouse, or null. */
+  onHover?: (tableId: string | null) => void;
+  /** Shrinks the whole plan to this height too, so it is seen without scrolling. */
+  fitHeight?: number;
 }) {
   const tr = useT();
   const keysHintId = useId();
@@ -431,8 +442,13 @@ export function FloorCanvas({
     : Math.max(MIN_HEIGHT, Math.ceil(extentY) + MARGIN);
   // A picture that grows while it is edited keeps the zoom it opened with, and scrolls to what it gained.
   const fitWidth = kept?.openedWidth ?? naturalWidth;
-  const fit = frameWidth > 0 && fitWidth > frameWidth ? Math.floor((frameWidth / fitWidth) * 1000) / 1000 : 1;
-  const zoom = zoomChoice ?? (fit >= AUTO_FIT_MIN ? "fit" : "actual");
+  const widthRatio = frameWidth > 0 && fitWidth > frameWidth ? frameWidth / fitWidth : 1;
+  // Given a height, the whole plan is shown by default, down to where a finger can still hit a table.
+  const ratio = fitHeight
+    ? Math.max(FINGER_FIT_MIN, Math.min(widthRatio, fitHeight / naturalHeight, 1))
+    : widthRatio;
+  const fit = Math.floor(ratio * 1000) / 1000;
+  const zoom = zoomChoice ?? (fitHeight || fit >= AUTO_FIT_MIN ? "fit" : "actual");
   const scale = heldScale ?? (zoom === "fit" ? fit : 1);
   const scaled = scale < 1;
   const allShown = frameWidth === 0 || naturalWidth * scale <= frameWidth + 1;
@@ -565,6 +581,9 @@ export function FloorCanvas({
             <FloorTableCard key={t.id} venueId={venueId} table={t} tableNames={tableNames} enabled={!onSelect && Boolean(movableInView)} onMoveRequest={onMoveRequest ? () => onMoveRequest(t.id) : undefined} onDietaryRequest={onDietaryRequest}>
             <div
               data-object={`table:${t.id}`}
+              data-drag-reservation={t.dragId}
+              onPointerEnter={onHover ? (e) => e.pointerType === "mouse" && onHover(t.id) : undefined}
+              onPointerLeave={onHover ? (e) => e.pointerType === "mouse" && onHover(null) : undefined}
               style={{ left: pos.x, top: pos.y, width: NODE, height: NODE }}
               className={cn(
                 "group absolute select-none outline-none",
@@ -671,6 +690,7 @@ export function FloorCanvas({
                         ? "border-border bg-tabletop text-[oklch(0.25_0.02_70)]"
                         : "border-wood-edge bg-wood text-[oklch(0.25_0.02_70)]",
                     !t.occupied && mode === "view" && "group-hover:border-primary group-hover:ring-2 group-hover:ring-primary/40",
+                    !t.occupied && t.next?.soon && "border-dashed border-warning ring-2 ring-warning/60",
                     selected?.has(t.id) && "ring-4 ring-primary ring-offset-2 ring-offset-background",
                   )}
                   style={{
@@ -720,10 +740,16 @@ export function FloorCanvas({
                       )
                     ) : (
                       <>
-                        {label.count && (
-                          <span aria-hidden="true" className="font-medium leading-tight" style={textStyle}>
-                            {t.seats}
+                        {t.next ? (
+                          <span className="font-semibold leading-tight whitespace-nowrap tabular-nums" style={textStyle}>
+                            {t.next.time}
                           </span>
+                        ) : (
+                          label.count && (
+                            <span aria-hidden="true" className="font-medium leading-tight" style={textStyle}>
+                              {t.seats}
+                            </span>
+                          )
                         )}
                         {seatable && (
                           <span className="sr-only">

@@ -11,7 +11,7 @@ vi.mock("@/lib/auth-client", () => ({
   authClient: { useSession: () => ({ data: { user: { email: "ana@example.com" } } }), signOut: vi.fn() },
 }));
 // A screen with something typed into it and not saved.
-vi.mock("../agenda/agenda-view", () => ({ AgendaView: () => <input aria-label="draft" /> }));
+vi.mock("../service/service-view", () => ({ ServiceView: () => <input aria-label="draft" /> }));
 
 const status = (venueId: string) => ({ enabled: true, googleEnabled: false, venueId, bookingKey: `pk_${venueId}` });
 const venue = (id: string, name: string) => ({ id, name, timezone: "Europe/Madrid", role: "admin" });

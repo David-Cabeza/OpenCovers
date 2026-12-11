@@ -36,8 +36,8 @@ const NAV: {
   icon: typeof CalendarDaysIcon;
   adminOnly?: boolean;
 }[] = [
-  { id: "agenda", labelKey: "layout.nav.agenda", icon: CalendarDaysIcon },
   { id: "service", labelKey: "layout.nav.service", icon: ConciergeBellIcon },
+  { id: "agenda", labelKey: "layout.nav.agenda", icon: CalendarDaysIcon },
   { id: "preshift", labelKey: "layout.nav.preshift", icon: ClipboardListIcon },
   { id: "floor", labelKey: "layout.nav.floor", icon: LayoutGridIcon },
   { id: "availability", labelKey: "layout.nav.availability", icon: CalendarClockIcon },

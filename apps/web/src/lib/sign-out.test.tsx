@@ -16,8 +16,8 @@ vi.mock("@/lib/auth-client", () => ({
 
 // Every agenda the screen draws, in order, so a test can say which venue's rows were ever shown.
 const agendas = vi.hoisted(() => [] as string[]);
-vi.mock("@/components/agenda/agenda-view", () => ({
-  AgendaView: ({ venueId }: { venueId: string }) => {
+vi.mock("@/components/service/service-view", () => ({
+  ServiceView: ({ venueId }: { venueId: string }) => {
     agendas.push(venueId);
     return <p>Agenda of {venueId}</p>;
   },

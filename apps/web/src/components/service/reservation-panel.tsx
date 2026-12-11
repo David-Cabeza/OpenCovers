@@ -62,16 +62,21 @@ export function ReservationPanel({
       <LateNotice venueId={venueId} reservation={r} canAcknowledge={canWrite} />
       {r.guest.contact && <p className="text-sm break-all text-muted-foreground">{r.guest.contact}</p>}
       {canWrite && live && (
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={saving} onClick={() => onStatus(r.status === "booked" ? "seated" : "attended")}>
+        <div className="grid grid-cols-2 gap-3">
+          <Button className="col-span-2 h-14 text-base" disabled={saving} onClick={() => onStatus(r.status === "booked" ? "seated" : "attended")}>
             {t(r.status === "booked" ? "service.seat" : "service.attended")}
           </Button>
-          <Button variant="outline" disabled={saving} onClick={onTables}>
+          <Button variant="outline" className="h-12" disabled={saving} onClick={onTables}>
             {t("service.changeTable")}
           </Button>
-          <Button variant="outline" disabled={saving} onClick={onEdit}>
+          <Button variant="outline" className="h-12" disabled={saving} onClick={onEdit}>
             {t("service.edit")}
           </Button>
+          {r.status === "booked" && (
+            <Button variant="ghost" className="col-span-2 h-12 text-destructive" disabled={saving} onClick={() => onStatus("no_show")}>
+              {t("service.noShow")}
+            </Button>
+          )}
         </div>
       )}
     </div>

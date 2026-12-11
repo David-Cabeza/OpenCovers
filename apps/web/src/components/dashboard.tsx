@@ -35,7 +35,7 @@ export function Dashboard() {
   const demo = useDemoStatus();
   const venueId = useUiStore((s) => s.venueId);
   const setVenue = useUiStore((s) => s.setVenue);
-  const [active, setActive] = useState<ViewId>(() => (readSectionParam() ? "setup" : (readViewParam() ?? "agenda")));
+  const [active, setActive] = useState<ViewId>(() => (readSectionParam() ? "setup" : (readViewParam() ?? "service")));
   const [navOpen, setNavOpen] = useState(false);
   const [section, setSection] = useState<string | null>(null);
 

@@ -9,6 +9,7 @@ vi.mock("@/lib/auth-client", () => ({
   authClient: { useSession: () => ({ data: { user: { email: "ana@example.com" } } }), signOut: vi.fn() },
 }));
 vi.mock("./agenda/agenda-view", () => ({ AgendaView: () => <p>AgendaView</p> }));
+vi.mock("./service/service-view", () => ({ ServiceView: () => <p>ServiceView</p> }));
 vi.mock("./preshift/pre-shift-view", () => ({ PreShiftView: () => <p>PreShiftView</p> }));
 vi.mock("./floor/floor-view", () => ({ FloorView: () => <p>FloorView</p> }));
 vi.mock("./availability/availability-view", () => ({ AvailabilityView: () => <p>AvailabilityView</p> }));
@@ -42,15 +43,15 @@ describe("the open screen in the address", () => {
     expect(window.location.search).toBe("?view=floor");
   });
 
-  it("falls back to the agenda for a screen the role cannot see", async () => {
+  it("falls back to the service screen for a screen the role cannot see", async () => {
     show("/?view=team", "read");
-    expect(await screen.findByText("AgendaView")).toBeInTheDocument();
+    expect(await screen.findByText("ServiceView")).toBeInTheDocument();
     await waitFor(() => expect(window.location.search).toBe(""));
   });
 
-  it("falls back to the agenda for an unknown screen", async () => {
+  it("falls back to the service screen for an unknown screen", async () => {
     show("/?view=nope");
-    expect(await screen.findByText("AgendaView")).toBeInTheDocument();
+    expect(await screen.findByText("ServiceView")).toBeInTheDocument();
     await waitFor(() => expect(window.location.search).toBe(""));
   });
 
@@ -63,13 +64,13 @@ describe("the open screen in the address", () => {
   it("updates the address when another screen is chosen, and keeps other params", async () => {
     const user = userEvent.setup();
     show("/?date=2026-12-06");
-    await screen.findByText("AgendaView");
+    await screen.findByText("ServiceView");
 
     await user.click(screen.getAllByRole("button", { name: "Waitlist" })[0]);
     expect(await screen.findByText("WaitlistView")).toBeInTheDocument();
     expect(window.location.search).toBe("?date=2026-12-06&view=waitlist");
 
-    await user.click(screen.getAllByRole("button", { name: "Agenda" })[0]);
+    await user.click(screen.getAllByRole("button", { name: "Service" })[0]);
     await waitFor(() => expect(window.location.search).toBe("?date=2026-12-06"));
   });
 });

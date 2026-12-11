@@ -34,3 +34,16 @@ export function matches(r: Reservation, filter: ServiceFilter, now: { date: stri
 }
 
 export const byStart = (a: Reservation, b: Reservation) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`);
+
+/** A table whose next booking starts this soon is marked on the plan. */
+export const TABLE_SOON_MINUTES = 60;
+
+/** The first booking still to arrive at each table. `reservations` in order of start. */
+export function nextByTable(reservations: Reservation[]): Map<string, Reservation> {
+  const next = new Map<string, Reservation>();
+  for (const r of reservations) {
+    if (r.status !== "booked") continue;
+    for (const id of r.tables ?? []) if (!next.has(id)) next.set(id, r);
+  }
+  return next;
+}

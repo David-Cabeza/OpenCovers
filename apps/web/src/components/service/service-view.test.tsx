@@ -70,3 +70,16 @@ describe("ServiceView", () => {
     expect(list()).toHaveTextContent("Next here: Ana Ruiz at 21:00");
   });
 });
+
+describe("ServiceView by finger and mouse", () => {
+  afterEach(resetApiMocks);
+
+  it("says on the plan who is next at a table, and under the mouse who it is", async () => {
+    const user = setup();
+    await drawn();
+    const free = await screen.findByRole("button", { name: /^Table 2/ });
+    expect(free).toHaveTextContent("21:00");
+    await user.hover(free);
+    expect(document.querySelector('[data-slot="table-preview"]')).toHaveTextContent("21:00 · Ana Ruiz");
+  });
+});
