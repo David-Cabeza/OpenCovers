@@ -19,7 +19,7 @@ Status by area, checked against the repository on 10 December 2026:
 - Agents and integrations. Works today: Documented API, signed webhooks, an event feed and an MCP server with 21 tools, published on npm. In testing: Remote MCP: the first of its three parts, off. Not built: The /mcp entry point, a versioned contract, the conformance kit, a stable instance for integrators.
 - Reports. Works today: A pacing view. Not built: Covers, no-shows, source and exports.
 - Several venues. Works today: Venues isolated from each other. A team with invitations, roles and an audit log. Not built: A group dashboard.
-- Privacy. Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). Not built: A trust center.
+- Privacy. Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file. Not built: A trust center.
 - Operations. Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. Encrypted backups every 4 hours, with a restore script. Not built: A restore rehearsed every week, alerts, a rollback.
 - Community. Works today: Contributing guide, governance, security policy. Not built: No outside contribution credited yet.
 - Venues in service. Works today: None. Not built: The first one.

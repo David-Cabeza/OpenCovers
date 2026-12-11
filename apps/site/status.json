@@ -170,13 +170,13 @@
       "id": "privacy",
       "es": {
         "area": "Privacidad",
-        "works": "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva. Bloqueo al borrar: lo que se borra o se corrige se guarda sellado durante el plazo de bloqueo del local, que un administrador ajusta, y solo lo abre un comando del operador (ADR-0045).",
+        "works": "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva. Bloqueo al borrar: lo que se borra o se corrige se guarda sellado durante el plazo de bloqueo del local, que un administrador ajusta, y solo lo abre un comando del operador (ADR-0045). Un administrador descarga en un fichero todo lo que guarda su local.",
         "preview": "",
         "missing": "Centro de confianza."
       },
       "en": {
         "area": "Privacy",
-        "works": "Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045).",
+        "works": "Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file.",
         "preview": "",
         "missing": "A trust center."
       }
