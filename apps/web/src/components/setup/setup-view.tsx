@@ -28,6 +28,7 @@ import { VenueSettings } from "./venue-settings";
 import { BookingPolicyCard } from "./booking-policy-card";
 import { PublicProfileCard } from "./public-profile-card";
 import { OnlineBookingCard } from "./online-booking-card";
+import { ExportCard } from "./export-card";
 import { ApiKeysCard } from "./api-keys-card";
 import { FloorEditor } from "./floor-editor";
 import type { Role } from "@/lib/api";
@@ -179,6 +180,7 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
           <>
             <VenueSettings venueId={venueId} role={role} />
             <BookingPolicyCard venueId={venueId} role={role} />
+            {isAdmin && <ExportCard venueId={venueId} />}
           </>
         );
       case "online":
