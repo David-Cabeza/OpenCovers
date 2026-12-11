@@ -100,6 +100,7 @@ describe("rateLimitConfigFromEnv", () => {
       logo_read: { max: 3000, windowMs: 15 * 60_000 },
       staff_availability: { max: 120, windowMs: 60_000 },
       staff_search: { max: 120, windowMs: 60_000 },
+      venue_export: { max: 10, windowMs: 24 * 3_600_000 },
     });
   });
 

@@ -68,7 +68,7 @@ describe("venue config and erasure", () => {
         blockingYears: 3,
         dietaryEnabled: false,
         dietaryValuesHidden: false,
-        contractVersion: "0.13.0",
+        contractVersion: "0.14.0",
         capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true, reportsGuestDelay: true, acceptsBlockingYears: true },
       },
     });
@@ -147,7 +147,7 @@ describe("venue config and erasure", () => {
       blockingYears: 3,
       dietaryEnabled: false,
       dietaryValuesHidden: false,
-      contractVersion: "0.13.0",
+      contractVersion: "0.14.0",
       capabilities: { enforcesEnabled: true, enforcesPrivacyNotice: true, acceptsRetentionDays: true, reportsMailSender: true, defaultsGuestEmail: true, reportsGuestDelay: true, acceptsBlockingYears: true },
     });
 

@@ -157,6 +157,7 @@ import { dietaryViews } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
 import { createVenue, confirmEmailIdentity, erase, getConfig, setConfig } from "./lib/venue";
 import { isNotificationsChoice } from "./lib/guest-email";
+import { createExportSlots, exportConcurrencyFromEnv, startVenueExport } from "./lib/export";
 import { getLogo, logoFile, logoUpload, removeLogo, setLogo } from "./lib/logo";
 import { LOGO_MAX_BYTES, LOGO_PATH, readLogo } from "./lib/logo-image";
 import { effectivePublicZones, LOCALE_CODES, getOnlineBooking, parseOnlineBookingInput, rotateBookingKey, setOnlineBooking } from "./lib/online-booking";
@@ -1749,6 +1750,73 @@ app.delete("/v1/venues/:venueId/online-booking/logo", adminOnly, staffSessionOnl
   if (!result.ok) return error(c, result.code);
   return c.json({ logo: null, version: result.version });
 });
+
+// ADR-0047: everything the venue holds, for the staff session of a venue admin only, streamed from one snapshot.
+const exportSlots = createExportSlots(exportConcurrencyFromEnv());
+const encoder = new TextEncoder();
+
+app.post(
+  "/v1/venues/:venueId/export",
+  adminOnly,
+  staffSessionOnly,
+  async (c, next) => {
+    const body = await checkNoFields(c.req);
+    return body.ok ? next() : invalidBody(c, body.fields);
+  },
+  // Charged here, after the role checks, so only the venue admin's own session spends the venue's budget (C140).
+  rateLimiter.routeRule("venue_export", (c) => `venue:${c.req.param("venueId")}`),
+  async (c) => {
+    const venueId = c.req.param("venueId");
+    const release = exportSlots.take(venueId);
+    if (!release) {
+      c.header("Retry-After", "60");
+      return error(c, "venue_busy");
+    }
+    let started;
+    try {
+      started = await startVenueExport(db, venueId, c.get("origin").actor, { onEnd: release });
+    } catch (err) {
+      release();
+      throw err;
+    }
+    if (!started.ok) {
+      release();
+      return error(c, started.code);
+    }
+    const { run } = started;
+    // The Node response under @hono/node-server. A reader that stopped leaves the server waiting for `drain`, where
+    // an errored stream is never read again, so a cut closes the socket itself.
+    const outgoing = (c.env as { outgoing?: { destroy(): void } } | undefined)?.outgoing;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        run.signal.addEventListener("abort", () => {
+          controller.error(new Error(`export cut: ${run.signal.reason}`));
+          outgoing?.destroy();
+        });
+      },
+      async pull(controller) {
+        const next = await run.chunks.next().catch(() => null);
+        if (run.signal.aborted) return;
+        if (next === null) return controller.error(new Error("export cut"));
+        if (next.done) return controller.close();
+        controller.enqueue(encoder.encode(next.value));
+      },
+      cancel() {
+        run.stop("client_gone");
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${run.filename}"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+      },
+    });
+  },
+);
 
 app.get("/v1/venues/:venueId/webhooks", async (c) => {
   if (c.get("role") === "read") return error(c, "forbidden");

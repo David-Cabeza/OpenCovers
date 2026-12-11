@@ -13,7 +13,8 @@
     "demo:seed": "tsx src/demo/seed-demo-venue.ts",
     "demo:cleanup": "tsx --env-file-if-exists=../../.env src/demo/cleanup-cli.ts",
     "logo:remove": "tsx --env-file-if-exists=../../.env src/db/logo-remove.ts",
-    "blocked:export": "tsx --env-file-if-exists=../../.env src/db/blocked-export.ts"
+    "blocked:export": "tsx --env-file-if-exists=../../.env src/db/blocked-export.ts",
+    "venue:export": "tsx --env-file-if-exists=../../.env src/db/venue-export.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

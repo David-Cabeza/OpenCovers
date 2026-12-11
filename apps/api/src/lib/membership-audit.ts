@@ -12,7 +12,9 @@ export type MembershipAuditEntry =
   | { action: "guest_blocked"; actorUserId: string; blocklistEntryId: string }
   | { action: "guest_unblocked"; actorUserId: string; blocklistEntryId: string }
   | { action: "retention_changed"; actorUserId: string; retentionDaysFrom: number; retentionDaysTo: number }
-  | { action: "email_identity_confirmed"; actorUserId: string };
+  | { action: "email_identity_confirmed"; actorUserId: string }
+  // ADR-0047: a null actor is the operator's command `venue:export`.
+  | { action: "venue_exported"; actorUserId: string | null };
 
 /**
  * The only writer of `membership_audit` and of the venue's `audit` counter in `venue_sequences` (ADR-0044). The
@@ -23,13 +25,14 @@ export type MembershipAuditEntry =
  * it once per transaction and venue, with every entry of that transaction, after every other lock the transaction
  * takes and before the events lock (`appendEvents`). Its holder then waits at most on the events lock, whose holder
  * waits on nothing. A transaction that writes the audit of several venues calls it once per venue in venue id order.
+ * Returns the numbers the entries got, in order.
  */
 export async function recordMembershipAudit(
   tx: Pick<Db, "insert" | "execute">,
   venueId: string,
   entries: readonly MembershipAuditEntry[],
-): Promise<void> {
-  if (entries.length === 0) return;
+): Promise<number[]> {
+  if (entries.length === 0) return [];
   const counted = await tx.execute<{ last_value: string }>(sql`
     insert into venue_sequences (venue_id, name, last_value) values (${venueId}, 'audit', ${entries.length})
     on conflict (venue_id, name) do update set last_value = venue_sequences.last_value + ${entries.length}
@@ -49,6 +52,7 @@ export async function recordMembershipAudit(
       retentionDaysTo: "retentionDaysTo" in entry ? entry.retentionDaysTo : null,
     })),
   );
+  return entries.map((_, i) => first + i + 1);
 }
 
 export const AUDIT_DEFAULT_LIMIT = 50;
