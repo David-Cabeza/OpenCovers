@@ -77,7 +77,7 @@ Events reach an endpoint strictly in id order. The engine sends the next event o
 
 When a delivery fails, the engine stops that endpoint. It never skips ahead. It retries the same event after `min(30s × 2^(failures − 1), 1h)`, so 30 seconds, then 1 minute, 2, 4, and so on up to one hour between attempts. `failures`, `lastError`, and `nextAttemptAt` in the listing show the state. The event numbers in `lastError` (`event 1042: HTTP 500`, or the range retention dropped) are the venue's numbers, the same as the body `id`. A success resets `failures` to 0 and moves on to the next event. `lastError` keeps the most recent error until another one replaces it.
 
-Endpoints are delivered independently. A slow or failing endpoint does not delay another one.
+Endpoints are delivered independently. A slow or failing endpoint does not delay another one. All endpoints of an instance share a fixed number of delivery lanes, 8 by default, and 2 of them are kept for endpoints that are not slow. An endpoint is slow when its last delivery visit took more than 3 seconds, so many slow endpoints, in one venue or in several, cannot take every lane.
 
 Within a venue, events commit in id order. A write takes a per-venue lock for its event insert and holds it to commit, so an event with a lower id is always visible before one with a higher id, and a cursor never passes an id that has yet to appear. Ordering does not depend on a wait. The engine still sends an event only once it is about 2 seconds old, so a delivery can start up to 2 seconds after the write.
 

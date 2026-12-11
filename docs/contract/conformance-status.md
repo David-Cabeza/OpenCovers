@@ -218,6 +218,8 @@ C1 to C42, C46 to C49, C52 to C54, C56 to C66, C68, C69, C71 to C73, C74, C75 to
 
 - Abuse budgets from the security audit. C52: a full rate-limit table makes room for a new client by dropping its oldest counter that has not spent its budget, and refuses new clients only when every tracked counter is spent, so an address flood no longer locks out real clients and never resets a spent budget. The lost-link resend (C51) no longer spends `public_venue`: it counts on `public_booking` (per address) and a new `public_resend` rule (per booking key, 100 an hour, `RATE_LIMIT_PUBLIC_RESEND`), so a flood of resends cannot stop online booking. No new error code or migration. Tests in `apps/api/test/rate-limit.test.ts`.
 
+Webhook lanes (no contract change): the engine keeps 2 of its 8 delivery lanes for endpoints that are not slow (`apps/api/test/webhooks.test.ts`).
+
 OAuth grant lifetime (no contract change): the token endpoint deletes grants approved more than 90 days ago before it answers, so rotation no longer keeps one alive ([ADR-0014](../adr/0014-remote-mcp-oauth.md)).
 
 Staff read limits (no new field or code, no migration, the version stays `0.13.0`): C28 gains one budget per principal and venue for `availability` with `availability/explain`, and one for `reservations` with `reservations/search`, 120 a minute each. `apps/api/test/staff-read-rate-limit.test.ts` covers the shared budgets, the isolation by principal and venue, and a caller with no session.
