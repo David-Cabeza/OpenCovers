@@ -696,6 +696,23 @@ function serviceReasons(service: ServiceRow | null, request: SlotRequest): Reaso
   return [];
 }
 
+/**
+ * What an availability read takes from the database once and evaluates every start against, so its queries do not
+ * grow with the starts. Only reads have one: a write reads inside its own transaction (ADR-0026).
+ */
+interface Snapshot {
+  tables: { id: string; seats: number; zone: string }[];
+  /** The active allocations that overlap any start of the read, the moving reservation's left out. */
+  allocations: { tableId: string; startsAt: Date; endsAt: Date }[];
+  /** The bookings without tables, likewise. Left empty when the ceiling cannot take the party. */
+  unseated: { partySize: number; startsAt: Date; endsAt: Date }[];
+  /** `guestNightCount` of the moving reservation's guest, by night. */
+  guestNights: Map<string, number>;
+}
+
+const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], startsAt: Date, endsAt: Date) =>
+  rows.filter((r) => r.startsAt < endsAt && r.endsAt > startsAt);
+
 async function tableReasons(
   exec: Db | DbTx,
   venueId: string,
@@ -704,11 +721,14 @@ async function tableReasons(
   partySize: number,
   zone: string,
   exceptId?: string,
+  snapshot?: Snapshot,
 ): Promise<{ ok: true; tableIds: string[] } | { ok: false; reason: Reason }> {
-  const allTables = await exec
-    .select({ id: tables.id, seats: tables.seats })
-    .from(tables)
-    .where(zone ? and(eq(tables.venueId, venueId), eq(tables.zone, zone)) : eq(tables.venueId, venueId));
+  const allTables = snapshot
+    ? snapshot.tables.filter((t) => !zone || t.zone === zone)
+    : await exec
+        .select({ id: tables.id, seats: tables.seats })
+        .from(tables)
+        .where(zone ? and(eq(tables.venueId, venueId), eq(tables.zone, zone)) : eq(tables.venueId, venueId));
   const zoneDetail = zone ? { zone } : {};
   const totalCapacity = allTables.reduce((sum, t) => sum + t.seats, 0);
   if (partySize > totalCapacity) {
@@ -721,18 +741,20 @@ async function tableReasons(
       },
     };
   }
-  const busy = await exec
-    .selectDistinct({ tableId: tableAllocations.tableId })
-    .from(tableAllocations)
-    .where(
-      and(
-        eq(tableAllocations.venueId, venueId),
-        eq(tableAllocations.active, true),
-        lt(tableAllocations.startsAt, endsAt),
-        gt(tableAllocations.endsAt, startsAt),
-        exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
-      ),
-    );
+  const busy = snapshot
+    ? overlapping(snapshot.allocations, startsAt, endsAt)
+    : await exec
+        .selectDistinct({ tableId: tableAllocations.tableId })
+        .from(tableAllocations)
+        .where(
+          and(
+            eq(tableAllocations.venueId, venueId),
+            eq(tableAllocations.active, true),
+            lt(tableAllocations.startsAt, endsAt),
+            gt(tableAllocations.endsAt, startsAt),
+            exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
+          ),
+        );
   const busyIds = new Set(busy.map((b) => b.tableId));
   const free = allTables.filter((t) => !busyIds.has(t.id));
   const picked = pickCombination(free, partySize);
@@ -764,27 +786,32 @@ async function stillFit(
   zone: string,
   tableIds: string[],
   exceptId?: string,
+  snapshot?: Snapshot,
 ) {
   if (tableIds.length === 0) return false;
-  const rows = await exec
-    .select({ seats: tables.seats })
-    .from(tables)
-    .where(and(eq(tables.venueId, venueId), inArray(tables.id, tableIds), zone ? eq(tables.zone, zone) : undefined));
+  const rows = snapshot
+    ? snapshot.tables.filter((t) => tableIds.includes(t.id) && (!zone || t.zone === zone))
+    : await exec
+        .select({ seats: tables.seats })
+        .from(tables)
+        .where(and(eq(tables.venueId, venueId), inArray(tables.id, tableIds), zone ? eq(tables.zone, zone) : undefined));
   if (rows.length !== tableIds.length || rows.reduce((sum, t) => sum + t.seats, 0) < partySize) return false;
-  const busy = await exec
-    .select({ tableId: tableAllocations.tableId })
-    .from(tableAllocations)
-    .where(
-      and(
-        eq(tableAllocations.venueId, venueId),
-        inArray(tableAllocations.tableId, tableIds),
-        eq(tableAllocations.active, true),
-        lt(tableAllocations.startsAt, endsAt),
-        gt(tableAllocations.endsAt, startsAt),
-        exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
-      ),
-    )
-    .limit(1);
+  const busy = snapshot
+    ? overlapping(snapshot.allocations, startsAt, endsAt).filter((a) => tableIds.includes(a.tableId))
+    : await exec
+        .select({ tableId: tableAllocations.tableId })
+        .from(tableAllocations)
+        .where(
+          and(
+            eq(tableAllocations.venueId, venueId),
+            inArray(tableAllocations.tableId, tableIds),
+            eq(tableAllocations.active, true),
+            lt(tableAllocations.startsAt, endsAt),
+            gt(tableAllocations.endsAt, startsAt),
+            exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
+          ),
+        )
+        .limit(1);
   return busy.length === 0;
 }
 
@@ -826,13 +853,14 @@ async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: Servic
   const findTables = async (
     exec: Db | DbTx,
     overbookRoom: OverbookRoom,
+    snapshot?: Snapshot,
   ): Promise<{ ok: true; tableIds: string[] } | { ok: false; reason: Reason }> => {
     const held = request.heldTableIds ?? [];
     const heldZone = request.outOfZone ? "" : zone;
-    if (await stillFit(exec, venue.id, startsAt, endsAt, partySize, heldZone, held, exceptId)) {
+    if (await stillFit(exec, venue.id, startsAt, endsAt, partySize, heldZone, held, exceptId, snapshot)) {
       return { ok: true, tableIds: held };
     }
-    const fit = await tableReasons(exec, venue.id, startsAt, endsAt, partySize, zone, exceptId);
+    const fit = await tableReasons(exec, venue.id, startsAt, endsAt, partySize, zone, exceptId, snapshot);
     const overbooks =
       !fit.ok &&
       fit.reason.code === "no_suitable_table" &&
@@ -856,7 +884,10 @@ async function evaluateSlot(
   serviceRows: ServiceRow[],
   query: SlotQuery,
   moving?: Moving,
+  snapshot?: Snapshot,
 ): Promise<Reason[]> {
+  // With a snapshot a grid waits on no query, so each start gives the other requests a turn.
+  if (snapshot) await new Promise((resolve) => setImmediate(resolve));
   if (
     moving &&
     query.date === moving.current.date &&
@@ -871,14 +902,24 @@ async function evaluateSlot(
     : { ...query, walkIn: false };
   const { startsAt, reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
   const cap = moving && moveCap(venue, moving.current, startsAt);
-  if (cap && (await guestNightCount(db, venue, cap.guestId, cap.night, moving.current.id)) >= cap.max) {
+  let held = cap && snapshot?.guestNights.get(cap.night);
+  if (cap && held === undefined) {
+    held = await guestNightCount(db, venue, cap.guestId, cap.night, moving.current.id);
+    snapshot?.guestNights.set(cap.night, held);
+  }
+  if (cap && held! >= cap.max) {
     reasons.push({
       code: "guest_booking_limit",
       message: "The guest already holds the most bookings the venue allows on that date.",
       details: { maxActivePerGuestPerDay: cap.max },
     });
   }
-  const found = await findTables(db, (...slot) => hasOverbookRoom(db, venue.id, venue.overbookingCeiling, ...slot));
+  const found = await findTables(
+    db,
+    (from, to, covers, exceptId) =>
+      hasOverbookRoom(db, venue.id, venue.overbookingCeiling, from, to, covers, exceptId, snapshot),
+    snapshot,
+  );
   return found.ok ? reasons : [...reasons, found.reason];
 }
 
@@ -911,10 +952,20 @@ async function hasOverbookRoom(
   endsAt: Date,
   covers: number,
   exceptId?: string,
+  snapshot?: Snapshot,
 ): Promise<boolean> {
   if (covers > ceiling) return false;
-  const unseated = await exec
-    .select({ partySize: reservations.partySize })
+  const unseated = snapshot
+    ? overlapping(snapshot.unseated, startsAt, endsAt)
+    : await unseatedBookings(exec, venueId, startsAt, endsAt, exceptId);
+  const used = unseated.reduce((sum, r) => sum + r.partySize, 0);
+  return used + covers <= ceiling;
+}
+
+/** The active bookings that hold no table and overlap the window. */
+function unseatedBookings(exec: Db | DbTx, venueId: string, startsAt: Date, endsAt: Date, exceptId?: string) {
+  return exec
+    .select({ partySize: reservations.partySize, startsAt: reservations.startsAt, endsAt: reservations.endsAt })
     .from(reservations)
     .where(
       and(
@@ -931,8 +982,6 @@ async function hasOverbookRoom(
         exceptId ? ne(reservations.id, exceptId) : undefined,
       ),
     );
-  const used = unseated.reduce((sum, r) => sum + r.partySize, 0);
-  return used + covers <= ceiling;
 }
 
 /**
@@ -2065,14 +2114,52 @@ interface GridSlot {
 }
 
 /**
- * The most starts one availability read evaluates for a date, across all services (C8). Each start costs a few
- * database round trips, and a venue may hold many long services on a short interval, so an unbounded grid lets one
- * read hold the shared pool. An ordinary venue is far below it (a 24-hour service every 5 minutes is 288).
+ * The most starts one availability read evaluates for a date, across all services (C8). A venue may hold many long
+ * services on a short interval, so an unbounded grid lets one read take the process's time. An ordinary venue is far
+ * below it (a 24-hour service every 5 minutes is 288).
  */
 export const MAX_GRID_STARTS_PER_DATE = 480;
 
 /** How many dates of one public read run at once, so one read never holds the whole pool. */
 const DAYS_IN_FLIGHT = 3;
+
+/**
+ * The snapshot for the grids of `dates`, which are in order. One query at a time, so a read holds one connection. Its
+ * window only has to hold every start's: a start is on its date or the next, in a zone less than a day from UTC.
+ */
+async function readSnapshot(
+  db: Db,
+  venue: ChannelVenue,
+  dates: string[],
+  partySize: number,
+  moving?: Moving,
+): Promise<Snapshot> {
+  const midnight = (date: string, days: number) => Date.parse(`${addDays(date, days)}T00:00:00Z`);
+  const held = moving ? [moving.current.startsAt.getTime(), moving.current.endsAt.getTime()] : [];
+  const length = turnMinutes(venue.turnTimes, partySize) * 60000;
+  const from = new Date(Math.min(midnight(dates[0]!, -1), ...held));
+  const to = new Date(Math.max(midnight(dates.at(-1)!, 3) + length, ...held));
+  const exceptId = moving?.current.id;
+  const venueTables = await db
+    .select({ id: tables.id, seats: tables.seats, zone: tables.zone })
+    .from(tables)
+    .where(eq(tables.venueId, venue.id));
+  const allocations = await db
+    .select({ tableId: tableAllocations.tableId, startsAt: tableAllocations.startsAt, endsAt: tableAllocations.endsAt })
+    .from(tableAllocations)
+    .where(
+      and(
+        eq(tableAllocations.venueId, venue.id),
+        eq(tableAllocations.active, true),
+        lt(tableAllocations.startsAt, to),
+        gt(tableAllocations.endsAt, from),
+        exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
+      ),
+    );
+  const unseated =
+    partySize <= venue.overbookingCeiling ? await unseatedBookings(db, venue.id, from, to, exceptId) : [];
+  return { tables: venueTables, allocations, unseated, guestNights: new Map() };
+}
 
 async function gridAvailability(
   db: Db,
@@ -2082,7 +2169,9 @@ async function gridAvailability(
   partySize: number,
   zone: string,
   moving?: Moving,
+  snapshot?: Snapshot,
 ): Promise<Record<string, GridSlot[]>> {
+  const read = snapshot ?? (await readSnapshot(db, venue, [date], partySize, moving));
   const result: Record<string, GridSlot[]> = {};
   const grids = new Map<ServiceRow, number[]>();
   for (const service of serviceRows) {
@@ -2110,7 +2199,7 @@ async function gridAvailability(
         partySize,
         zone,
       };
-      const reasons = await evaluateSlot(db, venue, serviceRows, query, moving);
+      const reasons = await evaluateSlot(db, venue, serviceRows, query, moving, read);
       if (reasons.some((r) => r.code === "outside_hours")) continue;
       slots.push({
         date: query.date,
@@ -2207,9 +2296,11 @@ async function publicDayGrid(
   view: PublicChannelView,
   date: string,
   partySize: number,
+  snapshot: Snapshot,
 ): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots: GridSlot[]; late: GridSlot[] }> {
   const { venue, serviceRows } = view;
-  const grid = Object.values(await gridAvailability(db, venue, serviceRows, date, partySize, "")).flat();
+  const byService = await gridAvailability(db, venue, serviceRows, date, partySize, "", undefined, snapshot);
+  const grid = Object.values(byService).flat();
   const slots = grid.filter((s) => s.date === date);
   const times = freeTimes(slots);
   const late = grid.filter((s) => s.date !== date);
@@ -2245,10 +2336,11 @@ export async function publicTimes(
 ): Promise<{ times: string[]; reason: PublicEmptyReason | null; slots?: PublicSlot[]; afterMidnight?: PublicAfterMidnight }> {
   const view = await publicView(db, venueId, rules);
   if (!view) return { times: [], reason: null, ...(extras ? { slots: [] } : {}) };
-  const { reason, slots, late } = await publicDayGrid(db, view, date, partySize);
+  const snapshot = await readSnapshot(db, view.venue, [date], partySize);
+  const { reason, slots, late } = await publicDayGrid(db, view, date, partySize, snapshot);
   const listed = async (on: string, grid: GridSlot[]): Promise<{ times: string[]; slots?: PublicSlot[] }> => {
     if (!extras) return { times: freeTimes(grid) };
-    const detailed = await publicSlots(db, view, on, partySize, grid, extras);
+    const detailed = await publicSlots(db, view, on, partySize, grid, extras, snapshot);
     return { times: detailed.map((s) => s.time), slots: detailed };
   };
   const own = await listed(date, slots);
@@ -2290,6 +2382,7 @@ async function publicSlots(
   partySize: number,
   grid: GridSlot[],
   { zones, zone, showServiceNames }: PublicSlotOptions,
+  snapshot: Snapshot,
 ): Promise<PublicSlot[]> {
   const times = freeTimes(grid);
   const freeIn = new Map<string, Set<string>>();
@@ -2297,12 +2390,8 @@ async function publicSlots(
     zones.map(async (z) => {
       const free = new Set<string>();
       for (const time of times) {
-        const reasons = await evaluateSlot(db, view.venue, view.serviceRows, {
-          date,
-          time,
-          partySize,
-          zone: z,
-        });
+        const query = { date, time, partySize, zone: z };
+        const reasons = await evaluateSlot(db, view.venue, view.serviceRows, query, undefined, snapshot);
         if (reasons.length === 0) free.add(time);
       }
       freeIn.set(z, free);
@@ -2346,14 +2435,14 @@ export async function publicDays(
   rules: OnlineRules,
 ): Promise<PublicDay[]> {
   const view = await publicView(db, venueId, rules);
-  // The dates are independent reads, so a few run together: a strip is a few rounds of grids, not twelve in a row,
-  // and one read holds at most DAYS_IN_FLIGHT of the shared pool's connections.
+  const snapshot = view && (await readSnapshot(db, view.venue, dates, partySize));
+  // C8: at most DAYS_IN_FLIGHT dates run at once.
   const days: PublicDay[] = new Array(dates.length);
   let next = 0;
   const lane = async () => {
     while (next < dates.length) {
       const i = next++;
-      days[i] = await publicDay(db, view, dates[i]!, partySize);
+      days[i] = await publicDay(db, view, dates[i]!, partySize, snapshot);
     }
   };
   await Promise.all(Array.from({ length: Math.min(DAYS_IN_FLIGHT, dates.length) }, lane));
@@ -2365,9 +2454,10 @@ async function publicDay(
   view: PublicChannelView | null,
   date: string,
   partySize: number,
+  snapshot: Snapshot | null,
 ): Promise<PublicDay> {
   if (!view) return { date, status: "closed", firstTime: null };
-  const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize);
+  const { times, reason, slots, late } = await publicDayGrid(db, view, date, partySize, snapshot!);
   const lateFirst = freeTimes(late)[0];
   const after = lateFirst ? { afterMidnight: { date: addDays(date, 1), firstTime: lateFirst } } : {};
   if (times.length > 0) return { date, status: "available", firstTime: times[0]!, ...after };
