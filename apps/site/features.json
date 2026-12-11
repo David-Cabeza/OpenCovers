@@ -4,7 +4,7 @@
       "seen": "d97a37626c"
     },
     "tables": {
-      "seen": "32cfe6b596"
+      "seen": "bebae060ac"
     },
     "late": {
       "untold": "Pendiente de grabar: el aviso lo envía una integración y la escena tiene que provocarlo.",
@@ -123,6 +123,15 @@
       "title": "Antes de abrir",
       "text": "Quién viene, los grupos grandes y las notas de cada mesa, en una vista que también se imprime.",
       "alt": "La vista previa al servicio, con una nota de cumpleaños y un grupo de seis destacado"
+    },
+    {
+      "id": "service-screen",
+      "chapter": "service",
+      "area": "tables",
+      "state": "works",
+      "title": "La noche en una pantalla",
+      "text": "Las reservas de la noche junto al plano, en una tablet o un ordenador. Tocas una y la sientas.",
+      "alt": "La sala abre la pantalla de servicio, elige una reserva de la lista y la sienta junto al plano"
     },
     {
       "id": "walk-in",

@@ -53,6 +53,19 @@ export const scenes = [
     },
   },
   {
+    id: "service-screen",
+    async setup(p, h) {
+      await h.view("service");
+      await p.locator("section ul li button").first().waitFor();
+    },
+    async run(p, h) {
+      await h.wait(1200);
+      await h.click(p.locator("section ul li button").first());
+      await h.wait(1200);
+      await h.click(p.getByRole("button", { name: "Sentar", exact: true }));
+    },
+  },
+  {
     id: "walk-in",
     async setup(p, h) {
       await h.view("floor");
