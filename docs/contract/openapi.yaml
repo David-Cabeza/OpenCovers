@@ -6301,7 +6301,12 @@ components:
             When the venue's day changes, `HH:MM` from `00:00` to `08:00`
             in its time zone. A night runs from this time to the same time
             the next day, and every reservation belongs to the night of its
-            start (C100). `00:00` makes every night its calendar date. Admin
+            start (C100). `00:00` makes every night its calendar date. In
+            the hour the clock repeats in autumn, a `dayChangeTime` inside
+            that hour makes the night step back once: with Europe/Madrid and
+            `02:30`, 02:45 on the first pass of 2025-10-26 is night
+            2025-10-26 and 02:10 on the second pass, 25 minutes later, is
+            night 2025-10-25. The value is accepted all the same (C100). Admin
             only. A `PUT` without it keeps the stored value, and another
             value, `null` included, fails with `invalid_request` (C99).
         retentionDays:
