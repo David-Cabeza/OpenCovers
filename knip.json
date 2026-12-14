@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@latest/schema.json",
+  "ignoreDependencies": ["tailwindcss", "tw-animate-css"],
+  "ignoreBinaries": ["ffmpeg", "age-keygen"],
+  "workspaces": {
+    ".": { "entry": ["scripts/*.{mjs,js}"], "project": ["scripts/**"] },
+    "apps/api": {
+      "entry": ["src/demo/*-cli.ts", "test/**/*.test.ts", "scripts/*.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
+    },
+    "apps/mcp": { "entry": ["test/**/*.test.ts"], "project": ["src/**/*.ts", "test/**/*.ts"] },
+    "apps/web": { "entry": ["src/main.tsx", "src/**/*.test.{ts,tsx}", "src/**/*.worker.ts"], "project": ["src/**/*.{ts,tsx}"] },
+    "apps/widget": { "entry": ["test/**/*.test.{ts,tsx}"], "project": ["src/**/*.{ts,tsx}", "test/**/*"] },
+    "apps/site": { "entry": ["src/*-main.tsx", "src/**/*.test.{ts,tsx}", "scripts/*.mjs", "scripts/record/*.mjs"], "project": ["src/**/*.{ts,tsx}", "scripts/**/*.mjs"] }
+  }
+}
