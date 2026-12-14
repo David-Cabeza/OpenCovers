@@ -19,7 +19,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   delete process.env.SIGNUP;
   await db.execute(
-    sql`TRUNCATE TABLE membership_audit, events, venue_sequences, invitations, account, session, verification, "user", venue_memberships, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE idempotency_keys, membership_audit, events, venue_sequences, invitations, account, session, verification, "user", venue_memberships, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
 });
 

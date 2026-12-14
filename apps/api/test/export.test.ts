@@ -47,7 +47,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE TABLE account, session, verification, "user", venue_memberships, api_keys, grants, membership_audit, venue_sequences, reservations, venues RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE idempotency_keys, account, session, verification, "user", venue_memberships, api_keys, grants, membership_audit, venue_sequences, reservations, venues RESTART IDENTITY CASCADE`);
   for (const id of ["ex-a", "ex-b", "ex-c"]) await db.insert(venues).values({ id, name: `Venue ${id}`, timezone: "Europe/Madrid" });
 });
 

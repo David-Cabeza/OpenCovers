@@ -2,12 +2,43 @@
 // Derives the counts that docs restate by hand (conformance status, MCP tools,
 // widget languages) from their sources, and fails when a guarded file states
 // another number next to its keyword. Plain Node, no dependencies.
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(resolve(root, p), "utf8");
+
+// Every PASS case must name at least one test file, and each named file must exist.
+// A reference is a path (`apps/api/test/x.test.ts`) or a bare file name (`x.test.ts`),
+// which must match a test file somewhere in the repo.
+const TEST_REF = /[\w./@-]+\.(?:test|spec)\.(?:ts|tsx|mjs|js)\b/g;
+export function checkConformanceTests(statusText, { fileExists, hasBaseName }) {
+  const problems = [];
+  for (const line of statusText.split("\n")) {
+    const m = line.match(/^\| (C\d+[a-z]?) [^|]*\| \*\*PASS\*\*/);
+    if (!m) continue;
+    const refs = [...new Set(line.match(TEST_REF) ?? [])];
+    if (!refs.length) problems.push(`${m[1]} is PASS but names no test file`);
+    for (const ref of refs) {
+      if (!(ref.includes("/") ? fileExists(ref) : hasBaseName(ref))) problems.push(`${m[1]} names ${ref}, which does not exist`);
+    }
+  }
+  return problems;
+}
+
+function testBaseNames() {
+  const names = new Set();
+  const walk = (dir) => {
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      if (e.isDirectory()) {
+        if (!["node_modules", "dist", ".git", ".claude"].includes(e.name)) walk(`${dir}/${e.name}`);
+      } else if (/\.(?:test|spec)\.[a-z]+$/.test(e.name)) names.add(e.name);
+    }
+  };
+  for (const d of ["apps", "packages", "scripts"]) if (existsSync(join(root, d))) walk(d);
+  return names;
+}
 
 // ---- Sources ----
 const status = read("docs/contract/conformance-status.md");
@@ -28,6 +59,12 @@ const locales = (locMatch[1].match(/"[a-z-]+"/gi) ?? []).length;
 const errors = [];
 if (!cases || !tools || !locales) {
   errors.push(`sources gave a zero count (cases ${cases}, tools ${tools}, locales ${locales}); the source format changed, update scripts/check-docs.mjs`);
+}
+{
+  const names = testBaseNames();
+  for (const p of checkConformanceTests(status, { fileExists: (f) => existsSync(resolve(root, f)), hasBaseName: (n) => names.has(n) })) {
+    errors.push(`docs/contract/conformance-status.md: ${p}`);
+  }
 }
 // The MCP catalog table must agree with the registered tools.
 {
@@ -106,8 +143,10 @@ for (const name of readdirSync(join(root, "docs/adr")).filter((f) => f.endsWith(
   });
 }
 
-if (errors.length) {
-  console.error("check-docs failed:\n" + errors.map((e) => "  " + e).join("\n"));
-  process.exit(1);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (errors.length) {
+    console.error("check-docs failed:\n" + errors.map((e) => "  " + e).join("\n"));
+    process.exit(1);
+  }
+  console.log(`check-docs ok: ${checked} statements match (${cases} cases: ${count.PASS} pass, ${count.PARTIAL} partial, ${count.GAP} gap; ${tools} tools; ${locales} languages)`);
 }
-console.log(`check-docs ok: ${checked} statements match (${cases} cases: ${count.PASS} pass, ${count.PARTIAL} partial, ${count.GAP} gap; ${tools} tools; ${locales} languages)`);

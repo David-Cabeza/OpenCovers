@@ -46,6 +46,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 
 ## Conventions
 - Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`. One flag (scoped task) per pull request, small diffs, tests with behavior changes.
+- After every API test, `apps/api/test/invariants.ts` checks the database for state the engine forbids and fails the test if it finds any. A test that seeds such a state on purpose (SQL writes) goes in its `EXCEPTIONS` with the reason. A test file that truncates `venues` also truncates `idempotency_keys`.
 - A change to the contract needs `docs/contract/openapi.yaml`, `docs/contract/conformance.md` and `conformance-status.md` updated together.
 - Decisions that change architecture, contract or security go in `docs/adr/` (start from `TEMPLATE.md`).
 - A feature that adds a screen or a setting also adds it to the demo template (`apps/api/src/demo/template.ts`), so the hosted demo shows it (ADR-0022).

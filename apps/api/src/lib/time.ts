@@ -1,9 +1,34 @@
+import { BoundedCache } from "./bounded-cache";
+
+// Building an Intl.DateTimeFormat costs about a hundred times what formatting with one does, and an availability grid
+// asks for hundreds. One formatter per zone and shape is kept. A zone only gets in after the runtime built a formatter
+// for it, so invented names never enter, and the cache is capped for the valid spellings (`UTC`, `utc`, `Etc/GMT+1`,
+// `+01:00`...) a request can still vary. The limit holds every IANA zone in all four shapes.
+export const FORMATTER_CACHE_LIMIT = 2048;
+const formatters = new BoundedCache<string, Intl.DateTimeFormat>(FORMATTER_CACHE_LIMIT);
+
+/** The formatter of a zone and shape, built once. Throws, and caches nothing, for a zone Intl rejects. */
+function formatterOf(shape: string, locale: string, options: Intl.DateTimeFormatOptions & { timeZone: string }) {
+  const key = `${shape}|${options.timeZone}`;
+  let formatter = formatters.get(key);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+/** How many formatters are cached. For tests. */
+export function formatterCacheSize(): number {
+  return formatters.size;
+}
+
 // A zone name the runtime's Intl accepts, which is the check every date calculation here relies on. Besides IANA
 // names it takes `UTC`, `Etc/GMT+1`, case variants and offsets such as `+01:00`, and each of those works below.
 export function isValidTimeZone(timezone: unknown): timezone is string {
   if (typeof timezone !== "string") return false;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    formatterOf("zone", "en-US", { timeZone: timezone });
     return true;
   } catch {
     return false;
@@ -73,7 +98,7 @@ export function toMinutes(time: string): number {
 }
 
 export function formatTime(instant: Date, timezone = "UTC"): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
+  const parts = formatterOf("time", "en-GB", {
     timeZone: normalizeTimeZone(timezone),
     hour: "2-digit",
     minute: "2-digit",
@@ -122,7 +147,7 @@ export function gridMinutes(start: number, end: number, step: number): number[] 
 
 export function localDateTime(instant: Date, timezone = "UTC"): { date: string; time: string } {
   const tz = normalizeTimeZone(timezone);
-  const date = new Intl.DateTimeFormat("en-CA", {
+  const date = formatterOf("date", "en-CA", {
     timeZone: tz,
     year: "numeric",
     month: "2-digit",
@@ -179,7 +204,7 @@ export function generateSlots(
 
 // How far the zone's wall clock is ahead of UTC at an instant on a whole second.
 function getOffsetMs(instantMs: number, timezone: string): number {
-  const formatter = new Intl.DateTimeFormat("en-US", {
+  const formatter = formatterOf("offset", "en-US", {
     timeZone: timezone,
     year: "numeric",
     month: "2-digit",
