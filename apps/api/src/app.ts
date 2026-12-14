@@ -686,6 +686,13 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
   const venueId = c.req.param("venueId");
   const key = c.req.header("apikey");
 
+  // A write is authorised after its body has arrived (ADR-0011, amendment of 2026-12-14). A client that sent the
+  // headers and held the body could otherwise be authorised, be removed, and still commit. The read is cached, so the
+  // handler's own read of the body costs nothing. The logo upload reads its own body under its own limit.
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method) && !LOGO_PATH.test(c.req.path)) {
+    await c.req.arrayBuffer().catch(() => undefined);
+  }
+
   let principal: string;
   let role: string;
   let origin: Origin;

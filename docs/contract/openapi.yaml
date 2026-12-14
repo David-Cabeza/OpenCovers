@@ -2657,6 +2657,10 @@ paths:
         `venue_not_found`. Their account, their sessions, and their other
         venues are untouched.
 
+        A write is authorised once its body has been read. A request the
+        person sent before the removal, and whose body arrives after it, fails
+        as a new request from them would, and writes nothing.
+
         In the same transaction the removal revokes this venue's grant of the
         API keys the person made, and of any key whose grant for this venue
         they gave, whoever first registered it; revokes all their sessions when this was their
