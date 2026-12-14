@@ -1564,13 +1564,12 @@ export async function modifyReservation(
         !lateChanged &&
         !dietaryChanged
       ) {
-        // C82: without a stored key a late retry would apply its `dietary` after all, and so restore a withdrawn value
-        // or clear a newer one.
-        if (input.dietary !== undefined) {
-          await tx
-            .insert(idempotencyKeys)
-            .values({ key, venueId, reservationId: id, kind: UNCHANGED_MODIFY, version: current.version });
-        }
+        // C2, C58, C82: the key is stored, so a replay answers as this call did. Without it a retry sent after
+        // another write would fail on `version` (`reservation_changed`) or, with `dietary`, would apply it after all
+        // and so restore a withdrawn value or clear a newer one.
+        await tx
+          .insert(idempotencyKeys)
+          .values({ key, venueId, reservationId: id, kind: UNCHANGED_MODIFY, version: current.version });
         return current.version;
       }
 

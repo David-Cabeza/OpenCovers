@@ -8,8 +8,10 @@ info:
     operations with the tool ids in docs/contract/mcp.md.
     Every reservation and waitlist write takes an `Idempotency-Key` header,
     so a retry returns the first result instead of writing twice, and every
-    reservation write produces a monotonic version. See
-    docs/contract/errors.md for the error vocabulary.
+    reservation write produces a monotonic version. A retry returns the same
+    reservation in its current state (C2), and a modify that changed nothing
+    stores its key too, so its retry answers as the first call did (C4).
+    See docs/contract/errors.md for the error vocabulary.
 
     `enabled` in the venue configuration is whether the venue takes new
     bookings from outside (C108). While it is false a key books nothing, with
