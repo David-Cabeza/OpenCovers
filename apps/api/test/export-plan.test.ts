@@ -156,7 +156,7 @@ async function fill(v: "A" | "B") {
   await db.insert(t.tableAllocations).values({ reservationId: S(v, "reservation"), venueId, tableId: S(v, "table"), startsAt: start, endsAt: end });
   await db.insert(t.waitlist).values({
     id: S(v, "waitlist"), venueId, partySize: 2, zone: S(v, "wl_zone"), guestName: S(v, "wl_name"), guestContact: S(v, "wl_contact"),
-    status: S(v, "wl_status"), reservationId: S(v, "wl_reservation"),
+    status: "seated", reservationId: S(v, "wl_reservation"),
   });
   await db.insert(t.guestBlocklist).values({
     id: S(v, "blocklist"), venueId, kind: "email", keyId: hexId.repeat(16), hash: hex("5"), reason: "other", createdBy: S(v, "blocker"),
