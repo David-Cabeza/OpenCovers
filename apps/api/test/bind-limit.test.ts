@@ -97,7 +97,7 @@ describe("statements over a tenant-sized set of rows", () => {
     await db.execute(sql`
       insert into reservations (id, venue_id, date, starts_at, ends_at, party_size, status, guest_id, guest_name)
       select 'bind-merge-r' || i, ${venueId}, '2020-01-01', ${LONG_AGO}::timestamptz, ${LONG_AGO}::timestamptz + interval '2 hours',
-        2, 'completed', 'bind-merge-a', 'A'
+        2, 'attended', 'bind-merge-a', 'A'
       from generate_series(1, ${N}::int) as i`);
 
     expect(await mergeGuest(db, venueId, "bind-merge-a", "bind-merge-b", "bind-merge-key", "admin")).toEqual({

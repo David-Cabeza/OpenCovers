@@ -69,7 +69,7 @@ export const EXCEPTIONS: Record<string, Record<string, Reason>> = {
     event_seq_above_counter: "writes one row of every table with sentinel values, so the export has something in each; not a reachable state",
     guest_merge_dangling: "same sentinel rows (merged_into points at a guest that does not exist)",
     booked_on_merged_guest: "same sentinel rows",
-    waitlist_status_unknown: "same sentinel rows (a sentinel waitlist status)",
+    waitlist_seated_without_reservation: "same sentinel rows (a seated waitlist entry whose reservation id is a sentinel; the status itself must be valid since ADR-0048)",
   },
   "guest-merge.test.ts": {
     booked_on_merged_guest: `${SQL_DIRECT}: sets merged_into by hand to test the unmerge refusals`,

@@ -139,7 +139,7 @@ export const tables = pgTable(
     posY: integer("pos_y").notNull().default(0),
     rotation: integer("rotation").notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.venueId, t.id] })],
+  (t) => [primaryKey({ columns: [t.venueId, t.id] }), check("tables_seats", sql`${t.seats} >= 1`)],
 );
 
 export const guests = pgTable(
@@ -238,6 +238,11 @@ export const reservations = pgTable(
       .defaultNow(),
   },
   (t) => [
+    // ADR-0048: state that only code enforced before, now refused by the database (added NOT VALID, migration 0068).
+    check("reservations_status", sql`${t.status} IN ('booked', 'seated', 'attended', 'no_show', 'cancelled')`),
+    check("reservations_party_size", sql`${t.partySize} >= 1`),
+    check("reservations_window", sql`${t.startsAt} < ${t.endsAt}`),
+    check("reservations_late_only_booked", sql`${t.lateMinutes} IS NULL OR ${t.status} = 'booked'`),
     check(
       "reservations_guest_locale",
       sql`${t.guestLocale} IS NULL OR ${t.guestLocale} IN ('es', 'en', 'ca', 'fr', 'de', 'it', 'pt')`,
@@ -404,6 +409,9 @@ export const waitlist = pgTable(
   (t) => [
     index("idx_waitlist_venue_created").on(t.venueId, t.createdAt),
     index("idx_waitlist_venue_date").on(t.venueId, t.date),
+    check("waitlist_status", sql`${t.status} IN ('waiting', 'seated', 'cancelled')`),
+    check("waitlist_party_size", sql`${t.partySize} >= 1`),
+    check("waitlist_seated_reservation", sql`${t.status} <> 'seated' OR ${t.reservationId} IS NOT NULL`),
     check("waitlist_source", sql`${t.source} IN ('staff', 'widget')`),
     check(
       "waitlist_window",
@@ -456,14 +464,18 @@ export const floorItems = pgTable(
   (t) => [index("idx_floor_items_venue").on(t.venueId)],
 );
 
-export const apiKeys = pgTable("api_keys", {
-  hash: text("hash").primaryKey(),
-  principal: text("principal").notNull(),
-  role: text("role").notNull().default("read"),
-  // The staff member who minted the key. Null for keys made before ADR-0011
-  // and for keys made through the global admin-key route.
-  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-});
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    hash: text("hash").primaryKey(),
+    principal: text("principal").notNull(),
+    role: text("role").notNull().default("read"),
+    // The staff member who minted the key. Null for keys made before ADR-0011
+    // and for keys made through the global admin-key route.
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [check("api_keys_role", sql`${t.role} IN ('read', 'write', 'admin')`)],
+);
 
 export const grants = pgTable(
   "grants",
@@ -549,7 +561,10 @@ export const venueMemberships = pgTable(
       .references(() => venues.id, { onDelete: "cascade" }),
     role: text("role").notNull().default("read"),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.venueId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.venueId] }),
+    check("venue_memberships_role", sql`${t.role} IN ('read', 'write', 'admin')`),
+  ],
 );
 
 export const invitations = pgTable(

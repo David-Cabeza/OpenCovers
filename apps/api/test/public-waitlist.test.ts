@@ -650,7 +650,7 @@ describe("C71 waitlist caps and waitlist_unavailable", () => {
     expect((await staff(v, "POST", `/waitlist/${cancelled.entryId}/cancel`)).status).toBe(200);
     const seated = await joined(v, { date: ahead(3), guest });
     const past = await joined(v, { date: ahead(4), guest });
-    await db.update(waitlist).set({ status: "seated" }).where(eq(waitlist.id, seated.entryId));
+    await db.update(waitlist).set({ status: "seated", reservationId: "seated-elsewhere" }).where(eq(waitlist.id, seated.entryId));
     await db.update(waitlist).set({ date: addDays(tonight(), -1) }).where(eq(waitlist.id, past.entryId));
     await staff(v, "POST", "/waitlist", { partySize: 2, guest });
     const other = await makeVenue();
