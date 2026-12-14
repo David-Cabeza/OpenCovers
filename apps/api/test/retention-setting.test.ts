@@ -242,7 +242,7 @@ describe("a change while retention runs (C111)", () => {
   });
 
   it("holds a venue the run has not reached to the period saved after the run started", async () => {
-    await db.execute(sql`TRUNCATE TABLE venues CASCADE`);
+    await db.execute(sql`TRUNCATE TABLE idempotency_keys, venues CASCADE`);
     const first = await venueWithGuests(1, 30);
     const later = await venueWithGuests(1, 30);
     // A number above any the helper hands this venue in the test (ADR-0044).
@@ -268,7 +268,7 @@ describe("a change while retention runs (C111)", () => {
 
 describe("a lowered period", () => {
   it("applies on the next run and lets bookings through while a retention step is held", async () => {
-    await db.execute(sql`TRUNCATE TABLE venues CASCADE`);
+    await db.execute(sql`TRUNCATE TABLE idempotency_keys, venues CASCADE`);
     const v = await venueWithGuests(1, 400);
     await db.insert(services).values({ venueId: v.id, name: "all", openStart: "00:00", openEnd: "24:00" });
     await db.insert(tables).values({ id: "1", venueId: v.id, name: "T1", seats: 4 });
@@ -294,7 +294,7 @@ describe("a lowered period", () => {
   });
 
   it("prunes an event backlog larger than a function call takes arguments", async () => {
-    await db.execute(sql`TRUNCATE TABLE venues, events CASCADE`);
+    await db.execute(sql`TRUNCATE TABLE idempotency_keys, venues, events CASCADE`);
     const v = await makeVenue();
     await db.execute(sql`
       insert into events (venue_id, seq, type, reservation_id, version, occurred_at)

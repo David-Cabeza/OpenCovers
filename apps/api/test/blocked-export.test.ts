@@ -59,7 +59,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE TABLE blocked_data, blocked_data_access, venues RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE idempotency_keys, blocked_data, blocked_data_access, venues RESTART IDENTITY CASCADE`);
   await db.insert(venues).values([
     { id: A, timezone: "Europe/Madrid" },
     { id: B, timezone: "Europe/Madrid" },

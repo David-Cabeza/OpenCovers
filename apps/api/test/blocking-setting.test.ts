@@ -14,7 +14,7 @@ import { createVenue } from "../src/lib/venue";
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
-    sql`TRUNCATE TABLE account, session, verification, "user", venue_memberships, membership_audit, blocked_data, grants, api_keys, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE idempotency_keys, account, session, verification, "user", venue_memberships, membership_audit, blocked_data, grants, api_keys, venues RESTART IDENTITY CASCADE`,
   );
 });
 

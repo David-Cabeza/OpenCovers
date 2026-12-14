@@ -25,7 +25,7 @@ let counter = 0;
 
 beforeAll(async () => {
   await migrateDb();
-  await db.execute(sql`TRUNCATE TABLE account, session, verification, "user", venue_memberships, api_keys, grants, membership_audit, venue_sequences, venues RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE idempotency_keys, account, session, verification, "user", venue_memberships, api_keys, grants, membership_audit, venue_sequences, venues RESTART IDENTITY CASCADE`);
   for (const id of ["rl-a", "rl-b"]) await db.insert(venues).values({ id, name: id, timezone: "Europe/Madrid" });
 });
 
