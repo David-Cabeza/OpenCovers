@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { afterAll, afterEach, expect } from "vitest";
+import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { closeInvariants, violations } from "./invariants";
 import { blockResend, drainBlockedSends } from "./no-resend";
 
@@ -12,10 +12,14 @@ afterAll(failOnSwallowedSend);
 
 // After every test the database must hold no state the engine's rules forbid (test/invariants.ts).
 // INVARIANTS_REPORT=<file> writes the violations as JSON lines instead of failing; use it to list a file's findings.
+// Rows an earlier file left in the database are recorded before the first test and not blamed on this file.
 const reported = new Set<string>();
+const fileOf = () => (expect.getState().testPath ?? "").split("/test/").pop() ?? "";
+beforeAll(async () => {
+  await violations(fileOf(), reported, true);
+});
 afterEach(async () => {
-  const { testPath } = expect.getState();
-  const file = (testPath ?? "").split("/test/").pop() ?? "";
+  const file = fileOf();
   const found = await violations(file, reported);
   const report = process.env.INVARIANTS_REPORT;
   if (report) {

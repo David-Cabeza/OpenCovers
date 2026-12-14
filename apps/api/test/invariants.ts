@@ -143,10 +143,11 @@ export async function closeInvariants(): Promise<void> {
 export type Violation = { check: string; rows: Record<string, unknown>[] };
 
 /** Runs every check and returns the violations, minus the ones already reported (by `seen`) or excepted for `file`. */
-export async function violations(file: string, seen: Set<string>): Promise<Violation[]> {
+export async function violations(file: string, seen: Set<string>, baseline = false): Promise<Violation[]> {
   const c = await connection();
   if (!c) return [];
-  const excepted = EXCEPTIONS[file] ?? {};
+  // The baseline, taken before a file's first test, records what an earlier file left behind: that is not this file's.
+  const excepted = baseline ? {} : (EXCEPTIONS[file] ?? {});
   const found: Violation[] = [];
   for (const [check, text] of Object.entries(CHECKS)) {
     if (check in excepted) continue;
