@@ -57,7 +57,7 @@ const sealIn = (venueId: string, settings: Blocking, s = subject(venueId)) =>
 
 beforeAll(async () => {
   await migrateDb();
-  await db.execute(sql`TRUNCATE TABLE blocked_data, blocked_data_access, venues RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE idempotency_keys, blocked_data, blocked_data_access, venues RESTART IDENTITY CASCADE`);
 });
 
 describe("sealing (ADR-0045)", () => {
