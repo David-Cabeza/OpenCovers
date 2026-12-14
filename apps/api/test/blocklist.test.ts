@@ -119,7 +119,7 @@ describe("guest_blocklist table", () => {
   });
 
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE TABLE guest_blocklist, venues RESTART IDENTITY CASCADE`);
+    await db.execute(sql`TRUNCATE TABLE idempotency_keys, guest_blocklist, venues RESTART IDENTITY CASCADE`);
     await db.insert(venues).values([
       { id: A, name: "A" },
       { id: B, name: "B" },

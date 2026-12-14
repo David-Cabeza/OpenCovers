@@ -35,7 +35,7 @@ beforeAll(async () => {
   writeFileSync(path.join(dist, "embed.js"), "/* embed */");
   process.env.WIDGET_DIST = dist;
   await migrateDb();
-  await db.execute(sql`TRUNCATE TABLE api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE idempotency_keys, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`);
   await db.insert(venues).values({ enabled: true, id: "whost", name: "Casa", timezone: "Europe/Madrid" });
   await db.insert(services).values({ venueId: "whost", name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values({ id: "whost-t0", venueId: "whost", name: "T0", seats: 4 });

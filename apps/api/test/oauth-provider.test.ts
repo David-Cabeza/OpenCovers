@@ -31,7 +31,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE TABLE oauth_access_token, oauth_refresh_token, oauth_consent, oauth_client_resource, oauth_client, account, session, verification, "user", venue_memberships, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE idempotency_keys, oauth_access_token, oauth_refresh_token, oauth_consent, oauth_client_resource, oauth_client, account, session, verification, "user", venue_memberships, venues RESTART IDENTITY CASCADE`,
   );
 });
 
