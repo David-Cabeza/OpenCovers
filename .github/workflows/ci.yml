@@ -37,7 +37,10 @@ jobs:
       - run: echo "BACKUP_TEST_CONTAINER=$(docker ps -q --filter ancestor=postgres:16 | head -1)" >> "$GITHUB_ENV"
       - run: pnpm test:scripts
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
+      - name: Slowest test files
+        if: always()
+        run: node scripts/test-report.mjs apps/api/vitest-report.json
       - run: pnpm check:docs
       - run: pnpm check:status
       - run: pnpm check:publication
