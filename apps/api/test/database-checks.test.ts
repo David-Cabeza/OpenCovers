@@ -15,7 +15,7 @@ beforeAll(async () => {
 
 const wipe = () =>
   db.execute(
-    sql`TRUNCATE TABLE venue_memberships, "user", waitlist, table_allocations, reservations, grants, api_keys, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE venue_memberships, "user", waitlist, idempotency_keys, table_allocations, reservations, grants, api_keys, tables, venues RESTART IDENTITY CASCADE`,
   );
 
 // The tests insert rows on purpose; leave none behind for the state sweep (invariants.ts).
