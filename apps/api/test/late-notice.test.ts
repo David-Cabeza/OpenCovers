@@ -376,7 +376,7 @@ describe("the engine only stores the notice (C125)", () => {
     await db.update(venues).set({ retentionDays: 30 }).where(eq(venues.id, VENUE));
     await db
       .update(reservations)
-      .set({ endsAt: new Date(Date.now() - 400 * 86_400_000), guestId: null })
+      .set({ startsAt: new Date(Date.now() - 401 * 86_400_000), endsAt: new Date(Date.now() - 400 * 86_400_000), guestId: null })
       .where(eq(reservations.id, old.id));
     await runRetention(db, new Date());
     const row = (await db.select().from(reservations).where(eq(reservations.id, old.id)))[0];
