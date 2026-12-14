@@ -21,3 +21,5 @@ desktop.ini
 
 # Claude Code local worktrees and state
 .claude/
+
+vitest-report.json
