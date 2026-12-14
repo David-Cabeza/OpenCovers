@@ -36,10 +36,10 @@ beforeEach(async () => {
 
 const SNAPSHOT_TABLES = ["reservations", "table_allocations", "waitlist", "idempotency_keys", "events", "tombstones", "guests"];
 
-/** Every row a reservation or waitlist write can touch. */
-async function snapshot(): Promise<unknown[]> {
+/** Every row a reservation or waitlist write can touch. `except` leaves a table out. */
+async function snapshot(except: string[] = []): Promise<unknown[]> {
   const rows = [];
-  for (const table of SNAPSHOT_TABLES) {
+  for (const table of SNAPSHOT_TABLES.filter((t) => !except.includes(t))) {
     rows.push((await db.execute(sql.raw(`SELECT t::text AS row FROM ${table} t ORDER BY 1`))).rows);
   }
   return rows;
@@ -240,11 +240,14 @@ describe("POST /reservations/{id}/modify", () => {
 describe("the date, time and zone of a modify", () => {
   it("answers 200 and writes nothing when the body holds only the current values", async () => {
     const r = await booked();
-    const before = await snapshot();
+    const before = await snapshot(["idempotency_keys"]);
+    const keys = (await snapshot())[3] as unknown[];
     const res = await post(`/reservations/${r.id}/modify`, { date: r.date, time: r.time, zone: r.zone });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ date: r.date, time: r.time, zone: r.zone, partySize: 2, version: 1 });
-    expect(await snapshot()).toEqual(before);
+    expect(await snapshot(["idempotency_keys"])).toEqual(before);
+    // C2, C58: only the key is stored, so a replay answers as this call did.
+    expect(((await snapshot())[3] as unknown[]).length).toBe(keys.length + 1);
   });
 
   it("applies a new party size sent with the current date and time, and asks for no version", async () => {

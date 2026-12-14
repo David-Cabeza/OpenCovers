@@ -101,9 +101,9 @@ async function startedAnHourAgo() {
 
 const LATE_FIELD = /lateMinutes|lateReported|lateAcknowledged|late_/;
 
-async function dump(): Promise<string> {
+async function dump(except: string[] = []): Promise<string> {
   let out = "";
-  for (const table of ["reservations", "table_allocations", "idempotency_keys", "events"]) {
+  for (const table of ["reservations", "table_allocations", "idempotency_keys", "events"].filter((t) => !except.includes(t))) {
     out += JSON.stringify((await db.execute(sql.raw(`SELECT t::text AS row FROM ${table} t ORDER BY 1`))).rows);
   }
   return out;
@@ -200,11 +200,12 @@ describe("a modify with lateMinutes (C123)", () => {
     const { id } = await booked();
     expect((await modify(id, { lateMinutes: null })).body.version).toBe(1);
     await modify(id, { lateMinutes: 10 });
-    const before = await dump();
+    const before = await dump(["idempotency_keys"]);
     const same = await modify(id, { lateMinutes: 10 });
     expect(same.status).toBe(200);
     expect(same.body.version).toBe(2);
-    expect(await dump()).toBe(before);
+    // The key of a change that did nothing is stored (C2, C58); nothing else is written.
+    expect(await dump(["idempotency_keys"])).toBe(before);
     expect((await feed()).filter((e) => e.type === "modified")).toHaveLength(1);
   });
 
