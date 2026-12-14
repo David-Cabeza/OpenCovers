@@ -2,7 +2,7 @@
 // SQL, skipping the API, and expects the named constraint to refuse it. A good row is written first so a refusal
 // can only come from the value under test.
 import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 
@@ -13,10 +13,16 @@ beforeAll(async () => {
   await migrateDb();
 });
 
-beforeEach(async () => {
-  await db.execute(
+const wipe = () =>
+  db.execute(
     sql`TRUNCATE TABLE venue_memberships, "user", waitlist, table_allocations, reservations, grants, api_keys, tables, venues RESTART IDENTITY CASCADE`,
   );
+
+// The tests insert rows on purpose; leave none behind for the state sweep (invariants.ts).
+afterEach(wipe);
+
+beforeEach(async () => {
+  await wipe();
   await db.execute(sql`insert into venues (id, timezone) values (${V}, 'UTC')`);
 });
 
