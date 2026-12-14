@@ -1,6 +1,6 @@
 {
-  "id": "5a3b1ce4-ba90-476b-94fe-0c8eb56674d2",
-  "prevId": "9d206e6a-ccab-4898-b3ed-379247211e89",
+  "id": "1149a1bf-2f15-4b8f-ae4c-188edc708d76",
+  "prevId": "5a3b1ce4-ba90-476b-94fe-0c8eb56674d2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -158,7 +158,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "api_keys_role": {
+          "name": "api_keys_role",
+          "value": "\"api_keys\".\"role\" IN ('read', 'write', 'admin')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.blocked_data": {
@@ -2999,6 +3004,22 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "reservations_status": {
+          "name": "reservations_status",
+          "value": "\"reservations\".\"status\" IN ('booked', 'seated', 'attended', 'no_show', 'cancelled')"
+        },
+        "reservations_party_size": {
+          "name": "reservations_party_size",
+          "value": "\"reservations\".\"party_size\" >= 1"
+        },
+        "reservations_window": {
+          "name": "reservations_window",
+          "value": "\"reservations\".\"starts_at\" < \"reservations\".\"ends_at\""
+        },
+        "reservations_late_only_booked": {
+          "name": "reservations_late_only_booked",
+          "value": "\"reservations\".\"late_minutes\" IS NULL OR \"reservations\".\"status\" = 'booked'"
+        },
         "reservations_guest_locale": {
           "name": "reservations_guest_locale",
           "value": "\"reservations\".\"guest_locale\" IS NULL OR \"reservations\".\"guest_locale\" IN ('es', 'en', 'ca', 'fr', 'de', 'it', 'pt')"
@@ -3635,7 +3656,12 @@
       },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "tables_seats": {
+          "name": "tables_seats",
+          "value": "\"tables\".\"seats\" >= 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.tombstones": {
@@ -3960,7 +3986,12 @@
       },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "venue_memberships_role": {
+          "name": "venue_memberships_role",
+          "value": "\"venue_memberships\".\"role\" IN ('read', 'write', 'admin')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.venue_online_booking": {
@@ -4757,6 +4788,18 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "waitlist_status": {
+          "name": "waitlist_status",
+          "value": "\"waitlist\".\"status\" IN ('waiting', 'seated', 'cancelled')"
+        },
+        "waitlist_party_size": {
+          "name": "waitlist_party_size",
+          "value": "\"waitlist\".\"party_size\" >= 1"
+        },
+        "waitlist_seated_reservation": {
+          "name": "waitlist_seated_reservation",
+          "value": "\"waitlist\".\"status\" <> 'seated' OR \"waitlist\".\"reservation_id\" IS NOT NULL"
+        },
         "waitlist_source": {
           "name": "waitlist_source",
           "value": "\"waitlist\".\"source\" IN ('staff', 'widget')"
