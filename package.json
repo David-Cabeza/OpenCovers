@@ -10,6 +10,7 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "bench": "pnpm --filter @opencovers/api bench",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @opencovers/api db:generate",
