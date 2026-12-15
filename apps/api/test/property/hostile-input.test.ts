@@ -258,20 +258,6 @@ type Req = fc.ValueOf<typeof requestArb>;
  */
 const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?: string[] }; skip: (route: Route, r: Req) => boolean }[] = [
   {
-    route: "PUT /v1/venues/{venueId}/config",
-    finding: "`enabled` that is not a boolean reaches the database and answers 500 instead of invalid_request",
-    repro: { body: { enabled: [] } },
-    skip: (route, r) => {
-      if (route.label !== "PUT /v1/venues/{venueId}/config") return false;
-      try {
-        const parsed = JSON.parse(r.body ?? "");
-        return parsed !== null && typeof parsed === "object" && "enabled" in parsed && typeof parsed.enabled !== "boolean" && parsed.enabled !== undefined;
-      } catch {
-        return false;
-      }
-    },
-  },
-  {
     route: "GET /v1/venues/{venueId}/services",
     finding: "a path parameter with a NUL byte (`%00`: venue, table, guest, webhook and floor item ids) reaches PostgreSQL, which refuses it, and answers 500 instead of 404",
     repro: { params: ["\u0000"] },
