@@ -376,7 +376,7 @@ describe("a config save and a booking at the same time (C108)", () => {
 
 async function blockedLocks() {
   const { rows } = await db.execute<{ n: number }>(
-    sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`,
+    sql`select count(*)::int as n from pg_locks where database = (select oid from pg_database where datname = current_database()) and locktype = 'advisory' and not granted`,
   );
   return rows[0].n;
 }

@@ -94,7 +94,7 @@ async function releasedTogether(...calls: Call[]): Promise<{ outcomes: string[];
     running = Promise.all(calls.map((call) => outcome(call).finally(() => done++)));
     await waitUntil(async () => done + (await lockWaiters()) >= calls.length, "every write to wait or finish");
     const { rows } = await client.query(
-      "select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted and classid = 0 and objid = $1",
+      "select count(*)::int as n from pg_locks where database = (select oid from pg_database where datname = current_database()) and locktype = 'advisory' and not granted and classid = 0 and objid = $1",
       [CLAIM_GATE],
     );
     atGate = rows[0].n;
