@@ -2252,11 +2252,12 @@ paths:
         `guestId` is the guest record id, as returned in `guest.guestId`.
         Erasure by guest id blanks every reservation linked to that guest and
         to any guest merged into it, unlinks them, and deletes those guest
-        records. When the guest was itself merged into another, the erasure
-        also blanks the reservations booked with its contact after the merge,
-        which link to the merge target; the target and its other reservations
-        stay. Each erased reservation keeps its date, party size, and
-        status, so cover counts survive. It also deletes the venue's waitlist
+        records. It also blanks every other reservation whose contact
+        normalizes to an email or phone of those guests, whichever guest it
+        links to, such as one booked with the contact while the guest was
+        merged into another, which links to the merge target. The target and
+        its other reservations stay. Each erased reservation keeps its date,
+        party size, and status, so cover counts survive. It also deletes the venue's waitlist
         entries whose contact normalizes to one of the guest's keys, the
         entries of the public waitlist join included, with their leave links
         and any stored consent time, so those tokens then fail with
@@ -2443,9 +2444,10 @@ paths:
       description: |
         Admin only. Any other role fails with `forbidden`. The guest returns
         to active with its prior name and contacts. The reservations moved at
-        merge time return to it. A reservation booked after the merge stays
-        with the target. The target's `lastVisitAt` is recomputed from the
-        reservations it still holds.
+        merge time return to it, and so do those booked after the merge with
+        its contact, which linked to the target. A reservation booked after
+        the merge with another contact stays with the target. The target's
+        `lastVisitAt` is recomputed from the reservations it still holds.
 
         A guest that is not merged fails with `guest_not_merged`, so a second
         unmerge fails. A merge whose audit entry is missing or was cleared by

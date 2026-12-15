@@ -174,25 +174,31 @@ describe("guest merge", () => {
 });
 
 describe("guest unmerge", () => {
-  it("returns exactly the moved reservations and keeps later bookings on the target", async () => {
+  it("returns the moved reservations and those booked later with its contact, and keeps the target's own", async () => {
     const venueId = "gu-restore";
     const g = await pair(venueId);
     const aBefore = await guestRow(g.a);
     expect((await merge(venueId, g.b, g.a)).status).toBe(200);
-    const later = await book(venueId, "2026-12-20", "Ana Lopez", "+34600123456");
-    expect(later.guestId).toBe(g.a);
+    const laterB = await book(venueId, "2026-12-20", "Ana Lopez", "600 12 34 56");
+    expect(laterB.guestId).toBe(g.a);
+    const laterA = await book(venueId, "2026-12-21", "Ana", "ana@example.com");
 
     const res = await unmerge(venueId, g.b);
     expect(res.status).toBe(200);
     const restored = await res.json();
     expect(restored).toMatchObject({ id: g.b, name: "Ana Lopez", phone: "+34600123456" });
-    expect(restored.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.b1, g.b2].sort());
-    expect(await holder(later.id)).toBe(g.a);
+    expect(restored.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.b1, g.b2, laterB.id].sort());
+    expect(await holder(laterB.id)).toBe(g.b);
+    expect(await holder(laterA.id)).toBe(g.a);
     expect(await holder(g.a1)).toBe(g.a);
+    const [unmerged] = (await db.select().from(guestAudit).where(eq(guestAudit.guestId, g.b))).filter(
+      (e) => e.action === "unmerged",
+    );
+    expect(unmerged.reservationIds?.sort()).toEqual([g.b1, g.b2, laterB.id].sort());
 
     const target = await (await get(venueId, `/guests/${g.a}`)).json();
     expect(target.mergedGuests).toEqual([]);
-    expect(target.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.a1, later.id].sort());
+    expect(target.reservations.map((r: { id: string }) => r.id).sort()).toEqual([g.a1, laterA.id].sort());
     expect(new Date(target.lastVisitAt) > aBefore.lastVisitAt).toBe(true);
     // A booking that has not happened yet counts from now, never from its future start.
     expect(new Date(target.lastVisitAt).getTime()).toBeLessThanOrEqual(Date.now());

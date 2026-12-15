@@ -312,6 +312,9 @@ describe("an erased value is nowhere (property)", () => {
         await run(scenario);
       }),
       10,
+      // A booking made with a merged guest's contact, then an unmerge, then erasing that guest: the booking kept its
+      // name and contact (nightly run, fixed with unmerge moving such bookings back).
+      [{ seed: 504758816, path: "37:0:1:3:1:4:5:4:5:5:5:5:5:5:5:5:5" }],
     );
     expect(true).toBe(true);
   }, 300_000);

@@ -4,7 +4,9 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSnapshot } from "../db/schema";
 import * as schema from "../db/schema";
 import { seal, type BlockedReason } from "./blocking";
+import { guestContactKeys } from "./blocklist";
 import { normalizeContact, venueCountry, type ContactKey } from "./contact";
+import type { CountryCode } from "libphonenumber-js";
 
 export type Db = NodePgDatabase<typeof schema>;
 type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -271,80 +273,145 @@ export async function mergeGuest(
   }
 }
 
-export async function unmergeGuest(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
-  try {
-    return await db.transaction(async (tx) => {
-      // Reservations before guests, the order erasure takes: the merge entry names the rows this moves back.
-      const [mergedEntry] = await tx
-        .select({ reservationIds: guestAudit.reservationIds })
-        .from(guestAudit)
-        .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
-        .orderBy(desc(guestAudit.id))
-        .limit(1);
-      await lockReservations(tx, venueId, mergedEntry?.reservationIds ?? []);
-      // Absorbed before target, the order the booking path locks a merged chain in.
-      const [source] = await tx
-        .select()
-        .from(guests)
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)))
-        .for("update");
-      if (!source) throw new GuestFailure("guest_not_found");
-      if (!source.mergedInto) throw new GuestFailure("guest_not_merged");
-      const [target] = await tx
-        .select()
-        .from(guests)
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, source.mergedInto)))
-        .for("update");
-      const [entry] = await tx
-        .select()
-        .from(guestAudit)
-        .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
-        .orderBy(desc(guestAudit.id))
-        .limit(1);
-      if (!target || !entry?.priorState) throw new GuestFailure("unmerge_unavailable");
-      if (target.mergedInto) throw new GuestFailure("guest_merged");
+/** Thrown when a booking with the guest's contact committed between unmerge's first read and its locks. */
+class MovedUnderfoot extends Error {}
 
-      const ids = entry.reservationIds ?? [];
-      const restored =
-        ids.length > 0
-          ? await tx
-              .update(reservations)
-              .set({ guestId })
-              .where(
-                and(eq(reservations.venueId, venueId), anyOf(reservations.id, ids), eq(reservations.guestId, target.id)),
-              )
-              .returning({ id: reservations.id })
-          : [];
-      const prior = entry.priorState;
-      await tx
-        .update(guests)
-        .set({
-          mergedInto: null,
-          email: prior.email,
-          phone: prior.phone,
-          name: prior.name,
-          lastVisitAt: (await latestVisit(tx, venueId, guestId)) ?? new Date(prior.lastVisitAt),
-        })
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)));
-      await tx
-        .update(guests)
-        .set({ lastVisitAt: (await latestVisit(tx, venueId, target.id)) ?? target.lastVisitAt })
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, target.id)));
-      await tx.update(guestAudit).set({ priorState: null }).where(eq(guestAudit.id, entry.id));
-      await tx.insert(guestAudit).values({
-        venueId,
-        guestId,
-        action: "unmerged",
-        principal: actor,
-        targetGuestId: target.id,
-        reservationIds: restored.map((r) => r.id),
-      });
-      return { ok: true as const, guestId };
-    });
-  } catch (error) {
-    if (error instanceof GuestFailure) return { ok: false, code: error.code };
-    throw error;
+export async function unmergeGuest(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
+  const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
+  const country = venue ? venueCountry(venue) : null;
+  for (;;) {
+    try {
+      return await unmergeOnce(db, venueId, guestId, actor, country);
+    } catch (error) {
+      if (error instanceof MovedUnderfoot) continue;
+      if (error instanceof GuestFailure) return { ok: false, code: error.code };
+      throw error;
+    }
   }
+}
+
+function unmergeOnce(
+  db: Db,
+  venueId: string,
+  guestId: string,
+  actor: string,
+  country: CountryCode | null,
+): Promise<GuestWrite> {
+  return db.transaction(async (tx) => {
+    // Reservations before guests, the order erasure takes. The merge entry names the rows moved at merge time; a
+    // read without locks finds those booked later with the guest's contact, which link to the target.
+    const [mergedEntry] = await tx
+      .select({ reservationIds: guestAudit.reservationIds, priorState: guestAudit.priorState })
+      .from(guestAudit)
+      .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
+      .orderBy(desc(guestAudit.id))
+      .limit(1);
+    const [unlocked] = await tx
+      .select({ mergedInto: guests.mergedInto })
+      .from(guests)
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)));
+    const laterSeen =
+      unlocked?.mergedInto && mergedEntry?.priorState
+        ? await bookedWithContact(tx, venueId, country, guestContactKeys(mergedEntry.priorState), unlocked.mergedInto)
+        : [];
+    const lockedIds = new Set([...(mergedEntry?.reservationIds ?? []), ...laterSeen]);
+    await lockReservations(tx, venueId, [...lockedIds]);
+    // Absorbed before target, the order the booking path locks a merged chain in.
+    const [source] = await tx
+      .select()
+      .from(guests)
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)))
+      .for("update");
+    if (!source) throw new GuestFailure("guest_not_found");
+    if (!source.mergedInto) throw new GuestFailure("guest_not_merged");
+    const [target] = await tx
+      .select()
+      .from(guests)
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, source.mergedInto)))
+      .for("update");
+    const [entry] = await tx
+      .select()
+      .from(guestAudit)
+      .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
+      .orderBy(desc(guestAudit.id))
+      .limit(1);
+    if (!target || !entry?.priorState) throw new GuestFailure("unmerge_unavailable");
+    if (target.mergedInto) throw new GuestFailure("guest_merged");
+
+    // With the guest locked no booking can link through its contact, so this read is final. A booking that committed
+    // after the first read is not locked yet: start again rather than lock it after the guests.
+    const later = await bookedWithContact(tx, venueId, country, guestContactKeys(entry.priorState), target.id);
+    if (later.some((id) => !lockedIds.has(id))) throw new MovedUnderfoot();
+    const ids = [...new Set([...(entry.reservationIds ?? []), ...later])];
+    const restored =
+      ids.length > 0
+        ? await tx
+            .update(reservations)
+            .set({ guestId })
+            .where(
+              and(eq(reservations.venueId, venueId), anyOf(reservations.id, ids), eq(reservations.guestId, target.id)),
+            )
+            .returning({ id: reservations.id })
+        : [];
+    const prior = entry.priorState;
+    await tx
+      .update(guests)
+      .set({
+        mergedInto: null,
+        email: prior.email,
+        phone: prior.phone,
+        name: prior.name,
+        lastVisitAt: (await latestVisit(tx, venueId, guestId)) ?? new Date(prior.lastVisitAt),
+      })
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)));
+    await tx
+      .update(guests)
+      .set({ lastVisitAt: (await latestVisit(tx, venueId, target.id)) ?? target.lastVisitAt })
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, target.id)));
+    await tx.update(guestAudit).set({ priorState: null }).where(eq(guestAudit.id, entry.id));
+    await tx.insert(guestAudit).values({
+      venueId,
+      guestId,
+      action: "unmerged",
+      principal: actor,
+      targetGuestId: target.id,
+      reservationIds: restored.map((r) => r.id),
+    });
+    return { ok: true as const, guestId };
+  });
+}
+
+/**
+ * The venue's live reservations whose contact normalizes to one of these keys, or only those `holderId` holds. A
+ * normalized contact belongs to at most one guest record of the venue (ADR-0003), so they are that person's bookings,
+ * whichever guest they link to: one booked while its guest was merged links to the merge target.
+ */
+export async function bookedWithContact(
+  tx: DbTx,
+  venueId: string,
+  country: CountryCode | null,
+  keys: ContactKey[],
+  holderId?: string,
+): Promise<string[]> {
+  const wanted = new Set(keys.map((k) => `${k.kind}:${k.value}`));
+  if (wanted.size === 0) return [];
+  const rows = await tx
+    .select({ id: reservations.id, guestContact: reservations.guestContact })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.venueId, venueId),
+        eq(reservations.erased, false),
+        ne(reservations.guestContact, ""),
+        holderId === undefined ? undefined : eq(reservations.guestId, holderId),
+      ),
+    );
+  return rows
+    .filter((r) => {
+      const key = normalizeContact(r.guestContact, country);
+      return key !== null && wanted.has(`${key.kind}:${key.value}`);
+    })
+    .map((r) => r.id);
 }
 
 /** One audit row per guest in one statement: the ids travel as one array parameter, whatever the family's size. */
