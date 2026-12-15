@@ -271,12 +271,6 @@ const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?:
       }
     },
   },
-  {
-    route: "GET /v1/venues/{venueId}/services",
-    finding: "a path parameter with a NUL byte (`%00`: venue, table, guest, webhook and floor item ids) reaches PostgreSQL, which refuses it, and answers 500 instead of 404",
-    repro: { params: ["\u0000"] },
-    skip: (_route, r) => r.params.some((p) => p?.includes("\u0000")),
-  },
 ];
 
 /**
