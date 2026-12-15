@@ -112,6 +112,25 @@ const fail = (what: string, detail: unknown): never => {
   throw new Error(`${what}\n${JSON.stringify(detail)}`);
 };
 
+async function publicCreate(bookingKey: string, date: string, time: string, partySize: number) {
+  const issued = issueChallenge(challenge, bookingKey, Date.now() - 10_000);
+  const res = await app.request(`/v1/public/${bookingKey}/reservations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ date, time, partySize, guest: newGuest(), challenge: issued, solution: solve(issued) }),
+  });
+  const text = await res.text();
+  if (res.status >= 500) throw new Error(`5xx on the public create: ${text.slice(0, 300)}`);
+  return { status: res.status, code: (text ? JSON.parse(text) : {}).code as string | undefined };
+}
+
+type PublicRead = { status: number; times: string[]; afterMidnight?: { date: string; times: string[] }; json: unknown };
+async function publicRead(bookingKey: string, date: string, partySize: number): Promise<PublicRead> {
+  const res = await app.request(`/v1/public/${bookingKey}/availability?date=${date}&partySize=${partySize}`);
+  const json = (await res.json()) as { times?: string[]; afterMidnight?: { date: string; times: string[] } };
+  return { status: res.status, times: json.times ?? [], afterMidnight: json.afterMidnight, json };
+}
+
 async function staffGrid(date: string, partySize: number, extra: Record<string, string>) {
   const query = new URLSearchParams({ date, partySize: String(partySize), ...extra });
   const res = await app.request(`/v1/venues/${VENUE}/availability?${query}`, { headers: HEADERS });
@@ -202,40 +221,36 @@ describe("availability agrees with the write it describes (property)", () => {
     await check(
       fc.asyncProperty(scenarioArb, async (s) => {
         const { day, bookingKey } = await setup(s, true);
-        const publicCreate = async (date: string, time: string, partySize: number) => {
-          const issued = issueChallenge(challenge, bookingKey, Date.now() - 10_000);
-          const res = await app.request(`/v1/public/${bookingKey}/reservations`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-            body: JSON.stringify({ date, time, partySize, guest: newGuest(), challenge: issued, solution: solve(issued) }),
-          });
-          const text = await res.text();
-          if (res.status >= 500) throw new Error(`5xx on the public create: ${text.slice(0, 300)}`);
-          return res.status;
-        };
         for (const probe of withEdges(s.probes)) {
           const date = addDays(day, probe.dayOffset);
-          const res = await app.request(`/v1/public/${bookingKey}/availability?date=${date}&partySize=${probe.partySize}`);
-          const json = (await res.json()) as { times?: string[]; afterMidnight?: { date: string; times: string[] } };
+          const res = await publicRead(bookingKey, date, probe.partySize);
           if (res.status === 400) {
             // A party the venue does not take online: the create must refuse it too (B221).
-            const status = await publicCreate(date, "20:00", probe.partySize);
+            const { status } = await publicCreate(bookingKey, date, "20:00", probe.partySize);
             if (status === 200) fail("public create booked a party that public availability refuses", { partySize: probe.partySize });
             continue;
           }
-          if (res.status !== 200) fail("public availability answered neither 200 nor 400", { status: res.status, json });
-          const times = json.times ?? [];
-          const listed = new Set(times);
-          // Candidates: a start of the staff grid that the public read does not list, a listed one and a late one.
-          const staff = await staffGrid(date, probe.partySize, {});
-          const unlisted = staff.slots.filter((x) => x.date === date && !listed.has(x.time));
-          const lateTimes = json.afterMidnight?.times ?? [];
-          const candidates: { date: string; time: string; listed: boolean }[] = [];
-          if (unlisted.length > 0) candidates.push({ date, time: unlisted[probe.slotUnavailable % unlisted.length]!.time, listed: false });
-          if (times.length > 0) candidates.push({ date, time: times[probe.slot % times.length]!, listed: true });
-          if (lateTimes.length > 0) candidates.push({ date: json.afterMidnight!.date, time: lateTimes[probe.slot % lateTimes.length]!, listed: true });
-          for (const c of candidates) {
-            const status = await publicCreate(c.date, c.time, probe.partySize);
+          if (res.status !== 200) fail("public availability answered neither 200 nor 400", { status: res.status, json: res.json });
+          // Candidates: a start of the staff grid that the public read does not list, a listed one and a late one. Each
+          // is chosen from a read made just before its create: a booking holds its table past the next start (and past
+          // midnight), so a slot listed in an earlier read can be legitimately taken by the time it is tried.
+          for (const kind of ["unlisted", "listed", "late"] as const) {
+            const now = kind === "unlisted" ? res : await publicRead(bookingKey, date, probe.partySize);
+            if (now.status !== 200) fail("public availability refused a read it answered a moment ago", { status: now.status, json: now.json });
+            let c: { date: string; time: string; listed: boolean } | undefined;
+            if (kind === "unlisted") {
+              const listed = new Set(now.times);
+              const staff = await staffGrid(date, probe.partySize, {});
+              const unlisted = staff.slots.filter((x) => x.date === date && !listed.has(x.time));
+              if (unlisted.length > 0) c = { date, time: unlisted[probe.slotUnavailable % unlisted.length]!.time, listed: false };
+            } else if (kind === "listed") {
+              if (now.times.length > 0) c = { date, time: now.times[probe.slot % now.times.length]!, listed: true };
+            } else {
+              const late = now.afterMidnight?.times ?? [];
+              if (late.length > 0) c = { date: now.afterMidnight!.date, time: late[probe.slot % late.length]!, listed: true };
+            }
+            if (!c) continue;
+            const { status } = await publicCreate(bookingKey, c.date, c.time, probe.partySize);
             if (c.listed !== (status === 200)) fail("public availability disagrees with the public create", { candidate: c, partySize: probe.partySize, create: status });
           }
         }
@@ -244,4 +259,35 @@ describe("availability agrees with the write it describes (property)", () => {
     );
     expect(true).toBe(true);
   }, 120_000);
+
+  it("two listed slots on one table: book one, the other becomes taken (the read is stale, the create is right)", async () => {
+    // An evening that closes shortly after midnight on a single table: 23:00 holds the table until 00:30, so the
+    // listed late start 00:00 of the next day, taken from the same read, is legitimately refused. Found by the
+    // nightly run (seeds 852425175 and 504758816) as a "counterexample" that was the property's own mistake.
+    const s: Scenario = {
+      config: {
+        timezone: "UTC",
+        overbookingCeiling: 0,
+        maxActivePerGuestPerDay: null,
+        slotIntervalMinutes: 15,
+        services: [{ name: "s0", openStart: "21:00", openEnd: "00:15", days: [1, 2, 3, 4, 5, 6, 7], minPartySize: null, maxPartySize: null }],
+        tables: [],
+      },
+      prior: [],
+      probes: [],
+      target: 0,
+    };
+    const { day, bookingKey } = await setup(s, true);
+    const before = await publicRead(bookingKey, day, 2);
+    expect(before.times).toContain("23:00");
+    expect(before.afterMidnight?.times).toContain("00:00");
+    const late = { date: before.afterMidnight!.date, time: "00:00" };
+
+    expect((await publicCreate(bookingKey, day, "23:00", 2)).status).toBe(200);
+    // The stale read still lists 00:00, and the create refuses it: the slot is taken, not mis-listed.
+    expect(await publicCreate(bookingKey, late.date, late.time, 2)).toEqual({ status: 409, code: "slot_taken" });
+    // A read made after the booking agrees with the create.
+    const after = await publicRead(bookingKey, day, 2);
+    expect(after.afterMidnight?.times ?? []).not.toContain("00:00");
+  }, 30_000);
 });
