@@ -91,6 +91,7 @@ jobs:
           NO_COLOR: "1"
         run: |
           echo "PROPERTY_SEED=$PROPERTY_SEED PROPERTY_RUNS=$PROPERTY_RUNS (pair-writers: $PAIR_RUNS)"
+          set -o pipefail
           status=0
           others=$(cd test/property && ls *.test.ts | grep -v '^pair-writers' | sed 's#^#test/property/#')
           # shellcheck disable=SC2086
