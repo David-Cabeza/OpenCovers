@@ -4,8 +4,6 @@ name: nightly-properties
 # affords (plan 4.4). A failure opens or updates ONE issue; the fix pins the seed in the test (see the issue body).
 
 on:
-  push:
-    branches: [ci/nightly-properties]
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
