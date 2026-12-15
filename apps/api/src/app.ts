@@ -1620,6 +1620,7 @@ app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   if (body.phoneCountry != null && !toCountryCode(body.phoneCountry)) {
     return error(c, "invalid_request");
   }
+  if (body.enabled !== undefined && typeof body.enabled !== "boolean") return error(c, "invalid_request");
   const turnTimes = body.turnTimes === undefined ? undefined : parseTurnTimes(body.turnTimes);
   if (turnTimes === null) return error(c, "invalid_request");
   if (body.overbookingCeiling !== undefined && !isCeiling(body.overbookingCeiling)) {

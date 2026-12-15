@@ -256,22 +256,7 @@ type Req = fc.ValueOf<typeof requestArb>;
  * bugs on the same route, and `repro` stays as an `it.fails`: when someone fixes the bug that test starts to pass, fails,
  * and the entry has to go. Each is for David to decide (contract first); none is fixed in the pull request that adds this.
  */
-const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?: string[] }; skip: (route: Route, r: Req) => boolean }[] = [
-  {
-    route: "PUT /v1/venues/{venueId}/config",
-    finding: "`enabled` that is not a boolean reaches the database and answers 500 instead of invalid_request",
-    repro: { body: { enabled: [] } },
-    skip: (route, r) => {
-      if (route.label !== "PUT /v1/venues/{venueId}/config") return false;
-      try {
-        const parsed = JSON.parse(r.body ?? "");
-        return parsed !== null && typeof parsed === "object" && "enabled" in parsed && typeof parsed.enabled !== "boolean" && parsed.enabled !== undefined;
-      } catch {
-        return false;
-      }
-    },
-  },
-];
+const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?: string[] }; skip: (route: Route, r: Req) => boolean }[] = [];
 
 /**
  * Requests every route gets before the random ones: each date-like and time-like parameter, in the query and in the
