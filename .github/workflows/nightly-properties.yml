@@ -13,6 +13,9 @@ on:
       runs:
         description: "PROPERTY_RUNS: runs per property"
         default: "60"
+      pair_runs:
+        description: "PROPERTY_RUNS for pair-writers (each run is a real race)"
+        default: "10"
       seed:
         description: "PROPERTY_SEED: an integer to replay, or random"
         default: "random"
@@ -44,6 +47,7 @@ jobs:
     outputs:
       seed: ${{ steps.seed.outputs.seed }}
       runs: ${{ steps.seed.outputs.runs }}
+      pair_runs: ${{ steps.seed.outputs.pair_runs }}
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/opencovers_test
     steps:
@@ -60,11 +64,13 @@ jobs:
         env:
           INPUT_SEED: ${{ inputs.seed }}
           INPUT_RUNS: ${{ inputs.runs }}
+          INPUT_PAIR_RUNS: ${{ inputs.pair_runs }}
         run: |
           seed="${INPUT_SEED:-random}"
           if [ "$seed" = random ]; then seed=$(( (RANDOM << 15 | RANDOM) )); fi
           echo "seed=$seed" >> "$GITHUB_OUTPUT"
           echo "runs=${INPUT_RUNS:-60}" >> "$GITHUB_OUTPUT"
+          echo "pair_runs=${INPUT_PAIR_RUNS:-10}" >> "$GITHUB_OUTPUT"
       # CI only: the throwaway service gives up durability for speed. Never copy this to compose*.yaml.
       - name: Run the test database without fsync
         run: |
@@ -75,16 +81,22 @@ jobs:
           docker exec "$container" psql -U postgres -c "SELECT pg_reload_conf()"
           sleep 1
           docker exec "$container" psql -U postgres -tA -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes') ORDER BY 1" | tee /dev/stderr | grep -qx 'fsync=off'
+      # pair-writers races real transactions and gets one run per test in a pull request, with a 120 s timeout: it takes its own, smaller count.
       - name: Property tests
         working-directory: apps/api
         env:
           PROPERTY_SEED: ${{ steps.seed.outputs.seed }}
           PROPERTY_RUNS: ${{ steps.seed.outputs.runs }}
+          PAIR_RUNS: ${{ steps.seed.outputs.pair_runs }}
           NO_COLOR: "1"
         run: |
-          echo "PROPERTY_SEED=$PROPERTY_SEED PROPERTY_RUNS=$PROPERTY_RUNS"
-          set -o pipefail
-          pnpm exec vitest run test/property 2>&1 | tee "$RUNNER_TEMP/properties.log"
+          echo "PROPERTY_SEED=$PROPERTY_SEED PROPERTY_RUNS=$PROPERTY_RUNS (pair-writers: $PAIR_RUNS)"
+          status=0
+          others=$(cd test/property && ls *.test.ts | grep -v '^pair-writers' | sed 's#^#test/property/#')
+          # shellcheck disable=SC2086
+          pnpm exec vitest run $others 2>&1 | tee "$RUNNER_TEMP/properties.log" || status=1
+          PROPERTY_RUNS=$PAIR_RUNS pnpm exec vitest run test/property/pair-writers.test.ts 2>&1 | tee -a "$RUNNER_TEMP/properties.log" || status=1
+          exit $status
       - name: Keep the log
         if: failure()
         uses: actions/upload-artifact@v7
@@ -107,6 +119,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SEED: ${{ needs.properties.outputs.seed }}
       RUNS: ${{ needs.properties.outputs.runs }}
+      PAIR_RUNS: ${{ needs.properties.outputs.pair_runs }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/download-artifact@v8
@@ -119,15 +132,15 @@ jobs:
         run: |
           log=log/properties.log
           [ -f "$log" ] || { echo "(no log: the job died before the tests ran, or timed out)" > "$log"; }
-          files=$(grep -oE 'test/property/[A-Za-z0-9._-]+\.test\.ts' "$log" | sort -u | paste -sd, - | sed 's/,/, /g')
-          pins=$(grep -E 'property failed: pin it with' "$log" | sort -u | head -20)
-          excerpt=$(grep -n -B2 -A25 -E 'Counterexample|Property failed|property failed|FAIL |Test timed out|AssertionError' "$log" | cut -c1-300 | head -150 | cut -d: -f2- | head -c 18000)
+          files=$(grep -oE '^ FAIL +test/property/[A-Za-z0-9._-]+\.test\.ts' "$log" | grep -oE 'test/property/.*' | sort -u | paste -sd, - | sed 's/,/, /g')
+          pins=$(grep -E '^property failed: pin it with' "$log" | sort -u | head -20)
+          excerpt=$(grep -h -B1 -A12 -E '^(Error: Property failed|TestTimeoutError|HookTimeoutError|AssertionError)' "$log" | cut -c1-400 | head -150 | head -c 18000)
           [ -n "$excerpt" ] || excerpt=$(tail -60 "$log" | cut -c1-300)
           cat > body.md <<EOF
           Night of $(date -u +%F): the property tests failed.
 
-          - Seed: \`$SEED\` (replay with \`PROPERTY_SEED=$SEED PROPERTY_RUNS=$RUNS pnpm --filter @opencovers/api exec vitest run test/property\`)
-          - Runs per property: $RUNS
+          - Seed: \`$SEED\` (replay with \`PROPERTY_SEED=$SEED PROPERTY_RUNS=$RUNS pnpm --filter @opencovers/api exec vitest run test/property/<file>\`)
+          - Runs per property: $RUNS (pair-writers: $PAIR_RUNS; replay that file with PROPERTY_RUNS=$PAIR_RUNS)
           - Property file(s): ${files:-(none named in the log; see the run)}
           - Run: $RUN_URL
 
