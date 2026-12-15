@@ -683,7 +683,11 @@ app.get("/r/waitlist", (c) => {
 });
 
 app.use("/v1/venues/:venueId/*", async (c, next) => {
-  const venueId = c.req.param("venueId");
+  // PostgreSQL cannot hold a NUL byte, so an id carrying one (`%00`) names nothing: venue, table, guest, webhook, floor
+  // item and the rest alike. It answers 404 here, once, for every route under a venue, after the caller is
+  // authenticated (a stranger still gets 401). The venue lookup runs with an id that matches no venue, not the raw one.
+  const nulInPath = /%00|\0/i.test(c.req.path);
+  const venueId = nulInPath ? "" : c.req.param("venueId");
   const key = c.req.header("apikey");
 
   // A write is authorised after its body has arrived (ADR-0011, amendment of 2026-12-14). A client that sent the
@@ -704,6 +708,7 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
         ? error(c, "unauthorized")
         : error(c, "venue_not_found");
     }
+    if (nulInPath) return error(c, "venue_not_found");
     await recordSandboxUse(db, { apiKey: key });
     principal = result.principal;
     role = result.role;
@@ -712,7 +717,7 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
     const user = await sessionUser(c);
     if (!user) return error(c, "unauthorized");
     const membership = await getMembership(db, user.id, venueId);
-    if (!membership) return error(c, "venue_not_found");
+    if (!membership || nulInPath) return error(c, "venue_not_found");
     principal = user.email;
     role = membership.role;
     origin = sessionOrigin(user.id);

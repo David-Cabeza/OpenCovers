@@ -257,3 +257,20 @@ describe("C22 role boundaries", () => {
     expect(await erased.json()).toMatchObject({ erasedGuests: 1 });
   });
 });
+
+describe("a NUL byte in a path id", () => {
+  it("answers 404 for a key that reaches the venue and 401 for a stranger, on venue and child ids", async () => {
+    const venueId = "nul-venue";
+    await seedVenue(venueId);
+    const get = (path: string, key?: string) => app.request(path, { headers: key ? { apikey: key } : {} });
+    for (const path of [
+      "/v1/venues/%00/services",
+      `/v1/venues/${venueId}/tables/%00`,
+      `/v1/venues/${venueId}/guests/a%00b`,
+    ]) {
+      expect((await get(path, `admin-${venueId}`)).status, path).toBe(404);
+      expect((await get(path, "not-a-key")).status, path).toBe(401);
+      expect((await get(path)).status, path).toBe(401);
+    }
+  });
+});

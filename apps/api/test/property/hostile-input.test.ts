@@ -256,14 +256,7 @@ type Req = fc.ValueOf<typeof requestArb>;
  * bugs on the same route, and `repro` stays as an `it.fails`: when someone fixes the bug that test starts to pass, fails,
  * and the entry has to go. Each is for David to decide (contract first); none is fixed in the pull request that adds this.
  */
-const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?: string[] }; skip: (route: Route, r: Req) => boolean }[] = [
-  {
-    route: "GET /v1/venues/{venueId}/services",
-    finding: "a path parameter with a NUL byte (`%00`: venue, table, guest, webhook and floor item ids) reaches PostgreSQL, which refuses it, and answers 500 instead of 404",
-    repro: { params: ["\u0000"] },
-    skip: (_route, r) => r.params.some((p) => p?.includes("\u0000")),
-  },
-];
+const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?: string[] }; skip: (route: Route, r: Req) => boolean }[] = [];
 
 /**
  * Requests every route gets before the random ones: each date-like and time-like parameter, in the query and in the
