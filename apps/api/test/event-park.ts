@@ -40,6 +40,10 @@ export async function holdPark() {
   };
 }
 
+// pg_locks lists the locks of every database in the cluster, and parallel test workers each have their own database
+// (and use the same park key), so every count is limited to the database this worker is connected to.
+const HERE = `database = (select oid from pg_database where datname = current_database())`;
+
 async function count(query: string): Promise<number> {
   const { rows } = await db.execute<{ n: number }>(sql.raw(query));
   return Number(rows[0].n);
@@ -47,11 +51,11 @@ async function count(query: string): Promise<number> {
 
 /** Sessions waiting on the park lock: writers held after their event insert. */
 export const parked = () =>
-  count(`select count(*) as n from pg_locks where locktype = 'advisory' and not granted and classid = 0 and objid = ${PARK_KEY}`);
+  count(`select count(*) as n from pg_locks where ${HERE} and locktype = 'advisory' and not granted and classid = 0 and objid = ${PARK_KEY}`);
 
 /** Sessions waiting on any other advisory lock (the events lock among them). */
 export const waitingElsewhere = () =>
-  count(`select count(*) as n from pg_locks where locktype = 'advisory' and not granted and not (classid = 0 and objid = ${PARK_KEY})`);
+  count(`select count(*) as n from pg_locks where ${HERE} and locktype = 'advisory' and not granted and not (classid = 0 and objid = ${PARK_KEY})`);
 
 export async function waitUntil(check: () => Promise<boolean>, what: string, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
