@@ -13,7 +13,7 @@ const KEY = "enabled-type-admin";
 
 beforeAll(async () => {
   await migrateDb();
-  await db.execute(sql`TRUNCATE TABLE api_keys, venues RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE idempotency_keys, api_keys, venues RESTART IDENTITY CASCADE`);
   await db.insert(venues).values({ id: VENUE, name: "Enabled type", timezone: "Europe/Madrid", enabled: false });
   await addKey(db, KEY, KEY, [VENUE], "admin");
 });
