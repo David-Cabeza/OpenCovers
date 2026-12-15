@@ -1,0 +1,168 @@
+name: nightly-properties
+
+# Runs only the property tests (apps/api/test/property), from a fresh random seed and with more runs than a pull request
+# affords (plan 4.4). A failure opens or updates ONE issue; the fix pins the seed in the test (see the issue body).
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "PROPERTY_RUNS: runs per property"
+        default: "60"
+      pair_runs:
+        description: "PROPERTY_RUNS for pair-writers (each run is a real race)"
+        default: "10"
+      seed:
+        description: "PROPERTY_SEED: an integer to replay, or random"
+        default: "random"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-properties
+  cancel-in-progress: false
+
+jobs:
+  properties:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: opencovers_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    outputs:
+      seed: ${{ steps.seed.outputs.seed }}
+      runs: ${{ steps.seed.outputs.runs }}
+      pair_runs: ${{ steps.seed.outputs.pair_runs }}
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/opencovers_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      # The seed is drawn here, not inside the tests, so the issue can name it whatever way the run fails (a timeout prints no counterexample).
+      - name: Pick the seed
+        id: seed
+        env:
+          INPUT_SEED: ${{ inputs.seed }}
+          INPUT_RUNS: ${{ inputs.runs }}
+          INPUT_PAIR_RUNS: ${{ inputs.pair_runs }}
+        run: |
+          seed="${INPUT_SEED:-random}"
+          if [ "$seed" = random ]; then seed=$(( (RANDOM << 15 | RANDOM) )); fi
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo "runs=${INPUT_RUNS:-60}" >> "$GITHUB_OUTPUT"
+          echo "pair_runs=${INPUT_PAIR_RUNS:-10}" >> "$GITHUB_OUTPUT"
+      # CI only: the throwaway service gives up durability for speed. Never copy this to compose*.yaml.
+      - name: Run the test database without fsync
+        run: |
+          container=$(docker ps -q --filter ancestor=postgres:16 | head -1)
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+            docker exec "$container" psql -U postgres -c "ALTER SYSTEM SET ${s/ = / TO }"
+          done
+          docker exec "$container" psql -U postgres -c "SELECT pg_reload_conf()"
+          sleep 1
+          docker exec "$container" psql -U postgres -tA -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes') ORDER BY 1" | tee /dev/stderr | grep -qx 'fsync=off'
+      # pair-writers races real transactions and gets one run per test in a pull request, with a 120 s timeout: it takes its own, smaller count.
+      - name: Property tests
+        working-directory: apps/api
+        env:
+          PROPERTY_SEED: ${{ steps.seed.outputs.seed }}
+          PROPERTY_RUNS: ${{ steps.seed.outputs.runs }}
+          PAIR_RUNS: ${{ steps.seed.outputs.pair_runs }}
+          NO_COLOR: "1"
+        run: |
+          echo "PROPERTY_SEED=$PROPERTY_SEED PROPERTY_RUNS=$PROPERTY_RUNS (pair-writers: $PAIR_RUNS)"
+          set -o pipefail
+          status=0
+          others=$(cd test/property && ls *.test.ts | grep -v '^pair-writers' | sed 's#^#test/property/#')
+          # shellcheck disable=SC2086
+          pnpm exec vitest run $others 2>&1 | tee "$RUNNER_TEMP/properties.log" || status=1
+          PROPERTY_RUNS=$PAIR_RUNS pnpm exec vitest run test/property/pair-writers.test.ts 2>&1 | tee -a "$RUNNER_TEMP/properties.log" || status=1
+          exit $status
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: properties-log
+          path: ${{ runner.temp }}/properties.log
+          retention-days: 30
+
+  report:
+    needs: properties
+    if: failure() && needs.properties.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SEED: ${{ needs.properties.outputs.seed }}
+      RUNS: ${{ needs.properties.outputs.runs }}
+      PAIR_RUNS: ${{ needs.properties.outputs.pair_runs }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: properties-log
+          path: log
+      # The tests use invented data only, so the log holds no secret and no guest data; the excerpt is still cut to a safe size.
+      - name: Open or update the issue
+        run: |
+          log=log/properties.log
+          [ -f "$log" ] || { echo "(no log: the job died before the tests ran, or timed out)" > "$log"; }
+          files=$(grep -oE '^ FAIL +test/property/[A-Za-z0-9._-]+\.test\.ts' "$log" | grep -oE 'test/property/.*' | sort -u | paste -sd, - | sed 's/,/, /g')
+          pins=$(grep -E '^property failed: pin it with' "$log" | sort -u | head -20)
+          excerpt=$(grep -h -B1 -A12 -E '^(Error: Property failed|TestTimeoutError|HookTimeoutError|AssertionError)' "$log" | cut -c1-400 | head -150 | head -c 18000)
+          [ -n "$excerpt" ] || excerpt=$(tail -60 "$log" | cut -c1-300)
+          cat > body.md <<EOF
+          Night of $(date -u +%F): the property tests failed.
+
+          - Seed: \`$SEED\` (replay with \`PROPERTY_SEED=$SEED PROPERTY_RUNS=$RUNS pnpm --filter @opencovers/api exec vitest run test/property/<file>\`)
+          - Runs per property: $RUNS (pair-writers: $PAIR_RUNS; replay that file with PROPERTY_RUNS=$PAIR_RUNS)
+          - Property file(s): ${files:-(none named in the log; see the run)}
+          - Run: $RUN_URL
+
+          Pins printed by the tests (seed and path of the shrunk counterexample):
+
+          ~~~
+          ${pins:-(none: a timeout or a crash prints no pin)}
+          ~~~
+
+          Counterexample and failure, as the tests printed them:
+
+          ~~~
+          $excerpt
+          ~~~
+
+          Rule: pin the seed (and path) in the test inside the fixing PR, as a \`{ seed, path }\` pin passed to \`check\` (apps/api/test/property/config.ts), so the counterexample stays a regression.
+          EOF
+          gh label create nightly-properties --color d93f0b --description "Failed nightly property run" 2>/dev/null || true
+          prefix="Nightly properties: failing run"
+          existing=$(gh issue list --state open --label nightly-properties --limit 50 --json number,title --jq "[.[] | select(.title | startswith(\"$prefix\"))][0].number // empty")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+            echo "updated issue #$existing"
+          else
+            gh issue create --title "$prefix" --label nightly-properties --body-file body.md
+          fi
