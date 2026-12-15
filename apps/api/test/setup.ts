@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
-import { closeInvariants, violations } from "./invariants";
+import { clearLeftovers, closeInvariants, violations } from "./invariants";
 import { blockResend, drainBlockedSends } from "./no-resend";
 
 blockResend();
@@ -16,6 +16,7 @@ afterAll(failOnSwallowedSend);
 const reported = new Set<string>();
 const fileOf = () => (expect.getState().testPath ?? "").split("/test/").pop() ?? "";
 beforeAll(async () => {
+  await clearLeftovers();
   await violations(fileOf(), reported, true);
 });
 afterEach(async () => {
