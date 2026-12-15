@@ -321,7 +321,8 @@ describe("POST /api/demo/reset", () => {
     expect((await sandboxRow(v.userId))!.resetAt.length).toBe(1);
   });
 
-  it("allows 3 resets in 24 hours and says when the next one is possible", async () => {
+  // Five resets, each building a whole demo venue: about 2 s alone and over 10 s on a loaded worker, against the 20 s default.
+  it("allows 3 resets in 24 hours and says when the next one is possible", { timeout: 60_000 }, async () => {
     vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
     const v = await visitor();
     const other = await visitor();

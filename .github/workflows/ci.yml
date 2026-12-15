@@ -47,7 +47,10 @@ jobs:
           docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -tA -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes') ORDER BY 1" | tee /dev/stderr | grep -qx 'fsync=off'
       - run: pnpm test:scripts
       - run: pnpm typecheck
+      # ubuntu-24.04 hosted runners have 4 vCPUs, and the postgres service shares them: TEST_WORKERS files at once, one database each.
       - run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
+        env:
+          TEST_WORKERS: 4
       - name: Slowest test files
         if: always()
         run: node scripts/test-report.mjs apps/api/vitest-report.json
