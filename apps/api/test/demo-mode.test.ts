@@ -268,6 +268,13 @@ describe("sandbox provisioning", () => {
     expect(events.some((e) => e.reservationId === booked!.id)).toBe(true);
     const detail = await app.request(`/v1/venues/${venueId}/reservations/${booked!.id}`, json(cookie));
     expect(((await detail.json()) as { bookedVia: string }).bookedVia).toBe("widget");
+
+    // The booking mails the diner and the venue after it answers, with nobody awaiting it. Wait for both to land
+    // while this test's fetch stub is still in place: a send that outlives the test reaches the guard in setup.ts.
+    await vi.waitFor(async () => {
+      const mails = await db.select({ kind: sentEmails.kind }).from(sentEmails).where(eq(sentEmails.reservationId, booked!.id));
+      expect(mails.map((m) => m.kind).sort()).toEqual(["confirmation", "notice"]);
+    });
   });
 
   // The agenda's notice searches the nights before the one running, so after midnight "yesterday" is still tonight.
