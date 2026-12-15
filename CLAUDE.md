@@ -13,7 +13,7 @@ docker compose up -d     # PostgreSQL 16 with `opencovers` (dev) and `opencovers
 pnpm install
 pnpm db:migrate          # apply the schema to the dev database
 pnpm dev                 # API :3000 · staff app :5173 · site :5174
-pnpm test                # integration tests against opencovers_test
+pnpm test                # integration tests, one database per worker (opencovers_test_w1, ...)
 pnpm typecheck
 pnpm build               # builds apps/web, apps/widget and apps/site (the API and MCP run from source)
 ```

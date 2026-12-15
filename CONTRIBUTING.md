@@ -62,7 +62,7 @@ pnpm test
 pnpm dev
 ```
 
-`docker compose up -d` starts PostgreSQL 16 with two databases: `opencovers` (dev) and `opencovers_test` (tests). `pnpm db:migrate` applies the schema to the dev database. `pnpm test` runs against `opencovers_test` and wipes it, so never point `TEST_DATABASE_URL` at data you care about. `pnpm dev` starts the API on port 3000, the staff app on 5173 and the site on 5174. With it running, `pnpm demo:seed` loads an invented demo venue (local only; details in the [README](README.md)).
+`docker compose up -d` starts PostgreSQL 16 with two databases: `opencovers` (dev) and `opencovers_test` (tests). `pnpm db:migrate` applies the schema to the dev database. `pnpm test` runs the API test files in parallel, each worker on its own database named after `TEST_DATABASE_URL` (`opencovers_test_w1`, `opencovers_test_w2`, and so on, created before the run and dropped after it), and wipes them, so never point `TEST_DATABASE_URL` at data you care about. `TEST_WORKERS=<n>` sets how many files run at once (the cores, up to 8, by default). `TEST_SERIAL=1` runs one file at a time on `opencovers_test` itself, for a debugger or to compare. `pnpm dev` starts the API on port 3000, the staff app on 5173 and the site on 5174. With it running, `pnpm demo:seed` loads an invented demo venue (local only; details in the [README](README.md)).
 
 Before you open a pull request run `pnpm typecheck`, `pnpm check:docs` and `pnpm check:publication`. CI runs them too.
 
