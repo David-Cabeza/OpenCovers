@@ -144,6 +144,7 @@ export async function closeInvariants(): Promise<void> {
  * Empties every table of the worker's database. Each file starts on the state a fresh database has, whatever file ran
  * in this worker before it: a file truncates only the tables it knows, and a row an earlier file left in another
  * (events, say) would otherwise be read as broken state once this file truncated the table that explains it.
+ * Keeps oauth_resource: the OAuth provider writes it when auth is created, as the test file is imported, before any hook.
  * Does nothing when the database or its tables do not exist yet (the upgrade tests build theirs in beforeAll).
  */
 export async function clearLeftovers(): Promise<void> {
@@ -151,7 +152,7 @@ export async function clearLeftovers(): Promise<void> {
   if (!c) return;
   try {
     await c.query("set statement_timeout = 0");
-    const { rows } = await c.query<{ t: string }>("select quote_ident(tablename) as t from pg_tables where schemaname = 'public'");
+    const { rows } = await c.query<{ t: string }>("select quote_ident(tablename) as t from pg_tables where schemaname = 'public' and tablename <> 'oauth_resource'");
     if (rows.length > 0) await c.query(`truncate ${rows.map((r) => r.t).join(", ")} restart identity cascade`);
   } finally {
     await c.query("set statement_timeout = '3s'").catch(() => {});
