@@ -6,9 +6,9 @@ import { Toaster, toast } from "sonner";
 import { vi } from "vitest";
 
 const proto = Element.prototype as unknown as Record<string, unknown>;
-proto.hasPointerCapture ??= () => false;
-proto.setPointerCapture ??= () => {};
-proto.releasePointerCapture ??= () => {};
+proto.hasPointerCapture = () => false;
+proto.setPointerCapture = () => {};
+proto.releasePointerCapture = () => {};
 proto.scrollIntoView ??= () => {};
 
 export function resetApiMocks() {
