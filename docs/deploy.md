@@ -106,6 +106,71 @@ If it fails with `table_allocations_no_overlap`, nothing changed: a corrected al
 
 **Keep the database at `read committed`,** PostgreSQL's default. If `default_transaction_isolation` is raised to `repeatable read` or `serializable`, on the server, the database or the role, the check cannot see what other transactions committed, so it refuses the write. New bookings, walk-ins, status changes, cancellations, moves and party changes then answer `500`. SQL of your own that writes these columns must run at `read committed` too, and must change the reservation and its allocations in one transaction.
 
+### Upgrading past migration 0070: the stored rows are checked
+
+Migration 0068 made the database refuse some states on every new write: a reservation or waitlist status that does not exist, a role that does not exist, a party of 0, a table of 0 seats, a reservation that ends when it starts, a late notice on a reservation that is not `booked`, and a `seated` waitlist entry with no reservation. Migration 0070 checks the rows stored before that ([ADR-0048](adr/0048-the-database-refuses-state-that-only-code-enforced.md)). It never changes a row, and it never stops the API from starting. A check that a stored row breaks stays unvalidated (`NOT VALID`); the others are validated. There is nothing to do before you upgrade.
+
+**After you upgrade, see which checks stayed unvalidated** (`oc exec db psql -U opencovers opencovers`, with `oc` as in the [hardening guide](hardening.md)). No row means every check is validated:
+
+```sql
+SELECT conrelid::regclass AS "table", conname AS "check" FROM pg_constraint
+WHERE contype = 'c' AND NOT convalidated ORDER BY 1, 2;
+```
+
+`services_open_start` and `services_open_end` are older: fix or delete that service (`POST` or `DELETE /v1/venues/VENUE_ID/services`) and validate them the same way. For the others, this lists the rows in the way:
+
+```sql
+SELECT 'reservations_status' AS "check", id AS "row" FROM reservations WHERE status NOT IN ('booked', 'seated', 'attended', 'no_show', 'cancelled')
+UNION ALL SELECT 'reservations_party_size', id FROM reservations WHERE party_size < 1
+UNION ALL SELECT 'reservations_window', id FROM reservations WHERE NOT (starts_at < ends_at)
+UNION ALL SELECT 'reservations_late_only_booked', id FROM reservations WHERE late_minutes IS NOT NULL AND status <> 'booked'
+UNION ALL SELECT 'tables_seats', venue_id || ' / ' || id FROM tables WHERE seats < 1
+UNION ALL SELECT 'waitlist_status', id FROM waitlist WHERE status NOT IN ('waiting', 'seated', 'cancelled')
+UNION ALL SELECT 'waitlist_party_size', id FROM waitlist WHERE party_size < 1
+UNION ALL SELECT 'waitlist_seated_reservation', id FROM waitlist WHERE status = 'seated' AND reservation_id IS NULL
+UNION ALL SELECT 'venue_memberships_role', user_id || ' / ' || venue_id FROM venue_memberships WHERE role NOT IN ('read', 'write', 'admin')
+UNION ALL SELECT 'api_keys_role', hash FROM api_keys WHERE role NOT IN ('read', 'write', 'admin');
+```
+
+**Repair each row.** Only you know what the right value is. One `UPDATE` must fix every bad value of its row, because the database refuses an update that leaves one in place. SQL of your own writes no event and does not raise the reservation's version.
+
+| Check | Set |
+| --- | --- |
+| `reservations_status`, `waitlist_status` | the `status` the row should have |
+| `reservations_party_size`, `waitlist_party_size` | the real `party_size`, 1 or more |
+| `reservations_window` | `starts_at` and `ends_at`, the start before the end |
+| `reservations_late_only_booked` | `late_minutes`, `late_reported_at` and `late_acknowledged_at` to `NULL` |
+| `tables_seats` | the table's real `seats`, 1 or more |
+| `waitlist_seated_reservation` | the `reservation_id` of the booking it was seated as, or `status = 'cancelled'` |
+| `venue_memberships_role`, `api_keys_role` | `role` to `read`, `write` or `admin`. An unknown role could write, so pick `read` unless you know it needs more |
+
+A change to a reservation's status or window must change its table allocations in the same transaction (see the [note for migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation)). For example, for a bad status:
+
+```sql
+BEGIN;
+UPDATE reservations SET status = 'attended' WHERE id = 'RESERVATION_ID';
+UPDATE table_allocations a
+  SET active = r.status IN ('booked', 'seated'), venue_id = r.venue_id, starts_at = r.starts_at, ends_at = r.ends_at
+  FROM reservations r
+  WHERE r.id = a.reservation_id AND r.id = 'RESERVATION_ID';
+COMMIT;
+```
+
+**Then validate** each check the first query listed, with its line from below. It fails with `is violated by some row` while a row is left. It reads the table without blocking bookings.
+
+```sql
+ALTER TABLE reservations VALIDATE CONSTRAINT reservations_status;
+ALTER TABLE reservations VALIDATE CONSTRAINT reservations_party_size;
+ALTER TABLE reservations VALIDATE CONSTRAINT reservations_window;
+ALTER TABLE reservations VALIDATE CONSTRAINT reservations_late_only_booked;
+ALTER TABLE tables VALIDATE CONSTRAINT tables_seats;
+ALTER TABLE waitlist VALIDATE CONSTRAINT waitlist_status;
+ALTER TABLE waitlist VALIDATE CONSTRAINT waitlist_party_size;
+ALTER TABLE waitlist VALIDATE CONSTRAINT waitlist_seated_reservation;
+ALTER TABLE venue_memberships VALIDATE CONSTRAINT venue_memberships_role;
+ALTER TABLE api_keys VALIDATE CONSTRAINT api_keys_role;
+```
+
 ## Booking widget
 
 Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. Turning it on needs `privacyNoticeUrl`, the `https` address of the venue's own privacy notice ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
