@@ -26,6 +26,7 @@ import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
 import { toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
+import { writeStored } from "./stored-reservations";
 
 const SATURDAY = saturdayAhead();
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
@@ -161,10 +162,7 @@ async function linkRows(id: string) {
 
 async function startIn(id: string, minutes: number) {
   const startsAt = new Date(Date.now() + minutes * 60_000);
-  await db
-    .update(reservations)
-    .set({ startsAt, endsAt: new Date(startsAt.getTime() + 120 * 60_000) })
-    .where(eq(reservations.id, id));
+  await writeStored({ startsAt, endsAt: new Date(startsAt.getTime() + 120 * 60_000) }, eq(reservations.id, id));
 }
 
 async function expectLinkInvalid(res: Response) {
@@ -785,7 +783,7 @@ describe("C53 erasure and retention end links", () => {
     const b = await book(v);
     await db.update(selfServiceLinks).set({ expiresAt: sql`now() - interval '29 days'` }).where(eq(selfServiceLinks.reservationId, b.id));
     const kept = (await linkRows(b.id))[0].id;
-    await db.update(reservations).set({ guestId: null, startsAt: new Date("2020-01-01T20:00:00Z"), endsAt: new Date("2020-01-01T22:00:00Z"), date: "2020-01-01" }).where(eq(reservations.id, a.id));
+    await writeStored({ guestId: null, startsAt: new Date("2020-01-01T20:00:00Z"), endsAt: new Date("2020-01-01T22:00:00Z"), date: "2020-01-01" }, eq(reservations.id, a.id));
     await db.update(venues).set({ retentionDays: 1 }).where(eq(venues.id, v.id));
     await runRetention(db);
     expect((await row(a.id)).erased).toBe(true);

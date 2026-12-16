@@ -23,6 +23,7 @@ import {
 } from "../src/lib/public-challenge";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
+import { writeStored } from "./stored-reservations";
 
 const SATURDAY = saturdayAhead();
 const SUNDAY = addDays(SATURDAY, 1);
@@ -618,7 +619,7 @@ describe("C46 per-contact caps", () => {
     const contact = newContact();
     await staffCreate(v, { date: SATURDAY, time: "22:00", partySize: 2, guest: { name: "Ana", contact } });
     expect((await create(v.key, body(v.key, { guest: { name: "Ana", contact } }))).status).toBe(200);
-    await db.update(reservations).set({ startsAt: new Date(Date.now() - 3_600_000) }).where(and(eq(reservations.venueId, v.id), eq(reservations.bookedVia, "widget")));
+    await writeStored({ startsAt: new Date(Date.now() - 3_600_000) }, and(eq(reservations.venueId, v.id), eq(reservations.bookedVia, "widget")));
     expect((await create(v.key, body(v.key, { time: "20:15", guest: { name: "Ana", contact } }))).status).toBe(200);
     expect((await create(v.key, body(v.key, { time: "20:30", guest: { name: "Ana", contact } }))).status).toBe(409);
     await app.request(`/v1/venues/${v.id}/online-booking`, {

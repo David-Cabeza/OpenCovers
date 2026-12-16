@@ -531,9 +531,15 @@ describe("C85 tables outside the booking's zone", () => {
 describe("C86 only a booked reservation moves", () => {
   const moves = [{ date: SUN }, { time: "21:00" }, { zone: "terrace" }];
 
-  it.each(["seated", "attended", "no_show", "cancelled"])("refuses to move a %s reservation", async (status) => {
+  // The status changes staff make to reach each one (C4, C9); a cancellation has its own route.
+  const changes = { seated: ["seated"], attended: ["seated", "attended"], no_show: ["no_show"], cancelled: [] };
+
+  it.each(Object.keys(changes) as (keyof typeof changes)[])("refuses to move a %s reservation", async (status) => {
     const r = await booked();
-    await db.execute(sql`update reservations set status = ${status} where id = ${r.id}`);
+    for (const next of changes[status]) {
+      expect((await post(`/reservations/${r.id}/status`, { status: next })).status).toBe(200);
+    }
+    if (status === "cancelled") expect((await post(`/reservations/${r.id}/cancel`)).status).toBe(200);
     for (const body of moves) expect(await code(r.id, body)).toBe("invalid_transition");
   });
 
