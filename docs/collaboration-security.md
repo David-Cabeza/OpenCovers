@@ -75,7 +75,7 @@ Dev dependencies need a one-line reason. The same license and install-script rul
 
 - `pnpm-lock.yaml` is committed and is the source of truth. CI installs from it. The site deploy installs with `--frozen-lockfile`.
 - A change to `pnpm-lock.yaml` that does not match a change in a `package.json` is a red flag. Ask why before merging.
-- Dependabot opens update PRs weekly (`.github/dependabot.yml`). Treat them as code: read the changelog for majors and let CI run.
+- Dependabot opens update PRs monthly (`.github/dependabot.yml`); security updates do not wait for that schedule. Treat them as code: read the changelog for majors and let CI run.
 
 ### Install scripts
 
