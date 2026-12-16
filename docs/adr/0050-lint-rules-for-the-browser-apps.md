@@ -1,6 +1,6 @@
 # ADR-0050: Lint rules for the browser apps
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: David Cabeza (owner)
 
