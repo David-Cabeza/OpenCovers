@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: opencovers_test
@@ -34,7 +34,7 @@ jobs:
       - run: pnpm install
       - run: sudo apt-get update && sudo apt-get install -y age
       # The backup tests run pg_dump and pg_restore inside the postgres 16 service container, like the scripts do inside `db`.
-      - run: echo "BACKUP_TEST_CONTAINER=$(docker ps -q --filter ancestor=postgres:16 | head -1)" >> "$GITHUB_ENV"
+      - run: echo "BACKUP_TEST_CONTAINER=$(docker ps -q --filter ancestor=public.ecr.aws/docker/library/postgres:16 | head -1)" >> "$GITHUB_ENV"
       # CI only: the throwaway service gives up durability for speed. Never copy this to compose*.yaml.
       # A service container takes no command arguments, so the settings go in with ALTER SYSTEM and a reload.
       - name: Run the test database without fsync
