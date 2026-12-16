@@ -1,0 +1,167 @@
+// The engine's lock order, as data. test/lock-observer.ts asks the database what each transaction of the engine holds
+// after every statement, and `judge` compares what a statement added with what was already held.
+//
+// A lock is named by its class, not by its key or row: `advisory:<prefix of the hashed text>` or `row:<table>`. A
+// transaction takes classes in the order of LOCK_ORDER, skipping any it has no use for. Several locks of one class may
+// be held at once; the order among them is NOT checked here.
+
+/** `advisory:<prefix>` or `row:<table>`; the venue's counters are told apart as `row:venue_sequences/<name>`. */
+export type LockClass = `advisory:${string}` | `row:${string}`;
+
+export type LockMode = "shared" | "exclusive" | "key share" | "share" | "no key update" | "update";
+
+export interface Lock {
+  cls: LockClass;
+  /** The hashed text of an advisory lock, or the primary key of a row. */
+  id: string;
+  mode: LockMode;
+}
+
+/**
+ * One entry is one rank. An inner list holds classes that one loop takes in turn, so neither comes first.
+ * A new advisory lock or a newly locked table fails the tests until it is given a place here.
+ */
+export const LOCK_ORDER: readonly (LockClass | readonly LockClass[])[] = [
+  // The hosted demo's per-account locks, taken around everything a sandbox write does.
+  "advisory:demo-sandbox",
+  "row:demo_sandbox",
+  // Taken at the top of a write, before anything it protects.
+  "advisory:logo",
+  "advisory:idempotency",
+  "advisory:waitlist-contact",
+  "advisory:waitlist-date",
+  "advisory:link-resend",
+  "advisory:guest-modify-email",
+  "advisory:blocklist",
+  // FOR SHARE (retention) and FOR NO KEY UPDATE (config save). FOR UPDATE has its own rule below.
+  "row:venues",
+  // What an erasure or a staff write holds of one booking or one waitlist entry.
+  "row:reservations",
+  "row:waitlist",
+  "row:waitlist_links",
+  // Access to a venue.
+  "row:venue_memberships",
+  ["row:grants", "row:api_keys"],
+  "row:session",
+  "row:oauth_access_token",
+  "row:oauth_refresh_token",
+  "row:oauth_consent",
+  "row:oauth_client",
+  "row:webhook_endpoints",
+  "row:invitations",
+  "row:user",
+  // What a booking takes on its way to the floor (lib/reservations.ts).
+  "advisory:accepting",
+  "advisory:sandbox-cap",
+  "advisory:guest-night",
+  "advisory:online-open",
+  "row:guests",
+  "row:guest_audit",
+  "advisory:planner",
+  "advisory:overbooking",
+  // Rows only their own kind of write touches.
+  "row:services",
+  "row:tables",
+  "row:floor_items",
+  "row:table_allocations",
+  "row:venue_logos",
+  "row:guest_blocklist",
+  "row:idempotency_keys",
+  "row:tombstones",
+  "row:blocked_data",
+  "row:events",
+  // The logs come last: the audit counter after every other lock (ADR-0044), then the events.
+  "row:venue_sequences/audit",
+  "row:membership_audit",
+  "advisory:events",
+  "row:venue_sequences/events",
+  // Held from the last check of a sandbox build to its commit, so that counting sandboxes is exact.
+  "advisory:demo-admission",
+];
+
+/**
+ * Rows that are only ever locked under a lock on their parent row, so they have no place in the order. The check is
+ * that a row of the parent's class is held by more than a foreign-key check, not that it is this row's parent.
+ */
+export const GUARDED: Partial<Record<LockClass, LockClass>> = {
+  // Every writer of links takes the reservation's row first (lib/self-service.ts).
+  "row:self_service_links": "row:reservations",
+  // Written only under the venue row FOR UPDATE (lib/online-booking.ts).
+  "row:venue_online_booking": "row:venues",
+};
+
+/**
+ * Tables that other rows reference. A foreign-key check takes FOR KEY SHARE on the parent row, which waits only for a
+ * FOR UPDATE (or a delete) of it. Each entry lists what a holder of that FOR UPDATE may still take, besides rows of the
+ * parent itself and GUARDED ones. A check of the parent has no place in the order, except that it comes before all of
+ * those: the two rules together are why it can be left out.
+ */
+export const PARENTS: Partial<Record<LockClass, readonly LockClass[]>> = {
+  // Nearly every write references its venue, so whoever holds one FOR UPDATE takes nothing more.
+  "row:venues": [],
+  // Handing over the owner mark holds the accounts and writes the audit log (lib/signup.ts).
+  "row:user": ["row:venue_sequences/audit", "row:membership_audit"],
+};
+
+export interface Problem {
+  rule: "unknown lock" | "out of order" | "after parent for update" | "unguarded" | "upgrade";
+  acquired: Lock;
+  held?: Lock;
+}
+
+const RANK = new Map<LockClass, number>(
+  LOCK_ORDER.flatMap((entry, rank) => (typeof entry === "string" ? [entry] : entry).map((name) => [name, rank] as const)),
+);
+
+const STRENGTH: Record<LockMode, number> = { "key share": 0, share: 1, "no key update": 2, update: 3, shared: 0, exclusive: 1 };
+
+export function nameOf(lock: Lock): LockClass {
+  if (lock.cls === "row:venue_sequences") return `${lock.cls}/${lock.id.slice(lock.id.lastIndexOf("/") + 1)}`;
+  return lock.cls;
+}
+
+/** The foreign-key check on a parent row: no place in the order, as held or as acquired. */
+const isReferenceCheck = (lock: Lock) => lock.mode === "key share" && PARENTS[lock.cls] !== undefined;
+
+/**
+ * What one statement did wrong: `held` is what its transaction held before it, `acquired` what it added or
+ * strengthened. `noWait` marks a statement that takes a lock or goes without, which can never close a cycle.
+ */
+export function judge(held: readonly Lock[], acquired: readonly Lock[], noWait: boolean): Problem[] {
+  const problems: Problem[] = [];
+  const exclusive = held.filter((h) => h.mode === "update" && PARENTS[h.cls] !== undefined);
+  for (const lock of acquired) {
+    const name = nameOf(lock);
+    const rank = RANK.get(name);
+    const guard = GUARDED[name];
+    if (rank === undefined && guard === undefined) {
+      problems.push({ rule: "unknown lock", acquired: lock });
+      continue;
+    }
+    if (noWait) continue;
+    const before = held.find((h) => h.cls === lock.cls && h.id === lock.id);
+    if (before) {
+      // Another transaction can hold the weaker mode too, and each then waits for the other to let go.
+      if (STRENGTH[lock.mode] > STRENGTH[before.mode]) problems.push({ rule: "upgrade", acquired: lock, held: before });
+      continue;
+    }
+    if (guard !== undefined) {
+      if (!held.some((h) => nameOf(h) === guard && h.mode !== "key share")) problems.push({ rule: "unguarded", acquired: lock });
+      continue;
+    }
+    // Whoever holds such a parent FOR UPDATE waits for nothing, so the check can wait there and close no cycle.
+    const harmless = isReferenceCheck(lock) && PARENTS[lock.cls]!.length === 0;
+    const parent = harmless ? undefined : exclusive.find((h) => h.cls !== lock.cls && !PARENTS[h.cls]!.includes(name));
+    if (parent) {
+      problems.push({ rule: "after parent for update", acquired: lock, held: parent });
+      continue;
+    }
+    const later = held.find((h) => {
+      const other = nameOf(h);
+      if (isReferenceCheck(lock)) return PARENTS[lock.cls]!.includes(other);
+      return !isReferenceCheck(h) && GUARDED[other] === undefined && (RANK.get(other) ?? -1) > rank!;
+    });
+    if (later) problems.push({ rule: "out of order", acquired: lock, held: later });
+  }
+  return problems;
+}

@@ -1,9 +1,25 @@
 import { appendFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { clearLeftovers, closeInvariants, violations } from "./invariants";
+import { lockOrderProblems, watchLocks } from "./lock-observer";
 import { blockResend, drainBlockedSends } from "./no-resend";
 
 blockResend();
+
+// No transaction of the engine may take locks out of the order in test/lock-order.ts (test/lock-observer.ts says what
+// is seen). LOCK_ORDER_REPORT=<file> writes the problems as JSON lines instead of failing, and LOCK_ORDER=off stops
+// watching. The hook that closes the observers is registered first, so it runs after the last check.
+const stopWatching = process.env.LOCK_ORDER === "off" ? async () => {} : watchLocks();
+afterAll(stopWatching);
+const failOnLockOrder = () => {
+  const found = lockOrderProblems();
+  const report = process.env.LOCK_ORDER_REPORT;
+  if (!report) return expect(found, "locks taken out of the engine's order (test/lock-order.ts)").toEqual([]);
+  const { testPath, currentTestName } = expect.getState();
+  for (const problem of found) appendFileSync(report, JSON.stringify({ file: testPath?.split("/test/").pop(), test: currentTestName, problem }) + "\n");
+};
+afterEach(failOnLockOrder);
+afterAll(failOnLockOrder);
 
 const failOnSwallowedSend = () =>
   expect(drainBlockedSends(), "requests to the mail provider; stub fetch in this test").toEqual([]);
