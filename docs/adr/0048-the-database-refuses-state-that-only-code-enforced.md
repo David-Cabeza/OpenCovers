@@ -1,6 +1,6 @@
 # ADR-0048: The database refuses state that only code enforced
 
-- Status: Proposed (the owner approved the direction on 2026-12-14; this record is accepted when migration 0068 is merged)
+- Status: Accepted (the owner approved the direction on 2026-12-14; migration 0068 is merged, and 0070 is the validation step)
 - Date: 2026-12-14
 - Deciders: David Cabeza (owner)
 
@@ -50,7 +50,12 @@ UNION ALL SELECT 'venue_memberships_role', count(*) FROM venue_memberships WHERE
 UNION ALL SELECT 'api_keys_role', count(*) FROM api_keys WHERE role NOT IN ('read', 'write', 'admin');
 ```
 
-Follow-up, one migration after the sweep is clean: `ALTER TABLE ... VALIDATE CONSTRAINT` for each check, inside a `DO` block that validates only when the count above is zero, as 0063 does. An instance with a leftover row then keeps a `NOT VALID` check and starts; its operator fixes the row and runs the `VALIDATE` by hand. Validating takes a `SHARE UPDATE EXCLUSIVE` lock, which does not block reads or writes.
+The follow-up is migration `0070_validate_database_checks`: `ALTER TABLE ... VALIDATE CONSTRAINT` for each check, inside a `DO` block that validates a check only when its count above is zero, as 0063 does. An instance with a leftover row then keeps that check `NOT VALID` and starts; its operator fixes the row and runs the `VALIDATE` by hand, as the upgrade note in `docs/deploy.md` says. Validating takes a `SHARE UPDATE EXCLUSIVE` lock, which does not block reads or writes.
+
+- The migration is safe on any stored data, so it does not depend on the sweep. The sweep of the hosted demo is run apart from this change, by the session that coordinates it. It tells whether the demo ends with all ten validated.
+- All pending migrations run in one transaction. On a fresh install, or an upgrade from before 0068, 0068, 0069 and 0070 run together: the exclusive locks of 0068 are then held until the commit, and the lighter lock of the validation changes nothing. 0070 writes no row, so it queues no deferred trigger of 0069 and cannot fail with `pending trigger events`.
+- A repair of a reservation's status or window has to move its allocations in the same transaction, or 0069 refuses it at commit.
+- `test/database-checks-upgrade.test.ts` runs the upgrade with clean data, with one bad row for each check, and the statements of `docs/deploy.md` as written there.
 
 A `NOT VALID` check still has one effect on old rows: an update that leaves a bad value in place is refused. An old row fails the check only if it is written again without fixing it.
 
@@ -58,7 +63,7 @@ A `NOT VALID` check still has one effect on old rows: an update that leaves a ba
 
 - A new write that breaks one of these rules gets a `check_violation` from Postgres, whatever wrote it. The API turns an unexpected database error into a 500, so the routes keep their own validation and answer `invalid_request` first.
 - A role outside the three no longer reads as "can write". The gate fails closed once the check holds.
-- Until validation, old rows are unchecked. The hosted demo is swept before the follow-up; instances are not touched until their operator runs the query.
+- Until validation, old rows are unchecked. 0070 validates on every instance each check that no stored row breaks. A check that one does break stays unchecked for old rows until the operator repairs them.
 - One test seeded the status `completed` (`bind-limit.test.ts`). It now seeds `attended`.
 - The demo redeploys on this change and the migration runs at its start.
 
