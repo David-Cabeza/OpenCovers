@@ -62,6 +62,9 @@ Trust comes from the environment, not from this file: a rule that a check can en
 - Do not write comments that restate the code. Write one only for a reason the code cannot show.
 - If you fix the same kind of mistake twice, or the owner corrects you, propose a lint rule, a test or a redesign in the same pull request. Do not only add a line here.
 - Put evidence in the pull request: the commands you ran and their output, not a summary of the diff.
+- Several agents can work at once, so each session works in its own worktree and branch, never on `main`: `git worktree add ../opencovers-<task> -b <branch> origin/main`, then `pnpm install` there.
+- Give each session its own test database name in `TEST_DATABASE_URL` (for example `.../opencovers_test_<task>`). Workers use `<base>_w<n>`, so two sessions on the default base wipe each other's data.
+- Do not touch files or branches that are not yours; tell the owner.
 - Never self-merge or enable auto-merge. Changes to erasure, guest data, venue isolation, auth or migrations always need the owner's review.
 
 ## External services
