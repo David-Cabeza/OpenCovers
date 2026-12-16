@@ -8,7 +8,7 @@ A short list.
 
 ## Evidence
 
-Commands, test results, or a link to the verification. For a documentation change, name the files you read and the check you ran.
+Commands you ran and their output (typecheck, lint, tests), or a link to the verification. A summary of the diff is not evidence. For a documentation change, name the files you read and the check you ran.
 
 ## Checklist
 
@@ -22,3 +22,5 @@ Commands, test results, or a link to the verification. For a documentation chang
 - [ ] This pull request adds no external URL, badge, tracker or remote script.
 - [ ] If it touches a sensitive path (docs/collaboration-security.md, section 5), the description names which ones.
 - [ ] Agent-authored: an AI agent wrote this pull request.
+- [ ] If this fixes a mistake that was corrected before, the same change adds a lint rule, a test or a redesign so it cannot happen again (or the description says why not).
+- [ ] If it touches erasure, guest data, venue isolation, auth or migrations, it waits for the owner's review and is not auto-merged.
