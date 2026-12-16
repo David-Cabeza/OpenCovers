@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: opencovers_test
@@ -72,7 +72,7 @@ jobs:
       # CI only: the throwaway service gives up durability for speed. Never copy this to compose*.yaml.
       - name: Run the test database without fsync
         run: |
-          container=$(docker ps -q --filter ancestor=postgres:16 | head -1)
+          container=$(docker ps -q --filter ancestor=public.ecr.aws/docker/library/postgres:16 | head -1)
           for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
             docker exec "$container" psql -U postgres -c "ALTER SYSTEM SET ${s/ = / TO }"
           done
