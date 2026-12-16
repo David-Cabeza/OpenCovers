@@ -16,10 +16,11 @@
 // the pull request.
 //
 // Pool: a request holds one connection for its whole transaction, the pair uses two and the polling one more; each held
-// lock point is a session of its own, at most 4. The pair never has more than 3 pool connections in play, under 6.
+// gate or row is a session of its own, at most 4. The pair never has more than 3 pool connections in play, under 6.
 import fc from "fast-check";
+import pg from "pg";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../../src/app";
 import { db } from "../../src/db/client";
 import { migrateDb } from "../../src/db/migrate";
@@ -342,4 +343,40 @@ describe("the pairs that deadlocked before", () => {
       await race(schedule);
     }, 60_000);
   }
+});
+
+// The search can draw both modes of one guest row. Each is released on its own, and the row stays as locked as what is left.
+describe("one row held in both modes", () => {
+  it("stops whom the modes still held stop, in either release order", async () => {
+    const w = await seed();
+    const share = pointOf(w, "guests:eva:for key share");
+    const update = pointOf(w, "guests:eva:for update");
+    const probe = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await probe.connect();
+    const free = (mode: "for key share" | "for update") =>
+      probe.query(`select 1 from guests where venue_id = $1 and id = $2 ${mode} nowait`, [w.venue, w.eva]).then(
+        () => true,
+        (err: { code?: string }) => {
+          if (err.code === "55P03") return false;
+          throw err;
+        },
+      );
+    try {
+      for (const [first, second, shareFreeBetween] of [[update, share, true], [share, update, false]] as const) {
+        const hold = await holdPoints([update, share]);
+        try {
+          expect(await free("for key share")).toBe(false);
+          await hold.release(first);
+          expect(await free("for key share")).toBe(shareFreeBetween);
+          expect(await free("for update")).toBe(false);
+          await hold.release(second);
+          expect(await free("for update")).toBe(true);
+        } finally {
+          await hold.releaseAll();
+        }
+      }
+    } finally {
+      await probe.end();
+    }
+  });
 });

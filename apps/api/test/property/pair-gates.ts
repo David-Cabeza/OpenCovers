@@ -50,32 +50,48 @@ export async function dropGates() {
  */
 export type Point = { gate: Gate } | { table: "guests" | "reservations" | "waitlist"; id: string; venue: string; mode: "for key share" | "for update" };
 
-/** Holds the points, each on a session of its own; `release` lets one go, `releaseAll` the rest. */
+/**
+ * Holds the points; `release` lets one go, `releaseAll` the rest. Each gate and each row has a session of its own. The two
+ * modes of one row share it: two sessions would block each other before any writer started. `for update` is taken last,
+ * above a savepoint, so releasing it leaves the key share held.
+ */
 export async function holdPoints(points: Point[]) {
-  const held = new Map<string, pg.Client>();
-  const release = async (point: Point) => {
-    const key = JSON.stringify(point);
-    const client = held.get(key);
-    if (!client) return;
-    held.delete(key);
-    await client.end().catch(() => {}); // ending the session releases its lock or ends its transaction
+  const held = new Map<string, { client: pg.Client; modes: Set<string> }>();
+  const targetOf = (point: Point) => ("gate" in point ? point.gate : `${point.table}:${point.venue}:${point.id}`);
+  const modeOf = (point: Point) => ("gate" in point ? "gate" : point.mode);
+  const end = async (target: string) => {
+    const session = held.get(target);
+    held.delete(target);
+    await session?.client.end().catch(() => {}); // ending the session releases its lock or ends its transaction
   };
+  const release = async (point: Point) => {
+    const session = held.get(targetOf(point));
+    if (!session?.modes.delete(modeOf(point))) return;
+    if (session.modes.size === 0) await end(targetOf(point));
+    else if (modeOf(point) === "for update") await session.client.query("rollback to savepoint stronger");
+  };
+  const releaseAll = () => Promise.all([...held.keys()].map(end)).then(() => undefined);
   try {
-    for (const point of points) {
-      const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-      await client.connect();
-      held.set(JSON.stringify(point), client);
-      if ("gate" in point) await client.query(`select pg_advisory_lock(${GATE_BASE + GATES.indexOf(point.gate)})`);
-      else {
-        await client.query("begin");
-        await client.query(`select 1 from ${point.table} where venue_id = $1 and id = $2 ${point.mode}`, [point.venue, point.id]);
+    for (const point of [...points].sort((a, b) => Number(modeOf(a) === "for update") - Number(modeOf(b) === "for update"))) {
+      let session = held.get(targetOf(point));
+      if (!session) {
+        session = { client: new pg.Client({ connectionString: process.env.DATABASE_URL }), modes: new Set() };
+        await session.client.connect();
+        held.set(targetOf(point), session);
+        if (!("gate" in point)) await session.client.query("begin");
       }
+      if ("gate" in point) await session.client.query(`select pg_advisory_lock(${GATE_BASE + GATES.indexOf(point.gate)})`);
+      else {
+        if (point.mode === "for update") await session.client.query("savepoint stronger");
+        await session.client.query(`select 1 from ${point.table} where venue_id = $1 and id = $2 ${point.mode}`, [point.venue, point.id]);
+      }
+      session.modes.add(modeOf(point));
     }
   } catch (err) {
-    await Promise.all(points.map(release));
+    await releaseAll();
     throw err;
   }
-  return { release, releaseAll: () => Promise.all(points.map(release)).then(() => undefined) };
+  return { release, releaseAll };
 }
 
 /** Sessions of this database waiting on any lock: a gate, a row, an advisory lock. */
