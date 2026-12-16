@@ -15,7 +15,7 @@ vi.mock("../src/lib/mailer", async (original) => ({
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { events, reservations, services, tableAllocations, tables, venues } from "../src/db/schema";
+import { events, reservations, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
@@ -23,6 +23,7 @@ import { parseSelfServiceModify } from "../src/lib/public-booking";
 import { runRetention } from "../src/lib/retention";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
+import { writeStored } from "./stored-reservations";
 
 const VENUE = "late-notice";
 const OTHER = "late-other";
@@ -94,8 +95,7 @@ async function startedAnHourAgo() {
   const made = await booked();
   const startsAt = new Date(Date.now() - 3_600_000);
   const endsAt = new Date(startsAt.getTime() + 2 * 3_600_000);
-  await db.update(reservations).set({ startsAt, endsAt }).where(eq(reservations.id, made.id));
-  await db.update(tableAllocations).set({ startsAt, endsAt }).where(eq(tableAllocations.reservationId, made.id));
+  await writeStored({ startsAt, endsAt }, eq(reservations.id, made.id));
   return made;
 }
 
@@ -375,10 +375,10 @@ describe("the engine only stores the notice (C125)", () => {
     const old = await booked({ guest: { name: "Old", contact: "old@example.com" }, tables: ["3"] });
     await modify(old.id, { lateMinutes: 5 });
     await db.update(venues).set({ retentionDays: 30 }).where(eq(venues.id, VENUE));
-    await db
-      .update(reservations)
-      .set({ startsAt: new Date(Date.now() - 401 * 86_400_000), endsAt: new Date(Date.now() - 400 * 86_400_000), guestId: null })
-      .where(eq(reservations.id, old.id));
+    await writeStored(
+      { startsAt: new Date(Date.now() - 401 * 86_400_000), endsAt: new Date(Date.now() - 400 * 86_400_000), guestId: null },
+      eq(reservations.id, old.id),
+    );
     await runRetention(db, new Date());
     const row = (await db.select().from(reservations).where(eq(reservations.id, old.id)))[0];
     expect(row).toMatchObject({ erased: true, ...NONE });

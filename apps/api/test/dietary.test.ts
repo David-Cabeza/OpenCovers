@@ -29,6 +29,7 @@ import { runRetention } from "../src/lib/retention";
 import { addDays, localDateTime } from "../src/lib/time";
 import { runWebhookDeliveries, webhookDepsFromEnv } from "../src/lib/webhooks";
 import { saturdayAhead } from "./dates";
+import { writeStored } from "./stored-reservations";
 
 const DATE = saturdayAhead();
 const challenge = challengeConfigFromEnv();
@@ -855,7 +856,7 @@ describe("the hidden values flag of the venue config", () => {
       ["2027-02-01T21:00", true],
     ] as const) {
       const startsAt = new Date(`${local}:00${offset}`);
-      await db.update(reservations).set({ startsAt }).where(eq(reservations.id, held.id));
+      await writeStored({ startsAt }, eq(reservations.id, held.id));
       expect(await flag(v), local).toBe(hidden);
     }
   });

@@ -37,6 +37,7 @@ import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
 import { addDays, localDateTime, nightOf } from "../src/lib/time";
 import { widgetCsp } from "../src/lib/widget-page";
+import { writeStored } from "./stored-reservations";
 
 const config = challengeConfigFromEnv();
 const today = () => localDateTime(new Date(), "Europe/Madrid").date;
@@ -270,10 +271,7 @@ describe("public horizon and retention", () => {
     const first = await staff(v, "/reservations", { date: NEAR, time: "20:00", partySize: 2, guest: { name: "Real", contact } });
     const { id: realId } = await first.json();
     const old = new Date("2020-01-01T20:00:00Z");
-    await db
-      .update(reservations)
-      .set({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000), date: "2020-01-01" })
-      .where(eq(reservations.id, realId));
+    await writeStored({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000), date: "2020-01-01" }, eq(reservations.id, realId));
     const [{ guestId }] = await db.select({ guestId: reservations.guestId }).from(reservations).where(eq(reservations.id, realId));
     await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId!));
 
@@ -320,10 +318,7 @@ describe("erased bookings cannot be revived by a create replay", () => {
     const v = await makeVenue();
     const b = await book(v);
     const old = new Date("2020-01-01T20:00:00Z");
-    await db
-      .update(reservations)
-      .set({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000), date: "2020-01-01" })
-      .where(eq(reservations.id, b.id));
+    await writeStored({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000), date: "2020-01-01" }, eq(reservations.id, b.id));
     await db.update(guests).set({ lastVisitAt: old });
     await db.update(venues).set({ retentionDays: 1 }).where(eq(venues.id, v.id));
     await runRetention(db);

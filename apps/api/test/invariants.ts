@@ -58,7 +58,6 @@ export const EXCEPTIONS: Record<string, Record<string, Reason>> = {
     res_status_unknown: `${SQL_DIRECT}: bulk-inserts reservations with the legacy status 'completed' to pass the bind limit`,
   },
   "dietary.test.ts": {
-    alloc_window_mismatch: `${SQL_DIRECT}: moves reservation dates without moving the allocation`,
     date_ne_local_start_date: `${SQL_DIRECT}: moves starts_at without the stored date`,
     waitlist_seated_without_reservation: `${SQL_DIRECT}: marks a waitlist row seated without a reservation, then tests erasure`,
   },
@@ -82,25 +81,13 @@ export const EXCEPTIONS: Record<string, Record<string, Reason>> = {
   },
   "late-notice.test.ts": {
     date_ne_local_start_date: `${SQL_DIRECT}: moves starts_at without the stored date`,
-    alloc_window_mismatch: `${SQL_DIRECT}: moves starts_at and ends_at (set apart by the test) while the allocation keeps the old window`,
-    res_window_not_positive: `${SQL_DIRECT}: moves starts_at and ends_at (set apart by the test) while the allocation keeps the old window`,
   },
   "link-resend.test.ts": {
-    alloc_window_mismatch: `${SQL_DIRECT}: moves the reservation into the past or future without the allocation`,
     date_ne_local_start_date: `${SQL_DIRECT}: moves starts_at without the stored date`,
-  },
-  "move-reservation.test.ts": {
-    alloc_active_mismatch: `${SQL_DIRECT}: sets attended, no_show and cancelled on a reservation whose allocation stays active, to test that move refuses it`,
-    cancelled_with_allocation: `${SQL_DIRECT}: sets cancelled by hand to test that move refuses it`,
-    cancelled_without_tombstone: `${SQL_DIRECT}: sets cancelled by hand to test that move refuses it`,
   },
   "public-booking.test.ts": {
     idem_orphan: "the grid test deletes the widget reservations by SQL and leaves their idempotency keys",
-    alloc_window_mismatch: `${SQL_DIRECT}: moves a reservation into the past without the allocation, to test the per-contact cap`,
     date_ne_local_start_date: `${SQL_DIRECT}: moves starts_at without the stored date`,
-  },
-  "public-hardening.test.ts": {
-    alloc_window_mismatch: `${SQL_DIRECT}: moves a booking to 2020 to test retention without moving its allocation`,
   },
   "public-waitlist.test.ts": {
     waitlist_seated_without_reservation: `${SQL_DIRECT}: marks a waitlist row seated without a reservation, to test that the cap does not count it`,
@@ -109,7 +96,6 @@ export const EXCEPTIONS: Record<string, Record<string, Reason>> = {
     date_ne_local_start_date: `${SQL_DIRECT}: bulk-inserts reservations with a date that is not the venue-local date of the start`,
   },
   "self-service.test.ts": {
-    alloc_window_mismatch: `${SQL_DIRECT}: moves the start near now to test the cutoff, without the allocation`,
     date_ne_local_start_date: `${SQL_DIRECT}: moves starts_at without the stored date`,
   },
 };

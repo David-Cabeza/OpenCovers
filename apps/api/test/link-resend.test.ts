@@ -26,6 +26,7 @@ import { emailVenue } from "../src/lib/email-venue";
 import { buildLinkEmail } from "../src/lib/mailer";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime } from "../src/lib/time";
+import { writeStored } from "./stored-reservations";
 
 const config = challengeConfigFromEnv();
 const ahead = (days: number) => addDays(localDateTime(new Date(), "Europe/Madrid").date, days);
@@ -151,10 +152,7 @@ describe("the answer is the same whatever the address matches (C51)", () => {
     const past = nextContact();
     const p = await book(v, past);
     const old = new Date(Date.now() - 86_400_000);
-    await db
-      .update(reservations)
-      .set({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000) })
-      .where(eq(reservations.id, p.id));
+    await writeStored({ startsAt: old, endsAt: new Date(old.getTime() + 7_200_000) }, eq(reservations.id, p.id));
 
     const answers = [
       await snapshot(await resend(v.key, { email: match })),
