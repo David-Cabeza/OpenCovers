@@ -3,6 +3,7 @@
 // Each check is a read-only query that returns the rows that BREAK a rule the engine keeps. A test that leaves such a
 // row behind fails, unless its file is in EXCEPTIONS with the reason. The rules come from the invariant catalogue in
 // the audit; the ones that only restate a database constraint are left out.
+// The two alloc_ checks restate the triggers of ADR-0049 on purpose: they catch those missing or disabled.
 //
 // A check never counts a row twice for the same file: a row left behind by test N is reported on test N, not on
 // every test after it.

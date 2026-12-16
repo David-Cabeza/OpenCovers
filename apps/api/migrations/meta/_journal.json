@@ -484,6 +484,13 @@
       "when": 1797273186294,
       "tag": "0068_database_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797417387109,
+      "tag": "0069_allocations_follow_reservation",
+      "breakpoints": true
     }
   ]
 }

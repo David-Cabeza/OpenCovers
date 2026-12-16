@@ -78,6 +78,34 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 **There is nothing to pin to yet.** The engine's latest tag is `v0.2.0` and `main` is far ahead of it. Cutting the next engine release, and so the tag a customer's instance would run, is the owner's decision. This change does not create a tag or a release.
 
+### Upgrading past migration 0069: allocations follow their reservation
+
+From migration 0069 the database refuses a table allocation that does not follow its reservation: active exactly while the reservation is `booked` or `seated`, with its venue and window ([ADR-0049](adr/0049-allocations-follow-their-reservation-in-the-database.md)). The migration does not read rows already stored, so the API starts either way. A row that already disagrees fails later. While a `booked` or `seated` reservation has an allocation with another window or venue, seating it, marking it a no-show or finishing it answers `500`. Cancelling it still works.
+
+**Before you upgrade, run this query** (`oc exec db psql -U opencovers opencovers`, with `oc` as in the [hardening guide](hardening.md)). `0` on both lines means there is nothing to repair:
+
+```sql
+SELECT 'n2_active' AS "rule", count(*) FROM table_allocations a JOIN reservations r ON r.id = a.reservation_id
+  WHERE a.active <> (r.status IN ('booked', 'seated'))
+UNION ALL SELECT 'n3_window_venue', count(*) FROM table_allocations a JOIN reservations r ON r.id = a.reservation_id
+  WHERE a.starts_at <> r.starts_at OR a.ends_at <> r.ends_at OR a.venue_id <> r.venue_id;
+```
+
+If a count is above `0`, make those allocations follow their reservation, which is the record the guest and staff see, and run the query again:
+
+```sql
+UPDATE table_allocations a
+  SET active = r.status IN ('booked', 'seated'), venue_id = r.venue_id, starts_at = r.starts_at, ends_at = r.ends_at
+  FROM reservations r
+  WHERE r.id = a.reservation_id
+    AND (a.active <> (r.status IN ('booked', 'seated')) OR a.venue_id <> r.venue_id
+      OR a.starts_at <> r.starts_at OR a.ends_at <> r.ends_at);
+```
+
+If it fails with `table_allocations_no_overlap`, nothing changed: a corrected allocation would hold a table that another booking holds. Move or cancel one of the two bookings in the staff app, then run it again.
+
+**Keep the database at `read committed`,** PostgreSQL's default. If `default_transaction_isolation` is raised to `repeatable read` or `serializable`, on the server, the database or the role, the check cannot see what other transactions committed, so it refuses the write. New bookings, walk-ins, status changes, cancellations, moves and party changes then answer `500`. SQL of your own that writes these columns must run at `read committed` too, and must change the reservation and its allocations in one transaction.
+
 ## Booking widget
 
 Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. Turning it on needs `privacyNoticeUrl`, the `https` address of the venue's own privacy notice ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
