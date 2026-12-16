@@ -63,6 +63,7 @@ function focusReturnTarget(): HTMLElement | null {
 // is too late: StrictMode runs effects a second time, after a field has focused itself.
 function RememberFocus({ into }: { into: React.RefObject<HTMLElement | null> }) {
   const [target] = React.useState(focusReturnTarget)
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   React.useLayoutEffect(() => {
     into.current = target
   }, [into, target])

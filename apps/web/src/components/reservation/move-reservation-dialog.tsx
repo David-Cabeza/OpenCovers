@@ -158,6 +158,7 @@ export function MoveReservationDialog({
 
   const shown = useRef(reservation);
   const askedAgain = useRef(false);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     shown.current = reservation;
     askedAgain.current = false;
@@ -211,6 +212,7 @@ export function MoveReservationDialog({
     (asking && (times.isFetching || (times.isPending && !times.isError))) || (unlisted !== null && explain.isFetching);
   const readFailed = (asking && times.isError) || (unlisted !== null && explain.isError);
   const unoffered = options && slot && !options.free.has(slotKey(slot)) ? slot.time : null;
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (unoffered === null) return;
     setDropped(unoffered);
@@ -248,6 +250,7 @@ export function MoveReservationDialog({
   // The read of the times refused the booking itself: it is no longer `booked`, or no longer there.
   const readError = times.error ?? explain.error;
   const lost = asking && (isApiError(readError, "invalid_transition") || isApiError(readError, "reservation_not_found"));
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!lost || !stored || askedAgain.current) return;
     askedAgain.current = true;
@@ -257,7 +260,8 @@ export function MoveReservationDialog({
   }, [lost]);
 
   // Centred, the buttons under it show too. Again once the times are back, which move everything below them.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (refusal && !loading) alert.current?.scrollIntoView?.({ block: "center" });
   }, [refusal, loading]);
 

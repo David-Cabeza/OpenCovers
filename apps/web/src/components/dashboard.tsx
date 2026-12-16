@@ -42,6 +42,7 @@ export function Dashboard() {
   const venues = data?.venues ?? [];
   const role = venues.find((v) => v.id === venueId)?.role;
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (
       venues.length > 0 &&
@@ -52,12 +53,14 @@ export function Dashboard() {
   }, [venues, venueId, setVenue]);
 
   // A screen the role cannot see (a reader opening `?view=team`) falls back to the agenda once the role is known.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (role) setActive((view) => visibleView(view, role));
   }, [role]);
 
   // The screen is part of the address, so a reload (F5) comes back to it. `?section=` already implies Settings.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     setViewParam(active === "setup" && readSectionParam() ? null : active);
   }, [active]);
 
@@ -75,6 +78,7 @@ export function Dashboard() {
 
   // The tab says which screen and which venue it is, and a screen reader hears it when the page changes.
   const venueName = venues.find((v) => v.id === venueId)?.name;
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     document.title = [viewLabel(active), venueName, "OpenCovers"].filter(Boolean).join(" · ");
     return () => {
@@ -83,7 +87,8 @@ export function Dashboard() {
   }, [active, venueName, t]);
 
   // The section is part of the address only while Settings is open.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (active !== "setup" && readSectionParam()) setSectionParam(null);
   }, [active]);
 

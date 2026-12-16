@@ -12,6 +12,7 @@ export const isAppPath = (pathname: string) => APP_PATHS.includes(pathname.repla
 export function NotFound() {
   const t = useT();
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     document.title = `${t("layout.notFound.title")} · OpenCovers`;
     return () => {

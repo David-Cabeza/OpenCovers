@@ -109,6 +109,7 @@ export function EditReservationDialog({
     dietary.rebase(to.dietary);
   }
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     reset(toValues(reservation));
     resetDietary(reservation?.dietary);

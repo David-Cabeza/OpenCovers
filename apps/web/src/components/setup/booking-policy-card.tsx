@@ -41,6 +41,7 @@ export function BookingPolicyCard({ venueId, role }: { venueId: string; role?: R
   const [errors, setErrors] = useState<FormErrors>({});
   const canEdit = role === undefined || role === "admin";
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (data) {
       setForm(

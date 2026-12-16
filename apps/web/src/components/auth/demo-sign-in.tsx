@@ -22,12 +22,15 @@ export function DemoSignIn({ googleEnabled }: { googleEnabled: boolean }) {
   const sentHeading = useRef<HTMLHeadingElement>(null);
 
   // The form is replaced by the confirmation, so keyboard focus would otherwise drop to the page.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (sentTo) sentHeading.current?.focus();
   }, [sentTo]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (wait <= 0) return;
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     const timer = setTimeout(() => setWait((s) => s - 1), 1000);
     return () => clearTimeout(timer);
   }, [wait]);

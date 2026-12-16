@@ -1,0 +1,20 @@
+language js
+
+or {
+  `setTimeout($args)`,
+  `setInterval($args)`,
+  `requestAnimationFrame($args)`,
+  `requestIdleCallback($args)`,
+  `window.setTimeout($args)`,
+  `window.setInterval($args)`,
+  `window.requestAnimationFrame($args)`,
+  `window.requestIdleCallback($args)`,
+  `globalThis.setTimeout($args)`,
+  `globalThis.setInterval($args)`
+} as $call where {
+  register_diagnostic(
+    span = $call,
+    message = "A timer here is usually a quick fix over a timing problem, and agents copy it. Fix the cause. If a timer is the right tool, put it in a hook under src/hooks or src/lib (ADR-0050).",
+    severity = "error"
+  )
+}

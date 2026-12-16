@@ -46,6 +46,7 @@ export function InviteDialog({
     formState: { isSubmitting },
   } = useForm<InviteValues>({ defaultValues: { role: "read", email: "" } });
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) {
       reset({ role: "read", email: "" });

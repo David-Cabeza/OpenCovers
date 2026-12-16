@@ -16,7 +16,8 @@ function save(file: Blob, name: string) {
   link.download = name;
   link.click();
   // Not at once: some browsers read the address after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /** Takes everything the venue holds away as one file (C137, ADR-0047). Shown to admins, the only ones the engine lets. */

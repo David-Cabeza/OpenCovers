@@ -18,6 +18,7 @@ export function useZoneChoice<T extends { zone: string }>( // i18n-ok
   const zone = zones.length > 1 ? zones.find((z) => z.zone === picked) : undefined;
   // It also leaves the address, so a zone made later under that name is not picked by itself.
   const vanished = !isRefetching && tables !== undefined && picked !== null && !zones.some((z) => z.zone === picked);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (vanished) setZone(null);
   }, [vanished, setZone]);

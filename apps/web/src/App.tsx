@@ -22,6 +22,7 @@ export default function App({ inviteToken = null }: { inviteToken?: string | nul
   // An invitation opens from any path, as it always has.
   const [unknownPath, setUnknownPath] = useState(() => !inviteToken && !isAppPath(window.location.pathname));
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     const onHashChange = () => {
       const next = takeInviteToken();

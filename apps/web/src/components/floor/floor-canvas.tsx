@@ -265,6 +265,7 @@ export function FloorCanvas({
   // The frame of an edit so far, and how wide it was when it opened.
   const [kept, setKept] = useState<{ box: Box; openedWidth: number }>();
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame || typeof ResizeObserver === "undefined") return;
@@ -457,6 +458,7 @@ export function FloorCanvas({
   // Table text is drawn at 11 px, scaled plan or not; the plan geometry does not change.
   const textStyle = { fontSize: TEXT_PX / scale };
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(updateMore, [frameWidth, naturalWidth, scale]);
 
   return (

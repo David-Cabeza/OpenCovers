@@ -9,6 +9,7 @@ import { useLocale } from "./index";
  */
 export function LocaleBoundary({ children }: { children: ReactNode }) {
   const [locale] = useLocale();
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);

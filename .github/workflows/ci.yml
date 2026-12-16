@@ -47,6 +47,8 @@ jobs:
           docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -tA -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes') ORDER BY 1" | tee /dev/stderr | grep -qx 'fsync=off'
       - run: pnpm test:scripts
       - run: pnpm typecheck
+      # ADR-0050: effects, timers and API imports in the browser apps. A new violation or a stale suppression fails.
+      - run: pnpm lint
       # ubuntu-24.04 hosted runners have 4 vCPUs, and the postgres service shares them: TEST_WORKERS files at once, one database each.
       - run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
         env:

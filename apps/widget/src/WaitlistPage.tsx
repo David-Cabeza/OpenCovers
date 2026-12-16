@@ -49,6 +49,7 @@ export function WaitlistPage(props: {
     setPage({ kind: "open", view });
   };
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!api) return;
     let live = true;
@@ -64,6 +65,7 @@ export function WaitlistPage(props: {
     // `show` reads only setters and `fixedLocale`, which never changes.
   }, [api, attempt]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     document.documentElement.lang = locale;
     document.title = "view" in page ? t("waitlist.manage.pageTitle", { venue: page.view.venue.name }) : t("waitlist.manage.title");

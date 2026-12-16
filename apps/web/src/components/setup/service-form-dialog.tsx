@@ -50,6 +50,7 @@ export function ServiceFormDialog({
     formState: { errors, isSubmitting },
   } = useForm<ServiceFormValues>();
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) {
       setDays(initial?.days?.length ? initial.days : ALL_WEEKDAYS);

@@ -51,6 +51,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - Decisions that change architecture, contract or security go in `docs/adr/` (start from `TEMPLATE.md`).
 - A feature that adds a screen or a setting also adds it to the demo template (`apps/api/src/demo/template.ts`), so the hosted demo shows it (ADR-0022).
 - A feature that changes what the product does updates `apps/site/status.json` and then its card and clip on the site, following `apps/site/FEATURES.md`.
+- `pnpm lint` (Biome, ADR-0050) keeps `useEffect`, timers and imports from `apps/api` out of `apps/web` and `apps/widget`, except in `hooks/` and `lib/`. Do not add a `biome-ignore` to get past it; fix the code. The existing `ADR-0050 baseline` comments may only be removed.
 - TypeScript strict, ESM (`"type": "module"`). LF line endings (`.gitattributes`), 2-space indent (`.editorconfig`).
 - Public docs (README, CONTRIBUTING, contract) are in English. The website copy (`apps/site`) is in Spanish, except the English page `/en/` and `llms.txt`.
 

@@ -16,6 +16,7 @@ export function DietaryHiddenBand({ venueId, onService }: { venueId: string | nu
   // When the warning goes, the agenda in memory may have been read without the values, so it is asked for again.
   const queryClient = useQueryClient();
   const hiddenIn = useRef<string | null>(null);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (hidden) hiddenIn.current = venueId;
     else if (data && hiddenIn.current === venueId) {

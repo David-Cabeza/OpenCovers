@@ -31,6 +31,7 @@ export function SwipeRow({ start, end, children }: { start: SwipeAction[]; end: 
   // One row open at a time: a touch anywhere else closes it.
   const row = useRef<HTMLDivElement>(null);
   const open = offset !== 0;
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {

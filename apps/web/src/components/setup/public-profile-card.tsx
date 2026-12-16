@@ -56,6 +56,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
   const [errors, setErrors] = useState<FormErrors>({});
   const [incomplete, setIncomplete] = useState<string[] | null>(null);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (data) {
       setForm(toForm(data));

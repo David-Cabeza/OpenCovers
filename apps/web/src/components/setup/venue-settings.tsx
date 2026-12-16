@@ -98,6 +98,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       data.blockingYears,
     ]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (data) {
       setEnabled(data.enabled);
@@ -117,7 +118,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   }, [stored]);
 
   // A warning speaks of the time as saved, so it goes with the venue it was about.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     setWarnings([]);
     setShortening(null);
   }, [venueId]);

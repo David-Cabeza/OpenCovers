@@ -9,6 +9,7 @@
     "dev": "pnpm --parallel -r dev",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r typecheck",
+    "lint": "biome lint --error-on-warnings",
     "test": "pnpm -r test",
     "bench": "pnpm --filter @opencovers/api bench",
     "db:up": "docker compose up -d db",
@@ -25,6 +26,7 @@
     "demo:cleanup": "pnpm --filter @opencovers/api demo:cleanup"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "knip": "^6.56.0"
   }
 }

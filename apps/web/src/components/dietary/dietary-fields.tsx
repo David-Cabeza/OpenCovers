@@ -102,10 +102,12 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
     .join(" ");
 
   // The button that opened the fields is gone, so focus goes to the first of them.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (asked) first.current?.focus();
   }, [asked]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (consentMissing) tick.current?.focus();
   }, [consentMissing]);

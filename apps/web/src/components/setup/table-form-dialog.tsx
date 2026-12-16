@@ -54,6 +54,7 @@ export function TableFormDialog({
     formState: { errors, isSubmitting },
   } = useForm<TableFormValues>();
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) {
       reset({

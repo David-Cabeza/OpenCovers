@@ -43,6 +43,7 @@ export function AssignTablesDialog({
   const closed = base !== null && !ASSIGNABLE.includes(base.status);
   const tablesTaken = !sameTables(base?.tables, reservation?.tables) && !sameTables(selected, base?.tables);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     setSelected(reservation?.tables ?? []);
   }, [reservation]);

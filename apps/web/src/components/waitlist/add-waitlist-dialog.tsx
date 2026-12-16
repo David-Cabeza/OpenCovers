@@ -41,6 +41,7 @@ export function AddWaitlistDialog({
     formState: { errors, isSubmitting },
   } = useForm<AddWaitlistValues>({ defaultValues: { partySize: 2, name: "", contact: "" } });
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) reset({ partySize: 2, name: "", contact: "" });
   }, [open, reset]);

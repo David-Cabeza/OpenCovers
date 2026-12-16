@@ -54,6 +54,7 @@ export function WalkInDialog({
   const dietary = useDietaryForm();
   const resetDietary = dietary.reset;
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!open) return;
     reset({ partySize: 2, name: "", contact: "", consent: "unknown" });

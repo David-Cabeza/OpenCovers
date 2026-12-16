@@ -136,10 +136,12 @@ export function NewReservationDialog({
     return map;
   }, [agenda, beside, neighbour, date, time]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     setSelected((prev) => (prev?.some((id) => busy.has(id)) ? prev.filter((id) => !busy.has(id)) : prev));
   }, [busy]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) {
       reset({ partySize, name: "", contact: "", commentary: "" });
@@ -151,6 +153,7 @@ export function NewReservationDialog({
 
   // The default can arrive late, with the grid or the day change, and must not replace a time already typed.
   const typedTime = useRef(false);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!open) typedTime.current = false;
     else if (!typedTime.current) setTime(initialTime);
