@@ -55,6 +55,15 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - TypeScript strict, ESM (`"type": "module"`). LF line endings (`.gitattributes`), 2-space indent (`.editorconfig`).
 - Public docs (README, CONTRIBUTING, contract) are in English. The website copy (`apps/site`) is in Spanish, except the English page `/en/` and `llms.txt`.
 
+## How agents work here
+Trust comes from the environment, not from this file: a rule that a check can enforce belongs in a check.
+- Run `pnpm typecheck`, `pnpm lint` and the tests of the package you touched before you say a change is done. A Claude Code hook (`.claude/settings.json`) already lints each edit in `apps/web` and `apps/widget`.
+- Copy the patterns of the code you read, so copy only good ones: do not imitate a file that carries an `ADR-0050 baseline` comment.
+- Do not write comments that restate the code. Write one only for a reason the code cannot show.
+- If you fix the same kind of mistake twice, or the owner corrects you, propose a lint rule, a test or a redesign in the same pull request. Do not only add a line here.
+- Put evidence in the pull request: the commands you ran and their output, not a summary of the diff.
+- Never self-merge or enable auto-merge. Changes to erasure, guest data, venue isolation, auth or migrations always need the owner's review.
+
 ## External services
 - GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against a Postgres service) and the site deploy.
 - GitHub Pages serves `apps/site` at opencovers.dev (`.github/workflows/deploy-site.yml`, runs on every push to `main`). `apps/site/public/CNAME` must stay `opencovers.dev`. The privacy page and the terms carry `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens that the deploy fills from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`); never write the real values in the repository.
