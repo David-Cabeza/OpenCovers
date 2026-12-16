@@ -67,15 +67,18 @@ export function FloorTableCard({
   const anchorEl = useRef<HTMLElement | null>(null);
   const returning = useRef(false);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => () => clearTimeout(timer.current), []);
   // A card whose table was freed under it must not come back when the table is taken again.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (!active) setOpen(false);
   }, [active]);
 
   function schedule(next: boolean, delay: number) {
     clearTimeout(timer.current);
     if (next && dragging.current) return;
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     timer.current = setTimeout(() => setOpen(next), delay);
   }
 

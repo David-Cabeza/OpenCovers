@@ -25,6 +25,7 @@ export function useDragToTable({ label, onDrop }: { label: (id: string) => strin
   const latest = useRef({ label, onDrop });
   latest.current = { label, onDrop };
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     // Once a booking is picked up, the finger moves it and no longer scrolls the page.
     const hold = (e: TouchEvent) => {
@@ -48,6 +49,7 @@ export function useDragToTable({ label, onDrop }: { label: (id: string) => strin
       if (touch) navigator.vibrate?.(15);
       setDragging({ label: latest.current.label(id), x, y, over: tableAt(x, y) });
     };
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     const timer = touch ? setTimeout(() => arm(down.clientX, down.clientY), HOLD_MS) : undefined;
     const move = (e: PointerEvent) => {
       if (e.pointerId !== down.pointerId) return;
@@ -68,6 +70,7 @@ export function useDragToTable({ label, onDrop }: { label: (id: string) => strin
       // Letting go is not also a tap on whatever is under the finger.
       const swallow = (click: Event) => click.stopPropagation();
       window.addEventListener("click", swallow, { capture: true, once: true });
+      // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
       setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 50);
       const table = e.type === "pointerup" ? tableAt(e.clientX, e.clientY) : null;
       if (table) latest.current.onDrop(id, table);

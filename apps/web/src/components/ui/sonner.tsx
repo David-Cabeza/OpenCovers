@@ -24,6 +24,7 @@ toast.error = (message, data) =>
 
 // Marks the page while a toast shows and publishes the height it takes, so a dialog can stay above it (index.css).
 function useToastRoom(region: React.RefObject<HTMLElement | null>) {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     const node = region.current
     if (!node) return

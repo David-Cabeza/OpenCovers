@@ -41,6 +41,7 @@ export function ManagePage(props: {
     setPage({ kind: "open", view, closed: closedByEngine || !isChangeable(view) });
   };
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!api) return;
     let live = true;
@@ -56,6 +57,7 @@ export function ManagePage(props: {
     // `show` reads only setters and `fixedLocale`, which never changes, so it is left out of the dependencies.
   }, [api, attempt]);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     document.documentElement.lang = locale;
     document.title =
@@ -137,6 +139,7 @@ function OpenBooking(props: {
   const [party, setParty] = useState(view.partySize);
   const [note, setNote] = useState(view.commentary);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     setParty(view.partySize);
     setNote(view.commentary);

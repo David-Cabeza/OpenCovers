@@ -7,6 +7,7 @@ import { logoSrc } from "./theme";
  */
 export function Section({ title, focus = false, children }: { title: string; focus?: boolean; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (focus) heading.current?.focus();
   }, [focus, title]);

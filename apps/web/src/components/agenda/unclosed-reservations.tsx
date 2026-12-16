@@ -87,6 +87,7 @@ export function UnclosedReservations({
   // that a second Enter does not mark the next guest.
   const list = useRef<HTMLDivElement>(null);
   const focused = useRef<{ id: string; index: number } | null>(null);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useLayoutEffect(() => {
     const last = focused.current;
     if (!last || !list.current || ids.includes(last.id)) return;

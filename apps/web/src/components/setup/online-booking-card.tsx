@@ -128,7 +128,8 @@ function focusPrivacyUrl() {
 function openAcceptingSwitch() {
   setSectionParam("venue", "push");
   // The switch is on the page once the section has been drawn.
-  setTimeout(() => {
+  // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
+    setTimeout(() => {
     const field = document.getElementById("enabled");
     field?.scrollIntoView?.({ block: "center" });
     field?.focus({ preventScroll: true });
@@ -268,6 +269,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   // Reset the form only when the saved server value changes, so a refetch that returns the same
   // settings does not wipe edits that are not saved yet. The logo is not part of the form, so its upload does not either.
   const savedKey = useRef<string | null>(null);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!data) return;
     const next = JSON.stringify({ ...data, logo: undefined, logoUpload: undefined });

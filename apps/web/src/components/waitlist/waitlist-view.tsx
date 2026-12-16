@@ -70,6 +70,7 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
   const takenHere = useRef(new Set<string>());
   const shown = useRef<{ list: string; ids: string[] }>({ list: "", ids: [] });
   const listKey = `${venueId} ${filterDate}`;
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useLayoutEffect(() => {
     const before = shown.current;
     const ids = entries.map((e) => e.id);
@@ -81,8 +82,10 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
     if (moved.length > 0) setHeld((now) => new Set([...now, ...moved]));
     // `entries` is rebuilt on every render and changes only with `data`.
   }, [listKey, data]);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (held.size === 0) return;
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     const timer = setTimeout(() => setHeld(new Set()), MOVED_HOLD_MS);
     return () => clearTimeout(timer);
   }, [held]);
@@ -103,7 +106,8 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
   };
 
   // A refresh or an action can take away the row the keyboard focus is in.
-  useLayoutEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useLayoutEffect(() => {
     const index = focusLeftAt.current;
     focusLeftAt.current = null;
     if (index !== null) focusRowAt(index);
@@ -308,7 +312,8 @@ function SeatedNotice({
   const record = useRef<HTMLButtonElement>(null);
 
   // The seated row leaves the list, and would take the keyboard focus with it.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     const active = document.activeElement;
     const lost = active === document.body || active === parked.current || active?.closest('[data-slot="waitlist-row"]');
     if (lost) record.current?.focus();
@@ -354,11 +359,13 @@ function WaitlistRow({
   const row = useRef<HTMLLIElement>(null);
   const otherDayId = useId();
   const leave = useRef(onFocusLeft);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useLayoutEffect(() => {
     leave.current = onFocusLeft;
   });
   // A layout cleanup runs while the row is still in the page, so it can tell whether the focus is in it.
-  useLayoutEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useLayoutEffect(() => {
     const node = row.current;
     return () => {
       if (node?.contains(document.activeElement)) leave.current();

@@ -23,10 +23,12 @@ export function ServerBanner() {
     }
   }
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!down) return;
     // A read still waiting for its answer is left to finish: restarting it every time would keep it from ever failing.
-    const timer = setInterval(() => void queryClient.refetchQueries({ type: "active" }, { cancelRefetch: false }), RETRY_MS);
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
+        const timer = setInterval(() => void queryClient.refetchQueries({ type: "active" }, { cancelRefetch: false }), RETRY_MS);
     return () => clearInterval(timer);
   }, [down, queryClient]);
 

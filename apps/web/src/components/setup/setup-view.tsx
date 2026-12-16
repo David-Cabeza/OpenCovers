@@ -73,7 +73,8 @@ function SectionTabs({
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // The bar scrolls sideways on a narrow screen; keep the active tab in view.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     refs.current[active]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [active]);
 

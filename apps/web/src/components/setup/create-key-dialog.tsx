@@ -43,6 +43,7 @@ export function CreateKeyDialog({
     formState: { errors, isSubmitting },
   } = useForm<KeyFormValues>({ defaultValues: { principal: "", role: "write" } });
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) {
       reset({ principal: "", role: "write" });

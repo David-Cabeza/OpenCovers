@@ -26,9 +26,11 @@ export const canEditSetup = (role?: Role): boolean => role === "write" || role =
  * sections a moment after it opens, so it looks a few times (twice a second for up to two seconds) before giving up.
  */
 export function useScrollToSection(section: string | null, done: () => void): void {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (!section) return;
     let tries = 0;
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     const timer = setInterval(() => {
       const el = document.getElementById(`settings-${section}`);
       if (el || ++tries >= 20) {

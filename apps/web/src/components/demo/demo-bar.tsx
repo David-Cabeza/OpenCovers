@@ -151,6 +151,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   // Empty until the venue's day is known, and the buttons that open a day wait for it.
   const tonight = useVenueClock(venueId)?.tonight ?? "";
   const [, setDay] = useDayParam(tonight);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     setTicked(readTicked(venueId));
     setFolded(readFolded(venueId));
@@ -172,6 +173,7 @@ function Checklist({ venueId, lead, switcher }: { venueId: string; lead: React.R
   // arrives that this tab had not seen, and when the visitor asks for the agenda.
   const queryClient = useQueryClient();
   const seen = useRef<number | null>(null);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (data === undefined) return;
     if (seen.current !== null && widget.length > seen.current) {

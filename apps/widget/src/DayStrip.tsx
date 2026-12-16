@@ -49,7 +49,8 @@ export function DayStrip(props: {
 
   // Keeps the selected chip in view by moving the strip itself, never the page: scrollIntoView would also scroll
   // the host page when the widget is framed.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+      useEffect(() => {
     const box = scroller.current;
     const chip = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!box || !chip) return;

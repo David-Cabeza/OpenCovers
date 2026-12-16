@@ -34,6 +34,7 @@ export function ZonePlan({ tables, items, ...handlers }: { tables: CanvasTable[]
   // An added element is brought on screen, which on a narrow one may be scrolled elsewhere.
   const ref = useRef<HTMLDivElement>(null);
   const known = useRef(seen.mine);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     const fresh = [...seen.mine].find((id) => !known.current.has(id));
     known.current = seen.mine;

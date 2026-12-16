@@ -23,7 +23,8 @@ export function ConflictNotice({
   const t = useT();
   const alert = useRef<HTMLParagraphElement>(null);
   // What the refusal adds above can push it off a short screen. Centred, the buttons under it show too.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (conflict) alert.current?.scrollIntoView?.({ block: "center" });
   }, [conflict]);
   if (!conflict) return null;

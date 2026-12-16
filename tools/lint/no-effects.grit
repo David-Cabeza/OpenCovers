@@ -1,0 +1,14 @@
+language js
+
+or {
+  `useEffect($args)`,
+  `useLayoutEffect($args)`,
+  `React.useEffect($args)`,
+  `React.useLayoutEffect($args)`
+} as $call where {
+  register_diagnostic(
+    span = $call,
+    message = "useEffect is only for synchronizing with something outside React, and it is easy to misuse. Derive the value while rendering, handle it in the event handler, or use TanStack Query. If it is really needed, put it in a hook under src/hooks or src/lib (ADR-0050).",
+    severity = "error"
+  )
+}

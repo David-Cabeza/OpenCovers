@@ -14,10 +14,13 @@ export function ServerUnreachable({ onRetry }: { onRetry: () => void }) {
   function retry() {
     setTrying(true);
     onRetry();
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     setTimeout(() => setTrying(false), 1500);
   }
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
+    // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
     const timer = setInterval(onRetry, RETRY_MS);
     return () => clearInterval(timer);
   }, [onRetry]);

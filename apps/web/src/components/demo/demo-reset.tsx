@@ -23,6 +23,7 @@ export function DemoReset({ venueId }: { venueId: string }) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const failureRef = useRef<HTMLParagraphElement>(null);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has(ARRIVED)) return;
@@ -32,7 +33,8 @@ export function DemoReset({ venueId }: { venueId: string }) {
   }, []);
 
   // The buttons were disabled while it ran, which drops the focus, so it goes to what there is to read.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+    useEffect(() => {
     if (failure) failureRef.current?.focus();
   }, [failure]);
 

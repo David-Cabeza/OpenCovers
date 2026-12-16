@@ -46,6 +46,7 @@ export function App({ api, t, locale }: { api: PublicApi; t: Translate; locale: 
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     let live = true;
     void api.config().then((result) => {
@@ -183,7 +184,8 @@ function BookingForm(props: {
 
   // The strip and the first date. A guest who already picked a date keeps it, and so does a changed party while
   // that date can still be picked.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+      useEffect(() => {
     if (party === "more" || stripFailed.current) {
       if (starting) {
         setDate((current) => current || today);
@@ -220,7 +222,8 @@ function BookingForm(props: {
 
   // Runs again on every return to the times step, so slots that went stale while the guest filled in the
   // details (taken, or inside the lead time by now) are never listed again.
-  useEffect(() => {
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+      useEffect(() => {
     if (step !== "choose") return;
     if (!date && starting) return setTimes({ kind: "loading" });
     if (!date || party === "more") return setTimes({ kind: "pick-date" });

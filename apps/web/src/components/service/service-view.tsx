@@ -131,6 +131,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const planBox = useRef<HTMLDivElement>(null);
   const [planHeight, setPlanHeight] = useState<number>();
   const planReady = Boolean(floor.data);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     const measure = () => {
       const top = planBox.current?.getBoundingClientRect().top;

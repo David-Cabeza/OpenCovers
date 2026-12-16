@@ -68,6 +68,7 @@ export function createTicketSource(deps: {
   sleep?: (ms: number) => Promise<void>;
 }) {
   const now = deps.now ?? Date.now;
+  // biome-ignore lint/plugin/no-timers: ADR-0050 baseline: rework this and delete the comment
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   let next: { receivedAt: number; ticket: Promise<Ticket> } | null = null;
 
