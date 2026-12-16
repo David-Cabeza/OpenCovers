@@ -455,10 +455,36 @@ export async function erase(
   if (!venue || (!guestId && !principal)) {
     return { erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null };
   }
+  for (;;) {
+    try {
+      return await eraseOnce(db, venue, venueId, guestId, principal, actor, origin);
+    } catch (error) {
+      if (!(error instanceof LateReservationHeld)) throw error;
+    }
+  }
+}
+
+/**
+ * The second pass found a reservation it had not locked, and another writer holds it. Erasure holds guest rows by then
+ * and that writer may be waiting for them (a merge is), so the attempt rolls back whole and the next one locks the
+ * reservation before any guest.
+ */
+class LateReservationHeld extends Error {}
+
+function eraseOnce(
+  db: Db,
+  venue: typeof venues.$inferSelect,
+  venueId: string,
+  guestId: string | undefined,
+  principal: string | undefined,
+  actor: string,
+  origin: Origin | null,
+): Promise<ErasureResult> {
   return db.transaction(async (tx) => {
     // Lock order, shared with the other writers: reservation rows (by id), then their links, then the waitlist
     // entry, then the guests, a merged guest before its root (lockChains). A first pass reads without locks to learn
     // what to lock; the second pass repeats the reads under the guest locks and so also sees what committed in between.
+    // It never waits for a reservation it finds then (LateReservationHeld).
     const first = await resolveTargets(tx, venue, venueId, guestId, principal, false);
     await lockReservations(tx, venueId, first.matches.map((m) => m.id));
     await deleteLinks(tx, venueId, first.matches.map((m) => m.id));
@@ -536,7 +562,8 @@ type Matched = { id: string; version: number; guestId: string | null };
 
 /**
  * Who and what an erasure covers. With `lock` the guests and the matched reservations are row-locked
- * (reservations in id order); without it the reads take no lock, to learn what the locks must cover.
+ * (reservations in id order), and a reservation another transaction holds throws LateReservationHeld; without it the
+ * reads take no lock, to learn what the locks must cover.
  */
 async function resolveTargets(
   tx: DbTx,
@@ -590,8 +617,12 @@ async function resolveTargets(
     .where(and(eq(reservations.venueId, venueId), eq(reservations.erased, false), owned))
     .orderBy(reservations.id)
     .$dynamic();
-  if (lock) matchQuery = matchQuery.for("update");
-  const matches: Matched[] = owned ? await matchQuery : [];
+  if (lock) matchQuery = matchQuery.for("update", { noWait: true });
+  const matches: Matched[] = owned
+    ? await matchQuery.catch((error: unknown) => {
+        throw isLockFailure(error) ? new LateReservationHeld() : error;
+      })
+    : [];
   return { contact, contactKey, byGuest, matches };
 }
 
