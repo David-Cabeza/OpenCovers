@@ -8,6 +8,13 @@ type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 type StoredKey = typeof idempotencyKeys.$inferSelect;
 
+/**
+ * Public keys live apart from staff keys, so a public request can replay only a public request. A staff write whose key
+ * starts with this prefix is refused, so the namespace holds only guest writes.
+ */
+export const PUBLIC_KEY_PREFIX = "public:";
+export const storedKey = (key: string) => `${PUBLIC_KEY_PREFIX}${key.toLowerCase()}`;
+
 // The lock lasts until commit, so a duplicate sent while the first request runs waits and then replays it.
 export async function claimKey(tx: DbTx, venueId: string, key: string): Promise<StoredKey | undefined> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`idempotency:${venueId}:${key}`}, 0))`);

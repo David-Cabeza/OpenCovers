@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { reservations, services, venueOnlineBooking, venues } from "../db/schema";
 import { isCommentary } from "./commentary";
-import { normalizeContact, venueCountry } from "./contact";
-import { findKey } from "./idempotency";
+import { normalizeContact, publicAddress, venueCountry } from "./contact";
+import { findKey, storedKey } from "./idempotency";
 import { effectiveLogoUrl, guestLogo } from "./logo";
 import { effectivePublicZones, getOnlineBooking, LOCALE_CODES, type OnlineBooking, type Theme } from "./online-booking";
 import { isSolution, parseChallenge, type FormChallenge } from "./public-challenge";
@@ -109,14 +109,6 @@ export function rulesOf(settings: PublicVenue["settings"]): OnlineRules {
   };
 }
 
-/** The public profile's address as one line (C64), or null while the profile is off or holds no street. */
-export function publicAddress(venue: VenueRow): string | null {
-  const street = venue.publicStreet?.trim();
-  if (!venue.publicProfileEnabled || !street) return null;
-  const city = [venue.publicPostalCode?.trim(), venue.publicLocality?.trim()].filter(Boolean).join(" ");
-  return city ? `${street}, ${city}` : street;
-}
-
 /** `theme.logoUrl` holds the effective logo (C121), so the widget shows an upload with no change of its own. */
 export async function venueView(db: Db, { venue, settings }: PublicVenue) {
   const { logoUrl: _stored, ...theme } = settings.theme;
@@ -177,12 +169,6 @@ export function isPublicIdempotencyKey(value: string | undefined): value is stri
   return value !== undefined && UUID.test(value);
 }
 
-/**
- * Public keys live apart from staff keys, so a public request can replay only a public request. A staff write whose key
- * starts with this prefix is refused, so the namespace holds only guest writes.
- */
-export const PUBLIC_KEY_PREFIX = "public:";
-export const storedKey = (key: string) => `${PUBLIC_KEY_PREFIX}${key.toLowerCase()}`;
 
 export const isDate = isCalendarDate;
 

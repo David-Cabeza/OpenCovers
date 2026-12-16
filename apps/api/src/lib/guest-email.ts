@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { venueOnlineBooking, venues } from "../db/schema";
 import { mailIdentity } from "../demo/limits";
 import { resolveSender } from "./mailer";
-import { publicAddress } from "./public-booking";
+import { publicAddress } from "./contact";
 import type { Db } from "./venue";
 
 // Guest email on by default once the venue has confirmed (ADR-0041, C115). Every reader of the switch asks here: the

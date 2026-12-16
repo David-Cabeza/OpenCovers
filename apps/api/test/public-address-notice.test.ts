@@ -7,7 +7,7 @@ import { services, venueOnlineBooking, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
-import { publicAddress } from "../src/lib/public-booking";
+import { publicAddress } from "../src/lib/contact";
 
 // C64: the public address and the privacy notice URL.
 

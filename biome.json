@@ -3,7 +3,13 @@
   "root": true,
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx", "apps/widget/src/**/*.ts", "apps/widget/src/**/*.tsx"]
+    "includes": [
+      "apps/web/src/**/*.ts",
+      "apps/web/src/**/*.tsx",
+      "apps/widget/src/**/*.ts",
+      "apps/widget/src/**/*.tsx",
+      "apps/api/src/**/*.ts"
+    ]
   },
   "formatter": { "enabled": false },
   "assist": { "enabled": false },
@@ -11,6 +17,9 @@
     "enabled": true,
     "rules": {
       "preset": "none",
+      "suspicious": {
+        "noImportCycles": "error"
+      },
       "style": {
         "noRestrictedImports": {
           "level": "error",

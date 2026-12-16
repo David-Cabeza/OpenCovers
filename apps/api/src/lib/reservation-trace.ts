@@ -4,7 +4,7 @@ import * as schema from "../db/schema";
 import { events, idempotencyKeys, reservations, user, venueMemberships } from "../db/schema";
 import { changedFields, type PlacementChange } from "./events";
 import type { EventChannel } from "./origin";
-import { PUBLIC_KEY_PREFIX } from "./public-booking";
+import { PUBLIC_KEY_PREFIX } from "./idempotency";
 
 type Db = NodePgDatabase<typeof schema>;
 
