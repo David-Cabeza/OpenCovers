@@ -1,6 +1,6 @@
 # ADR-0051: No import cycles in the API
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Deciders: David Cabeza (owner)
 
