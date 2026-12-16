@@ -5,7 +5,7 @@
 import { accentFor, type EmailAccent } from "./email-layout";
 import { effectiveLogoUrl, type VenueLogo } from "./logo";
 import type { Theme } from "./online-booking";
-import { publicAddress } from "./public-booking";
+import { publicAddress } from "./contact";
 
 export interface EmailVenue {
   name: string;
@@ -67,7 +67,7 @@ export function emailVenue(row: VenueRow, theme: Theme = {}, controller?: EmailC
  * with none leaves block 1 of C116 out.
  */
 export function emailController(
-  venue: Parameters<typeof publicAddress>[0],
+  venue: Parameters<typeof publicAddress>[0] & { publicPhone: string | null },
   settings: Partial<EmailController> | null | undefined,
 ): EmailController {
   return {

@@ -74,3 +74,19 @@ export function venueCountry(venue: {
 }): CountryCode | null {
   return toCountryCode(venue.phoneCountry ?? ZONE_COUNTRIES[venue.timezone]);
 }
+
+/** The venue columns the public address reads, so this module needs no database types. */
+type PublicAddressFields = {
+  publicProfileEnabled: boolean;
+  publicStreet: string | null;
+  publicPostalCode: string | null;
+  publicLocality: string | null;
+};
+
+/** The public profile's address as one line (C64), or null while the profile is off or holds no street. */
+export function publicAddress(venue: PublicAddressFields): string | null {
+  const street = venue.publicStreet?.trim();
+  if (!venue.publicProfileEnabled || !street) return null;
+  const city = [venue.publicPostalCode?.trim(), venue.publicLocality?.trim()].filter(Boolean).join(" ");
+  return city ? `${street}, ${city}` : street;
+}
