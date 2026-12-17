@@ -1,6 +1,6 @@
 # ADR-0052: The schema imports nothing from lib
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Deciders: David Cabeza (owner)
 
