@@ -37,6 +37,26 @@
   },
   "overrides": [
     {
+      "includes": ["apps/api/src/db/schema.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/lib/**", "**/demo/**"],
+                    "message": "The schema is the lowest layer: it imports nothing from lib or demo. Put the shape of a column in db/stored-types.ts (ADR-0052)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "apps/web/src/**/*.ts",
         "apps/web/src/**/*.tsx",

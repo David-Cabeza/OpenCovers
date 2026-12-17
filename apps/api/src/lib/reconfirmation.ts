@@ -1,6 +1,5 @@
-export const RECONFIRMATIONS = ["none", "requested", "confirmed", "declined", "no_answer"] as const;
-
-export type Reconfirmation = (typeof RECONFIRMATIONS)[number];
+import { RECONFIRMATIONS, type Reconfirmation } from "../db/stored-types";
+export { RECONFIRMATIONS, type Reconfirmation };
 
 export function isReconfirmation(value: unknown): value is Reconfirmation {
   return typeof value === "string" && (RECONFIRMATIONS as readonly string[]).includes(value);

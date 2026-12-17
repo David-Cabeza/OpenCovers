@@ -9,24 +9,8 @@ type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** The fields of `changed`, in the order an event lists them (C91). */
 const PLACEMENT_FIELDS = ["date", "time", "service", "partySize", "zone", "tables"] as const;
 
-/** Where a booking was, as a read showed it. Never a guest value: an erasure leaves the history in place. */
-export interface Placement {
-  date: string;
-  time: string;
-  service: string;
-  partySize: number;
-  zone: string;
-  tables: string[];
-}
-
-/**
- * The placement before and after a `modified` write, stored on its event also when they are equal, so that "nothing
- * moved" and an event from before this history (null) read differently.
- */
-export interface PlacementChange {
-  from: Placement;
-  to: Placement;
-}
+import type { Placement, PlacementChange } from "../db/stored-types";
+export type { Placement, PlacementChange };
 
 export function changedFields({ from, to }: PlacementChange) {
   return PLACEMENT_FIELDS.filter((field) => JSON.stringify(from[field]) !== JSON.stringify(to[field]));

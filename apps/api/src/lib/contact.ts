@@ -5,10 +5,9 @@ import {
   type CountryCode,
 } from "libphonenumber-js";
 import { ZONE_COUNTRIES } from "./zone-countries";
+import type { ContactKey } from "../db/stored-types";
+export type { ContactKey };
 
-export type ContactKey =
-  | { kind: "email"; value: string }
-  | { kind: "phone"; value: string };
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 

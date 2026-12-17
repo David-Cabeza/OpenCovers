@@ -1,9 +1,7 @@
 import { isCalendarDate } from "./time";
+import type { DateRange } from "../db/stored-types";
+export type { DateRange };
 
-export interface DateRange {
-  from: string;
-  to: string;
-}
 
 export const MAX_ADVANCE_DAYS_MAX = 1000;
 export const MAX_ACTIVE_PER_GUEST_MAX = 100;

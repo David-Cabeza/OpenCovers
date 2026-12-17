@@ -1,7 +1,5 @@
-export interface TurnTime {
-  upTo: number;
-  minutes: number;
-}
+import type { TurnTime } from "../db/stored-types";
+export type { TurnTime };
 
 export const DEFAULT_DURATION_MINUTES = 120;
 export const TURN_MINUTES_MIN = 15;
