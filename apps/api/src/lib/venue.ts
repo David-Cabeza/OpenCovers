@@ -467,17 +467,17 @@ export async function erase(
     try {
       return await eraseOnce(db, venue, venueId, guestId, principal, actor, origin);
     } catch (error) {
-      if (!(error instanceof LateReservationHeld)) throw error;
+      if (!(error instanceof LateRowHeld)) throw error;
     }
   }
 }
 
 /**
- * The second pass found a reservation it had not locked, and another writer holds it. Erasure holds guest rows by then
- * and that writer may be waiting for them (a merge is), so the attempt rolls back whole and the next one locks the
- * reservation before any guest.
+ * The second pass found a reservation or a waitlist entry it had not locked, and another writer holds it. Erasure holds
+ * guest rows by then and that writer may be waiting for them (a merge is, so is a seat), so the attempt rolls back whole
+ * and the next one locks the row before any guest.
  */
-class LateReservationHeld extends Error {}
+class LateRowHeld extends Error {}
 
 function eraseOnce(
   db: Db,
@@ -492,7 +492,7 @@ function eraseOnce(
     // Lock order, shared with the other writers: reservation rows (by id), then their links, then the waitlist
     // entry, then the guests, a merged guest before its root (lockChains). A first pass reads without locks to learn
     // what to lock; the second pass repeats the reads under the guest locks and so also sees what committed in between.
-    // It never waits for a reservation it finds then (LateReservationHeld).
+    // It never waits for a reservation or an entry it finds then (LateRowHeld).
     const first = await resolveTargets(tx, venue, venueId, guestId, principal, false);
     await lockReservations(tx, venueId, first.matches.map((m) => m.id));
     await deleteLinks(tx, venueId, first.matches.map((m) => m.id));
@@ -546,7 +546,7 @@ function eraseOnce(
       ? await deleteWaitlist(tx, venue, contact, [
           ...byGuest.flatMap((g) => [g.email, g.phone]),
           contactKey?.value ?? null,
-        ])
+        ], true)
       : { count: 0, blockedUntil: null };
     const blocklistEntriesKept = await countBlocklistEntries(tx, venueId, [
       ...targets.flatMap(guestContactKeys),
@@ -570,7 +570,7 @@ type Matched = { id: string; version: number; guestId: string | null };
 
 /**
  * Who and what an erasure covers. With `lock` the guests and the matched reservations are row-locked
- * (reservations in id order), and a reservation another transaction holds throws LateReservationHeld; without it the
+ * (reservations in id order), and a reservation another transaction holds throws LateRowHeld; without it the
  * reads take no lock, to learn what the locks must cover.
  */
 async function resolveTargets(
@@ -628,7 +628,7 @@ async function resolveTargets(
   if (lock) matchQuery = matchQuery.for("update", { noWait: true });
   const matches: Matched[] = owned
     ? await matchQuery.catch((error: unknown) => {
-        throw isLockFailure(error) ? new LateReservationHeld() : error;
+        throw isLockFailure(error) ? new LateRowHeld() : error;
       })
     : [];
   return { contact, contactKey, byGuest, matches };
@@ -770,6 +770,7 @@ async function deleteWaitlist(
   venue: typeof venues.$inferSelect,
   contact: string | null,
   keys: (string | null)[],
+  late = false,
 ): Promise<{ count: number; blockedUntil: Date | null }> {
   const wanted = new Set(keys.filter((k): k is string => k !== null));
   const country = venueCountry(venue);
@@ -781,13 +782,17 @@ async function deleteWaitlist(
     .filter((r) => r.guestContact === contact || wanted.has(normalizeContact(r.guestContact, country)?.value ?? ""))
     .map((r) => r.id);
   if (ids.length === 0) return { count: 0, blockedUntil: null };
-  // Lock the entries before deleting them, the order a seat or a cancel of an entry takes.
+  // Lock the entries before deleting them, the order a seat or a cancel of an entry takes. A late pass holds guests
+  // already, so it never waits for an entry (LateRowHeld).
   const locked = await tx
     .select(SEALED_WAITLIST)
     .from(waitlist)
     .where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)))
     .orderBy(waitlist.id)
-    .for("update");
+    .for("update", late ? { noWait: true } : undefined)
+    .catch((error: unknown) => {
+      throw late && isLockFailure(error) ? new LateRowHeld() : error;
+    });
   const blockedUntil = await sealWaitlist(tx, venue.id, locked, "erasure");
   await tx.delete(waitlist).where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)));
   return { count: ids.length, blockedUntil };

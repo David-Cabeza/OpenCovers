@@ -352,3 +352,44 @@ describe("erasure with a booking made between its two passes", () => {
     expect((await db.select().from(guests).where(eq(guests.venueId, venueId))).map((g) => g.id)).toEqual([into]);
   });
 });
+
+describe("erasure with a waitlist entry added between its two passes", () => {
+  it("settles against a seat that holds the entry and wants the guest, and erases both entries", async () => {
+    // A seat locks the entry, then the guest rows its walk-in touches. Erasure holds the guest when its second pass
+    // reaches an entry added since the first, so waiting for that entry closes a cycle.
+    const venueId = "lock-late-entry";
+    const first = await seedBooking(venueId);
+    const run = await erasureBetweenPasses(venueId, first, CONTACT);
+    const added = await addWaitlist(db, venueId, { partySize: 2, guestName: "Eva", guestContact: CONTACT });
+    if (!added.ok) throw new Error("waitlist add failed");
+
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: (pid: number) => void;
+    const locked = new Promise<number>((r) => (held = r));
+    const seating = db.transaction(async (t) => {
+      await t.select({ id: waitlist.id }).from(waitlist).where(eq(waitlist.id, added.id)).for("update");
+      held(Number((await t.execute(sql`select pg_backend_pid() as pid`)).rows[0].pid));
+      await gate;
+      await t.select({ id: guests.id }).from(guests).where(eq(guests.venueId, venueId)).for("update");
+    });
+    seating.catch(() => {});
+    const pid = await locked;
+    await run.resume();
+    await until(async () => {
+      const r = await db.execute(sql`select count(*)::int as n from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`);
+      return Number((r.rows[0] as { n: number }).n) > 0;
+    });
+    release();
+
+    const [erased] = await settled(run.erasing, seating);
+    expect(erased).toMatchObject({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 2 });
+    const left = await leftovers(venueId, first);
+    expect(left.waiting).toEqual([]);
+    expect(left.guests).toEqual([]);
+    const sealed = await db.select().from(blockedData).where(eq(blockedData.venueId, venueId));
+    expect(sealed.filter((r) => r.subjectKind === "waitlist").map((r) => r.subjectId).sort()).toEqual(
+      [run.entry, added.id].sort(),
+    );
+  });
+});
