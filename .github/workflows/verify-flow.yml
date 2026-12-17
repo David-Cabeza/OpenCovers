@@ -1,0 +1,82 @@
+name: verify-flow
+
+# Runs the flows of docs/feature-map.md that name `scripts/verify-flow.mjs` against a real API and a real PostgreSQL,
+# and keeps the output in the job summary, so a reviewer reads what ran instead of what the author says ran.
+# It runs only when something the flows depend on changes, to spare runner minutes.
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "docs/contract/**"
+      - "scripts/verify-flow.mjs"
+      - ".github/workflows/verify-flow.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "docs/contract/**"
+      - "scripts/verify-flow.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-flow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/verify
+      PORT: 3055
+      OPENCOVERS_BASE_URL: http://localhost:3055
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter @opencovers/api...
+      - run: pnpm --filter @opencovers/api db:migrate
+      - name: Seed two throwaway venues
+        run: |
+          pnpm --filter @opencovers/api verify:seed | grep '^VERIFY_' > "$RUNNER_TEMP/verify.env"
+          # The keys belong to this throwaway database. They are masked anyway, so no log line can show one.
+          for k in $(grep KEY "$RUNNER_TEMP/verify.env" | cut -d= -f2); do echo "::add-mask::$k"; done
+          cat "$RUNNER_TEMP/verify.env" >> "$GITHUB_ENV"
+      - name: Start the API
+        run: |
+          nohup pnpm --filter @opencovers/api start > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null "$OPENCOVERS_BASE_URL/v1/venues" && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+      - name: Run the flows
+        run: |
+          set +e
+          node scripts/verify-flow.mjs > "$RUNNER_TEMP/flows.txt" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/flows.txt"
+          { echo '### verify-flow'; echo '```'; cat "$RUNNER_TEMP/flows.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: API log on failure
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/api.log"
