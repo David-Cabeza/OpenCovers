@@ -11,7 +11,7 @@
 //   - the order among the locks one single statement takes, and among locks of one class;
 //   - a wait that leaves no lock behind: on a unique index or an exclusion constraint behind a row another transaction
 //     has inserted and not committed;
-//   - a row the transaction itself inserted;
+//   - a row the transaction itself inserted (a venue it created is dropped from what it holds, on purpose);
 //   - what a deferred trigger locks at COMMIT (table_allocations_follow_reservation, migration 0069);
 //   - a statement outside an explicit transaction;
 //   - the rest of a transaction after its own schema change, or after one of another session got in the way;
@@ -19,7 +19,7 @@
 //     the transaction is read;
 //   - any path no test runs. This is a check of observed transactions, not a proof about the code.
 import pg from "pg";
-import { judge, nameOf, type Lock, type LockClass, type LockMode, type Problem } from "./lock-order";
+import { ACCEPTED, judge, nameOf, type Lock, type LockClass, type LockMode, type Problem } from "./lock-order";
 
 // Schema of the observer's own objects, apart from the engine's.
 const SCHEMA = "test_lock_order";
@@ -231,12 +231,20 @@ function instrument(client: PooledClient, observer: Observer, report: (line: str
           return result;
         }
         const now = locksOf(snapshot);
-        const shared = (lock: Lock) => !(lock.cls.startsWith("advisory:") && lock.id.split(":").some((part) => current.created.has(part)));
+        // A venue row this transaction inserted is held by it alone: nothing can wait on it.
+        const shared = (lock: Lock) =>
+          !(lock.cls.startsWith("advisory:") && lock.id.split(":").some((part) => current.created.has(part))) &&
+          !(lock.cls === "row:venues" && current.created.has(lock.id));
         const held = [...current.held.values()].filter(shared);
         const acquired = [...now].filter(([key, lock]) => current.held.get(key)?.mode !== lock.mode).map(([, lock]) => lock);
         current.xids = [...new Set(snapshot.xids)];
         current.held = now;
-        for (const problem of judge(held, acquired.filter(shared), NO_WAIT.test(text))) report(describe(problem, text, framesOf(at)));
+        const frames = framesOf(at);
+        const accepted = (problem: Problem) =>
+          ACCEPTED.some(
+            (a) => a.rule === problem.rule && a.acquired === nameOf(problem.acquired) && a.held === (problem.held && nameOf(problem.held)) && frames.some((f) => a.frame.test(f)),
+          );
+        for (const problem of judge(held, acquired.filter(shared), NO_WAIT.test(text))) if (!accepted(problem)) report(describe(problem, text, frames));
       } catch (error) {
         report(`lock observer failed: ${String(error)} | ${text.slice(0, 120)}`);
       }

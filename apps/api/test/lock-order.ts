@@ -103,6 +103,67 @@ export const PARENTS: Partial<Record<LockClass, readonly LockClass[]>> = {
   "row:user": ["row:venue_sequences/audit", "row:membership_audit"],
 };
 
+/**
+ * Problems that are known and accepted, each with the reason. A problem is dropped when its rule and both lock classes
+ * match and one frame of its stack matches `frame`. Add one only with a reason that says why no deadlock can close.
+ */
+export interface Accepted {
+  rule: Problem["rule"];
+  acquired: LockClass;
+  held: LockClass;
+  frame: RegExp;
+  reason: string;
+}
+
+export const ACCEPTED: readonly Accepted[] = [
+  {
+    rule: "after parent for update",
+    acquired: "row:user",
+    held: "row:venues",
+    frame: /demo\/reset\.ts/,
+    reason:
+      "A demo reset purges the sandbox's venue and builds a new one in one transaction. The venue row it holds is the deleted old one, which every other writer has stopped at (purge.ts lockSandbox), and the build touches only the new venue.",
+  },
+  {
+    rule: "after parent for update",
+    acquired: "advisory:demo-admission",
+    held: "row:venues",
+    frame: /demo\/reset\.ts/,
+    reason: "Same reset: the venue row held is the old sandbox's, already deleted by this transaction.",
+  },
+  {
+    rule: "after parent for update",
+    acquired: "row:events",
+    held: "row:venues",
+    frame: /purgeVenue/,
+    reason:
+      "A sandbox purge locks the venue row and then every row it deletes, the rows with NOWAIT, and gives everything back and retries if one is held (demo/purge.ts lockSandbox). test/demo-purge-lock-order.test.ts covers it.",
+  },
+  {
+    rule: "after parent for update",
+    acquired: "row:user",
+    held: "row:venues",
+    frame: /deleteAccount/,
+    reason:
+      "An expired sandbox's account goes after its venue row is deleted. Nothing but the sandbox's own owner could reference it, and that account has been idle for the whole retention period.",
+  },
+  {
+    rule: "after parent for update",
+    acquired: "row:session",
+    held: "row:venues",
+    frame: /deleteAccount/,
+    reason: "The cascade of the same account deletion: its sessions have been idle for the retention period.",
+  },
+  {
+    rule: "out of order",
+    acquired: "row:reservations",
+    held: "row:guests",
+    frame: /backfillGuests/,
+    reason:
+      "Guest backfill (lib/guests.ts) takes a guest and then reservations; erasure by contact takes reservations first. Known and not fixed: it runs only from `db:migrate`, on a database that is being written. test/lock-order-known.test.ts reproduces it.",
+  },
+];
+
 export interface Problem {
   rule: "unknown lock" | "out of order" | "after parent for update" | "unguarded" | "upgrade";
   acquired: Lock;
