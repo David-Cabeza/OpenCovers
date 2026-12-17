@@ -1,1 +1,52 @@
+# The last matching pattern wins. Every path below needs the owner's review (CLAUDE.md, "How agents work here").
 * @David-Cabeza
+
+# Erasure, guest data, retention and the blocked store (ADR-0045)
+/apps/api/src/lib/blocking.ts @David-Cabeza
+/apps/api/src/lib/blocked-export.ts @David-Cabeza
+/apps/api/src/lib/blocklist.ts @David-Cabeza
+/apps/api/src/lib/retention.ts @David-Cabeza
+/apps/api/src/lib/guests.ts @David-Cabeza
+/apps/api/src/lib/consent.ts @David-Cabeza
+/apps/api/src/lib/self-service.ts @David-Cabeza
+/apps/api/src/db/blocked-export.ts @David-Cabeza
+/apps/api/src/db/venue-export.ts @David-Cabeza
+
+# Venue isolation, authentication, keys and memberships
+/apps/api/src/lib/venue.ts @David-Cabeza
+/apps/api/src/lib/auth.ts @David-Cabeza
+/apps/api/src/lib/api-keys.ts @David-Cabeza
+/apps/api/src/lib/members.ts @David-Cabeza
+/apps/api/src/lib/memberships.ts @David-Cabeza
+/apps/api/src/lib/membership-audit.ts @David-Cabeza
+/apps/api/src/lib/invitations.ts @David-Cabeza
+/apps/api/src/lib/startup-secrets.ts @David-Cabeza
+
+# Schema and migrations
+/apps/api/migrations/ @David-Cabeza
+/apps/api/src/db/schema.ts @David-Cabeza
+/apps/api/src/db/migrate.ts @David-Cabeza
+/apps/api/src/db/run-migrate.ts @David-Cabeza
+/apps/api/drizzle.config.ts @David-Cabeza
+
+# Contract and decisions
+/docs/contract/ @David-Cabeza
+/docs/adr/ @David-Cabeza
+/docs/collaboration-security.md @David-Cabeza
+
+# CI, deploys and production
+/.github/ @David-Cabeza
+/compose.prod.yaml @David-Cabeza
+/compose.tunnel.yaml @David-Cabeza
+/compose.tunnel.Caddyfile @David-Cabeza
+/scripts/backup.sh @David-Cabeza
+/scripts/restore.sh @David-Cabeza
+/scripts/update.sh @David-Cabeza
+
+# What tells agents how to behave, and what runs on their edits
+/CLAUDE.md @David-Cabeza
+/AGENTS.md @David-Cabeza
+/.claude/ @David-Cabeza
+/.cursor/ @David-Cabeza
+/tools/ @David-Cabeza
+/biome.json @David-Cabeza
