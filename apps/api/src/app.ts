@@ -311,7 +311,10 @@ app.options("/v1/venues/:venueId/public.jsonld", (c) =>
 );
 
 app.get("/v1/venues/:venueId/public.jsonld", async (c) => {
-  const doc = await getJsonLd(db, c.req.param("venueId"));
+  // PostgreSQL cannot hold a NUL byte, so an id carrying one (`%00`) names no venue. This route sits above the venue
+  // middleware, which answers 404 for it everywhere else.
+  const venueId = c.req.param("venueId");
+  const doc = venueId.includes("\0") ? null : await getJsonLd(db, venueId);
   if (!doc) {
     return c.body(NOT_FOUND_BODY, 404, {
       "Content-Type": "application/json",
