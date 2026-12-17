@@ -1,8 +1,22 @@
+import { createHash, createPrivateKey } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { events, guests, reservations, selfServiceLinks, services, tables, venues, waitlist } from "../src/db/schema";
+import {
+  blockedData,
+  events,
+  guests,
+  reservations,
+  selfServiceLinks,
+  services,
+  tables,
+  tombstones,
+  venues,
+  waitlist,
+} from "../src/db/schema";
+import { DEV_PRIVATE_KEY, openSealed } from "../src/lib/blocking";
+import { mergeGuest } from "../src/lib/guests";
 import { cancelReservation, createReservation, modifyReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
 import { mintLink, reissueLink } from "../src/lib/self-service";
@@ -53,7 +67,8 @@ async function link(venueId: string, reservationId: string): Promise<string> {
 async function settled<T>(...calls: Promise<T>[]): Promise<T[]> {
   const results = await Promise.allSettled(calls);
   const failed = results.filter((r) => r.status === "rejected");
-  expect(failed.map((r) => String((r as PromiseRejectedResult).reason))).toEqual([]);
+  const reasons = failed.map((r) => (r as PromiseRejectedResult).reason as { cause?: { code?: string } });
+  expect(reasons.map((e) => `${e.cause?.code ?? "no sqlstate"}: ${String(e)}`)).toEqual([]);
   return results.map((r) => (r as PromiseFulfilledResult<T>).value);
 }
 
@@ -87,14 +102,14 @@ async function until(done: () => Promise<boolean>) {
   throw new Error("timed out waiting for the interleaving");
 }
 
-/** Holds the waitlist entry's row lock from a transaction of its own until `release` runs. */
-async function holdEntry(venueId: string, entryId: string) {
+/** Holds one row's lock from a transaction of its own until `release` runs. */
+async function holdRow(table: typeof waitlist | typeof reservations, venueId: string, rowId: string) {
   let release!: () => void;
   const hold = new Promise<void>((r) => (release = r));
   let held!: () => void;
   const locked = new Promise<void>((r) => (held = r));
   const tx = db.transaction(async (t) => {
-    await t.select().from(waitlist).where(and(eq(waitlist.venueId, venueId), eq(waitlist.id, entryId))).for("update");
+    await t.select({ id: table.id }).from(table).where(and(eq(table.venueId, venueId), eq(table.id, rowId))).for("update");
     held();
     await hold;
   });
@@ -105,7 +120,7 @@ async function holdEntry(venueId: string, entryId: string) {
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
-    sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE blocked_data, sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -194,7 +209,7 @@ describe("erasure racing guest retention", () => {
     const id = await seedBooking(venueId);
     const added = await addWaitlist(db, venueId, { partySize: 2, guestName: "Eva", guestContact: CONTACT });
     if (!added.ok) throw new Error("waitlist add failed");
-    const hold = await holdEntry(venueId, added.id);
+    const hold = await holdRow(waitlist, venueId, added.id);
     const before = await waiting();
     const erasing = erase(db, venueId, CONTACT);
     await until(async () => (await waiting()) > before);
@@ -209,5 +224,131 @@ describe("erasure racing guest retention", () => {
     expect(left.waiting).toEqual([]);
     expect(left.live).toEqual([]);
     expect(left.guests).toEqual([]);
+  });
+});
+
+const devPrivate = createPrivateKey({ key: Buffer.from(DEV_PRIVATE_KEY, "base64"), format: "der", type: "pkcs8" });
+
+/** A booking for the erased contact on a night of its own, so it never competes for a table. */
+async function bookOnNight(venueId: string, night: number, contact = CONTACT) {
+  const created = await createReservation(
+    db,
+    venueId,
+    {
+      date: new Date(Date.UTC(2026, 10, 13 + night)).toISOString().slice(0, 10),
+      time: "21:00",
+      durationMinutes: 120,
+      partySize: 2,
+      tableIds: ["1"],
+      guestName: "Eva",
+      guestContact: contact,
+    },
+    `${venueId}-night-${night}`,
+  );
+  if (!created.ok) throw new Error(`create failed: ${created.code}`);
+  return created.id;
+}
+
+/**
+ * One booking and one waitlist entry for the contact, and an erasure of it stopped between its two passes: it holds the
+ * first booking's row and waits on the entry, so it does not hold the guest yet and a new booking goes through.
+ */
+async function erasureBetweenPasses(venueId: string, first: string, subject: string) {
+  const added = await addWaitlist(db, venueId, { partySize: 2, guestName: "Eva", guestContact: CONTACT });
+  if (!added.ok) throw new Error("waitlist add failed");
+  const hold = await holdRow(waitlist, venueId, added.id);
+  const before = await waiting();
+  const erasing = erase(db, venueId, subject);
+  erasing.catch(() => {});
+  await until(async () => (await waiting()) > before);
+  const resume = async () => {
+    hold.release();
+    await hold.done;
+  };
+  return { first, entry: added.id, erasing, resume };
+}
+
+async function waitingOnAReservation(): Promise<boolean> {
+  const r = await db.execute(
+    sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%from "reservations"%for update%'`,
+  );
+  return Number((r.rows[0] as { n: number }).n) > 0;
+}
+
+describe("erasure with a booking made between its two passes", () => {
+  it.each([
+    ["nobody else holds", false],
+    ["another writer holds", true],
+  ])("erases, counts, seals and hashes once a booking that %s", async (_, heldElsewhere) => {
+    const venueId = `lock-late-${heldElsewhere}`;
+    const first = await seedBooking(venueId);
+    const run = await erasureBetweenPasses(venueId, first, CONTACT);
+    const late = await bookOnNight(venueId, 0);
+    const [guest] = await db.select().from(guests).where(eq(guests.venueId, venueId));
+    const other = heldElsewhere ? await holdRow(reservations, venueId, late) : undefined;
+    await run.resume();
+    if (other) {
+      await until(waitingOnAReservation);
+      other.release();
+      await other.done;
+    }
+
+    const erased = await run.erasing;
+
+    expect(erased).toMatchObject({ erasedReservations: 2, erasedGuests: 1, erasedWaitlistEntries: 1 });
+    expect(erased.blockedUntil).not.toBeNull();
+    const ids = [first, late].sort();
+    const rows = await db.select().from(reservations).where(eq(reservations.venueId, venueId)).orderBy(reservations.id);
+    expect(rows.map((r) => [r.id, r.erased, r.guestName, r.guestContact, r.guestId])).toEqual(
+      ids.map((id) => [id, true, "", "", null]),
+    );
+    const sealed = await db.select().from(blockedData).where(eq(blockedData.venueId, venueId));
+    expect(sealed.map((r) => `${r.subjectKind}:${r.subjectId}`).sort()).toEqual(
+      [`guest:${guest.id}`, ...ids.map((id) => `reservation:${id}`), `waitlist:${run.entry}`].sort(),
+    );
+    const copy = sealed.find((r) => r.subjectId === late)!;
+    expect(
+      openSealed(devPrivate, { venueId, subjectKind: copy.subjectKind, subjectId: late, reason: copy.reason }, copy.sealed),
+    ).toMatchObject({ guestName: "Eva", guestContact: CONTACT, guestId: guest.id });
+    const hashes = ids.map((id) => [id, createHash("sha256").update(id).digest("hex")]);
+    const stones = await db.select().from(tombstones).where(eq(tombstones.venueId, venueId)).orderBy(tombstones.reservationId);
+    expect(stones.map((t) => [t.reservationId, t.hash])).toEqual(hashes);
+    const feed = await db.select().from(events).where(and(eq(events.venueId, venueId), eq(events.type, "erased")));
+    expect(feed.map((e) => [e.reservationId, e.tombstoneHash]).sort()).toEqual(hashes);
+    expect(await erase(db, venueId, CONTACT)).toMatchObject({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0 });
+  });
+
+  it("settles against a merge of the guest and erases every booking of it", async () => {
+    // A merge locks reservations by id, so the late booking has to sort before the one erasure holds. Seed until that
+    // one has a high id, so a late one sorts before it at least every other try.
+    let venueId = "";
+    let first = "";
+    for (let n = 0; first < "8"; n++) {
+      venueId = `lock-late-merge-${n}`;
+      first = await seedBooking(venueId);
+    }
+    const otherId = await bookOnNight(venueId, 0, "ana@example.com");
+    const rows = await db.select().from(guests).where(eq(guests.venueId, venueId));
+    const from = rows.find((g) => g.email === CONTACT)!.id;
+    const into = rows.find((g) => g.email === "ana@example.com")!.id;
+    const run = await erasureBetweenPasses(venueId, first, from);
+    const late: string[] = [];
+    for (let night = 1; !late.some((id) => id < first); night++) late.push(await bookOnNight(venueId, night));
+    const before = await waiting();
+    const merging = mergeGuest(db, venueId, from, into, `${venueId}-merge`, "test");
+    merging.catch(() => {});
+    await until(async () => (await waiting()) > before);
+    await run.resume();
+
+    const [erased, merged] = await settled<unknown>(run.erasing, merging);
+
+    expect(merged).toMatchObject({ ok: true });
+    expect(erased).toMatchObject({ erasedReservations: late.length + 1, erasedGuests: 1, erasedWaitlistEntries: 1 });
+    const live = await db
+      .select({ id: reservations.id, contact: reservations.guestContact })
+      .from(reservations)
+      .where(and(eq(reservations.venueId, venueId), eq(reservations.erased, false)));
+    expect(live).toEqual([{ id: otherId, contact: "ana@example.com" }]);
+    expect((await db.select().from(guests).where(eq(guests.venueId, venueId))).map((g) => g.id)).toEqual([into]);
   });
 });
