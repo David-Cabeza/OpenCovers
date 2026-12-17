@@ -8,7 +8,7 @@ A short list.
 
 ## Evidence
 
-Commands you ran and their output (typecheck, lint, tests), or a link to the verification. A summary of the diff is not evidence. For a documentation change, name the files you read and the check you ran.
+Commands you ran and their output (typecheck, lint, tests), or a link to the verification. For a change to a flow in `docs/feature-map.md`, the `verify-flow` job summary is the evidence: link it. A summary of the diff is not evidence. For a documentation change, name the files you read and the check you ran.
 
 ## Checklist
 

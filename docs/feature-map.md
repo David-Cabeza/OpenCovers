@@ -28,7 +28,7 @@ All test names are files in `apps/api/test/` unless a path says otherwise. The v
 
 - The staff app, the guest widget and the site. They need a browser to run, and nothing in the repository drives one for `apps/web` or `apps/widget` yet.
 - The MCP server over stdio as a transport, webhooks, confirmation emails and the public waitlist join. Their cases are in the conformance status.
-- A check that runs a flow in CI and keeps its output. Today a flow is run by hand with the script in the last column. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; it is not in CI yet.
+- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand for now. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request that touches `apps/api`, the contract or the script, and keeps the output in the job summary.
 
 ## Keeping it true
 
