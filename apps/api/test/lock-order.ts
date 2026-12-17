@@ -164,6 +164,12 @@ export const ACCEPTED: readonly Accepted[] = [
   },
 ];
 
+/** Test files the observer does not watch (test/setup.ts), with the reason. The reason must be about cost, not about a result. */
+export const UNWATCHED: Readonly<Record<string, string>> = {
+  "bind-limit.test.ts":
+    "Merges and erases guests holding 70,000 reservations. Every locking statement costs the observer a query, and the file runs minutes longer and past its timeouts with the check on. Its paths are the ones erasure-lock-order, merge-chain-lock-order and the guests tests watch with small sets.",
+};
+
 export interface Problem {
   rule: "unknown lock" | "out of order" | "after parent for update" | "unguarded" | "upgrade";
   acquired: Lock;

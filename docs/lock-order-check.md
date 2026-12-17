@@ -2,11 +2,24 @@
 
 Every API test also checks the order in which the engine takes locks. The order is data in `apps/api/test/lock-order.ts`; `apps/api/test/lock-observer.ts` watches the pooled connections of the test process. After each statement that can lock, a second connection reads what the transaction holds (advisory locks from `pg_locks`, row locks from `pgrowlocks`). The test fails if the statement added a lock that comes earlier in the order than one already held, a stronger mode of a lock already held, or a lock the order does not know. No production code is involved.
 
+## Where it runs
+
+- Locally, `pnpm test` runs with the check ON (the default), so a change that breaks the order fails in the test that made it. `LOCK_ORDER=off pnpm test` runs without it.
+- CI: the `test` job sets `LOCK_ORDER=off`, because the check adds about 57% CPU time to the whole suite (measured on 4 workers). The `lock-order` job (`.github/workflows/ci.yml`) runs with the check ON on the tests that race writers or take many locks, with `TEST_TIMEOUT_FACTOR=3`:
+
+  ```sh
+  pnpm --filter @opencovers/api exec vitest run race property/ erasure merge demo guests webhook invitation lock-order
+  ```
+
+  Each word is a substring of the test path. A new test that races writers or takes locks across tables belongs under one of those names, or its name is added to the list in both places.
+- The full check on all files, as the `lock-order` job does but wider: `pnpm test` (default ON), on a quiet machine; raise `TEST_TIMEOUT_FACTOR` if hooks time out.
+- `UNWATCHED` in `test/lock-order.ts` lists files the observer skips, each with its reason: `bind-limit.test.ts` (70,000 reservations; the observer's extra query per statement makes it far slower).
+
 ## Switches
 
 - `LOCK_ORDER=off` stops watching (the check's own tests in `lock-order.test.ts` are skipped).
 - `LOCK_ORDER_REPORT=<file>` writes each problem as a JSON line (`file`, `test`, `problem`) and does not fail the test. Use it to list everything a change breaks.
-- Cost: see the figures in the pull request that added the check; the observer makes one extra query per locking statement.
+- `TEST_TIMEOUT_FACTOR=<n>` multiplies the test and hook timeouts.
 
 ## Adding a lock to the order
 

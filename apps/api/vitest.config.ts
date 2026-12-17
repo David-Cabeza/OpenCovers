@@ -1,11 +1,14 @@
 import { defineConfig } from "vitest/config";
 import { BASE_URL, serial, workerCount } from "./test/databases.ts";
 
+// TEST_TIMEOUT_FACTOR stretches the test and hook timeouts, for a run that is slower on purpose (the lock-order job in CI).
+const factor = Number(process.env.TEST_TIMEOUT_FACTOR) > 0 ? Number(process.env.TEST_TIMEOUT_FACTOR) : 1;
+
 export default defineConfig({
   test: {
     environment: "node",
-    testTimeout: 20000,
-    hookTimeout: 20000,
+    testTimeout: 20000 * factor,
+    hookTimeout: 20000 * factor,
     // Files run in parallel, each worker on its own database (test/databases.ts). TEST_SERIAL=1 runs them one by one.
     fileParallelism: !serial(),
     maxWorkers: workerCount(),
