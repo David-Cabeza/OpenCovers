@@ -232,6 +232,11 @@ export async function redeemInvitation(
   return db.transaction(async (tx) => {
     const id = await verifiedId(tx, token);
     if (!id) return null;
+    // Lock order: the redeemer's membership, if they have one, before the invitation. Removal and demotion lock the
+    // venue's admin rows and then the invitations they revoke, so the other way round closes a cycle (40P01). The
+    // claim below still reads the invitation as it is after any revocation it waited for (ADR-0011).
+    const [invitation] = await tx.select({ venueId: invitations.venueId }).from(invitations).where(eq(invitations.id, id));
+    if (invitation) await lockMemberRole(tx as unknown as Db, invitation.venueId, account.id, "no key update");
     const claimed = await claim(tx, id, account.email, account.id);
     if (!claimed) return null;
     await grantMembership(tx, account.id, claimed.venueId, claimed.role);
