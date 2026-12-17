@@ -5,7 +5,7 @@
   "workspaces": {
     ".": { "entry": ["scripts/*.{mjs,js}"], "project": ["scripts/**"] },
     "apps/api": {
-      "entry": ["src/demo/*-cli.ts", "test/**/*.test.ts", "scripts/*.ts"],
+      "entry": ["src/demo/*-cli.ts", "test/**/*.test.ts", "test/**/*.exhaustive.ts", "scripts/*.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
     },
     "apps/mcp": { "entry": ["test/**/*.test.ts"], "project": ["src/**/*.ts", "test/**/*.ts"] },
