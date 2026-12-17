@@ -67,6 +67,13 @@ describe("public profile and JSON-LD", () => {
     expect(off.headers.get("cache-control")).toBe(unknown.headers.get("cache-control"));
   });
 
+  it("answers 404, not 500, for a NUL byte in the venue id", async () => {
+    const nul = await publicGet("pa%00");
+    const unknown = await publicGet("no-such-venue");
+    expect(nul.status).toBe(404);
+    expect(await nul.text()).toBe(await unknown.text());
+  });
+
   it("round-trips the fields", async () => {
     const res = await put("pa", "pa-admin", FULL);
     expect(res.status).toBe(200);
