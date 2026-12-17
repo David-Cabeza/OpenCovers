@@ -95,7 +95,8 @@ async function waiting(): Promise<number> {
 }
 
 async function until(done: () => Promise<boolean>) {
-  for (let i = 0; i < 200; i++) {
+  // 5 seconds, times TEST_TIMEOUT_FACTOR: the lock-order check slows the writers it waits for.
+  for (let i = 0; i < 200 * (Number(process.env.TEST_TIMEOUT_FACTOR) || 1); i++) {
     if (await done()) return;
     await new Promise((r) => setTimeout(r, 25));
   }

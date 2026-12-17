@@ -36,6 +36,7 @@ import { addWaitlist } from "../../src/lib/waitlist";
 import { violations } from "../invariants";
 import { check } from "./config";
 import { GATES, dropGates, holdPoints, installGates, quiesce, type Point } from "./pair-gates";
+import { lockOrderProblems } from "../lock-observer";
 
 const CLEAR = sql`TRUNCATE TABLE sent_emails, waitlist, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`;
 const OWNER = "staff:owner";
@@ -308,6 +309,9 @@ async function runPair(w: World, s: Schedule): Promise<true> {
   if (bad.length) throw new Error(`a 5xx or venue_busy reached the client: ${report}`);
   const broken = await violations("pair-writers.test.ts", seen);
   if (broken.length) throw new Error(`state invariants broken: ${JSON.stringify(broken)} after ${report}`);
+  // Read here, so a failure names the schedule. test/setup.ts fails the test otherwise.
+  const disordered = process.env.LOCK_ORDER_REPORT ? [] : lockOrderProblems();
+  if (disordered.length) throw new Error(`locks taken out of order: ${JSON.stringify(disordered)} after ${report}`);
   return true;
 }
 
