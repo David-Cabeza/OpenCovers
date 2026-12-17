@@ -109,6 +109,8 @@ function locksOf(snapshot: Snapshot): Map<string, Lock> {
 
 const ROLLBACK_TO = /^\s*rollback\s+to\b/i;
 const BEGIN = /^\s*(begin|start transaction)\b/i;
+const SAVEPOINT = /^\s*savepoint\b/i;
+const SAVEPOINT_END = /^\s*(release\b|rollback\s+to\b)/i;
 const END = /^\s*(commit|end|abort|rollback(?!\s+to\b))\b/i;
 const SCHEMA_CHANGE = /^\s*(create|alter|drop|truncate|lock)\b/i;
 const MAY_LOCK = /^\s*(insert|update|delete|with|rollback\s+to)\b|\bfor\s+(update|share|no\s+key\s+update|key\s+share)\b|advisory/i;
@@ -126,6 +128,12 @@ interface Txn {
   blind: boolean;
   /** How many times each statement text has been read. */
   seen: Map<string, number>;
+  /**
+   * The engine frames of the calls that opened the transaction and each open savepoint, outermost first. A statement's
+   * own stack can lack its caller: before Node 24 an await through a thenable (drizzle's query builders) ends the
+   * async stack at the microtask, so ACCEPTED is matched against these as well.
+   */
+  scopes: string[][];
 }
 
 /**
@@ -188,12 +196,19 @@ function callerStack(): { stack?: string } {
   return at;
 }
 
-function framesOf(at: { stack?: string }): string[] {
+/** The engine's frames of a stack, as `function (path:line:col)` relative to apps/api. */
+export function framesOf(at: { stack?: string }): string[] {
   return (at.stack ?? "")
     .split("\n")
     .filter((line) => line.includes("/apps/api/") && !line.includes("/lock-observer.ts") && !line.includes("node_modules"))
     .map((line) => line.trim().replace(/^at /, "").replace(/[^\s(]*\/apps\/api\//, ""));
 }
+
+/**
+ * The engine frames of the call that checked out each connection. A transaction's BEGIN runs after an await, where
+ * Node 22 has no caller in the stack at all; `pool.connect()` is called from the engine's own function.
+ */
+const checkouts = new WeakMap<object, string[]>();
 
 function instrument(client: PooledClient, observer: Observer, report: (line: string) => void) {
   const run = client.query.bind(client);
@@ -203,7 +218,9 @@ function instrument(client: PooledClient, observer: Observer, report: (line: str
     const text = typeof first === "string" ? first : first?.text;
     // A callback or a submittable is `pool.query`, one statement in its own transaction: nothing to order.
     if (typeof text !== "string" || typeof args.at(-1) === "function") return run(...args);
-    if (BEGIN.test(text)) txn = { held: new Map(), xids: [], keys: new Set(), blind: false, created: new Set(), seen: new Map() };
+    if (BEGIN.test(text)) txn = { held: new Map(), xids: [], keys: new Set(), blind: false, created: new Set(), seen: new Map(), scopes: [[...(checkouts.get(client) ?? []), ...framesOf(callerStack())]] };
+    else if (txn && SAVEPOINT.test(text)) txn.scopes.push(framesOf(callerStack()));
+    else if (txn && SAVEPOINT_END.test(text)) txn.scopes.length > 1 && txn.scopes.pop();
     else if (END.test(text)) txn = null;
     else if (txn && SCHEMA_CHANGE.test(text)) txn.blind = true;
     const current = txn;
@@ -239,12 +256,13 @@ function instrument(client: PooledClient, observer: Observer, report: (line: str
         const acquired = [...now].filter(([key, lock]) => current.held.get(key)?.mode !== lock.mode).map(([, lock]) => lock);
         current.xids = [...new Set(snapshot.xids)];
         current.held = now;
-        const frames = framesOf(at);
+        const own = framesOf(at);
+        const frames = [...current.scopes.flat(), ...own];
         const accepted = (problem: Problem) =>
           ACCEPTED.some(
             (a) => a.rule === problem.rule && a.acquired === nameOf(problem.acquired) && a.held === (problem.held && nameOf(problem.held)) && frames.some((f) => a.frame.test(f)),
           );
-        for (const problem of judge(held, acquired.filter(shared), NO_WAIT.test(text))) if (!accepted(problem)) report(describe(problem, text, frames));
+        for (const problem of judge(held, acquired.filter(shared), NO_WAIT.test(text))) if (!accepted(problem)) report(describe(problem, text, own.length > 0 ? own : frames));
       } catch (error) {
         report(`lock observer failed: ${String(error)} | ${text.slice(0, 120)}`);
       }
@@ -274,8 +292,14 @@ export function lockOrderProblems(): string[] {
 /** Watches every connection every `pg.Pool` of this process opens from now on. Returns what closes the observers. */
 export function watchLocks(): () => Promise<void> {
   const ofPool = new WeakMap<pg.Pool, Observer>();
-  const prototype = pg.Pool.prototype as unknown as { emit: Query; end: Query };
-  const { emit, end } = prototype;
+  const prototype = pg.Pool.prototype as unknown as { emit: Query; end: Query; connect: Query };
+  const { emit, end, connect } = prototype;
+  prototype.connect = function (this: pg.Pool, ...args: unknown[]) {
+    const frames = framesOf(callerStack());
+    const result = connect.apply(this, args) as unknown;
+    if (result instanceof Promise) return result.then((client: object) => (checkouts.set(client, frames), client));
+    return result;
+  };
   prototype.emit = function (this: pg.Pool & { options: pg.ClientConfig }, ...args: unknown[]) {
     if (args[0] === "connect") {
       let observer = ofPool.get(this);
@@ -302,6 +326,7 @@ export function watchLocks(): () => Promise<void> {
   return async () => {
     prototype.emit = emit;
     prototype.end = end;
+    prototype.connect = connect;
     await Promise.all([...observers].map((observer) => observer.close()));
     observers.clear();
   };

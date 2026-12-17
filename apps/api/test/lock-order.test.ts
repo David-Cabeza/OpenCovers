@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { guests, reservations, venues } from "../src/db/schema";
-import { lockOrderProblems } from "./lock-observer";
+import { framesOf, lockOrderProblems } from "./lock-observer";
 import { judge, type Lock } from "./lock-order";
 
 const advisory = (name: string, mode: "" | "_shared" = "") => sql`select pg_advisory_xact_lock${sql.raw(mode)}(hashtextextended(${`${name}:lo`}, 0))`;
@@ -95,5 +95,26 @@ describe.skipIf(process.env.LOCK_ORDER === "off")("the lock-order check", () => 
 
   it("reports a lock class the order does not name", async () => {
     expect(await problemsOf(advisory("brand-new"))).toEqual(["unknown lock: advisory:brand-new [exclusive]"]);
+  });
+});
+
+// The CI runner's stacks: absolute file:// paths under /home/runner/work, and an async stack that ends in drizzle's
+// thenable, so the engine's caller is missing from a statement's own stack (Node 22).
+describe("the frames of a stack", () => {
+  const stack = [
+    "Error: ",
+    "    at callerStack (/home/runner/work/OpenCovers/OpenCovers/apps/api/test/lock-observer.ts:186:14)",
+    "    at client.query (/home/runner/work/OpenCovers/OpenCovers/apps/api/test/lock-observer.ts:217:16)",
+    "    at NodePgPreparedQuery.queryWithCache (file:///home/runner/work/OpenCovers/OpenCovers/node_modules/.pnpm/drizzle-orm@0.45.4/node_modules/drizzle-orm/pg-core/session.js:41:15)",
+    "    at async createVenue (file:///home/runner/work/OpenCovers/OpenCovers/apps/api/src/lib/venue.ts:162:5)",
+    "    at async resetSandbox (/home/runner/work/OpenCovers/OpenCovers/apps/api/src/demo/reset.ts:72:23)",
+  ].join("\n");
+
+  it("keeps the engine's frames of a CI stack and drops the observer's and node_modules'", () => {
+    expect(framesOf({ stack })).toEqual(["async createVenue (src/lib/venue.ts:162:5)", "async resetSandbox (src/demo/reset.ts:72:23)"]);
+  });
+
+  it("is empty for a stack that never reaches the engine", () => {
+    expect(framesOf({ stack: "Error: \n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)" })).toEqual([]);
   });
 });

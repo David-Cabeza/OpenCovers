@@ -135,7 +135,7 @@ export const ACCEPTED: readonly Accepted[] = [
     rule: "after parent for update",
     acquired: "row:events",
     held: "row:venues",
-    frame: /purgeVenue/,
+    frame: /purgeVenue|cleanupExpiredSandboxes|demo\/reset\.ts/,
     reason:
       "A sandbox purge locks the venue row and then every row it deletes, the rows with NOWAIT, and gives everything back and retries if one is held (demo/purge.ts lockSandbox). test/demo-purge-lock-order.test.ts covers it.",
   },
@@ -143,7 +143,7 @@ export const ACCEPTED: readonly Accepted[] = [
     rule: "after parent for update",
     acquired: "row:user",
     held: "row:venues",
-    frame: /deleteAccount/,
+    frame: /deleteAccount|cleanupExpiredSandboxes|deleteSandboxlessAccount/,
     reason:
       "An expired sandbox's account goes after its venue row is deleted. Nothing but the sandbox's own owner could reference it, and that account has been idle for the whole retention period.",
   },
@@ -151,7 +151,7 @@ export const ACCEPTED: readonly Accepted[] = [
     rule: "after parent for update",
     acquired: "row:session",
     held: "row:venues",
-    frame: /deleteAccount/,
+    frame: /deleteAccount|cleanupExpiredSandboxes|deleteSandboxlessAccount/,
     reason: "The cascade of the same account deletion: its sessions have been idle for the retention period.",
   },
   {
