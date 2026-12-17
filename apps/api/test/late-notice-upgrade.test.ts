@@ -1,13 +1,7 @@
 // C123: the upgrade of a database that already holds reservations. It builds one at the schema before migration 0059,
 // in its own database, so the shared test database is left alone. Every existing row reads the three late fields as
 // null and nothing else changes.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const { admin, name } = vi.hoisted(() => {
@@ -23,35 +17,9 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
+import { migrateBefore, serverOn } from "./upgrade-helpers";
 
-async function onServer(statement: string) {
-  const client = new Client({ connectionString: admin });
-  await client.connect();
-  try {
-    await client.query(statement);
-  } finally {
-    await client.end();
-  }
-}
-
-/** Applies the migrations before `tag`, as a database deployed before it did. */
-async function migrateBefore(tag: string) {
-  const folder = mkdtempSync(join(tmpdir(), "migrations-"));
-  cpSync("migrations", folder, { recursive: true });
-  const journalPath = join(folder, "meta", "_journal.json");
-  const journal = JSON.parse(readFileSync(journalPath, "utf8"));
-  const at = journal.entries.findIndex((e: { tag: string }) => e.tag === tag);
-  expect(at).toBeGreaterThan(0);
-  writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }));
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  try {
-    await pool.query("CREATE EXTENSION IF NOT EXISTS btree_gist");
-    await migrate(drizzle(pool), { migrationsFolder: folder });
-  } finally {
-    await pool.end();
-    rmSync(folder, { recursive: true });
-  }
-}
+const onServer = serverOn(admin);
 
 beforeAll(async () => {
   await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);

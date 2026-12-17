@@ -2,13 +2,11 @@
 // them NOT VALID and 0070 validates each one that no stored row breaks, so neither stops the API at startup. Each case
 // copies a database built at an older schema, so the shared test database is left alone. The operator's statements in
 // docs/deploy.md are run here as written.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Client, Pool } from "pg";
+import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const { admin, name } = vi.hoisted(() => {
@@ -24,21 +22,14 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { backfillGuests } from "../src/lib/guests";
+import { migrateBefore as migrateBeforeTag, serverOn, urlFor } from "./upgrade-helpers";
 
 /** A database migrated up to, not including, 0068; the other one up to, not including, 0070. */
 const BEFORE_CHECKS = `${name}_0067`;
 const BEFORE_VALIDATION = `${name}_0069`;
 const CASE = `${name}_case`;
 
-async function onServer(statement: string) {
-  const client = new Client({ connectionString: admin });
-  await client.connect();
-  try {
-    await client.query(statement);
-  } finally {
-    await client.end();
-  }
-}
+const onServer = serverOn(admin);
 
 const drop = (database: string) => onServer(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
 const create = async (database: string, template = "template1") => {
@@ -47,9 +38,7 @@ const create = async (database: string, template = "template1") => {
 };
 
 async function withPool<T>(database: string, run: (pool: Pool) => Promise<T>): Promise<T> {
-  const url = new URL(admin);
-  url.pathname = `/${database}`;
-  const pool = new Pool({ connectionString: url.href });
+  const pool = new Pool({ connectionString: urlFor(admin, database) });
   try {
     return await run(pool);
   } finally {
@@ -57,24 +46,7 @@ async function withPool<T>(database: string, run: (pool: Pool) => Promise<T>): P
   }
 }
 
-/** Applies the migrations before `tag`, as a database deployed before it did. */
-async function migrateBefore(database: string, tag: string) {
-  const folder = mkdtempSync(join(tmpdir(), "migrations-"));
-  cpSync("migrations", folder, { recursive: true });
-  const journalPath = join(folder, "meta", "_journal.json");
-  const journal = JSON.parse(readFileSync(journalPath, "utf8"));
-  const at = journal.entries.findIndex((e: { tag: string }) => e.tag === tag);
-  expect(at).toBeGreaterThan(0);
-  writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }));
-  try {
-    await withPool(database, async (pool) => {
-      await pool.query("CREATE EXTENSION IF NOT EXISTS btree_gist");
-      await migrate(drizzle(pool), { migrationsFolder: folder });
-    });
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
-}
+const migrateBefore = (database: string, tag: string) => migrateBeforeTag(tag, urlFor(admin, database));
 
 const upgrade = (pool: Pool) => migrate(drizzle(pool), { migrationsFolder: "migrations" });
 
