@@ -21,7 +21,15 @@ import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
 import { laterOf, seal, type BlockedReason } from "./blocking";
 import { normalizeContact, venueCountry } from "./contact";
-import { auditGuests, bookedWithContact, forgetMergeState, lockReservations, movedAtMerge } from "./guests";
+import {
+  auditGuests,
+  bookedWithContact,
+  forgetMergeState,
+  lockChains,
+  lockReservations,
+  movedAtMerge,
+  withMerged,
+} from "./guests";
 import {
   EMAIL_TEMPLATE,
   guestEmail,
@@ -731,52 +739,6 @@ export function sealWaitlist(
 }
 
 type Guest = typeof guests.$inferSelect;
-
-export async function withMerged(tx: DbTx, venueId: string, roots: Guest[], lock = true): Promise<Guest[]> {
-  const found = new Map(roots.map((g) => [g.id, g]));
-  let frontier = [...found.keys()];
-  while (frontier.length > 0) {
-    let query = tx
-      .select()
-      .from(guests)
-      .where(and(eq(guests.venueId, venueId), anyOf(guests.mergedInto, frontier)))
-      .orderBy(guests.id)
-      .$dynamic();
-    if (lock) query = query.for("update");
-    const absorbed = await query;
-    frontier = absorbed.filter((g) => !found.has(g.id)).map((g) => g.id);
-    for (const g of absorbed) found.set(g.id, g);
-  }
-  return [...found.values()];
-}
-
-/**
- * Row-locks the guests of `family` (what `withMerged` read) in the order a booking locks a merged chain: a merged
- * guest before the guest it was merged into, since linkGuest locks the guest its contact matched and then the root.
- * The deepest guests go first and the roots last, each depth in id order.
- */
-async function lockChains(tx: DbTx, venueId: string, family: Guest[]): Promise<void> {
-  const byId = new Map(family.map((g) => [g.id, g]));
-  const depth = (g: Guest): number => {
-    const parent = g.mergedInto ? byId.get(g.mergedInto) : undefined;
-    return parent ? depth(parent) + 1 : 0;
-  };
-  const levels = new Map<number, string[]>();
-  for (const g of family) {
-    const d = depth(g);
-    const level = levels.get(d);
-    if (level) level.push(g.id);
-    else levels.set(d, [g.id]);
-  }
-  for (const level of [...levels.keys()].sort((a, b) => b - a)) {
-    await tx
-      .select({ id: guests.id })
-      .from(guests)
-      .where(and(eq(guests.venueId, venueId), anyOf(guests.id, levels.get(level) as string[])))
-      .orderBy(guests.id)
-      .for("update");
-  }
-}
 
 async function unreferenced(tx: DbTx, venueId: string, family: Guest[]): Promise<Guest[]> {
   if (family.length === 0) return [];

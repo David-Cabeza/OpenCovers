@@ -3,13 +3,13 @@ import { anyOf } from "./any-of";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { sealBlocklistEntries } from "./blocklist";
 import { appendEvents } from "./events";
-import { auditGuests, forgetMergeState } from "./guests";
+import { auditGuests, forgetMergeState, withMerged } from "./guests";
 import { loggable } from "./loggable";
 import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
 import { deleteLapsedLinks } from "./self-service";
 import { nightOf } from "./time";
-import { eraseReservations, sealGuests, sealWaitlist, SEALED_WAITLIST, withMerged, type Db, type DbTx } from "./venue";
+import { eraseReservations, sealGuests, sealWaitlist, SEALED_WAITLIST, type Db, type DbTx } from "./venue";
 
 export interface RetentionBatch {
   size: number;
