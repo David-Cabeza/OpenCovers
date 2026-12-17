@@ -189,6 +189,14 @@ export async function lockReservations(tx: DbTx, venueId: string, ids: string[])
     .for("update");
 }
 
+/** Thrown when a booking committed between a merge's or an unmerge's first read and its guest locks. */
+class MovedUnderfoot extends Error {}
+
+/**
+ * A merge that commits moves every booking of the source guest, one that committed late included, and leaves none
+ * behind. An attempt that finds it holds no lock on such a booking writes nothing and starts over (MovedUnderfoot): to
+ * move the booking it would wait for whoever holds it while it holds the guests, and an erasure holds bookings first.
+ */
 export async function mergeGuest(
   db: Db,
   venueId: string,
@@ -198,83 +206,103 @@ export async function mergeGuest(
   actor: string,
 ): Promise<GuestWrite> {
   if (sourceId === targetId) return { ok: false, code: "invalid_request" };
-  try {
-    return await db.transaction(async (tx) => {
-      // Reservations before guests, the order erasure takes: a read without locks learns which rows to lock.
-      const owned = await tx
-        .select({ id: reservations.id })
-        .from(reservations)
-        .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)));
-      await lockReservations(tx, venueId, owned.map((r) => r.id));
-      const locked = await tx
-        .select()
-        .from(guests)
-        .where(and(eq(guests.venueId, venueId), inArray(guests.id, [sourceId, targetId])))
-        .orderBy(guests.id)
-        .for("update");
-      const [replay] = await tx
-        .select()
-        .from(idempotencyKeys)
-        .where(and(eq(idempotencyKeys.venueId, venueId), eq(idempotencyKeys.key, key)))
-        .limit(1);
-      if (replay) {
-        if (replay.kind !== "guest_merge" || replay.reservationId !== sourceId) {
-          throw new GuestFailure("invalid_request");
-        }
-        const [entry] = await tx
-          .select({ targetGuestId: guestAudit.targetGuestId })
-          .from(guestAudit)
-          .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.id, replay.version)));
-        if (entry?.targetGuestId !== targetId) throw new GuestFailure("invalid_request");
-        return { ok: true as const, guestId: targetId };
-      }
-      const source = locked.find((g) => g.id === sourceId);
-      const target = locked.find((g) => g.id === targetId);
-      if (!source || !target || isCleared(source) || isCleared(target)) {
-        throw new GuestFailure("guest_not_found");
-      }
-      if (source.mergedInto || target.mergedInto) throw new GuestFailure("guest_merged");
-
-      const moved = await tx
-        .update(reservations)
-        .set({ guestId: targetId })
-        .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)))
-        .returning({ id: reservations.id });
-      await tx
-        .update(guests)
-        .set({ mergedInto: targetId })
-        .where(and(eq(guests.venueId, venueId), eq(guests.id, sourceId)));
-      if (source.lastVisitAt > target.lastVisitAt) {
-        await tx
-          .update(guests)
-          .set({ lastVisitAt: source.lastVisitAt })
-          .where(and(eq(guests.venueId, venueId), eq(guests.id, targetId)));
-      }
-      const [entry] = await tx
-        .insert(guestAudit)
-        .values({
-          venueId,
-          guestId: sourceId,
-          action: "merged",
-          principal: actor,
-          targetGuestId: targetId,
-          priorState: snapshot(source),
-          reservationIds: moved.map((r) => r.id),
-        })
-        .returning({ id: guestAudit.id });
-      await tx
-        .insert(idempotencyKeys)
-        .values({ key, venueId, reservationId: sourceId, kind: "guest_merge", version: entry.id });
-      return { ok: true as const, guestId: targetId };
-    });
-  } catch (error) {
-    if (error instanceof GuestFailure) return { ok: false, code: error.code };
-    throw error;
+  for (;;) {
+    try {
+      return await mergeOnce(db, venueId, sourceId, targetId, key, actor);
+    } catch (error) {
+      if (error instanceof MovedUnderfoot) continue;
+      if (error instanceof GuestFailure) return { ok: false, code: error.code };
+      throw error;
+    }
   }
 }
 
-/** Thrown when a booking with the guest's contact committed between unmerge's first read and its locks. */
-class MovedUnderfoot extends Error {}
+function mergeOnce(
+  db: Db,
+  venueId: string,
+  sourceId: string,
+  targetId: string,
+  key: string,
+  actor: string,
+): Promise<GuestWrite> {
+  return db.transaction(async (tx) => {
+    // Reservations before guests, the order erasure takes: a read without locks learns which rows to lock.
+    const owned = await tx
+      .select({ id: reservations.id })
+      .from(reservations)
+      .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)));
+    const lockedIds = new Set(owned.map((r) => r.id));
+    await lockReservations(tx, venueId, [...lockedIds]);
+    const locked = await tx
+      .select()
+      .from(guests)
+      .where(and(eq(guests.venueId, venueId), inArray(guests.id, [sourceId, targetId])))
+      .orderBy(guests.id)
+      .for("update");
+    const [replay] = await tx
+      .select()
+      .from(idempotencyKeys)
+      .where(and(eq(idempotencyKeys.venueId, venueId), eq(idempotencyKeys.key, key)))
+      .limit(1);
+    if (replay) {
+      if (replay.kind !== "guest_merge" || replay.reservationId !== sourceId) {
+        throw new GuestFailure("invalid_request");
+      }
+      const [entry] = await tx
+        .select({ targetGuestId: guestAudit.targetGuestId })
+        .from(guestAudit)
+        .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.id, replay.version)));
+      if (entry?.targetGuestId !== targetId) throw new GuestFailure("invalid_request");
+      return { ok: true as const, guestId: targetId };
+    }
+    const source = locked.find((g) => g.id === sourceId);
+    const target = locked.find((g) => g.id === targetId);
+    if (!source || !target || isCleared(source) || isCleared(target)) {
+      throw new GuestFailure("guest_not_found");
+    }
+    if (source.mergedInto || target.mergedInto) throw new GuestFailure("guest_merged");
+
+    // With the source locked no booking can link to it, so this read is final. A booking that committed after the
+    // first read is not locked yet: start again rather than lock it after the guests.
+    const held = await tx
+      .select({ id: reservations.id })
+      .from(reservations)
+      .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)));
+    if (held.some((r) => !lockedIds.has(r.id))) throw new MovedUnderfoot();
+
+    const moved = await tx
+      .update(reservations)
+      .set({ guestId: targetId })
+      .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, sourceId)))
+      .returning({ id: reservations.id });
+    await tx
+      .update(guests)
+      .set({ mergedInto: targetId })
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, sourceId)));
+    if (source.lastVisitAt > target.lastVisitAt) {
+      await tx
+        .update(guests)
+        .set({ lastVisitAt: source.lastVisitAt })
+        .where(and(eq(guests.venueId, venueId), eq(guests.id, targetId)));
+    }
+    const [entry] = await tx
+      .insert(guestAudit)
+      .values({
+        venueId,
+        guestId: sourceId,
+        action: "merged",
+        principal: actor,
+        targetGuestId: targetId,
+        priorState: snapshot(source),
+        reservationIds: moved.map((r) => r.id),
+      })
+      .returning({ id: guestAudit.id });
+    await tx
+      .insert(idempotencyKeys)
+      .values({ key, venueId, reservationId: sourceId, kind: "guest_merge", version: entry.id });
+    return { ok: true as const, guestId: targetId };
+  });
+}
 
 export async function unmergeGuest(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
   const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
