@@ -15,9 +15,9 @@ import {
 import { sql } from "drizzle-orm";
 import { demoSettings } from "../demo/settings";
 import type { DbTx } from "./venue";
+import type { BlockedReason, BlockedSubjectKind } from "../db/stored-types";
+export type { BlockedReason, BlockedSubjectKind };
 
-export type BlockedSubjectKind = "reservation" | "guest" | "waitlist" | "blocklist" | "merge_state";
-export type BlockedReason = "erasure" | "retention" | "rectification" | "withdrawal";
 
 export interface SealingKey {
   /** The first 16 hex digits of the SHA-256 of the public key, stored with each row it seals. */

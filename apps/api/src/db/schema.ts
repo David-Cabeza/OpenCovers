@@ -1,14 +1,17 @@
 import { sql } from "drizzle-orm";
-import type { BlockedReason, BlockedSubjectKind } from "../lib/blocking";
-import type { BlocklistReason } from "../lib/blocklist";
-import type { Consent } from "../lib/consent";
-import type { StoredDietary } from "../lib/dietary";
-import type { ContactKey } from "../lib/contact";
-import type { Rating } from "../lib/rating";
-import type { Reconfirmation } from "../lib/reconfirmation";
-import type { DateRange } from "../lib/booking-policy";
-import type { PlacementChange } from "../lib/events";
-import type { TurnTime } from "../lib/turn-times";
+import type {
+  BlockedReason,
+  BlockedSubjectKind,
+  BlocklistReason,
+  Consent,
+  ContactKey,
+  DateRange,
+  PlacementChange,
+  Rating,
+  Reconfirmation,
+  StoredDietary,
+  TurnTime,
+} from "./stored-types";
 import {
   bigint,
   bigserial,

@@ -12,31 +12,10 @@ import { addDays, nightOf, nightsBounds } from "./time";
 
 type Db = NodePgDatabase<typeof schema>;
 
-/** The 14 allergens of Regulation (EU) No 1169/2011, Annex II, in its order. */
-export const ALLERGENS = [
-  "gluten", "crustaceans", "eggs", "fish", "peanuts", "soybeans", "milk",
-  "nuts", "celery", "mustard", "sesame", "sulphites", "lupin", "molluscs",
-] as const;
-export const DIETS = ["vegetarian", "vegan", "halal", "kosher"] as const;
 export const DIETARY_NOTE_MAX_LENGTH = 200;
 
-/** What the guest declared: codes in list order with no repeats, the note trimmed, at least one of the three. */
-export interface DietaryValue {
-  allergens: (typeof ALLERGENS)[number][];
-  diets: (typeof DIETS)[number][];
-  note: string;
-  /**
-   * The label of the consent text the guest was shown (GDPR art. 7(1)). A jsonb value, so no column: a value stored
-   * before the field has none, which reads as null.
-   */
-  consentVersion?: string | null;
-}
-
-/** `reservations.dietary`. Null means nothing declared. */
-export interface StoredDietary extends DietaryValue {
-  recordedAt: string;
-  recordedBy: Origin | null;
-}
+import { ALLERGENS, DIETS, type DietaryValue, type StoredDietary } from "../db/stored-types";
+export { ALLERGENS, DIETS, type DietaryValue, type StoredDietary };
 
 /** The `Dietary` of openapi.yaml. */
 export interface Dietary extends DietaryValue {

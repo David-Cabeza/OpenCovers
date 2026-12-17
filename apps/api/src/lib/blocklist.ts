@@ -16,9 +16,9 @@ import { recordMembershipAudit, type MembershipAuditEntry } from "./membership-a
 import type { Db } from "./memberships";
 import type { DbTx } from "./venue";
 import { sandboxBlocklistMax } from "../demo/limits";
+import { BLOCKLIST_REASONS, type BlocklistReason } from "../db/stored-types";
+export { BLOCKLIST_REASONS, type BlocklistReason };
 
-export const BLOCKLIST_REASONS = ["no_show", "late_cancellation", "conduct", "other"] as const;
-export type BlocklistReason = (typeof BLOCKLIST_REASONS)[number];
 
 export const BLOCKLIST_MAX_ENTRIES = 10_000;
 export const BLOCKLIST_DEFAULT_LIMIT = 50;

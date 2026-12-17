@@ -1,6 +1,5 @@
-export const CONSENTS = ["unknown", "granted", "denied"] as const;
-
-export type Consent = (typeof CONSENTS)[number];
+import { CONSENTS, type Consent } from "../db/stored-types";
+export { CONSENTS, type Consent };
 
 export function isConsent(value: unknown): value is Consent {
   return typeof value === "string" && (CONSENTS as readonly string[]).includes(value);
