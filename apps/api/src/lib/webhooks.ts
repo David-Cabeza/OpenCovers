@@ -132,12 +132,16 @@ export async function createWebhook(
   const secret = randomBytes(32).toString("base64url");
 
   return db.transaction(async (tx) => {
+    // FOR NO KEY UPDATE takes one registration at a time, so the count below holds, and waits for a retention run that
+    // is moving the watermark. Not FOR UPDATE: the insert waits for the creator's account row (created_by), which the
+    // handover of the owner mark holds while it writes this venue's audit log, and that write's foreign-key check on
+    // the venue would wait on us (lib/signup.ts).
     const venue = (
       await tx
         .select({ watermark: venues.eventsWatermark })
         .from(venues)
         .where(eq(venues.id, venueId))
-        .for("update")
+        .for("no key update")
     )[0];
     if (!venue) return { ok: false, code: "venue_not_found" } as const;
 
