@@ -56,9 +56,9 @@ Acceptance: a larger party holds its tables longer and a smaller one frees them 
 
 ### REQ-B1 One transaction
 
-Availability and booking are decided in one transaction.
+The choice of tables, the overlap check, the overbooking ceiling and the per-guest and sandbox limits are decided in one transaction, under locks. The venue's hours, the party-size limits of a service and the capacity of named tables are read just before the transaction opens, so a configuration change made in between can leave a booking that the new configuration would have refused.
 
-Acceptance: there is no window between checking and writing where another writer can slip in. Conformance case C1 proves it.
+Acceptance: there is no window between checking the tables and writing where another writer can slip in. Conformance case C1 proves it.
 
 ### REQ-B2 Exclusion in the database
 
