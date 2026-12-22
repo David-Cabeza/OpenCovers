@@ -1,0 +1,47 @@
+# ADR-0053: Licences by component
+
+- Status: Accepted. Not in force until `LICENSE` changes
+- Date: 2026-12-22
+- Deciders: David Cabeza
+
+## Context
+
+[ADR-0020](0020-monetization-and-premium-floor-plan.md) put the whole repository under Apache-2.0 and made a managed cloud the first paid offer. The project wants a second source of revenue, a commercial licence, and wants changes to the engine and the staff app offered as a service to stay open.
+
+The repository is still Apache-2.0. This record changes no licence by itself.
+
+## Decision
+
+| Component | Licence |
+| --- | --- |
+| Engine and HTTP API (`apps/api`), staff app (`apps/web`) | AGPL |
+| Booking widget (`apps/widget`), MCP server (`apps/mcp`), connectors | Apache-2.0 |
+| Contract (`docs/contract`) and conformance kit | Apache-2.0 |
+| Website (`apps/site`) | Pending |
+
+1. We sell a paid commercial licence.
+2. We sell OpenCovers Cloud, the managed service.
+3. A contributor licence agreement (CLA) is required before we merge any more code from outside. It is not drafted yet, so no outside code is merged until it is.
+
+This replaces, in ADR-0020, the Apache-2.0 licence of the engine and the staff app. The rest of ADR-0020 stands: no paid gates in the open code, the cloud runs the same code, and the premium visual pack stays optional and separate.
+
+## Consequences
+
+- Every version published under Apache-2.0 stays Apache-2.0. Anyone can fork from the last such commit. This includes commits merged between this record and the change of `LICENSE`.
+- The history holds one commit from outside the project, `7cbad69`, contributed under Apache-2.0. Apache-2.0 lets us include it in AGPL and commercial distributions if its notices are kept.
+- The Apache-2.0 components must not import code from the AGPL ones.
+- Some companies do not accept AGPL software.
+- The CLA adds a step for contributors and can slow commitment C7 of the roadmap.
+- Much of the code is written by AI agents. How far copyright protects it is uncertain, which may weaken both the AGPL terms and the commercial licence. No lawyer has reviewed this.
+- The change of `LICENSE` must also update the README, the website and its legal pages, `llms.txt`, the package metadata, `docs/cmo-brief.md`, the dependency rules in `docs/collaboration-security.md`, `.github/workflows/dependency-review.yml` and `CLAUDE.md`.
+
+## Open
+
+- The licence of the website, and of the files the table does not name.
+- AGPL-3.0-only or AGPL-3.0-or-later.
+- The text of the CLA.
+- The terms and price of the commercial licence.
+
+## Alternatives considered
+
+- **Keep everything under Apache-2.0 (ADR-0020).** It leaves no commercial licence to sell.

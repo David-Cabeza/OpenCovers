@@ -1,6 +1,6 @@
 # ADR-0020: Monetization and the premium floor plan
 
-- Status: Accepted
+- Status: Accepted. The Apache-2.0 licence of the engine and the staff app is superseded by [ADR-0053](0053-licences-by-component.md)
 - Date: 2026-11-18
 - Deciders: David Cabeza
 
