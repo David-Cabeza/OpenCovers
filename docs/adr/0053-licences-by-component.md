@@ -14,10 +14,10 @@ The repository is still Apache-2.0. This record changes no licence by itself.
 
 | Component | Licence |
 | --- | --- |
-| Engine and HTTP API (`apps/api`), staff app (`apps/web`) | AGPL |
+| Engine and HTTP API (`apps/api`), staff app (`apps/web`) | AGPL-3.0-only |
 | Booking widget (`apps/widget`), MCP server (`apps/mcp`), connectors | Apache-2.0 |
 | Contract (`docs/contract`) and conformance kit | Apache-2.0 |
-| Website (`apps/site`) | Pending |
+| Website (`apps/site`), `scripts/`, the rest of `docs/` | Pending |
 
 1. We sell a paid commercial licence.
 2. We sell OpenCovers Cloud, the managed service.
@@ -37,8 +37,7 @@ This replaces, in ADR-0020, the Apache-2.0 licence of the engine and the staff a
 
 ## Open
 
-- The licence of the website, and of the files the table does not name.
-- AGPL-3.0-only or AGPL-3.0-or-later.
+- The licence of the website, of `scripts/`, of `docs/` outside `docs/contract`, and of any other file the table does not name.
 - The text of the CLA.
 - The terms and price of the commercial licence.
 
