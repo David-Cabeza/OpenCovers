@@ -15,6 +15,7 @@ RUN pnpm --filter @opencovers/web build
 FROM caddy:2-alpine
 
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
+COPY apps/web/LICENSE apps/web/NOTICE /usr/share/licenses/opencovers/
 COPY --from=build /app/apps/web/dist /srv
 
 EXPOSE 80 443

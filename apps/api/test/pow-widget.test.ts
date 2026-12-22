@@ -6,8 +6,8 @@ import {
   issueChallenge,
   leadingZeroBits as apiLeadingZeroBits,
   solves,
-} from "../../api/src/lib/public-challenge";
-import { leadingZeroBits, solve } from "../src/pow";
+} from "../src/lib/public-challenge";
+import { leadingZeroBits, solve } from "../../widget/src/pow";
 
 const KEY = "pk_AAAAAAAAAAAAAAAAAAAAAA";
 

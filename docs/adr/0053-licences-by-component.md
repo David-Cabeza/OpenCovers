@@ -1,6 +1,6 @@
 # ADR-0053: Licences by component
 
-- Status: Accepted. Not in force until `LICENSE` changes
+- Status: Accepted. In force since `LICENSE` changed ([LICENSING.md](../../LICENSING.md)); the pending items stay Apache-2.0
 - Date: 2026-12-22
 - Deciders: David Cabeza
 
@@ -8,7 +8,7 @@
 
 [ADR-0020](0020-monetization-and-premium-floor-plan.md) put the whole repository under Apache-2.0 and made a managed cloud the first paid offer. The project wants a second source of revenue, a commercial licence, and wants changes to the engine and the staff app offered as a service to stay open.
 
-The repository is still Apache-2.0. This record changes no licence by itself.
+The repository was Apache-2.0 when this was decided.
 
 ## Decision
 
@@ -37,7 +37,7 @@ This replaces, in ADR-0020, the Apache-2.0 licence of the engine and the staff a
 
 ## Open
 
-- The licence of the website, of `scripts/`, of `docs/` outside `docs/contract`, and of any other file the table does not name.
+- The licence of the website, of `scripts/`, of `docs/` outside `docs/contract`, and of any other file the table does not name. Until decided, they stay Apache-2.0.
 - The final text of the CLA. Before we accept outside contributions, the owner decides who may remove its draft mark.
 - The terms and price of the commercial licence.
 
