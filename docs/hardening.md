@@ -232,6 +232,8 @@ scripts/drill.sh -f compose.prod.yaml -e .env.prod -k /path/to/dump-private.key 
 
 **Where.** The recommended place to rehearse real backups is a separate machine that holds the dump key, never the production server: whoever holds that key reads every guest in every dump. Which machine that is for the hosted service is not decided. The machine needs Docker with the `db` service up (`oc up -d db`), an `.env.prod` of its own, `age`, a checkout of the release the instance runs, and the newest dumps, for example with `rclone copy storagebox:opencovers /var/backups/opencovers --max-age 3h`.
 
+**In CI, on invented data only.** Every week the workflow [`restore-drill`](../.github/workflows/restore-drill.yml) runs [`scripts/rehearse.sh`](../scripts/rehearse.sh), also on pull requests that change the scripts, the migrations or `compose.yaml`. It starts a PostgreSQL of its own, loads invented data, backs it up, drills the dump, restores it again, compares the row counts of every table and starts the API on the restored copy. A failed run emails the repository owner. It proves the scripts and the schema, not any real backup: no real dump is rehearsed by it. You can run it on your own machine (Docker, `age`, `pnpm install`).
+
 It restores the newest dump with `restore.sh` into a database of its own, then drops that database, also when it fails or is interrupted. It never touches the live database and never starts the API, which could email guests or call webhooks from restored data. It fails when:
 
 - the newest dump, by the time in its name, is older than 65 minutes (`-a MINUTES`; `-a 0` turns this off for a single file given with `-i`);
