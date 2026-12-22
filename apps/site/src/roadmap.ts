@@ -95,7 +95,7 @@ export const commitments: Commitment[] = [
     meanwhile: "No se abre ningún piloto.",
     state: "sin empezar",
     evidence: [],
-    amendments: [{ date: "2026-12-03", text: "La tormenta nocturna, los tres navegadores y la marcha atrás dejan de cerrar la Puerta del Sábado y pasan a objetivos del piloto. El compromiso y su fecha no cambian." }],
+    amendments: [{ date: "2026-12-03", text: "La tormenta nocturna, los tres navegadores y la marcha atrás dejan de cerrar la Puerta del Sábado y pasan a objetivos del piloto. El compromiso y su fecha no cambian." }, { date: "2026-12-22", text: "Nota: la frase sobre su fecha, en la enmienda del 2026-12-03, es anterior a la retirada de fechas y plazos del 2026-12-22." }],
   },
   {
     id: "C2",
@@ -168,6 +168,7 @@ export const commitments: Commitment[] = [
     measure:
       "Tres locales en servicio, uno operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
     gates: ["un local", "un tercero"],
+    meanwhile: "Si falla, no se admite ningún restaurante más hasta publicar por qué.",
     state: "sin empezar",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal." }],
