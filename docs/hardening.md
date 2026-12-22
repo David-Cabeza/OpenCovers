@@ -243,7 +243,7 @@ A query marked `drill: warn` in its file is reported as a warning instead: rows 
 
 The 30 minutes the drill measures are the restore into a running database. Getting a machine ready, fetching the dump and replaying erasures (below) come on top, so time those by hand at least once.
 
-A weekly timer, `/etc/systemd/system/opencovers-drill.service`:
+A weekly timer on the drill machine, never on the production server, `/etc/systemd/system/opencovers-drill.service`:
 
 ```ini
 [Service]

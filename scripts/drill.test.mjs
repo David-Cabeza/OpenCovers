@@ -130,6 +130,12 @@ test("a broken invariant fails the drill and names the check", { skip }, () => {
   assert.deepEqual(report.failed, ["cancelled_without_tombstone"]);
 });
 
+test("an event numbered before one with a lower id fails", { skip }, () => {
+  const { status, report } = drillBroken("order", "UPDATE events SET id = (SELECT max(id) + 1 FROM events) WHERE seq = 1");
+  assert.notEqual(status, 0);
+  assert.deepEqual(report.failed, ["event_seq_vs_insert_order"]);
+});
+
 test("a dump without the exclusion constraint or a trigger fails", { skip }, () => {
   const { status, report } = drillBroken(
     "schema",
