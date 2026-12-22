@@ -5,6 +5,8 @@ OpenCovers is pre-alpha. One person maintains it. AI agents write most of the co
 > [!IMPORTANT]
 > **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0053](docs/adr/0053-licences-by-component.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
 
+The engine and the staff app are AGPL-3.0-only and the rest is Apache-2.0 ([LICENSING.md](LICENSING.md)).
+
 ## The ten-minute route
 
 1. Try the demo at [demo.opencovers.dev](https://demo.opencovers.dev). It holds invented data only.

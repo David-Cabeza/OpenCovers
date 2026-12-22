@@ -1,0 +1,7 @@
+OpenCovers
+
+This repository includes a contribution made by a person outside the project under the Apache License, Version 2.0 (see LICENSE-APACHE):
+
+- Commit 7cbad69, "docs: add loading=lazy to the plain iframe snippet and document embed placement". It touched apps/web and docs/deploy.md.
+
+The parts of it in apps/web are distributed as part of an AGPL-3.0-only work. Its author is recorded in the git history.

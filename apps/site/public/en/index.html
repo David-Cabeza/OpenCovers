@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OpenCovers — open source reservation engine for restaurants</title>
-    <meta name="description" content="OpenCovers is an open source reservation engine for restaurants. HTTP API and MCP server. PostgreSQL prevents double booking. Apache-2.0, pre-alpha." />
+    <meta name="description" content="OpenCovers is an open source reservation engine for restaurants. HTTP API and MCP server. PostgreSQL prevents double booking. AGPL-3.0 and Apache-2.0, pre-alpha." />
     <link rel="canonical" href="https://opencovers.dev/en/" />
     <link rel="alternate" hreflang="es" href="https://opencovers.dev/" />
     <link rel="alternate" hreflang="en" href="https://opencovers.dev/en/" />
@@ -21,7 +21,7 @@
     <meta property="og:site_name" content="OpenCovers" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="OpenCovers — open source reservation engine for restaurants" />
-    <meta property="og:description" content="HTTP API and MCP server. PostgreSQL prevents double booking. Apache-2.0, pre-alpha." />
+    <meta property="og:description" content="HTTP API and MCP server. PostgreSQL prevents double booking. AGPL-3.0 and Apache-2.0, pre-alpha." />
     <meta property="og:url" content="https://opencovers.dev/en/" />
     <meta property="og:image" content="https://opencovers.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -29,7 +29,7 @@
     <meta property="og:image:alt" content="OpenCovers logo and the tagline «Tu libro de reservas es tuyo» (your reservation book is yours), next to a green round table seen from above." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="OpenCovers — open source reservation engine for restaurants" />
-    <meta name="twitter:description" content="HTTP API and MCP server. PostgreSQL prevents double booking. Apache-2.0, pre-alpha." />
+    <meta name="twitter:description" content="HTTP API and MCP server. PostgreSQL prevents double booking. AGPL-3.0 and Apache-2.0, pre-alpha." />
     <meta name="twitter:image" content="https://opencovers.dev/og-image.png" />
     <meta name="twitter:image:alt" content="OpenCovers logo and the tagline «Tu libro de reservas es tuyo» (your reservation book is yours), next to a green round table seen from above." />
     <script type="application/ld+json">
@@ -40,7 +40,7 @@
         "url": "https://opencovers.dev/en/",
         "description": "Open source reservation engine for restaurants, with an HTTP API and an MCP server.",
         "applicationCategory": "DeveloperApplication",
-        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "license": ["https://www.gnu.org/licenses/agpl-3.0.html", "https://www.apache.org/licenses/LICENSE-2.0"],
         "codeRepository": "https://github.com/David-Cabeza/OpenCovers",
         "inLanguage": "en",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
@@ -64,7 +64,7 @@
 
       <section class="warm">
       <h2>Status</h2>
-      <p>Pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 128 of the 137 conformance cases pass and 9 are partial. License: Apache-2.0. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
+      <p>Pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 128 of the 137 conformance cases pass and 9 are partial. License: AGPL-3.0 for the engine and the staff app, Apache-2.0 for the widget, the MCP server and the contract. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
       <p>The same engine runs a staff app (agenda, availability, floor plan and settings, in Spanish and English) and a booking widget a venue embeds on its own site, in seven languages (five of them machine-assisted and waiting for native review) and a light or dark look.</p>
       <p>The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. An integration, such as a chat agent or a concierge, can report that a guest is running late (1 to 30 minutes): the agenda shows it and staff mark it as seen, and the engine does not hold or release the table. Guest emails (Spanish only, provisional text with no professional review) go out once a venue's admin confirms the sender and identity.</p>
       <p>Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. In OpenCovers Cloud, allergies and diets may be turned on for real guests: staff record them after the guest accepts a versioned consent text (ADR-0046, contract 0.14.0). No lawyer has reviewed that text, and the impact assessment, the split of responsibilities and the retention period are still to be decided.</p>
@@ -161,7 +161,7 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
         <li><a href="https://github.com/David-Cabeza/OpenCovers">README</a></li>
         <li><a href="https://github.com/David-Cabeza/OpenCovers/tree/main/docs/adr">Architecture decision records</a></li>
         <li><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/ROADMAP.md">Roadmap</a></li>
-        <li><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/LICENSE">Apache-2.0 license</a></li>
+        <li><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/LICENSING.md">Licences: AGPL-3.0 and Apache-2.0</a></li>
         <li><a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/deploy.md">Deployment guide</a> and <a href="https://github.com/David-Cabeza/OpenCovers/blob/main/docs/hardening.md">hardening guide</a></li>
         <li><a href="/llms.txt">llms.txt</a></li>
       </ul>

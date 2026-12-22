@@ -17,7 +17,7 @@
   {
     "t": "Hosting",
     "q": "¿Puedo autohospedarlo?",
-    "a": "Sí. Es Apache-2.0. Para probarlo basta Node.js, pnpm y Docker. Para producción, el repositorio incluye un Compose con PostgreSQL, la API y Caddy (que obtiene el certificado HTTPS), un runbook de despliegue y una guía de refuerzo. Sigue siendo pre-alfa."
+    "a": "Sí. El motor y la app de sala son AGPL-3.0; el widget, el servidor MCP y el contrato, Apache-2.0. Para probarlo basta Node.js, pnpm y Docker. Para producción, el repositorio incluye un Compose con PostgreSQL, la API y Caddy (que obtiene el certificado HTTPS), un runbook de despliegue y una guía de refuerzo. Sigue siendo pre-alfa."
   },
   {
     "t": "Accesibilidad",
