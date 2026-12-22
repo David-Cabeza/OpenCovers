@@ -279,9 +279,10 @@ Cada medida remite a su fuente en este repositorio. Lo que no está hecho se dic
 
 **Copias de seguridad**
 
-- Copia de la base de datos cada 4 horas, cifrada con `age` a claves públicas. El servidor no tiene ninguna clave que lea sus propias copias.
+- Copia de la base de datos cada hora, cifrada con `age` a claves públicas. El servidor no tiene ninguna clave que lea sus propias copias.
 - Copia fuera de la máquina y rotación: se borran las copias de más de 30 días, local y remota (`scripts/backup.sh`).
 - Restauración con `scripts/restore.sh`, en una base nueva, y repetición de las supresiones hechas desde la copia ([docs/hardening.md](../hardening.md), "Restore").
+- Objetivos: perder como máximo 1 hora de datos y restaurar en 30 minutos. `scripts/drill.sh` comprueba una copia restaurándola en una base desechable ([docs/hardening.md](../hardening.md), "Restore drill").
 
 **Supresión y bloqueo**
 

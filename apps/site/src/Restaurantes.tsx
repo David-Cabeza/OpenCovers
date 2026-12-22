@@ -7,7 +7,7 @@ export const RESTAURANTES_PAGE = "/restaurantes/";
 const includes = [
   "Una instancia propia, solo para tu local. Tus reservas no se mezclan con las de otro.",
   "Alta asistida, carga inicial y formación de sala.",
-  "Copias de seguridad cifradas cada 4 horas, actualizaciones y vigilancia del servicio, a nuestro cargo. No abriremos antes de tener ensayada la restauración y listas las alertas.",
+  "Copias de seguridad cifradas cada hora, actualizaciones y vigilancia del servicio, a nuestro cargo. No abriremos antes de tener ensayada la restauración y listas las alertas.",
   "Un canal directo con horario escrito. Respondemos en ese horario, no a cualquier hora.",
   "La agenda del día, el plano de sala, la lista de espera y el widget de reservas para tu web, hoy en pruebas.",
   "Descargar desde la app todo lo que guarda tu local, en un fichero JSON. Lo hace un administrador.",
@@ -21,7 +21,7 @@ const steps = [
 ];
 
 const missing = [
-  "Restauración ensayada cada semana y alertas de caída: las estamos construyendo. Las copias cifradas cada 4 horas ya existen.",
+  "Restauración ensayada cada semana y alertas de caída: las estamos construyendo. Las copias cifradas cada hora ya existen.",
   "Depósitos y pagos con tarjeta del comensal. OpenCovers no cobra al comensal ni guarda datos de tarjeta.",
   "Avisos por SMS o WhatsApp, recordatorios y un informe de ocupación más allá del ritmo del servicio.",
   "Conexión con tu TPV.",

@@ -87,7 +87,7 @@
         <li><b>Reports.</b> Works today: A pacing view. Not built: Covers, no-shows, source and exports.</li>
         <li><b>Several venues.</b> Works today: Venues isolated from each other. A team with invitations, roles and an audit log. Not built: A group dashboard.</li>
         <li><b>Privacy.</b> Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file. Not built: A trust center.</li>
-        <li><b>Operations.</b> Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. Encrypted backups every 4 hours, with a restore script. Not built: A restore rehearsed every week, alerts, a rollback.</li>
+        <li><b>Operations.</b> Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. Encrypted backups every hour, with a restore script and a restore drill script. Not built: A restore rehearsed every week, alerts, a rollback.</li>
         <li><b>Community.</b> Works today: Contributing guide, governance, security policy. Not built: No outside contribution credited yet.</li>
         <li><b>Venues in service.</b> Works today: None. Not built: The first one.</li>
       </ul>
@@ -129,7 +129,7 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
       <h2>For restaurants: OpenCovers Cloud</h2>
       <p>OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as the open source engine. The engine and the apps stay free to install and run yourself.</p>
       <p>It is not open to everyone, and no restaurant uses OpenCovers today. We are looking for up to three founding venues, with assisted sign-up and an instance of their own. A venue joins at a founder price, or at no cost in exchange for taking part: testing features still in development, giving feedback and accepting that incidents can happen and are fixed as soon as possible. No price is published yet.</p>
-      <p>Encrypted backups every four hours and a restore script exist. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them. The page for restaurants is in Spanish: <a href="https://opencovers.dev/restaurantes/" hreflang="es" lang="es">opencovers.dev/restaurantes/</a>.</p>
+      <p>Encrypted backups every hour and a restore script exist. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them. The page for restaurants is in Spanish: <a href="https://opencovers.dev/restaurantes/" hreflang="es" lang="es">opencovers.dev/restaurantes/</a>.</p>
       </section>
       <section>
       <h2>Roadmap 2027</h2>
