@@ -1,13 +1,13 @@
 import { REPO, allTasksHref } from "./brigada";
 import { H, HeadingShift, SectionHead } from "./chrome";
 import {
-  longDate, boardRule, boardWarning, commitments, counters, countersNote, foundingVenues, manifesto, milestones, northStar, notPlanned,
-  quarters, saturdayGate, saturdayGateIntro, today, todayLegend, updatedAt, whyNotEstablished,
-  type CommitmentState, type Gate, type Quarter, type Today,
+  longDate, boardRule, boardWarning, commitments, counters, countersNote, datesNote, foundingVenues, manifesto, milestones, northStar, notPlanned,
+  orderedCommitments, orderLabel, saturdayGate, saturdayGateIntro, today, todayLegend, updatedAt, whyNotEstablished, work,
+  type CommitmentState, type Gate, type Today, type Work,
 } from "./roadmap";
 
 export const ROAD_LEDE =
-  "Pre-alfa. Hoy ningún restaurante usa OpenCovers. Esto es lo que nos hemos comprometido a hacer en 2027, con fecha, con medida y con la prueba a la vista.";
+  "Pre-alfa. Hoy ningún restaurante usa OpenCovers. Esto es lo que nos hemos comprometido a hacer, por orden, con su criterio de terminado y con la prueba a la vista.";
 
 const ROADMAP_URL = `${REPO}/blob/main/ROADMAP.md`;
 
@@ -17,7 +17,6 @@ const STATE_ICON: Record<CommitmentState, string> = {
   condicionado: "◇",
   "en riesgo": "▲",
   cumplido: "✓",
-  "no cumplido": "✕",
   recortado: "▭",
 };
 
@@ -59,7 +58,7 @@ function Counters() {
         <li key={c.label}>
           <span className="v">{c.value}</span>
           <span className="l">{c.label}</span>
-          <span className="o">{c.value} de {c.goal} · objetivo {c.goal} · suelo {c.floor}</span>
+          <span className="o">{c.value} de {c.goal}</span>
           {c.note && <span className="o">{c.note}</span>}
         </li>
       ))}
@@ -74,38 +73,40 @@ function Board() {
       <Counters />
       <p className="fine">{countersNote}</p>
       <p className="rule"><b>La regla del cuadro.</b> {boardRule}</p>
-      <ol className="brief" aria-label="Los diez compromisos, en corto">
-        {commitments.map((c) => (
+      <ol className="brief" aria-label="Los diez compromisos, por orden">
+        {orderedCommitments.map((c) => (
           <li key={c.id}>
             <a href={`#${c.id.toLowerCase()}`}><b className="cid">{c.id}</b> {c.title}</a>
-            <span className="due">{c.due}</span>
+            <span className="order">{orderLabel(c.id)}</span>
             <StatePill state={c.state} />
           </li>
         ))}
       </ol>
       <details className="full" id="compromisos">
-        <summary>Ver medida, evidencia, qué pasa si falla y qué lo frena</summary>
+        <summary>Ver criterio de terminado, evidencia y qué lo frena</summary>
       <table className="commit">
-        <caption className="sr">Compromisos de 2027, con fecha, estado, evidencia y de quién dependen</caption>
+        <caption className="sr">Compromisos por orden, con criterio de terminado, estado, evidencia y de quién dependen</caption>
         <thead>
           <tr>
-            <th scope="col">Compromiso</th>
-            <th scope="col">Fecha objetivo</th>
+            <th scope="col">Compromiso y criterio de terminado</th>
+            <th scope="col">Orden</th>
             <th scope="col">Estado</th>
             <th scope="col">Evidencia</th>
             <th scope="col">Qué lo frena</th>
           </tr>
         </thead>
         <tbody>
-          {commitments.map((c) => (
+          {orderedCommitments.map((c) => (
             <tr key={c.id} id={c.id.toLowerCase()}>
               <th scope="row">
                 <span className="cid">{c.id}</span> {c.title}
                 <span className="meas">{c.measure}</span>
-                <details>
-                  <summary>Si falla</summary>
-                  <p>{c.ifMissed}</p>
-                </details>
+                {c.meanwhile && (
+                  <details>
+                    <summary>Mientras no esté</summary>
+                    <p>{c.meanwhile}</p>
+                  </details>
+                )}
                 {c.amendments.length > 0 && (
                   <ul className="amend">
                     {c.amendments.map((a) => (
@@ -116,7 +117,7 @@ function Board() {
                   </ul>
                 )}
               </th>
-              <td data-l="Fecha objetivo">{c.due}</td>
+              <td data-l="Orden">{orderLabel(c.id)}</td>
               <td data-l="Estado"><StatePill state={c.state} /></td>
               <td data-l="Evidencia">
                 {c.evidence.length === 0 ? (
@@ -146,7 +147,7 @@ function Milestones() {
         {milestones.map((m) => (
           <li key={m.name}>
             <H n={4}>{m.name}</H>
-            <p className="when">{m.when} · <a href={`#${m.commitment.toLowerCase()}`}>{m.commitment}</a></p>
+            <p className="when"><a href={`#${m.commitment.toLowerCase()}`}>{m.commitment}</a></p>
             <p>{m.story}</p>
             <p className="head">{m.headline}</p>
             <Gates gates={m.gates} />
@@ -157,15 +158,14 @@ function Milestones() {
   );
 }
 
-function QuarterBlock({ q }: { q: Quarter }) {
+function WorkBlock({ w, title }: { w: Work; title: string }) {
   return (
-    <details className="qtr" open={q.key === "ahora"}>
+    <details className="qtr" open={w.commitment === "C1"}>
       <summary>
-        <span className="hz">{q.horizon}</span> {q.when} · {q.motto}
+        <span className="hz">{orderLabel(w.commitment)}</span> {w.commitment} · {title}
       </summary>
-      <p className="goal">{q.goal}</p>
       <ul>
-        {q.items.map((it) => (
+        {w.items.map((it) => (
           <li key={it.text}>
             <b>{it.text}</b>
             <span><small>Hecho cuando</small> {it.done}</span>
@@ -173,18 +173,17 @@ function QuarterBlock({ q }: { q: Quarter }) {
           </li>
         ))}
       </ul>
-      {q.note && <p className="fine">{q.note}</p>}
     </details>
   );
 }
 
-function Quarters() {
+function WorkByObjective() {
   return (
-    <div className="quarters" id="trimestres">
-      <H n={3}>Trimestre a trimestre</H>
-      {quarters.map((q) => (
-        <QuarterBlock key={q.key} q={q} />
-      ))}
+    <div className="work" id="trabajo">
+      <H n={3}>El trabajo de cada objetivo</H>
+      {orderedCommitments.map((c) => work.filter((w) => w.commitment === c.id).map((w) => (
+        <WorkBlock key={c.id} w={w} title={c.title} />
+      )))}
     </div>
   );
 }
@@ -264,10 +263,10 @@ export function FoundingVenues({ id = "locales-fundadores" }: { id?: string }) {
 /* Only the page carries the index; every label is a heading or title already shown below. */
 const INDEX_REST: { id: string; label: string }[] = [
   { id: "hitos", label: "Tres hitos con nombre" },
-  { id: "trimestres", label: "Trimestre a trimestre" },
+  { id: "trabajo", label: "El trabajo de cada objetivo" },
   { id: "puerta-del-sabado", label: "La Puerta del Sábado" },
   { id: "donde-estamos-hoy", label: "Dónde estamos hoy" },
-  { id: "no-haremos", label: "No haremos en 2027" },
+  { id: "no-haremos", label: "Lo que no haremos por ahora" },
   { id: "locales-fundadores", label: "Locales fundadores" },
 ];
 
@@ -276,7 +275,7 @@ function PageIndex() {
     <nav className="idx" aria-label="En esta página">
       <ul className="idx-c">
         <li className="idx-board"><a href="#el-cuadro">El cuadro</a></li>
-        {commitments.map((c) => (
+        {orderedCommitments.map((c) => (
           <li key={c.id}>
             <a href={`#${c.id.toLowerCase()}`} aria-label={`${c.id} ${c.title}`}>
               <b>{c.id}</b><span className="t"> {c.title}</span>
@@ -299,14 +298,17 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
     <HeadingShift value={pageTitle ? 1 : 0}>
     <section id="hoja-de-ruta" className="road" aria-labelledby="road-h">
       <div className="top">
-        <SectionHead id="road-h" Title={Title}>Hoja de ruta 2027</SectionHead>
+        <SectionHead id="road-h" Title={Title}>Hoja de ruta</SectionHead>
         <p>{ROAD_LEDE}</p>
       </div>
+      <p className="dates-note" role="note">
+        <b>{datesNote.title}</b> {datesNote.text} <a href={datesNote.href}>{datesNote.link}</a>.
+      </p>
       {pageTitle && <PageIndex />}
       <Manifesto />
       <Board />
       <Milestones />
-      <Quarters />
+      <WorkByObjective />
       <SaturdayGate />
       <div className="now" id="donde-estamos-hoy">
         <details className="qtr" open>
@@ -335,7 +337,7 @@ export function Roadmap({ pageTitle = false }: { pageTitle?: boolean }) {
         </details>
       </div>
       <div className="never" id="no-haremos">
-        <H n={3}>No haremos en 2027</H>
+        <H n={3}>Lo que no haremos por ahora</H>
         <ul>
           {notPlanned.map((s) => (
             <NotPlannedItem key={s} s={s} />

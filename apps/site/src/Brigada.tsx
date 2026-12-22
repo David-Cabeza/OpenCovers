@@ -92,7 +92,7 @@ export function Brigada() {
         <ul>
           {firstTimes.map((f) => <li key={f}>{f}: <em>pendiente</em></li>)}
         </ul>
-        <p>Nuestra meta para 2027: veinticinco personas de fuera acreditadas antes del 15 de diciembre. Hoy no hay ninguna.</p>
+        <p>Nuestra meta: veinticinco personas de fuera acreditadas. Hoy no hay ninguna.</p>
       </div>
       <div className="sub acts">
         <a className="btn" href={`${REPO}/blob/main/CONTRIBUTING.md`}>Cómo contribuir, paso a paso</a>

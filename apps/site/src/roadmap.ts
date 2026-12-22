@@ -8,7 +8,6 @@ export type CommitmentState =
   | "condicionado"
   | "en riesgo"
   | "cumplido"
-  | "no cumplido"
   | "recortado";
 
 export type Evidence = { label: string; href: string };
@@ -18,24 +17,22 @@ export type Amendment = { date: string; text: string };
 
 export type Commitment = {
   id: string;
-  quarter: "T1" | "T2" | "T3" | "T4";
-  /** Fecha objetivo visible. Es un objetivo, nunca un hecho. */
-  due: string;
   title: string;
+  /** Criterio de terminado. */
   measure: string;
   gates: Gate[];
-  ifMissed: string;
+  /** Qué pasa mientras no esté terminado. */
+  meanwhile?: string;
   state: CommitmentState;
   /** Obligatoria (al menos un enlace https) cuando state es "cumplido". En otros estados es solo avance. */
   evidence: Evidence[];
   amendments: Amendment[];
 };
 
-export type Counter = { label: string; value: number; goal: number; floor: number; note?: string };
+export type Counter = { label: string; value: number; goal: number; note?: string };
 
 export type Milestone = {
   name: string;
-  when: string;
   commitment: string;
   story: string;
   headline: string;
@@ -43,19 +40,12 @@ export type Milestone = {
 };
 
 export type Item = { text: string; done: string; gates: Gate[] };
-export type Quarter = {
-  key: "ahora" | "t1" | "t2" | "t3" | "t4";
-  horizon: "Ahora" | "Siguiente" | "Después";
-  when: string;
-  motto: string;
-  goal: string;
-  items: Item[];
-  note?: string;
-};
+/** Trabajo sin código propio, agrupado bajo el compromiso al que sirve. */
+export type Work = { commitment: string; items: Item[] };
 
 export type Today = { area: string; works: string; preview: string; missing: string };
 
-/** Se cambia en cada actualización mensual del cuadro. */
+/** Se cambia cuando cambia el cuadro. */
 export const updatedAt = status.updatedAt;
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -71,24 +61,24 @@ export const northStar =
 export const manifesto: string[] = [
   "Hoy ningún restaurante usa OpenCovers. Empezamos por ahí porque todo lo demás depende de que nos creas.",
   "Lo que sí existe es un motor que no deja reservar dos veces la misma mesa. Lo impide la base de datos, y la regla y su prueba están publicadas.",
-  "En 2027 queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
+  "Queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
   "Lo que la sala necesita para trabajar es abierto y gratuito, y lo seguirá siendo. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
-  "Cada compromiso de esta página tiene fecha, medida y enlace a la prueba. Los que no cumplamos se quedan aquí, marcados, con el motivo.",
+  "Cada compromiso de esta página tiene un criterio de terminado y, cuando se cumple, un enlace a la prueba. Los que recortemos se quedan aquí, marcados, con el motivo.",
   "Ven a romperlo. Si lo consigues, lo publicamos con tu nombre y lo arreglamos.",
 ];
 
 export const counters: Counter[] = [
-  { label: "Locales en servicio", value: 0, goal: 10, floor: 3, note: "Servicios servidos sin doble reserva: 0" },
-  { label: "Terceros que pasan el kit de conformidad", value: 0, goal: 3, floor: 1 },
-  { label: "Personas de fuera acreditadas", value: 0, goal: 25, floor: 10 },
+  { label: "Locales en servicio", value: 0, goal: 10, note: "Servicios servidos sin doble reserva: 0" },
+  { label: "Terceros que pasan el kit de conformidad", value: 0, goal: 3 },
+  { label: "Personas de fuera acreditadas", value: 0, goal: 25 },
 ];
 
 export const countersNote =
-  "Los tres están a cero y así los publicamos. El primer número es el objetivo para el 15 de diciembre de 2027; el segundo, el suelo por debajo del cual diremos que el año no se cumplió. Un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
+  "Los tres están a cero y así los publicamos. Las metas no tienen fecha. Un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
 
 export const boardRule =
-  "Un compromiso fallado se queda en el cuadro, con su causa. Puede recibir una sola fecha nueva. Si falla dos veces, se recorta o se retira aquí, a la vista. \"Cumplido\" exige un enlace a la prueba. Lo que depende de un local o de otra persona lo dice, y su fecha se mueve en público el día en que esa condición falla.";
+  "\"Cumplido\" exige un enlace a la prueba. Un compromiso solo se recorta o se retira aquí, a la vista y con su causa. El que no puede avanzar se queda en el cuadro y dice de qué depende.";
 
 export const boardWarning =
   "Pendiente incómodo: la demo está abierta con unas condiciones y un aviso de privacidad que no ha revisado un abogado. El 3 de diciembre de 2026 decidimos no encargar esa revisión.";
@@ -98,143 +88,133 @@ const ADR_0014 = "https://github.com/David-Cabeza/OpenCovers/blob/main/docs/adr/
 export const commitments: Commitment[] = [
   {
     id: "C1",
-    quarter: "T1",
-    due: "31 mar",
     title: "La base aguanta datos reales",
     measure:
       "Restauración ensayada cada semana y publicada; tormenta nocturna de 10.000 escrituras sin un solape; tres navegadores en las pruebas; versiones con marcha atrás; instancia estable por versión etiquetada.",
     gates: ["propietario"],
-    ifMissed: "No se abre ningún piloto y se congela toda función nueva.",
+    meanwhile: "No se abre ningún piloto.",
     state: "sin empezar",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "La tormenta nocturna, los tres navegadores y la marcha atrás dejan de cerrar la Puerta del Sábado y pasan a objetivos del piloto. El compromiso y su fecha no cambian." }],
   },
   {
     id: "C2",
-    quarter: "T1",
-    due: "15 ene · 31 mar",
     title: "La revisión legal deja de ser una pregunta",
     measure:
-      "15 ene: encargada, o escrito aquí que no se encarga y qué queda apagado. 31 mar: textos revisados aplicados.",
+      "Encargada, o escrito aquí que no se encarga y qué queda apagado; después, los textos revisados aplicados.",
     gates: ["propietario"],
-    ifMissed:
-      "La demo sigue diciendo \"textos sin revisar\", ningún local entra con datos reales y el Primer Servicio mueve su fecha ese día.",
+    meanwhile: "La demo sigue diciendo \"textos sin revisar\".",
     state: "recortado",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }, { date: "2026-12-09", text: "Las alergias y dietas con clientes reales dejan de estar apagadas en OpenCovers Cloud: las anota el personal con el permiso del comensal y un texto versionado (ADR-0046). Sin revisión de un abogado, y con la evaluación de impacto, el reparto de responsabilidades y la conservación por decidir." }],
   },
   {
     id: "C3",
-    quarter: "T1",
-    due: "1 mar a 30 abr",
     title: "La Prueba del Doble",
     measure:
-      "Dos meses para que cualquiera intente una doble reserva. Resultados y medición de carga publicados antes del 15 may.",
+      "Dos meses abierta para que cualquiera intente una doble reserva, y después resultados y medición de carga publicados.",
     gates: ["propietario"],
-    ifMissed: "Se mueve con C1. Si alguien lo rompe, se publica con su nombre y se arregla.",
+    meanwhile: "Empieza cuando C1 esté terminado. Si alguien lo rompe, se publica con su nombre y se arregla.",
     state: "sin empezar",
     evidence: [],
     amendments: [],
   },
   {
     id: "C4",
-    quarter: "T2",
-    due: "31 mar · 30 jun",
     title: "La puerta de agentes, completa",
     measure:
-      "MCP remoto con permiso y revocación, y aislamiento entre locales probado. A 30 jun, un cliente que no es nuestro completa una reserva.",
+      "MCP remoto con permiso y revocación, y aislamiento entre locales probado. Un cliente que no es nuestro completa una reserva.",
     gates: ["un tercero"],
-    ifMissed: "Sigue apagado y lo decimos.",
+    meanwhile: "Sigue apagado y lo decimos.",
     state: "en curso",
     evidence: [{ label: "Avance: la parte 1 está fusionada y apagada por defecto (ADR-0014)", href: ADR_0014 }],
     amendments: [],
   },
   {
     id: "C5",
-    quarter: "T2",
-    due: "30 jun",
     title: "Primer Servicio",
     measure:
       "Un restaurante, cuatro semanas en solitario tras dos en paralelo, cero dobles reservas e informe público de incidencias.",
     gates: ["un local"],
-    ifMissed:
-      "Desde julio, el tiempo de producto va a conseguir el piloto. Sin acuerdo firmado a 30 jun, el objetivo de diez locales baja a tres.",
     state: "condicionado",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal. Sigue haciendo falta cumplir la Puerta del Sábado." }],
   },
   {
     id: "C6",
-    quarter: "T2",
-    due: "30 jun · 30 sep",
     title: "Contrato 1.0 y kit de conformidad",
     measure:
-      "Contrato con versión, registro de cambios y política de cambios incompatibles; un comando que examina cualquier instalación. A 30 sep, un tercero lo pasa sin ayuda.",
+      "Contrato con versión, registro de cambios y política de cambios incompatibles; un comando que examina cualquier instalación. Terminado cuando un tercero lo pasa sin ayuda.",
     gates: ["un tercero"],
-    ifMissed: "El contrato sigue en 0.x y no pedimos a nadie que integre contra él.",
+    meanwhile: "El contrato sigue en 0.x y no pedimos a nadie que integre contra él.",
     state: "sin empezar",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal. Los casos a medias que la esperaban necesitan una decisión del propietario." }],
   },
   {
     id: "C7",
-    quarter: "T2",
-    due: "30 jun · 15 dic",
     title: "La Brigada",
     measure:
-      "10 personas de fuera acreditadas a 30 jun; 25 a 15 dic, con un segundo revisor habitual. Todo el año, primera respuesta de una persona en 48 horas.",
+      "25 personas de fuera acreditadas y un segundo revisor habitual. Siempre, primera respuesta de una persona en 48 horas.",
     gates: ["un tercero", "propietario"],
-    ifMissed: "Publicamos dónde se cayó la gente y cambiamos las tareas. El plazo no se rebaja en silencio.",
+    meanwhile: "Publicamos dónde se cae la gente y cambiamos las tareas. La meta no se rebaja en silencio.",
     state: "sin empezar",
     evidence: [],
     amendments: [],
   },
   {
     id: "C8",
-    quarter: "T3",
-    due: "30 sep",
     title: "Tres locales y Sin el Autor",
     measure:
       "Tres locales en servicio, uno operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
     gates: ["un local", "un tercero"],
-    ifMissed:
-      "No entra ningún local más hasta publicar por qué. La decisión se publica ese día con los datos que haya.",
     state: "sin empezar",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal." }],
   },
   {
     id: "C9",
-    quarter: "T3",
-    due: "30 sep",
     title: "Que nos revise alguien de fuera",
     measure:
       "Revisión de seguridad externa con informe público. De pago o por pares en abierto; diremos cuál.",
     gates: ["un tercero", "propietario"],
-    ifMissed: "Se publica que no se hizo. Sin ella no hay beta.",
+    meanwhile: "Sin ella no hay beta.",
     state: "sin empezar",
     evidence: [],
     amendments: [],
   },
   {
     id: "C10",
-    quarter: "T4",
-    due: "15 dic",
     title: "Diez locales y beta",
     measure:
       "Objetivo de diez locales, tres operados por otros. Beta solo si todos sus criterios se cumplen a la vez.",
     gates: ["un local", "un tercero", "propietario"],
-    ifMissed: "Seguimos diciendo pre-alfa y publicamos qué faltó, criterio por criterio.",
+    meanwhile: "Seguimos diciendo pre-alfa y publicamos qué falta, criterio por criterio.",
     state: "sin empezar",
     evidence: [],
     amendments: [{ date: "2026-12-03", text: "Deja de depender de una revisión legal." }],
   },
 ];
 
+/** El orden de trabajo. C7 avanza en paralelo y C2 está recortado: no hacen cola. */
+export const queue = ["C1", "C3", "C5", "C4", "C6", "C9", "C8", "C10"];
+export const orderedCommitments = [...queue, "C7", "C2"].map((id) => commitments.find((c) => c.id === id)!);
+export const orderLabel = (id: string) => {
+  const at = queue.indexOf(id);
+  if (at >= 0) return `${at + 1}`;
+  return commitments.find((c) => c.id === id)!.state === "recortado" ? "fuera de la cola" : "siempre";
+};
+
+export const datesNote = {
+  title: "Quitamos las fechas y plazos el 22 de diciembre de 2026.",
+  text: "Trabajamos de forma continua para completar los objetivos por orden y cuanto antes. Este cambio no da nada por cumplido ni quita ningún compromiso: cada uno conserva su estado y su evidencia. Con las fechas se van también los suelos del año y las consecuencias que saltaban al llegar una fecha.",
+  href: "https://github.com/David-Cabeza/OpenCovers/blob/1e4f15304f2431a95e3915e6a951d9717ba4c56e/ROADMAP.md",
+  link: "Ver la versión con fechas",
+};
+
 export const milestones: Milestone[] = [
   {
     name: "La Prueba del Doble",
-    when: "Objetivo: del 1 de marzo al 30 de abril de 2027",
     commitment: "C3",
     story:
       "Dos meses con una instancia pública abierta para que cualquiera intente reservar dos veces la misma mesa. Las reglas y el método están publicados, los datos son inventados y la misma tormenta de escrituras corre cada noche con su semilla a la vista.",
@@ -244,7 +224,6 @@ export const milestones: Milestone[] = [
   },
   {
     name: "Primer Servicio",
-    when: "Objetivo: junio de 2027",
     commitment: "C5",
     story:
       "La primera noche en que un restaurante trabaja solo con OpenCovers, sin libro paralelo. Antes, dos semanas con dos libros. La meta es llegar además con una semana de ensayo, un simulacro de caída con el personal y una hoja de servicio impresa en la barra.",
@@ -253,7 +232,6 @@ export const milestones: Milestone[] = [
   },
   {
     name: "Sin el Autor",
-    when: "Objetivo: tercer trimestre de 2027",
     commitment: "C8",
     story:
       "Un local trabaja un mes entero en una instancia que ha instalado, actualizado y restaurado alguien que no es quien creó el proyecto, sin que este toque nada.",
@@ -263,84 +241,83 @@ export const milestones: Milestone[] = [
   },
 ];
 
-export const quarters: Quarter[] = [
+export const work: Work[] = [
   {
-    key: "ahora",
-    horizon: "Ahora",
-    when: "Final de 2026",
-    motto: "Decidir y abrir la cocina",
-    goal: "Tomar las decisiones de las que cuelga el año y dejar tareas reales para quien llegue.",
+    commitment: "C1",
     items: [
-      { text: "Avisos escritos desde la norma", done: "Cada aviso que lee un comensal sigue la tabla por capas de la AEPD y cita su fuente.", gates: ["nada"] },
       { text: "Un servidor para la instancia estable", done: "Hay una máquina aparte de la demo lista para versiones etiquetadas.", gates: ["propietario"] },
       { text: "Fallar con seguridad", done: "Una operación atascada no puede bloquear las reservas de un local sin límite de tiempo.", gates: ["nada"] },
-      { text: "MCP remoto: permisos y pantalla de consentimiento", done: "Un agente pide permiso y el local lo concede o lo revoca.", gates: ["nada"] },
-      { text: "Tareas reservadas para personas", done: "La Brigada tiene sus partidas, sus etiquetas y una ruta de diez minutos.", gates: ["propietario"] },
+      { text: "La Puerta del Sábado, parte técnica", done: "Todo lo de la lista de más abajo está en verde, y se ve cada semana.", gates: ["propietario"] },
+      { text: "Disponibilidad medida", done: "La instancia estable publica su objetivo del 99,5 % mensual y sus incidentes.", gates: ["nada"] },
     ],
   },
   {
-    key: "t1",
-    horizon: "Siguiente",
-    when: "Enero a marzo de 2027",
-    motto: "Demuéstralo",
-    goal: "Que cualquiera pueda comprobar lo que afirmamos, y que la pila esté lista para los datos de un local.",
+    commitment: "C3",
     items: [
-      { text: "La Puerta del Sábado, parte técnica", done: "Todo lo de la lista de más abajo está en verde, y se ve cada semana.", gates: ["propietario"] },
-      { text: "MCP remoto completo", done: "Un agente alojado reserva con permiso, y ninguna vía deja leer otro local.", gates: ["nada"] },
+      { text: "Se abre La Prueba del Doble", done: "La instancia estable queda abierta al reto, con las reglas publicadas.", gates: ["propietario"] },
+    ],
+  },
+  {
+    commitment: "C5",
+    items: [
+      { text: "Avisos escritos desde la norma", done: "Cada aviso que lee un comensal sigue la tabla por capas de la AEPD y cita su fuente.", gates: ["nada"] },
       { text: "El comensal, informado", done: "El widget dice quién es el responsable, cómo contactarle y dónde está su aviso.", gates: ["nada"] },
       { text: "Centro de confianza", done: "Cada afirmación sobre datos y seguridad lleva al lado su prueba, o dice \"sin revisar\".", gates: ["nada"] },
       { text: "Mover una reserva a otro día", done: "La sala cambia fecha y hora sin cancelar y volver a crear.", gates: ["nada"] },
       { text: "Ficha de cliente en la app de sala", done: "La sala ve quién viene y su historial.", gates: ["nada"] },
       { text: "Hoja de servicio", done: "La lista del turno llega lista para imprimir antes de abrir.", gates: ["nada"] },
-      { text: "Se abre La Prueba del Doble", done: "La instancia estable queda abierta al reto, con las reglas publicadas.", gates: ["propietario"] },
-    ],
-  },
-  {
-    key: "t2",
-    horizon: "Siguiente",
-    when: "Abril a junio de 2027",
-    motto: "Úsalo de verdad",
-    goal: "Un local real en servicio y un contrato que se puede versionar.",
-    items: [
       { text: "Acuerdo con el primer local", done: "Firmado, con las cláusulas tipo de la Comisión Europea: quién responde de los datos, horario de soporte y cómo se sale.", gates: ["un local"] },
       { text: "Primer Servicio", done: "Cuatro semanas seguidas en solitario, sin una doble reserva.", gates: ["un local"] },
       { text: "Importador", done: "El fichero de reservas del local entra, y repetir la carga no duplica.", gates: ["un local"] },
-      { text: "Contrato 1.0 y kit de conformidad", done: "Un comando examina cualquier instalación y dice qué casos pasa.", gates: ["nada"] },
-      { text: "Disponibilidad medida", done: "La instancia estable publica su objetivo del 99,5 % mensual y sus incidentes.", gates: ["nada"] },
       { text: "Recordatorio y reconfirmación", done: "Construidos y apagados, con el consentimiento comprobado antes de cada envío. Por ahora no se construyen.", gates: ["propietario"] },
       { text: "Informes", done: "Cubiertos, no presentados, cancelaciones, origen y antelación, con exportación.", gates: ["nada"] },
       { text: "Lista de espera pública", done: "El local la enciende en Ajustes; el comensal se apunta informado, sin casilla obligatoria, y recibe aviso cuando hay mesa.", gates: ["nada"] },
-      { text: "Instálalo sin nosotros", done: "Alguien de fuera instala de cero y otra persona restaura una copia, con sus informes.", gates: ["un tercero"] },
+      { text: "Informe del primer piloto", done: "Publicado: qué funcionó, qué falló y qué echó en falta el local.", gates: ["un local"] },
+      { text: "Los cinco catálogos pendientes del widget", done: "Catalán, francés, alemán, italiano y portugués, revisados por un nativo. Es una mejora: para mostrar un idioma basta una traducción fiel.", gates: ["un tercero"] },
     ],
-    note: "Desde el 1 de julio de 2027 no empezamos ninguna función nueva que no haya pedido un local o un integrador. La fiabilidad, la seguridad y el contrato no esperan a nadie.",
   },
   {
-    key: "t3",
-    horizon: "Después",
-    when: "Julio a septiembre de 2027",
-    motto: "Que no dependa de nosotros",
-    goal: "Que el proyecto funcione sin que su autor toque nada.",
+    commitment: "C4",
     items: [
-      { text: "Informe del primer piloto", done: "Publicado: qué funcionó, qué falló y qué echó en falta el local.", gates: ["un local"] },
+      { text: "MCP remoto: permisos y pantalla de consentimiento", done: "Un agente pide permiso y el local lo concede o lo revoca.", gates: ["nada"] },
+      { text: "MCP remoto completo", done: "Un agente alojado reserva con permiso, y ninguna vía deja leer otro local.", gates: ["nada"] },
+    ],
+  },
+  {
+    commitment: "C6",
+    items: [
+      { text: "Contrato 1.0 y kit de conformidad", done: "Un comando examina cualquier instalación y dice qué casos pasa.", gates: ["nada"] },
+    ],
+  },
+  {
+    commitment: "C9",
+    items: [
+      { text: "Revisión de seguridad externa", done: "Informe público, y sus hallazgos como tareas abiertas.", gates: ["un tercero"] },
+    ],
+  },
+  {
+    commitment: "C8",
+    items: [
+      { text: "Instálalo sin nosotros", done: "Alguien de fuera instala de cero y otra persona restaura una copia, con sus informes.", gates: ["un tercero"] },
       { text: "Segundo y tercer local", done: "En servicio, con un alta que se hace en menos de dos horas siguiendo la guía.", gates: ["un local"] },
       { text: "Sin el Autor", done: "Un mes de servicio en una instancia que opera otra persona.", gates: ["un tercero"] },
-      { text: "Revisión de seguridad externa", done: "Informe público, y sus hallazgos como tareas abiertas.", gates: ["un tercero"] },
-      { text: "Costes y precio de OpenCovers Cloud", done: "Publicados el 30 de septiembre, con los costes reales de operar los locales fundadores.", gates: ["propietario"] },
-      { text: "Los cinco catálogos pendientes del widget", done: "Catalán, francés, alemán, italiano y portugués, revisados por un nativo. Es una mejora: para mostrar un idioma basta una traducción fiel.", gates: ["un tercero"] },
+      { text: "Costes y precio de OpenCovers Cloud", done: "Publicados con los costes reales de operar los locales fundadores.", gates: ["propietario"] },
       { text: "Depósito con la cuenta del propio local", done: "Solo si un local en servicio lo pide: cobra y devuelve un depósito sin que guardemos una tarjeta.", gates: ["propietario", "un local"] },
     ],
   },
   {
-    key: "t4",
-    horizon: "Después",
-    when: "Octubre a diciembre de 2027",
-    motto: "Diez mesas puestas",
-    goal: "Llegar al número sin bajar ninguna puerta.",
+    commitment: "C10",
     items: [
       { text: "Locales cuatro a diez", done: "En servicio, sin bajar ninguna puerta para llegar al número.", gates: ["un local"] },
       { text: "Actualizar sin cortar el servicio", done: "Dos procesos y un despliegue que no pierde ninguna reserva.", gates: ["nada"] },
       { text: "Beta", done: "Solo si se cumple todo a la vez: tres locales o más y uno sin el autor, ningún caso de conformidad a medias, restauración ensayada en cada instancia, contrato 1.0, cero dobles reservas, revisión externa hecha.", gates: ["propietario"] },
-      { text: "Informe anual y hoja de ruta 2028", done: "Los cuatro trimestres, con lo fallado. El 2028 se escribe con los informes de los locales.", gates: ["propietario"] },
+      { text: "Informe y siguiente hoja de ruta", done: "Publicado, con lo fallado. La siguiente se escribe con los informes de los locales.", gates: ["propietario"] },
+    ],
+  },
+  {
+    commitment: "C7",
+    items: [
+      { text: "Tareas reservadas para personas", done: "La Brigada tiene sus partidas, sus etiquetas y una ruta de diez minutos.", gates: ["propietario"] },
     ],
   },
 ];
@@ -387,7 +364,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
     items: ["El local puede exportar todo lo que guarda."],
   },
   {
-    group: "Objetivos del piloto, a 30 de junio de 2027 (no cierran la puerta)",
+    group: "Objetivos del piloto (no cierran la puerta)",
     items: [
       "El widget y el enlace del comensal, recorridos en Chromium, Safari y Firefox en cada cambio.",
       "Una tormenta aleatoria de escrituras cada noche y versiones que se pueden deshacer sin restaurar un volcado.",
@@ -404,7 +381,7 @@ export const todayLegend = "128 de los 137 casos de conformidad pasan y 9 están
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",
-  "Decir que hay pagos. 2027 trae la decisión de diseño y, como mucho, un depósito con un local voluntario y su propia cuenta.",
+  "Decir que hay pagos. Traeremos la decisión de diseño y, como mucho, un depósito con un local voluntario y su propia cuenta.",
   "Marketing a clientes. Segmentos, campañas, recuperación, cumpleaños, encuestas que derivan a reseñas y tarjetas regalo chocan con la regla de guardar el dato mínimo.",
   "Clientes compartidos entre locales, comedor privado y eventos con entrada.",
   "Pases de Wallet, registro de temas, modo PWA y plugins que ejecutan código.",
@@ -414,7 +391,7 @@ export const notPlanned: string[] = [
   "Sacar reservas de otras plataformas con el acceso del local. Rompe sus condiciones de uso.",
   "Cobro con hardware y telefonía alojada. Piden dispositivos, licencias de pago y costes por minuto.",
   "Certificaciones de seguridad. Las tiene quien opera el servicio, no el código. Documentamos cómo autohospedar con seguridad.",
-  "Alta en autoservicio de OpenCovers Cloud. En 2027 el alta es asistida y solo para hasta tres locales fundadores; para el resto, importadores, datos de ejemplo y documentación.",
+  "Alta en autoservicio de OpenCovers Cloud. El alta es asistida y solo para hasta tres locales fundadores; para el resto, importadores, datos de ejemplo y documentación.",
 ];
 
 export const whyNotEstablished =

@@ -32,7 +32,7 @@
   {
     "t": "Pagos",
     "q": "¿Y los depósitos y pagos con tarjeta?",
-    "a": "Todavía no existen: OpenCovers no cobra depósitos ni pagos. Para 2027 hay prevista una decisión de diseño sobre cómo hacerlo. OpenCovers no cobra comisión ni guarda datos de tarjeta."
+    "a": "Todavía no existen: OpenCovers no cobra depósitos ni pagos. Está prevista una decisión de diseño sobre cómo hacerlo. OpenCovers no cobra comisión ni guarda datos de tarjeta."
   },
   {
     "t": "Precio",

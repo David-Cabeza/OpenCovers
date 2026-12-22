@@ -16,7 +16,7 @@ OpenCovers Cloud has its own block on the home and its page, `/restaurantes/` (u
 
 ## Product Purpose
 
-OpenCovers is an open-source reservation engine: availability, bookings, tables and a signed event feed, exposed through an HTTP API and an MCP server (21 tools). PostgreSQL enforces no double booking. The 2027 goal: a restaurant runs a full service on software it can read, host and leave, and anyone can check that it works.
+OpenCovers is an open-source reservation engine: availability, bookings, tables and a signed event feed, exposed through an HTTP API and an MCP server (21 tools). PostgreSQL enforces no double booking. The goal: a restaurant runs a full service on software it can read, host and leave, and anyone can check that it works.
 
 The site's job in the coming months (confirmed 2026-12-09): get visitors to open the hosted demo and get developers to try the MCP server (`npx -y @opencovers/mcp`). Success is measured in demo opens, installs of `@opencovers/mcp` and GitHub stars. Founding venues and contributors matter, but they are second.
 
@@ -30,7 +30,7 @@ Static site (Vite, React, Tailwind), prerendered, deployed to GitHub Pages on ev
 
 ## Capabilities and Constraints
 
-- The site states status honestly and visibly, always (confirmed 2026-12-09): what works today, what is in testing, what is not built. No dates without a measure. Pre-alfa; no restaurant runs on OpenCovers.
+- The site states status honestly and visibly, always (confirmed 2026-12-09): what works today, what is in testing, what is not built. The roadmap carries no target dates or deadlines: objectives in order, each with its done criterion (2026-12-22). Pre-alfa; no restaurant runs on OpenCovers.
 - Nothing may be claimed that the repository does not show. Counts come from sources (`check:docs`).
 - No price exists; do not invent one. OpenCovers Cloud is not open to everyone.
 - Brand name is provisional (brand review pending).
