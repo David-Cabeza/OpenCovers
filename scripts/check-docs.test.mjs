@@ -1,7 +1,7 @@
 // Tests for the conformance-to-test check in scripts/check-docs.mjs. Run with `pnpm test:scripts`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkConformanceTests } from "./check-docs.mjs";
+import { checkConformanceTests, duplicates } from "./check-docs.mjs";
 
 const files = new Set(["apps/api/test/a.test.ts"]);
 const lookup = { fileExists: (f) => files.has(f), hasBaseName: (n) => n === "a.test.ts" };
@@ -25,4 +25,9 @@ test("a PASS case naming no test fails", () => {
 
 test("cases that are not PASS are not checked", () => {
   assert.deepEqual(checkConformanceTests(row("C5", "PARTIAL", "nothing") + "\n" + row("C6", "GAP", "nothing"), lookup), []);
+});
+
+test("duplicates lists each repeated id once", () => {
+  assert.deepEqual(duplicates(["C1", "C2", "C1", "C1", "C3"]), ["C1"]);
+  assert.deepEqual(duplicates(["0001", "0002"]), []);
 });
