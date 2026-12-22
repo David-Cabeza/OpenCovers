@@ -9,6 +9,7 @@ on:
       - "apps/api/**"
       - "docs/contract/**"
       - "scripts/verify-flow.mjs"
+      - "scripts/ci-postgres.sh"
       - ".github/workflows/verify-flow.yml"
   push:
     branches: [main]
@@ -16,6 +17,7 @@ on:
       - "apps/api/**"
       - "docs/contract/**"
       - "scripts/verify-flow.mjs"
+      - "scripts/ci-postgres.sh"
 
 permissions:
   contents: read
@@ -28,19 +30,6 @@ jobs:
   flows:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: verify
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/verify
       PORT: 3055
@@ -52,6 +41,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The runner's own PostgreSQL 16: pulling a database image from a public registry fails when its quota runs out.
+      - run: scripts/ci-postgres.sh verify
       - run: pnpm install --filter @opencovers/api...
       - run: pnpm --filter @opencovers/api db:migrate
       - name: Seed two throwaway venues

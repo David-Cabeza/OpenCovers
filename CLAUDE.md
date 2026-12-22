@@ -69,7 +69,7 @@ Trust comes from the environment, not from this file: a rule that a check can en
 - Never self-merge or enable auto-merge. Changes to erasure, guest data, venue isolation, auth or migrations always need the owner's review.
 
 ## External services
-- GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against a Postgres service) and the site deploy.
+- GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against the runner's PostgreSQL 16, `scripts/ci-postgres.sh`) and the site deploy.
 - GitHub Pages serves `apps/site` at opencovers.dev (`.github/workflows/deploy-site.yml`, runs on every push to `main`). `apps/site/public/CNAME` must stay `opencovers.dev`. The privacy page and the terms carry `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens that the deploy fills from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`); never write the real values in the repository.
 - Resend sends confirmation emails (optional; off until `RESEND_API_KEY` is set).
 
