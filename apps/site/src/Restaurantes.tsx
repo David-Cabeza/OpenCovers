@@ -74,7 +74,7 @@ export function Restaurantes() {
             {missing.map((t) => <li key={t}>{t}</li>)}
           </ul>
           <p>
-            El detalle, con fechas, está en la <a href="/hoja-de-ruta/">hoja de ruta</a>.
+            El detalle, por orden y con su estado, está en la <a href="/hoja-de-ruta/">hoja de ruta</a>.
           </p>
         </div>
         <div className="sub">
