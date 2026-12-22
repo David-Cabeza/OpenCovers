@@ -65,7 +65,7 @@ A pull request that adds a runtime dependency explains why in its description. T
 
 - **Need.** What the dependency does that a few lines of our own code would not.
 - **Maintenance.** Recent releases, open issues handled, more than one maintainer where possible.
-- **License.** Compatible with Apache-2.0. Permissive licenses (MIT, Apache-2.0, BSD, ISC, 0BSD, BlueOak-1.0.0) are fine. MPL-2.0 is fine for unmodified use. GPL, AGPL and LGPL need an ADR before they enter a runtime path.
+- **License.** Compatible with Apache-2.0 and, for the engine and the staff app, with a commercial licence ([LICENSING.md](../LICENSING.md)). Permissive licenses (MIT, Apache-2.0, BSD, ISC, 0BSD, BlueOak-1.0.0) are fine. MPL-2.0 is fine for unmodified use. GPL, AGPL and LGPL need an ADR before they enter a runtime path.
 - **Size.** Install size and the number of transitive dependencies it brings.
 - **Install scripts.** Whether it, or anything it pulls in, runs a `preinstall`, `install` or `postinstall` script.
 

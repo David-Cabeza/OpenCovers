@@ -6,6 +6,9 @@ cd "$repo_root"
 
 required=(
   LICENSE
+  LICENSE-APACHE
+  LICENSING.md
+  NOTICE
   README.md
   CONTRIBUTING.md
   CODE_OF_CONDUCT.md
@@ -62,5 +65,7 @@ if ! git check-ignore -q opencode.json; then
   printf 'opencode.json is not ignored\n' >&2
   exit 1
 fi
+
+node scripts/check-licences.mjs
 
 printf 'publication checks passed\n'
