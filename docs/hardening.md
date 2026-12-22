@@ -265,6 +265,8 @@ WantedBy=timers.target
 
 Then `systemctl enable --now opencovers-drill.timer`. Nothing alerts you when a drill fails: read `journalctl -u opencovers-drill` or the report file. A database named `opencovers_drill_*` that is still there after the machine lost power holds a copy of the guest data: drop it.
 
+**In CI, on invented data only.** Every week the workflow [`restore-drill`](../.github/workflows/restore-drill.yml) runs [`scripts/rehearse.sh`](../scripts/rehearse.sh), also on pull requests that change the scripts, the migrations or `compose.yaml`. It starts a PostgreSQL of its own, loads invented data, backs it up, drills the dump, restores it again, compares the row counts of every table and starts the API on the restored copy. A failed scheduled run emails the repository owner. It proves the scripts and the schema, not any real backup: no real dump is rehearsed by it. You can run it on your own machine (Docker, `age`, `pnpm install`).
+
 ## Blocked data
 
 With `BLOCKING` on, erasure and retention seal what they clear and keep it for the venue's `blockingYears` ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), Spain's LOPDGDD art. 32). The server holds the public key only. [Blocking key](deploy.md#blocking-key) says how to make the pair with `openssl`. Without `openssl`, Node.js makes the same pair: it writes the private key to `blocking-private.pem` and prints the value of `BLOCKING_PUBLIC_KEY`, base64 of its DER SPKI encoding.

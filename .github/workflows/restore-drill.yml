@@ -1,0 +1,45 @@
+name: restore-drill
+
+# The weekly recovery rehearsal on INVENTED data (scripts/rehearse.sh, docs/hardening.md#restore-drill). It proves the
+# backup, restore and drill scripts against the current schema, not any real backup. A failed scheduled run is the
+# alert: GitHub emails the repository owner. Needs no secrets.
+
+on:
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/restore-drill.yml"
+      - "compose.yaml"
+      - "db/init/**"
+      - "scripts/rehearse.sh"
+      - "scripts/backup.sh"
+      - "scripts/restore.sh"
+      - "scripts/drill.sh"
+      - "scripts/invariants/**"
+      - "apps/api/scripts/drill-seed.ts"
+      - "apps/api/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    # Forks do not run the project's weekly rehearsal.
+    if: github.event_name != 'schedule' || github.repository == 'David-Cabeza/OpenCovers'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      - run: sudo apt-get update && sudo apt-get install -y age
+      - run: scripts/rehearse.sh
+        env:
+          # Docker Hub rate limits CI.
+          REHEARSAL_PG_IMAGE: public.ecr.aws/docker/library/postgres:16
