@@ -3,7 +3,7 @@
 Guidance for Claude Code (and any contributor) working in this repository.
 
 ## What this is
-OpenCovers is an open-source reservation engine for restaurants: availability, bookings, tables and a signed event feed, exposed through an HTTP API and an MCP server. PostgreSQL enforces the no-double-booking rule. Status: pre-alpha. License: Apache-2.0. The project name is provisional (brand review pending, see `docs/cmo-brief.md` §12).
+OpenCovers is an open-source reservation engine for restaurants: availability, bookings, tables and a signed event feed, exposed through an HTTP API and an MCP server. PostgreSQL enforces the no-double-booking rule. Status: pre-alpha. License: AGPL-3.0-only for `apps/api` and `apps/web`, Apache-2.0 for the rest (`LICENSING.md`); Apache-2.0 code must not import AGPL code (`pnpm check:publication`). The project name is provisional (brand review pending, see `docs/cmo-brief.md` §12).
 
 ## Setup and commands
 Needs Node.js 22.9+ (`.nvmrc` pins 22; the API's optional `.env` loading needs 22.9), pnpm (pinned by `packageManager`, enable with `corepack enable`) and Docker.

@@ -27,6 +27,7 @@ RUN pnpm install --filter @opencovers/api --prod --frozen-lockfile \
  && chmod -R a+rX /usr/local/share/corepack /app
 
 COPY apps/api apps/api
+COPY apps/widget/LICENSE apps/widget/LICENSE
 # The API writes the widget page and serves its assets under /w/ (ADR-0017 section 1).
 COPY --from=widget /app/apps/widget/dist apps/widget/dist
 

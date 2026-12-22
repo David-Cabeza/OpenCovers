@@ -13,7 +13,7 @@
 [![CI](https://github.com/David-Cabeza/OpenCovers/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/David-Cabeza/OpenCovers/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@opencovers/mcp?label=npm%20%40opencovers%2Fmcp&color=cb3837)](https://www.npmjs.com/package/@opencovers/mcp)
 ![Status](https://img.shields.io/badge/status-pre--alpha-ffb020)
-[![License](https://img.shields.io/badge/License-Apache_2.0-d97757)](LICENSE)
+[![License](https://img.shields.io/badge/License-AGPL--3.0_%7C_Apache--2.0-d97757)](LICENSING.md)
 ![PRs](https://img.shields.io/badge/PRs-welcome-38d591)
 
 <a href="https://demo.opencovers.dev"><img src="docs/assets/agenda.webp" alt="The OpenCovers staff app showing the agenda for the day: a table of reservations with guest, party size, table and status" width="720"></a>
@@ -312,4 +312,9 @@ The engine and the apps are free and open source, and they will stay that way. [
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+| Part | Licence |
+| --- | --- |
+| Engine and HTTP API (`apps/api`), staff app (`apps/web`) | [AGPL-3.0-only](LICENSE) |
+| Everything else, including the booking widget, the MCP server and the contract | [Apache-2.0](LICENSE-APACHE) |
+
+A commercial licence for the engine and the staff app is planned. It has no terms or price yet, and it is not on sale. Versions published before the change stay Apache-2.0. Details in [LICENSING.md](LICENSING.md) and [ADR-0053](docs/adr/0053-licences-by-component.md).
