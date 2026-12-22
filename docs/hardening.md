@@ -152,7 +152,7 @@ It writes `opencovers-YYYY-MM-DDTHHMM.dump.age` (UTC) and logs file names, sizes
 
 **Off-machine copy, Hetzner Storage Box over SFTP.** Run `rclone config` once as the user that runs the backup, make a remote named `storagebox` of type `sftp` with host `uXXXXXX.your-storagebox.de`, port `23` and an SSH key, and set `BACKUP_REMOTE=rclone:storagebox:opencovers`. The credentials stay in rclone's own config file, never in this repository or in `.env.prod`. The `scp:` form needs a shell on the remote for the rotation (`find`), which a Storage Box does not give, so use rclone there.
 
-**Every 4 hours (at most 4 hours of data loss).** A systemd timer, in `/etc/systemd/system/opencovers-backup.service`:
+**Every hour (at most 1 hour of data loss).** The targets are to lose at most 1 hour of data and to restore within 30 minutes. The hourly schedule gives the first only while every run succeeds and, if the machine is lost, only for dumps that left it, so set `BACKUP_REMOTE`. With 30 days of retention that is about 720 dumps: check the disk they need. A systemd timer, in `/etc/systemd/system/opencovers-backup.service`:
 
 ```ini
 [Service]
@@ -166,7 +166,7 @@ and `/etc/systemd/system/opencovers-backup.timer`:
 
 ```ini
 [Timer]
-OnCalendar=*-*-* 00/4:00:00
+OnCalendar=hourly
 Persistent=true
 
 [Install]
@@ -176,7 +176,7 @@ WantedBy=timers.target
 Then `systemctl enable --now opencovers-backup.timer`, and read the outcome with `journalctl -u opencovers-backup`. The same with cron:
 
 ```
-0 */4 * * * cd /srv/opencovers && BACKUP_REMOTE=rclone:storagebox:opencovers scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers >> /var/log/opencovers-backup.log 2>&1
+0 * * * * cd /srv/opencovers && BACKUP_REMOTE=rclone:storagebox:opencovers scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers >> /var/log/opencovers-backup.log 2>&1
 ```
 
 Nothing alerts you when a run fails. Check `journalctl` or the log, or point a dead-man's-switch monitor at the end of the run.
@@ -203,8 +203,6 @@ scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i open
 
 The default target is the new database `opencovers_restore`; `-n NAME` picks another. The script refuses a database that already exists, and refuses the live database (`opencovers`) unless you pass `-L`. It prints the time taken and the row count of each table, then the checklist below. To make the restored data the live one on the spare machine, stop the API (`oc stop api web`), restore with `-L`, and start it again (`oc up -d`). The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
 
-**Restore drill.** Once a quarter and after any change to the backup setup: on a spare machine, run the restore above under `time`, then write down three things in the register: the time to restore, the dump's size, and the rows checked (the table counts the script printed, compared with the venue's own idea of its data: today's bookings, the number of venues). A drill that nobody timed does not tell you whether you meet the 4 hours.
-
 Manual fallback:
 
 ```sh
@@ -223,6 +221,49 @@ A restore brings back every guest value that was erased after the dump was taken
 4. Write down in the venue's register that the restore happened and which erasures you replayed. Exports run with `blocked:export` since the dump lost their access rows with the database.
 
 Sealed copies made after the dump are gone with it. The values they held come back in clear and are sealed again by step 2.
+
+### Restore drill
+
+A backup counts once you have recovered it. Run `scripts/drill.sh` every week and after any change to the backup setup:
+
+```sh
+scripts/drill.sh -f compose.prod.yaml -e .env.prod -k /path/to/dump-private.key -d /var/backups/opencovers -o /var/log/opencovers-drill.jsonl
+```
+
+**Where.** The recommended place to rehearse real backups is a separate machine that holds the dump key, never the production server: whoever holds that key reads every guest in every dump. Which machine that is for the hosted service is not decided. The machine needs Docker with the `db` service up (`oc up -d db`), an `.env.prod` of its own, `age`, a checkout of the release the instance runs, and the newest dumps, for example with `rclone copy storagebox:opencovers /var/backups/opencovers --max-age 3h`.
+
+It restores the newest dump with `restore.sh` into a database of its own, then drops that database, also when it fails or is interrupted. It never touches the live database and never starts the API, which could email guests or call webhooks from restored data. It fails when:
+
+- the newest dump, by the time in its name, is older than 65 minutes (`-a MINUTES`; `-a 0` turns this off for a single file given with `-i`);
+- `restore.sh` fails, or takes more than 1800 seconds (`-s SECONDS`);
+- the overlap exclusion constraint, a check constraint of [ADR-0048](adr/0048-the-database-refuses-state-that-only-code-enforced.md) or a trigger of [ADR-0049](adr/0049-allocations-follow-their-reservation-in-the-database.md) is missing or disabled, no migration is recorded, or there are fewer venues than `-v COUNT` (default 1);
+- a query in [`scripts/invariants`](../scripts/invariants) returns a row, or cannot run.
+
+A query marked `drill: warn` in its file is reported as a warning instead: rows stored before the database checks existed, and a stored date that a time zone database update moved, are not a failed restore. The last line of the output is the report, one JSON object with counts, check names, the dump's name, size and age, the seconds taken and `pass` or `fail`, and no guest data. `-o FILE` appends it to a file. The exit status is 0 only on a pass.
+
+The 30 minutes the drill measures are the restore into a running database. Getting a machine ready, fetching the dump and replaying erasures (below) come on top, so time those by hand at least once.
+
+A weekly timer on the drill machine, never on the production server, `/etc/systemd/system/opencovers-drill.service`:
+
+```ini
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/opencovers
+ExecStart=/srv/opencovers/scripts/drill.sh -f compose.prod.yaml -e .env.prod -k /etc/opencovers/dump-private.key -d /var/backups/opencovers -o /var/log/opencovers-drill.jsonl
+```
+
+and `/etc/systemd/system/opencovers-drill.timer`:
+
+```ini
+[Timer]
+OnCalendar=Mon *-*-* 05:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Then `systemctl enable --now opencovers-drill.timer`. Nothing alerts you when a drill fails: read `journalctl -u opencovers-drill` or the report file. A database named `opencovers_drill_*` that is still there after the machine lost power holds a copy of the guest data: drop it.
 
 ## Blocked data
 
@@ -346,7 +387,7 @@ Close these before you serve real guests, or accept the risk knowingly.
    - Visibility. Refusals are not logged or counted.
 
    Better Auth's own limiter is replaced. Measured on 1.7.18, it was on only with `NODE_ENV=production` (so in the compose stack, not in `pnpm dev`), allowed 3 sign-ins or sign-ups per 10 seconds per address, kept its state in memory, covered only `/api/auth`, and answered `429` with `X-Retry-After` and no error code. Add a CDN, a firewall or a Caddy rate-limit module for the rest.
-3. **Backups are a script you schedule.** `scripts/backup.sh` and `scripts/restore.sh` do the work, but nothing installs the timer for you, nothing alerts when a run fails, and the stack does not drill a restore. See [Backups](#backups).
+3. **Backups are a script you schedule.** `scripts/backup.sh`, `scripts/restore.sh` and `scripts/drill.sh` do the work, but nothing installs the timers for you, nothing alerts when a run fails, and the stack does not drill a restore by itself. See [Backups](#backups).
 4. **Single instance.** Compose runs one API process. There is no high availability. Compose runs a health check on `api` (`GET /health` on port 3000) and on `web` (the Caddy admin endpoint at `127.0.0.1:2019`), and `docker compose ps` shows the result. `restart: unless-stopped` restarts a container that exits, but nothing restarts or alerts on `unhealthy`, and the stack ships no uptime check. Caddy routes `GET /health` to the API, so you can monitor `https://your-domain/health` from outside.
 5. **The audit log is narrow, and old credentials have no known creator.** Guest merges, invitations (created, revoked, redeemed), member removals, role changes and creator transfers keep an audit trail. Sign-ins, key creation and revocation, webhook changes and config changes do not. The membership log holds ids and a role, not the counts of what a removal revoked, and anyone with SQL access can edit it. Two limits on removal, from [ADR-0011](adr/0011-member-removal-revocation.md):
    - API keys and webhook endpoints created before that change, keys made with an `admin` key, and webhooks made with a key have no recorded creator. Removing a person does not reach them. After a leaver, review the key list and the webhook list.
@@ -365,7 +406,7 @@ Close these before you serve real guests, or accept the risk knowingly.
 - [ ] `curl -I https://your-domain/` shows the headers listed under Security headers, and `curl https://your-domain/health` returns `{"ok":true,"service":"opencovers"}`.
 - [ ] `oc exec api printenv TRUST_PROXY` prints `true`, and 31 wrong sign-ins from one machine to `/api/auth/sign-in/email` end in `429` with a `Retry-After` header. Wait 15 minutes before you sign in yourself.
 - [ ] `SIGNUP` is `first-user` or `closed` (check `oc exec api printenv SIGNUP`), you registered your own account before publishing the address, you know how you will add staff, and you know which account is the owner who can create venues.
-- [ ] A backup ran, the dump left the machine encrypted, dumps older than 30 days are deleted, and you restored one on a spare machine.
+- [ ] A backup ran, the dump left the machine encrypted, dumps older than 30 days are deleted, and `scripts/drill.sh` passed on a spare machine.
 - [ ] `BLOCKING_PUBLIC_KEY` is set, or `BLOCKING=off` where the law does not ask for blocking. The private key is in a password manager and on no server, and you ran `blocked:export` once against the spare machine. See [Blocked data](#blocked-data).
 - [ ] `WEBHOOK_ALLOW_INSECURE` is unset.
 - [ ] Each agent key has the lowest role it needs and a named `principal`.

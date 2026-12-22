@@ -1,0 +1,2 @@
+-- No two active allocations of one table overlap. The GiST constraint enforces it; this catches a constraint that went missing.
+select a.venue_id, a.table_id, a.reservation_id, b.reservation_id as other from table_allocations a join table_allocations b on a.venue_id = b.venue_id and a.table_id = b.table_id and a.reservation_id < b.reservation_id and a.active and b.active and tstzrange(a.starts_at, a.ends_at, '[)') && tstzrange(b.starts_at, b.ends_at, '[)')
