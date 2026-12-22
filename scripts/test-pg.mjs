@@ -1,5 +1,5 @@
 // Shared by the tests of the scripts that call `docker compose ... exec -T db CMD`. OC_DOCKER points at a shim that
-// runs CMD against a local PostgreSQL instead: the CI service (TEST_DATABASE_URL) or, with BACKUP_TEST_CONTAINER, a
+// runs CMD against a local PostgreSQL instead: the one in TEST_DATABASE_URL (CI) or, with BACKUP_TEST_CONTAINER, a
 // running postgres container. A temp dir holds the shim, a stand-in compose project and a throwaway age key pair.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

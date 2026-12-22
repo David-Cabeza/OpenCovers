@@ -9,21 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # Everything but the apps/api tests, which the `api` job runs.
+  checks:
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: opencovers_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -32,32 +20,15 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install
+      # The runner's own PostgreSQL 16: pulling a database image from a public registry fails when its quota runs out.
+      - run: scripts/ci-postgres.sh
       - run: sudo apt-get update && sudo apt-get install -y age
-      # The backup tests run pg_dump and pg_restore inside the postgres 16 service container, like the scripts do inside `db`.
-      - run: echo "BACKUP_TEST_CONTAINER=$(docker ps -q --filter ancestor=public.ecr.aws/docker/library/postgres:16 | head -1)" >> "$GITHUB_ENV"
-      # CI only: the throwaway service gives up durability for speed. Never copy this to compose*.yaml.
-      # A service container takes no command arguments, so the settings go in with ALTER SYSTEM and a reload.
-      - name: Run the test database without fsync
-        run: |
-          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
-            docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -c "ALTER SYSTEM SET ${s/ = / TO }"
-          done
-          docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -c "SELECT pg_reload_conf()"
-          sleep 1
-          docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -tA -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes') ORDER BY 1" | tee /dev/stderr | grep -qx 'fsync=off'
       - run: pnpm test:scripts
       - run: pnpm typecheck
       # ADR-0050: effects, timers and API imports in the browser apps. A new violation or a stale suppression fails.
       - run: pnpm lint
-      # ubuntu-24.04 hosted runners have 4 vCPUs, and the postgres service shares them: TEST_WORKERS files at once, one database each.
-      - run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
-        env:
-          TEST_WORKERS: 4
-          # The lock-order check roughly adds half again to the suite's CPU time; the `lock-order` job runs it.
-          LOCK_ORDER: "off"
-      - name: Slowest test files
-        if: always()
-        run: node scripts/test-report.mjs apps/api/vitest-report.json
+      # Exclusions, not a list, so a new package's tests run without an edit here. The root is excluded because its `test` script runs every package.
+      - run: pnpm --filter '!@opencovers/api' --filter '!opencovers' test
       - run: pnpm check:docs
       - run: pnpm check:status
       - run: pnpm check:publication
@@ -67,23 +38,13 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/opencovers_test
 
-  # The lock-order check (docs/lock-order-check.md) on the tests that race writers or take many locks. The `test` job runs
-  # with LOCK_ORDER=off, so every test still runs there; this job adds the check where deadlocks can show.
-  lock-order:
+  # The apps/api tests, split by test file over three runners, each with its own database server.
+  api:
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: opencovers_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -92,18 +53,48 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install
-      # The backup tests run pg_dump and pg_restore inside the postgres 16 service container, like the scripts do inside `db`.
-      - run: echo "BACKUP_TEST_CONTAINER=$(docker ps -q --filter ancestor=public.ecr.aws/docker/library/postgres:16 | head -1)" >> "$GITHUB_ENV"
-      # CI only: the throwaway service gives up durability for speed. Never copy this to compose*.yaml.
-      # A service container takes no command arguments, so the settings go in with ALTER SYSTEM and a reload.
-      - name: Run the test database without fsync
+      - run: scripts/ci-postgres.sh
+      # ubuntu-24.04 hosted runners have 4 vCPUs, and PostgreSQL shares them: TEST_WORKERS files at once, one database each.
+      # The shard count is the number of entries in matrix.shard.
+      - run: pnpm --filter @opencovers/api test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=json --outputFile.json=vitest-report.json
+        env:
+          TEST_WORKERS: 4
+          # The lock-order check roughly adds half again to the suite's CPU time; the `lock-order` job runs it.
+          LOCK_ORDER: "off"
+      - name: Slowest test files
+        if: always()
+        run: node scripts/test-report.mjs apps/api/vitest-report.json
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/opencovers_test
+
+  # The required status check, and what deploy-demo waits for: keep the name. GitHub counts a skipped job as passing,
+  # so this job always runs and fails unless every job it needs succeeded.
+  test:
+    needs: [checks, api]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every needed job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
-            docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -c "ALTER SYSTEM SET ${s/ = / TO }"
-          done
-          docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -c "SELECT pg_reload_conf()"
-          sleep 1
-          docker exec "$BACKUP_TEST_CONTAINER" psql -U postgres -tA -c "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync','synchronous_commit','full_page_writes') ORDER BY 1" | tee /dev/stderr | grep -qx 'fsync=off'
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
+
+  # The lock-order check (docs/lock-order-check.md) on the tests that race writers or take many locks. The `api` job runs
+  # with LOCK_ORDER=off, so every test still runs there; this job adds the check where deadlocks can show.
+  lock-order:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      # The runner's own PostgreSQL 16: pulling a database image from a public registry fails when its quota runs out.
+      - run: scripts/ci-postgres.sh
       - run: pnpm --filter @opencovers/api exec vitest run race property/ erasure merge demo guests webhook invitation lock-order
         env:
           TEST_WORKERS: 4

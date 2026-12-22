@@ -5,7 +5,7 @@ Every API test also checks the order in which the engine takes locks. The order 
 ## Where it runs
 
 - Locally, `pnpm test` runs with the check ON (the default), so a change that breaks the order fails in the test that made it. `LOCK_ORDER=off pnpm test` runs without it.
-- CI: the `test` job sets `LOCK_ORDER=off`, because the check adds about 57% CPU time to the whole suite (measured on 4 workers). The `lock-order` job (`.github/workflows/ci.yml`) runs with the check ON on the tests that race writers or take many locks, with `TEST_TIMEOUT_FACTOR=3`:
+- CI: the `api` job (the API tests in three shards) sets `LOCK_ORDER=off`, because the check adds about 57% CPU time to the whole suite (measured on 4 workers). The `lock-order` job (`.github/workflows/ci.yml`) runs with the check ON on the tests that race writers or take many locks, with `TEST_TIMEOUT_FACTOR=3`:
 
   ```sh
   pnpm --filter @opencovers/api exec vitest run race property/ erasure merge demo guests webhook invitation lock-order
