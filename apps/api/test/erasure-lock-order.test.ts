@@ -206,6 +206,8 @@ describe("erasure racing guest retention", () => {
   it("settles a retention run and an erasure of the same guest without a deadlock", async () => {
     // Erasure locks the reservation, then waits on the waitlist entry held here. Retention then takes the guest
     // and wants the same reservation. When the entry frees, erasure wants the guest that retention holds.
+    // runRetention walks every venue, so the ones earlier tests left would count against the wait below.
+    await db.execute(sql`TRUNCATE TABLE venues, idempotency_keys CASCADE`);
     const venueId = "lock-retention";
     const id = await seedBooking(venueId);
     const added = await addWaitlist(db, venueId, { partySize: 2, guestName: "Eva", guestContact: CONTACT });
@@ -220,6 +222,7 @@ describe("erasure racing guest retention", () => {
     await until(async () => retentionDone || (await waiting()) > before + 1);
     hold.release();
     await settled(erasing, retention, hold.done);
+    expect((await retention).failures).toEqual([]);
     const left = await leftovers(venueId, id);
     expect(left.row?.erased).toBe(true);
     expect(left.waiting).toEqual([]);
