@@ -31,6 +31,9 @@ const MAX_REPORTED = 20;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** `body` as a plain object, or null when it is anything else (an array, a scalar, nothing). */
+export const asRecord = (body: unknown): Record<string, unknown> | null => (isObject(body) ? body : null);
+
 /** Checks every field of `body` against `fields` and names each one that fails or is not listed. */
 export function checkFields<F extends Fields>(body: unknown, fields: F): Checked<Parsed<F>> {
   if (!isObject(body)) return { ok: false, fields: [] };
