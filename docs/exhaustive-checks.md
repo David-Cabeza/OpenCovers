@@ -1,6 +1,6 @@
 # Exhaustive checks
 
-Checks that run too long for a pull request and need no database live in `apps/api/test/exhaustive/` as `*.exhaustive.ts`. The default `vitest run` does not match that name, so `pnpm test` and the `test` job never run them. They have their own config (`apps/api/vitest.exhaustive.config.ts`) and script:
+Checks that run too long for a pull request and need no database live in `apps/api/test/exhaustive/` as `*.exhaustive.ts`. The default `vitest run` does not match that name, so `pnpm test` and the `api` job never run them. They have their own config (`apps/api/vitest.exhaustive.config.ts`) and script:
 
 ```sh
 pnpm --filter @opencovers/api test:exhaustive
