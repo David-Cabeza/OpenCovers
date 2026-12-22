@@ -1,0 +1,37 @@
+# Known gaps and open decisions
+
+Facts that no test enforces, so someone has to know them. Each was checked against the code on 2026-12-22. Delete an entry in the pull request that closes it. Scoped work that anyone can pick up belongs in an issue, and the plan is in [ROADMAP.md](../ROADMAP.md).
+
+## Open decisions
+
+The owner decides these.
+
+- **Venue export with DIETARY off.** The export returns stored `dietary` values (`apps/api/src/lib/export.ts`), while the contract says no answer carries the field when the switch is off. Either the contract names the export as an exception, or the export drops the field.
+- **Note length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`), and `maxLength` in `openapi.yaml` counts characters. A note with emoji is refused before it reaches the documented limit.
+- **Minimum Node version.** The repository says 22.9. The Hono release the API uses declares 22.12.
+- **ADR-0021 and ADR-0022** still say Proposed, although what they describe is built.
+- **Hono updates from Dependabot.** A `@dependabot ignore this major version` comment on pull request #741 was made against Hono 5. It is stored on GitHub, not in `.github/dependabot.yml`, and may still hold back 5.x updates. `@dependabot unignore` lifts it.
+
+## Behavior gaps
+
+- The events feed reads its cursor with `parseInt`, so `{venueId}:5abc` is accepted instead of answering `invalid_request` (`apps/api/src/app.ts`).
+- The guest list cursor keeps milliseconds and `last_visit_at` can hold microseconds (a future visit is clamped to `now()`), so paging can skip a guest at a page boundary (`lib/guests.ts`). Found by reading, not reproduced.
+- The request to the mail provider has no timeout (`lib/mailer.ts`).
+- A create refused with `no_suitable_table` does not say whether the table was just taken or the party never fits. `reservation.availability_explain` answers that.
+- The staff app has no password change or reset screen, and the API sends no reset mail. Whoever enables reset must add its path to `REVOKES_OAUTH_GRANTS` in `lib/auth.ts`.
+- `/health` does not report which version or commit is running.
+- A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
+
+## Not covered by a test or a check
+
+- **Night hours.** A test that depends on the venue's current day can pass all day and fail between 00:00 and 05:00 Europe/Madrid. No CI job runs the suite at those hours. Fix the clock in the test (`vi.useFakeTimers`) or use `nightOf`.
+- **Test types.** `pnpm typecheck` skips the tests of `apps/api` and `apps/widget`. Including them on 2026-12-22 gave 17 errors in the widget and about 1,500 in the API, most of them untyped `res.json()`.
+- **Web test timeouts.** `apps/web` keeps Vitest's 5 second default, and typing-heavy tests have timed out on a loaded machine.
+- **Retention concurrency.** No test makes two retention runs collide on event pruning (`lib/retention.ts`).
+- **Real devices.** Touch gestures on the Service screen and table dragging in the floor editor were tried with simulated events only. The demo's "Reset my demo" button was not tried on a phone or with a screen reader.
+- **Email placement.** Demo email has landed in the Outlook junk folder. The cause is not established. Check it before mail goes to real guests.
+
+## Traps when working on the repository
+
+- A pull request does not have to be up to date with `main` to merge, so two green pull requests can leave `main` red. Check the `ci` run on `main` after a merge.
+- A merge that changes only API or web tests still redeploys the demo.
