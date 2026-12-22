@@ -15,6 +15,7 @@ import { createReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
 import { erase } from "../src/lib/venue";
 import { addWaitlist } from "../src/lib/waitlist";
+import { drainRetentionFailures } from "./retention-failures";
 
 const devPrivate = createPrivateKey({ key: Buffer.from(DEV_PRIVATE_KEY, "base64"), format: "der", type: "pkcs8" });
 const YEAR_MS = 365.25 * 86_400_000;
@@ -360,6 +361,7 @@ describe("retention and a blocklist removal seal what they clear (C130)", () => 
     try {
       const result = await runRetention(db, new Date());
       expect(result.failures).toEqual([{ venueId: v, step: "guests" }]);
+      expect(drainRetentionFailures()).toEqual(result.failures);
     } finally {
       await db.execute(sql`drop trigger blk_refuse on blocked_data`);
     }

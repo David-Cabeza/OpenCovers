@@ -5,6 +5,7 @@ import { migrateDb } from "../src/db/migrate";
 import { guests, services, tables, venues } from "../src/db/schema";
 import { createReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
+import { drainRetentionFailures } from "./retention-failures";
 
 const NOW = new Date("2026-11-13T12:00:00Z");
 // Venue ids sort in this order, which is the order the run scans them in.
@@ -77,6 +78,7 @@ describe("retention venue isolation", () => {
         expect(await guestNames(LATER)).toEqual([""]);
         expect(await guestNames(BROKEN)).toEqual(["Ana"]);
         expect(result).toMatchObject({ failures: [{ venueId: BROKEN, step: "guests" }] });
+        expect(drainRetentionFailures()).toEqual(result.failures);
       }
       // The log names the venue and the step, and no guest value.
       const logged = JSON.stringify(errors.mock.calls);

@@ -1,11 +1,16 @@
 import { appendFileSync } from "node:fs";
-import { afterAll, afterEach, beforeAll, expect } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 import { clearLeftovers, closeInvariants, violations } from "./invariants";
 import { UNWATCHED } from "./lock-order";
 import { lockOrderProblems, watchLocks } from "./lock-observer";
 import { blockResend, drainBlockedSends } from "./no-resend";
+import { drainRetentionFailures } from "./retention-failures";
 
 blockResend();
+
+vi.mock("../src/lib/retention", async (original) =>
+  (await import("./retention-failures")).recordingFailures(await original()),
+);
 
 // No transaction of the engine may take locks out of the order in test/lock-order.ts (test/lock-observer.ts says what
 // is seen). LOCK_ORDER_REPORT=<file> writes the problems as JSON lines instead of failing, and LOCK_ORDER=off stops
@@ -31,6 +36,14 @@ const failOnSwallowedSend = () =>
   expect(drainBlockedSends(), "requests to the mail provider; stub fetch in this test").toEqual([]);
 afterEach(failOnSwallowedSend);
 afterAll(failOnSwallowedSend);
+
+const failOnSwallowedStep = () =>
+  expect(
+    drainRetentionFailures(),
+    "retention steps that failed and were only logged; a test that breaks one on purpose reads them with drainRetentionFailures (test/retention-failures.ts)",
+  ).toEqual([]);
+afterEach(failOnSwallowedStep);
+afterAll(failOnSwallowedStep);
 
 // After every test the database must hold no state the engine's rules forbid (test/invariants.ts).
 // INVARIANTS_REPORT=<file> writes the violations as JSON lines instead of failing; use it to list a file's findings.
