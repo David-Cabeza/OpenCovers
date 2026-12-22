@@ -79,3 +79,5 @@ main.doc > .tiles { max-width: none; display: grid; grid-template-columns: repea
 .tiles .t-ink { background: var(--ink); color: #fff; }
 .tiles section a { color: inherit; font-weight: 600; }
 .tiles .t-green :focus-visible, .tiles .t-ink :focus-visible { outline-color: #fff; }
+.en .dates-note { padding: 16px 20px; border-radius: 16px; background: #fed878; color: #000; }
+.en .dates-note a { color: inherit; }
