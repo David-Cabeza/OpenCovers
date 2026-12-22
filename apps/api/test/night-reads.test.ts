@@ -1,11 +1,13 @@
 // C101 and C102 (ADR-0031 phase 3): reading by night on the agenda, search and floor, and pacing by held interval.
+import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { services, tables, venues } from "../src/db/schema";
+import { events, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-import { addDays } from "../src/lib/time";
+import { pruneEvents } from "../src/lib/reservations";
+import { addDays, toTimestamp } from "../src/lib/time";
 import { saturdayAhead } from "./dates";
 
 const D = saturdayAhead();
@@ -299,6 +301,40 @@ describe("C102: pacing counts what each slot holds", () => {
     await book(other, NEXT, "00:00", { partySize: 3 });
 
     expect(await covers(venueId, D, ["00:00"])).toEqual([3]);
+  });
+
+  /** A party of 4 at 21:00, holding until 22:30, marked attended at the given time of the same date. */
+  async function attendedAt(time: string) {
+    const venueId = await seedVenue("Europe/Madrid", [DINNER]);
+    const { id } = await book(venueId, D, "21:00", { partySize: 4 });
+    for (const status of ["seated", "attended"]) {
+      await ok(venueId, `/reservations/${id}/status`, { method: "POST", body: { status } });
+    }
+    const event = and(eq(events.venueId, venueId), eq(events.type, "attended"));
+    await db.update(events).set({ occurredAt: toTimestamp(D, time, "Europe/Madrid") }).where(event);
+    return venueId;
+  }
+
+  it.each([
+    ["before its hold ends", "22:00", [4, 4, 0, 0, 0]],
+    ["after its hold ends", "23:15", [4, 4, 4, 4, 0]],
+    ["before its hold starts", "20:00", [0, 0, 0, 0, 0]],
+  ])("counts an attended booking up to when it was marked: %s", async (_, time, expected) => {
+    const venueId = await attendedAt(time);
+    expect(await covers(venueId, D, ["21:00", "21:59", "22:00", "22:29", "22:30"])).toEqual(expected);
+  });
+
+  it("counts the whole hold of an attended booking whose event retention has deleted", async () => {
+    const venueId = await attendedAt("22:00");
+    await pruneEvents(db, venueId, toTimestamp(NEXT, "00:00", "Europe/Madrid"));
+    expect(await covers(venueId, D, ["21:00", "22:29", "22:30"])).toEqual([4, 4, 0]);
+  });
+
+  it("does not count a no-show", async () => {
+    const venueId = await seedVenue("Europe/Madrid", [DINNER]);
+    const { id } = await book(venueId, D, "21:00", { partySize: 4 });
+    await ok(venueId, `/reservations/${id}/status`, { method: "POST", body: { status: "no_show" } });
+    expect(await covers(venueId, D, ["21:00"])).toEqual([0]);
   });
 
   // 03:30 on the night of a clock change is 03:30 on the next date, not 02:30 or 04:30.
