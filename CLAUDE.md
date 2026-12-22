@@ -37,7 +37,7 @@ pnpm workspace (`apps/*`, `packages/*`):
 The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so the widget opens at `http://localhost:5173/w/{bookingKey}` (development only; production serves it from `WIDGET_ADDRESS`). Production runs through `compose.prod.yaml` (db + api + Caddy serving the web build); see `docs/deploy.md`.
 
 ## Design rules (do not weaken)
-- One transaction decides availability and booking.
+- One transaction decides which tables a booking takes and what limits it (overlap, overbooking ceiling, guest limits, sandbox caps), under locks. The venue's hours, party-size limits and table list are read before it opens, so a configuration change in that gap can confirm a booking the new configuration would refuse. Do not move more decisions out of the transaction.
 - The database enforces no-overlap (a GiST exclusion constraint). Application code does not.
 - Every write carries an idempotency key and produces a monotonic version.
 - A venue's data is isolated: a request for another venue returns not found.
