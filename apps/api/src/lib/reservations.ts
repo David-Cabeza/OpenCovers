@@ -2052,6 +2052,24 @@ export interface PacingService {
   slots: PacingSlot[];
 }
 
+/** When each `attended` reservation was marked so. One whose event retention has deleted is left out. */
+async function attendedTimes(db: Db, venueId: string, attended: { id: string; createdAt: Date }[]) {
+  if (attended.length === 0) return new Map<string, Date>();
+  const marks = await db
+    .select({ id: events.reservationId, at: events.occurredAt })
+    .from(events)
+    .where(
+      and(
+        eq(events.venueId, venueId),
+        // No index on the reservation: no event is older than its booking, which bounds the range read.
+        gte(events.occurredAt, new Date(Math.min(...attended.map((r) => r.createdAt.getTime())))),
+        eq(events.type, "attended"),
+        inArray(events.reservationId, attended.map((r) => r.id)),
+      ),
+    );
+  return new Map(marks.map((m) => [m.id, m.at]));
+}
+
 export async function getPacing(
   db: Db,
   venueId: string,
@@ -2082,18 +2100,30 @@ export async function getPacing(
   if (instants.length === 0) return [];
   // No filter by date or night: a slot counts whoever holds a booking at that instant (C102). The lower bound on the
   // start only keeps the index range short: a turn time is 8 hours at most, so nothing a day older still holds.
-  const held = await db
-    .select({ partySize: reservations.partySize, startsAt: reservations.startsAt, endsAt: reservations.endsAt })
+  const rows = await db
+    .select({
+      id: reservations.id,
+      status: reservations.status,
+      partySize: reservations.partySize,
+      startsAt: reservations.startsAt,
+      endsAt: reservations.endsAt,
+      createdAt: reservations.createdAt,
+    })
     .from(reservations)
     .where(
       and(
         eq(reservations.venueId, venueId),
-        inArray(reservations.status, ACTIVE_STATUSES),
+        inArray(reservations.status, [...ACTIVE_STATUSES, "attended"]),
         gt(reservations.startsAt, new Date(Math.min(...instants) - 24 * 60 * 60_000)),
         lte(reservations.startsAt, new Date(Math.max(...instants))),
         gt(reservations.endsAt, new Date(Math.min(...instants))),
       ),
     );
+  const left = await attendedTimes(db, venueId, rows.filter((r) => r.status === "attended"));
+  const held = rows.map((r) => {
+    const leftAt = left.get(r.id);
+    return leftAt && leftAt < r.endsAt ? { ...r, endsAt: leftAt } : r;
+  });
   return grids.map((grid) => ({
     service: grid.service,
     slots: grid.slots.map(({ time, at }) => ({

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RoadmapPage from "./RoadmapPage";
-import { commitments, notPlanned } from "./roadmap";
+import { commitments, datesNote, notPlanned, orderedCommitments, queue, work } from "./roadmap";
 import { siteFileExists } from "./test-site";
 
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8");
@@ -27,7 +27,7 @@ describe("roadmap page", () => {
 
   it("renders the whole roadmap with the nav marked as current", () => {
     const { container } = render(<RoadmapPage />);
-    expect(screen.getByRole("heading", { level: 1, name: "Hoja de ruta 2027" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Hoja de ruta" })).toBeInTheDocument();
     for (const id of ["hoja-de-ruta", "locales-fundadores"]) {
       expect(container.querySelector(`#${id}`), id).not.toBeNull();
     }
@@ -53,8 +53,8 @@ describe("roadmap page", () => {
     const hrefs = [...nav.querySelectorAll("a")].map((a) => a.getAttribute("href")!);
     expect(hrefs).toEqual([
       "#el-cuadro",
-      ...commitments.map((c) => `#${c.id.toLowerCase()}`),
-      "#hitos", "#trimestres", "#puerta-del-sabado", "#donde-estamos-hoy", "#no-haremos", "#locales-fundadores",
+      ...orderedCommitments.map((c) => `#${c.id.toLowerCase()}`),
+      "#hitos", "#trabajo", "#puerta-del-sabado", "#donde-estamos-hoy", "#no-haremos", "#locales-fundadores",
     ]);
     expect(new Set(hrefs).size).toBe(hrefs.length);
     for (const h of hrefs) expect(container.querySelector(h), h).not.toBeNull();
@@ -72,23 +72,44 @@ describe("roadmap page", () => {
     for (const p of paths) expect(siteFileExists(p), p).toBe(true);
   });
 
-  it("shows every 2027 commitment, the counters at zero and the rule that failures stay", () => {
+  it("shows every commitment in the order of work, the counters at zero and the rule that cuts stay visible", () => {
     const { container } = render(<RoadmapPage />);
     const rows = [...container.querySelectorAll("table.commit tbody tr")];
-    expect(rows.map((r) => r.id)).toEqual(commitments.map((c) => c.id.toLowerCase()));
+    expect(rows.map((r) => r.id)).toEqual(orderedCommitments.map((c) => c.id.toLowerCase()));
+    expect(queue.slice(0, 3)).toEqual(["C1", "C3", "C5"]);
+    expect(new Set(orderedCommitments).size).toBe(commitments.length);
+    for (const w of work) expect(commitments.map((c) => c.id)).toContain(w.commitment);
     expect(commitments.map((c) => c.id)).toEqual(Array.from({ length: 10 }, (_, i) => `C${i + 1}`));
     for (const c of commitments) {
       const row = container.querySelector(`#${c.id.toLowerCase()}`)!;
       expect(row.textContent).toContain(c.title);
       expect(row.textContent).toContain(c.state);
-      expect(row.textContent).toContain(c.ifMissed);
+      expect(row.textContent).toContain(c.measure);
     }
     const counts = [...container.querySelectorAll(".counters li")].map((li) => li.querySelector(".v")?.textContent);
     expect(counts).toEqual(["0", "0", "0"]);
     expect(screen.getByText(/0 de 10/)).toBeInTheDocument();
-    expect(screen.getByText(/Un compromiso fallado se queda en el cuadro/)).toBeInTheDocument();
+    expect(screen.getByText(/solo se recorta o se retira aquí, a la vista/)).toBeInTheDocument();
     expect(container.querySelector("table.commit caption")).not.toBeNull();
     for (const th of container.querySelectorAll("table.commit thead th")) expect(th).toHaveAttribute("scope", "col");
+  });
+
+  it("says in view that the dates were removed, and links to the dated version", () => {
+    const { container } = render(<RoadmapPage />);
+    const note = container.querySelector(".dates-note")!;
+    expect(note.textContent).toContain(datesNote.title);
+    expect(note.closest("details")).toBeNull();
+    expect(note.querySelector("a")!.getAttribute("href")).toBe(datesNote.href);
+  });
+
+  it("states no target date or deadline", () => {
+    const deadline = /202[789]|trimestre|quarter|\b(antes del|a|desde el|hasta el) \d{1,2} de [a-z]+|\b\d{1,2} (ene|feb|mar|abr|jun|jul|ago|sep|oct|nov|dic)\b|\b(by|before|until|from) \d{1,2} (January|March|April|May|June|July|September|December)\b/i;
+    const { container } = render(<RoadmapPage />);
+    for (const el of container.querySelectorAll(".amend, .dates-note")) el.remove();
+    expect(container.textContent).not.toMatch(deadline);
+    for (const file of ["../../ROADMAP.md", "public/en/index.html", "public/llms.txt", "hoja-de-ruta/index.html"]) {
+      expect(read(file), file).not.toMatch(deadline);
+    }
   });
 
   it("marks a commitment as done only with proof, and never drops a commitment", () => {
@@ -131,7 +152,7 @@ describe("entry pages", () => {
     expect(html).toContain('<link rel="canonical" href="https://opencovers.dev/hoja-de-ruta/" />');
     expect(html).toContain('<meta property="og:url" content="https://opencovers.dev/hoja-de-ruta/" />');
     expect(html).not.toContain("hreflang");
-    expect(html).toContain("<title>Hoja de ruta 2027 · OpenCovers</title>");
+    expect(html).toContain("<title>Hoja de ruta · OpenCovers</title>");
   });
 
   it("lists the roadmap page in the sitemap, the Vite inputs and the prerender list", () => {
