@@ -21,7 +21,7 @@ The repository is still Apache-2.0. This record changes no licence by itself.
 
 1. We sell a paid commercial licence.
 2. We sell OpenCovers Cloud, the managed service.
-3. A contributor licence agreement (CLA) is required before we merge any more code from outside. It is not drafted yet, so no outside code is merged until it is.
+3. A contributor licence agreement (CLA) is required before we merge any more code from outside. Its drafts ([individual](../legal/cla-individual.md), [entity](../legal/cla-entity.md)) are pending legal review and not in use, so no outside code is merged yet.
 
 This replaces, in ADR-0020, the Apache-2.0 licence of the engine and the staff app. The rest of ADR-0020 stands: no paid gates in the open code, the cloud runs the same code, and the premium visual pack stays optional and separate.
 
@@ -38,7 +38,7 @@ This replaces, in ADR-0020, the Apache-2.0 licence of the engine and the staff a
 ## Open
 
 - The licence of the website, of `scripts/`, of `docs/` outside `docs/contract`, and of any other file the table does not name.
-- The text of the CLA.
+- The final text of the CLA. Before we accept outside contributions, the owner decides who may remove its draft mark.
 - The terms and price of the commercial licence.
 
 ## Alternatives considered

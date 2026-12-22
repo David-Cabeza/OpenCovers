@@ -111,6 +111,7 @@ const files = [
   "ROADMAP.md",
   "apps/site/src/roadmap.ts",
   "apps/site/status.json",
+  "apps/site/PRODUCT.md",
 ];
 
 let checked = 0;

@@ -518,12 +518,14 @@ paths:
 
         `capacity` is the total seats of all the venue's tables, the same
         number in every slot. `covers` is the sum of `partySize` of the
-        reservations whose status is `booked` or `seated` and whose held
-        interval contains the slot's instant, from its start inclusive to
-        its end exclusive, whatever their `date` or `serviceDate` (C102).
-        Walk-ins count. Cancelled, `attended` and `no_show` reservations do
-        not, so a booking that has left no longer counts in the slots it held. A booking with no table, under
-        the overbooking ceiling, counts as well, so `covers` can exceed
+        reservations whose status is `booked`, `seated` or `attended` and
+        whose held interval contains the slot's instant, from its start
+        inclusive to its end exclusive, whatever their `date` or
+        `serviceDate` (C102). An `attended` reservation counts only in the
+        slots before the instant it was marked `attended`, or in its whole
+        held interval when its `attended` event is no longer kept. Walk-ins
+        count. Cancelled and `no_show` reservations do not. A booking with
+        no table, under the overbooking ceiling, counts as well, so `covers` can exceed
         `capacity`. The answer holds no guest data. The route takes no
         service filter. Needs any key or role that can read the venue.
       parameters:
