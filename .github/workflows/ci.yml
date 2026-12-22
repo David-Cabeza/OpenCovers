@@ -76,7 +76,7 @@ jobs:
   # The required status check, and what deploy-demo waits for: keep the name. GitHub counts a skipped job as passing,
   # so this job always runs and fails unless every job it needs succeeded.
   test:
-    needs: [checks, api]
+    needs: [checks, api, lock-order]
     if: always()
     runs-on: ubuntu-24.04
     steps:

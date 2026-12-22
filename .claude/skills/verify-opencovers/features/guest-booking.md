@@ -14,6 +14,7 @@ The restaurant's booking link, `/w/{bookingKey}`. `verify.sh up` prints it.
 
 ## Gotchas
 
+- The time and choice controls are transparent radio inputs, so a click on the visible label needs `check({ force: true })`.
 - Use a new contact on each run; the journey builds one from the guest name.
 - Sending solves a proof of work and waits for the 3 second minimum, so allow 30 seconds.
 - Not covered: waitlist, lost link, changing or cancelling, languages other than Spanish.

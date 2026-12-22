@@ -111,7 +111,7 @@ The engine produces consecutive numbers for events written after the upgrade, bu
 
 ### What else it touches
 
-- **The hosted demo.** A reset or an expiry deletes the sandbox's venue (`purgeVenue`), and `venue_sequences` goes with it by its cascade, so `VENUE_TABLES_IN_DELETE_ORDER` does not list it and the test that compares that list with the schema stays green. A new sandbox has a new venue id and starts at 1. Sandboxes send no webhooks (ADR-0022). This record adds no screen and no setting, so the demo template does not change.
+- **The hosted demo.** A reset or an expiry deletes the sandbox's venue (`purgeVenue`), and `VENUE_TABLES_IN_DELETE_ORDER` lists `venue_sequences`, which has no foreign key (see the deviation above). A new sandbox has a new venue id and starts at 1. Sandboxes send no webhooks (ADR-0022). This record adds no screen and no setting, so the demo template does not change.
 - **Erasure.** Tombstones and the blanked rows do not change. The `erased` events that `erase` and the retention sweep append last (ADR-0026) are numbered like any other, in one call, so a long erasure still holds the lock only for its final insert and commit.
 - **Retention.** `pruneEvents` deletes by `occurred_at` as today and stores the highest pruned `seq` as the watermark. `venue_sequences` is not pruned, so a venue never reuses a number after its events are pruned. Membership audit retention deletes rows and never touches the counter either.
 - **Idempotent replays.** A replay writes no event and returns the stored result. No write answer carries an event id, so nothing changes there.

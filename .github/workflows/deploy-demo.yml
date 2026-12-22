@@ -16,6 +16,9 @@ on:
       - packages/**
       - db/**
       - pnpm-lock.yaml
+      - package.json
+      - pnpm-workspace.yaml
+      - .pnpmfile.cjs
       - compose.demo.yaml
       - .github/workflows/deploy-demo.yml
   workflow_dispatch:

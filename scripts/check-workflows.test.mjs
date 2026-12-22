@@ -1,0 +1,26 @@
+// What the workflows must cover. Run with `pnpm test:scripts`.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const read = (p) => readFileSync(resolve(import.meta.dirname, "..", p), "utf8");
+
+// `test` is the only required check and the one deploy-demo waits for, so a job it does not need gates nothing.
+test("the test job needs every other ci job", () => {
+  const jobs = read(".github/workflows/ci.yml").split(/^jobs:$/m)[1];
+  const names = [...jobs.matchAll(/^  ([\w-]+):$/gm)].map((m) => m[1]);
+  const needs = jobs.match(/^  test:\n    needs: \[([^\]]*)\]/m)?.[1].split(",").map((s) => s.trim());
+  assert.ok(needs, "no `needs` list on the test job");
+  assert.deepEqual([...needs].sort(), names.filter((n) => n !== "test").sort());
+});
+
+test("a change to any file the demo images copy redeploys the demo", () => {
+  const paths = [...read(".github/workflows/deploy-demo.yml").matchAll(/^      - (\S+)$/gm)].map((m) => m[1]);
+  const covered = (file) => paths.some((p) => (p.endsWith("/**") ? `${file}/`.startsWith(p.slice(0, -2)) : file === p));
+  const copied = ["apps/api/Dockerfile", "apps/web/Dockerfile"].flatMap((dockerfile) =>
+    [...read(dockerfile).matchAll(/^COPY (?!--from)(.+) \S+$/gm)].flatMap((m) => m[1].split(" ")),
+  );
+  assert.ok(copied.length > 0, "found no COPY line");
+  assert.deepEqual([...new Set(copied.filter((file) => !covered(file)))], []);
+});

@@ -111,5 +111,5 @@ Only the owner publishes, with a passkey. A release PR changes the version and `
 2. Run `pnpm --filter @opencovers/mcp build`, then `grep -c "X-OpenCovers-Channel" dist/client.js` and `grep -c "date must be YYYY-MM-DD" dist/index.js`. Both must be above 0.
 3. Run `npm pack --dry-run` in `apps/mcp` and check that the list holds only `dist/`, `README.md`, `LICENSE` and `package.json`.
 4. Run `npm view @opencovers/mcp version` to confirm the version you are about to publish is new.
-5. Publish: `npm publish`, then `mcp-publisher publish` from `apps/mcp`.
+5. Publish: `npm publish`. Wait until `npm view @opencovers/mcp version` shows the new version, or the registry answers 404, then run `mcp-publisher publish` from `apps/mcp`.
 6. Create the GitHub release with notes copied from `CHANGELOG.md`.

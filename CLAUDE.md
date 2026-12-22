@@ -53,6 +53,9 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - A feature that adds a screen or a setting also adds it to the demo template (`apps/api/src/demo/template.ts`), so the hosted demo shows it (ADR-0022).
 - A feature that changes what the product does updates `apps/site/status.json` and then its card and clip on the site, following `apps/site/FEATURES.md`.
 - `pnpm lint` (Biome, ADR-0050) keeps `useEffect`, timers and imports from `apps/api` out of `apps/web` and `apps/widget`, except in `hooks/` and `lib/`. It also rejects import cycles in `apps/api/src` (ADR-0051): move shared code to a module both sides import. `db/schema.ts` imports nothing from `lib` or `demo` (ADR-0052): put the shape of a column in `db/stored-types.ts`. Do not add a `biome-ignore` to get past it; fix the code. The existing `ADR-0050 baseline` comments may only be removed.
+- Hosts use the staff app on tablets: nothing may depend on mouse hover alone.
+- A test that depends on the venue's current day fixes the clock; otherwise it can fail only at night.
+- Before you start, read `docs/known-gaps.md` for gaps and traps that no check covers.
 - TypeScript strict, ESM (`"type": "module"`). LF line endings (`.gitattributes`), 2-space indent (`.editorconfig`).
 - Public docs (README, CONTRIBUTING, contract) are in English. The website copy (`apps/site`) is in Spanish, except the English page `/en/` and `llms.txt`.
 

@@ -40,6 +40,11 @@ function testBaseNames() {
   return names;
 }
 
+// Branches written in parallel have claimed the same number more than once.
+export function duplicates(ids) {
+  return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+}
+
 // ---- Sources ----
 const status = read("docs/contract/conformance-status.md");
 const count = { PASS: 0, PARTIAL: 0, GAP: 0, BLOCKED: 0 };
@@ -112,6 +117,9 @@ const files = [
   "apps/site/src/roadmap.ts",
   "apps/site/status.json",
   "apps/site/PRODUCT.md",
+  "apps/site/src/faqs.json",
+  "apps/mcp/README.md",
+  "CLAUDE.md",
 ];
 
 let checked = 0;
@@ -142,6 +150,22 @@ for (const name of readdirSync(join(root, "docs/adr")).filter((f) => f.endsWith(
       errors.push(`${file}:${i + 1}: Status is Accepted but the text says "Nothing in this record is built"; replace it with what was built`);
     }
   });
+}
+
+// One number per ADR, requirement and conformance case.
+{
+  const captures = (file, re) => [...read(file).matchAll(re)].map((m) => m[1]);
+  const numbered = [
+    ["docs/adr", "ADR number", readdirSync(join(root, "docs/adr")).flatMap((f) => f.match(/^(\d{4})-/)?.[1] ?? [])],
+    ["docs/contract/conformance-status.md", "case row", captures("docs/contract/conformance-status.md", /^\| (C\d+[a-z]?) /gm)],
+    ["docs/contract/conformance.md", "case heading", captures("docs/contract/conformance.md", /^#{2,4} (C\d+[a-z]?)\b/gm)],
+    ["docs/requirements.md", "requirement id", captures("docs/requirements.md", /^(?:\| |#{2,4} |- \*\*)(REQ-[A-Z]+\d+[a-z]?)\b/gm)],
+  ];
+  for (const [file, what, ids] of numbered) {
+    checked++;
+    if (!ids.length) errors.push(`${file}: found no ${what}; the format changed, update scripts/check-docs.mjs`);
+    for (const id of duplicates(ids)) errors.push(`${file}: ${what} ${id} is used more than once`);
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

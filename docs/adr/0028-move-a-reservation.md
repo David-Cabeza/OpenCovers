@@ -41,6 +41,8 @@ What the code does at `38573e4`:
 | 10 | Guest blocklist | Not applied to a move. ADR-0018 limits it to a create. |
 | 11 | Staff exceptions | None in phase 1. Staff move under the rules a staff create follows. |
 
+Cancel and status writes take no `version` precondition. That is deliberate, and adding one is a contract change for the owner to ask for.
+
 ### 1. One placement for create, modify and the reads
 
 Placing a reservation means choosing its service, its window and its tables. The engine gets one function for it. It takes the channel, the date, time, party size and zone, the tables if the caller named them, and the reservation to leave out. It returns the placement or the first reason that refuses it. It reads and does not write.
