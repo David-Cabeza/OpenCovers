@@ -20,9 +20,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the runs it replaces. Every other event gets a group of its own: a shared
+# group on main would cancel the run that is waiting, even with cancel-in-progress off.
 concurrency:
-  group: verify-flow-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   flows:
