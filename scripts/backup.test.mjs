@@ -1,72 +1,26 @@
 // Tests for scripts/backup.sh and scripts/restore.sh. Run with `pnpm test:scripts`.
-// The scripts call `docker compose ... exec -T db CMD`. Here OC_DOCKER points at a shim that runs CMD against a local
-// PostgreSQL instead: the CI service (TEST_DATABASE_URL) or, with BACKUP_TEST_CONTAINER, a running postgres container.
+// The stand-in for docker compose is in test-pg.mjs.
 // The tests make their own source database and age key pair in a temp dir and drop them at the end. No secret is read.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pgHarness } from "./test-pg.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const backup = join(root, "scripts/backup.sh");
 const restore = join(root, "scripts/restore.sh");
 
-const has = (cmd, args = ["--version"]) => spawnSync(cmd, args, { stdio: "ignore" }).status === 0;
-const haveAge = has("age") && has("age-keygen");
-const container = process.env.BACKUP_TEST_CONTAINER;
-const url = new URL(process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/opencovers_test");
-const havePg = container ? has("docker", ["version"]) : has("pg_dump") && has("psql") && has("pg_restore");
-const skipRoundTrip = !haveAge
-  ? "age is not installed (apt install age); the round trip needs it"
-  : !havePg
-    ? "no PostgreSQL client tools or BACKUP_TEST_CONTAINER; the round trip needs them"
-    : false;
-if (skipRoundTrip) console.log(`# SKIPPED round trip tests: ${skipRoundTrip}`);
-
-const work = mkdtempSync(join(tmpdir(), "backup-test-"));
+const { skip: skipRoundTrip, work, user: pgUser, shim, composeFile, envFile, pub, priv, psql } = pgHarness("backup-test-");
 const suffix = String(process.pid);
 const srcDb = `oc_backup_src_${suffix}`;
 const newDb = `oc_backup_new_${suffix}`;
-const pgUser = decodeURIComponent(url.username);
-
-// Shim for `docker compose -f F --env-file E exec -T db CMD...`.
-const shim = join(work, "docker");
-writeFileSync(
-  shim,
-  container
-    ? `#!/usr/bin/env bash\nshift 5\nshift 3\nexec docker exec -i ${container} "$@"\n`
-    : `#!/usr/bin/env bash\nshift 5\nshift 3\nexec env PGHOST=${url.hostname} PGPORT=${url.port || 5432} PGPASSWORD='${decodeURIComponent(url.password)}' "$@"\n`,
-);
-chmodSync(shim, 0o755);
-
-const composeFile = join(work, "compose.yaml");
-const envFile = join(work, ".env");
-writeFileSync(composeFile, "services: {}\n");
-writeFileSync(envFile, "X=1\n");
 
 const baseEnv = { ...process.env, OC_DOCKER: shim, DB_USER: pgUser, DB_NAME: srcDb };
 const run = (script, args, env = {}, input) =>
   spawnSync("bash", [script, ...args], { env: { ...baseEnv, ...env }, encoding: "utf8", input });
-const psql = (db, sql) => {
-  const r = spawnSync("bash", [shim, "compose", "-f", "x", "--env-file", "y", "exec", "-T", "db", "psql", "-U", pgUser, "-d", db, "-qAt", "-c", sql], {
-    encoding: "utf8",
-  });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout.trim();
-};
-
-const pub = join(work, "recipients.txt");
-const priv = join(work, "dump.key");
-if (haveAge) {
-  const k = spawnSync("age-keygen", ["-o", priv], { encoding: "utf8" });
-  assert.equal(k.status, 0);
-  const publicKey = /public key: (age1\S+)/i.exec(k.stderr)?.[1];
-  assert.ok(publicKey);
-  writeFileSync(pub, `# dump key (test)\n${publicKey}\n`);
-}
 
 const target = join(work, "backups");
 const args = (t = target, r = pub) => ["-f", composeFile, "-e", envFile, "-r", r, "-d", t];
