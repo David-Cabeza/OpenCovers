@@ -1,0 +1,19 @@
+# Guest booking widget
+
+## Sub-features
+
+Day, party size, time, summary, details with the data protection notice, confirmation with the self-service link.
+
+## How to get to it (user POV)
+
+The restaurant's booking link, `/w/{bookingKey}`. `verify.sh up` prints it.
+
+## Driving it with Playwright
+
+`node .claude/skills/verify-opencovers/scripts/journeys/widget.mjs`. It books the first free time on a phone, waits for "Reserva confirmada", then signs in as staff and finds the guest with `reservations/search`.
+
+## Gotchas
+
+- Use a new contact on each run; the journey builds one from the guest name.
+- Sending solves a proof of work and waits for the 3 second minimum, so allow 30 seconds.
+- Not covered: waitlist, lost link, changing or cancelling, languages other than Spanish.
