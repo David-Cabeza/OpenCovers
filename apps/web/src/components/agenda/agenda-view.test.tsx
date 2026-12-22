@@ -440,9 +440,9 @@ describe("AgendaView overview", () => {
     reservation({ id: "c", time: "21:00", service: "dinner", partySize: 3, status: "cancelled", guest: { name: "Cris", consent: "unknown" } }),
   ];
 
-  function setupDay() {
+  function setupDay(day = reservations) {
     const api = mockApi({
-      [AGENDA]: () => ({ body: { reservations } }),
+      [AGENDA]: () => ({ body: { reservations: day } }),
       [TABLES_ROUTE]: () => ({ body: { tables: TABLES } }),
     });
     renderWithApp(<AgendaView venueId="v1" />);
@@ -456,6 +456,19 @@ describe("AgendaView overview", () => {
     expect(stat("Reservations")).toHaveTextContent("2");
     expect(stat("Covers")).toHaveTextContent("6");
     expect(stat("Needs table")).toHaveTextContent("1");
+  });
+
+  it("counts in each service header the same bookings as the day summary", async () => {
+    setupDay([
+      ...reservations,
+      reservation({ id: "d", time: "21:30", service: "dinner", partySize: 5, status: "no_show", guest: { name: "Dani", consent: "unknown" } }),
+    ]);
+    await screen.findByText("Ana");
+    const header = (service: string) => screen.getByRole("heading", { name: service }).nextElementSibling;
+    expect(header("lunch")).toHaveTextContent("1 booking · 2 covers");
+    expect(header("dinner")).toHaveTextContent("1 booking · 4 covers");
+    expect(screen.getByText("Cris")).toBeInTheDocument();
+    expect(screen.getByText("Dani")).toBeInTheDocument();
   });
 
   it("groups the bookings by service", async () => {

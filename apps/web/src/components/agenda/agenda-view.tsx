@@ -87,6 +87,15 @@ function groupByService(reservations: Reservation[]) {
   return groups;
 }
 
+/** A cancelled or no-show booking stays in the list and adds nothing to a total. */
+function countsInTotals(reservation: Reservation): boolean {
+  return ["booked", "seated", "attended"].includes(reservation.status);
+}
+
+function covers(reservations: Reservation[]): number {
+  return reservations.reduce((n, r) => n + r.partySize, 0);
+}
+
 /** The next quarter hour after `now`, e.g. "19:07" gives "19:15". */
 function nextQuarterHour(now: string, dayChangeTime: string): string {
   // Past midnight or past the day change the time would name another day, so it stops short of both.
@@ -199,11 +208,11 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     onError: (err) => toast.error(errorMessage(err, t("dietary.deleteFailed"))),
   });
 
-  const active = reservations.filter((r) => ["booked", "seated", "attended"].includes(r.status));
+  const active = reservations.filter(countsInTotals);
   const needTable = active.filter(
     (r) => ["booked", "seated"].includes(r.status) && (r.tables ?? []).length === 0,
   ).length;
-  const groups = groupByService(reservations);
+  const groups = groupByService(reservations).map((group) => ({ ...group, counted: group.items.filter(countsInTotals) }));
 
   return (
     <div ref={page} className="space-y-6">
@@ -274,7 +283,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label={t("agenda.stat.reservations")} value={active.length} />
-            <Stat label={t("agenda.stat.covers")} value={active.reduce((n, r) => n + r.partySize, 0)} />
+            <Stat label={t("agenda.stat.covers")} value={covers(active)} />
             <Stat label={t("agenda.stat.seated")} value={active.filter((r) => r.status === "seated").length} />
             <Stat label={t("agenda.stat.needsTable")} value={needTable} tone={needTable > 0 ? "danger" : "default"} />
           </div>
@@ -284,8 +293,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               <div className="flex items-baseline justify-between gap-3 px-1">
                 <h2 className="font-display text-lg first-letter:uppercase">{group.service || t("agenda.service")}</h2>
                 <span className="text-sm text-muted-foreground tabular-nums">
-                  {t("agenda.bookings", { count: group.items.length })} ·{" "}
-                  {t("agenda.covers", { count: group.items.reduce((n, r) => n + r.partySize, 0) })}
+                  {t("agenda.bookings", { count: group.counted.length })} ·{" "}
+                  {t("agenda.covers", { count: covers(group.counted) })}
                 </span>
               </div>
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
