@@ -185,13 +185,13 @@
       "id": "operations",
       "es": {
         "area": "Operación",
-        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. Copias cifradas cada hora, con un script de restauración y otro que la ensaya.",
+        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. El script para hacer copias cifradas cada hora está preparado, pero todavía no se ejecuta para ningún restaurante. Hay un script de restauración y otro que la ensaya.",
         "preview": "",
         "missing": "Restauración ensayada cada semana, alertas, marcha atrás."
       },
       "en": {
         "area": "Operations",
-        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. Encrypted backups every hour, with a restore script and a restore drill script.",
+        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist.",
         "preview": "",
         "missing": "A restore rehearsed every week, alerts, a rollback."
       }
