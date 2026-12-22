@@ -1,0 +1,2 @@
+-- An allocation copies the window and venue of its reservation. Restates the trigger of ADR-0049 on purpose.
+select a.reservation_id, a.table_id, a.starts_at, r.starts_at as r_starts, a.ends_at, r.ends_at as r_ends, a.venue_id, r.venue_id as r_venue from table_allocations a join reservations r on r.id = a.reservation_id where a.starts_at <> r.starts_at or a.ends_at <> r.ends_at or a.venue_id <> r.venue_id
