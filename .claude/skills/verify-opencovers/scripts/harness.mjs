@@ -10,6 +10,7 @@ export const ROOT = execFileSync("git", ["-C", here, "rev-parse", "--show-toplev
 const state = path.join(tmpdir(), `verify-${path.basename(ROOT).replace(/[^a-zA-Z0-9]/g, "_")}`);
 const env = Object.fromEntries(readFileSync(path.join(state, "env"), "utf8").trim().split("\n").map((l) => l.split("=")));
 export const WEB = `http://localhost:${env.WEB_PORT}`;
+export const API = `http://localhost:${env.API_PORT}`;
 export const seedLog = () => readFileSync(path.join(state, "seed.log"), "utf8");
 const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("playwright-core");
 

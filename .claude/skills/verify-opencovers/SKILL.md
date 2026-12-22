@@ -1,11 +1,11 @@
 ---
 name: verify-opencovers
-description: Drive the real OpenCovers app (staff app on a tablet, guest booking widget on a phone) with touch events and keep screenshots as proof. Use after changing apps/web, apps/widget or an API behaviour they show, before saying the change works, and in a pull request that needs evidence.
+description: Drive the real OpenCovers app (staff app on a tablet, guest booking widget on a phone) with touch events, and its MCP server against the real API, and keep screenshots as proof. Use after changing apps/web, apps/widget, apps/mcp or an API behaviour they show, before saying the change works, and in a pull request that needs evidence.
 ---
 
 # Verify OpenCovers
 
-Surfaces: the staff app (`apps/web`, the primary one, tablet first) and the guest widget (`apps/widget`). The API, MCP server and public site are not covered here; the API has its own tests (`pnpm --filter @opencovers/api test`).
+Surfaces: the staff app (`apps/web`, the primary one, tablet first), the guest widget (`apps/widget`) and the MCP server (`apps/mcp`, [features/mcp.md](features/mcp.md)). The API and public site are not covered here; the API has its own tests (`pnpm --filter @opencovers/api test`).
 
 Needs: Node from `.nvmrc`, `pnpm install` done in this worktree, Docker with the `opencovers-db-1` container created (`docker compose up -d` in the main checkout), and Chrome at `/usr/bin/google-chrome` (or set `CHROME=`). Paths below are from the repository root.
 
