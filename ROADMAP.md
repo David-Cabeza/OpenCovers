@@ -100,6 +100,10 @@ From 1 July 2027 we start no new feature unless an identified venue or integrato
 
 ## Later
 
+### After C1
+
+- **The server moves to Rust, piece by piece** ([ADR-0054](docs/adr/0054-migrate-the-server-to-rust.md)). First the API tests are converted to run against a URL. No Rust is written until C1 is met, and the TypeScript of a piece is deleted only when Rust passes its tests. Blocked on: C1.
+
 ### Third quarter of 2027: it should not depend on us
 
 - **The pilot report,** and the first time we speak to restaurants. Blocked on: C5.
