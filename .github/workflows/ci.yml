@@ -36,6 +36,8 @@ jobs:
       # Exclusions, not a list, so a new package's tests run without an edit here. The root is excluded because its `test` script runs every package.
       - run: pnpm --filter '!@opencovers/api' --filter '!opencovers' test
       - run: pnpm check:docs
+      # Runs the shipped Caddyfile in Docker: a failed request must leave no guest data in the proxy's log.
+      - run: pnpm check:proxy-logs
       - run: pnpm check:status
       - run: pnpm check:publication
       # Report only: knip exits 1 when it lists findings, which does not fail the build yet. Any other exit code (a crash, a bad config) does.
