@@ -6,7 +6,7 @@ import { blocking, describeBlocking } from "./lib/blocking";
 import { blocklistKeys } from "./lib/blocklist";
 import { countStoredDietary, dietaryEnabled } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
-import { runRetention } from "./lib/retention";
+import { RETENTION_INTERVAL_MS, runScheduledRetention } from "./lib/retention-status";
 import { resendKeyring, sealStoredResendKeys } from "./lib/resend-key";
 import { challengeConfigFromEnv, describeChallenge } from "./lib/public-challenge";
 import { describeRateLimit, rateLimitConfigFromEnv } from "./lib/rate-limit";
@@ -45,15 +45,7 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(`blocklist key: ${blocklistKeys.current.id}${blocklistKeys.previous ? `, previous: ${blocklistKeys.previous.id}` : ""}`);
 });
 
-const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
-setInterval(() => {
-  runRetention(db)
-    .then(({ venues, failures }) => {
-      // Each failed step has its own log line; this one says the run left work for the next.
-      if (failures.length > 0) console.error(`retention finished with ${failures.length} failed steps over ${venues} venues`);
-    })
-    .catch((err) => console.error("retention failed", loggable(err)));
-}, RETENTION_INTERVAL_MS);
+setInterval(() => void runScheduledRetention(db), RETENTION_INTERVAL_MS);
 
 const WEBHOOK_INTERVAL_MS = 5_000;
 const webhookDeps = webhookDepsFromEnv();
