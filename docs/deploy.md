@@ -175,9 +175,11 @@ ALTER TABLE api_keys VALIDATE CONSTRAINT api_keys_role;
 
 **No proxy in front of the API may keep the query string.** A guest search (`GET /v1/venues/{venueId}/guests?name=` or `?contact=`), which the Guests screen of the staff app sends, carries a guest's name, email or phone in the address. A log that records the address keeps that value outside the database, where erasure and retention do not reach it.
 
-- In your own reverse proxy, load balancer or CDN, turn the access log off, or log the path without the query. Check the error log too.
-- The shipped Caddyfile writes no access log. Caddy's error log still holds the whole address of a request that fails, such as a `502` while the API restarts. Treat the logs of `web` as personal data: limit who reads them and how long they are kept.
-- Behind a Cloudflare Tunnel, Cloudflare and `cloudflared` see the address as well.
+- The shipped Caddyfile keeps those values out of what Caddy logs, in the production, demo and tunnel stacks. A logged request loses its query (`?REDACTED`) and all its headers, because a `Referer` or a header added by an access proxy can repeat them. The method, host, path, status, error and client IP address stay. `pnpm check:proxy-logs` runs Caddy with each stack's settings, makes requests fail and reads the log.
+- A `log` directive with nothing else in a site block goes through the same filter. One with its own `output` or `format` does not: give it the same filter.
+- What is left is what other proxies keep. In your own reverse proxy, load balancer or CDN, turn the access log off, or log the path without the query and without the headers. Check the error log too.
+- Behind a Cloudflare Tunnel, Cloudflare sees every address. `cloudflared` logs the whole address, query included, of a request it cannot complete, such as one that arrives while `web` restarts (`Request failed`, field `dest`; read in the source of `cloudflared` 2026.11.2, not run against Cloudflare). Treat its log as personal data: limit who reads it and how long it is kept.
+- Logs that `web` wrote before it had this filter still hold the values. An update recreates the container, and Docker deletes a container's own log with it. Copies sent elsewhere, such as journald or a log service, stay.
 
 ## Booking widget
 
@@ -216,7 +218,7 @@ Put the tag where the widget should appear, because the iframe is inserted right
 - The API serves `/w/embed.js` from the widget build with `Content-Type: text/javascript`, `nosniff`, `Cross-Origin-Resource-Policy: cross-origin` and `Cache-Control: public, max-age=300` with an `ETag`, because the URL has no version. It follows the rules of the page: only on the `WIDGET_ADDRESS` host, never on the staff host, and not at all from a production API without `WIDGET_ADDRESS`. Caddy's existing `/w/*` rules cover it.
 - The venue's site still needs its origin in `allowedOrigins`, and with a `Content-Security-Policy` of its own it must allow the widget origin in both `script-src` and `frame-src`.
 
-`bash scripts/check-caddy-widget.sh` runs the shipped Caddyfile in Caddy with Docker and checks the headers of both site blocks.
+`bash scripts/check-caddy-widget.sh` runs the shipped Caddyfile in Caddy with Docker and checks the headers of both site blocks. `pnpm check:proxy-logs` checks what it logs.
 
 Upgrading an existing stack: nothing changes until you set `WIDGET_ADDRESS`. The API image is now built in two stages, the first of which builds the widget, so the first `--build` takes longer.
 
@@ -539,8 +541,8 @@ It builds on `compose.prod.yaml` and changes this:
 | Ports | None published. `cloudflared` connects out. |
 | Path of a request | Cloudflare (HTTPS), `cloudflared`, `web` (Caddy, plain HTTP on port 80), `api`. `cloudflared` shares a network with `web` only. |
 | Two names | The staff name (`PUBLIC_URL`) serves the staff app and the API, and answers `404` to `/w/*`, `/r` and `/v1/public/*`. The widget name (`WIDGET_ADDRESS`) serves only `/w/*`, `/r`, `/r/waitlist`, `/favicon.ico` and `/v1/public/*`, and answers `404` to the staff app and the rest of the API. Caddy tells them apart by host. |
-| Visitor address | Caddy runs `compose.tunnel.Caddyfile`: the shipped `apps/web/Caddyfile` plus `Cf-Connecting-Ip` trusted from `cloudflared`'s fixed address, `10.213.34.2`, and from no other. It holds for both names. The API gets that address in `X-Forwarded-For` and counts rate limits, and the booking proof of work, per visitor. |
-| Fixed settings | `SITE_ADDRESS=:80`, no demo mode, `API_UPSTREAM` and `TUNNEL_HOP`. |
+| Visitor address | Caddy runs the shipped `apps/web/Caddyfile`, which imports `compose.tunnel.Caddyfile` into its global block: `Cf-Connecting-Ip` is trusted from `cloudflared`'s fixed address, `10.213.34.2`, and from no other. It holds for both names. The API gets that address in `X-Forwarded-For` and counts rate limits, and the booking proof of work, per visitor. |
+| Fixed settings | `SITE_ADDRESS=:80`, no demo mode, `API_UPSTREAM`, `CADDY_GLOBAL_OPTIONS` and `TUNNEL_HOP`. |
 | Required in `.env.tunnel` | `PUBLIC_URL`, `WIDGET_ADDRESS` (the widget's host name, bare, such as `book-restaurante.example.com`, and not the host of `PUBLIC_URL`), `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `BLOCKLIST_KEY`, `TUNNEL_TOKEN`, and `BLOCKING_PUBLIC_KEY` (see [Blocking key](#blocking-key)) or `BLOCKING=off`. |
 | Optional in `.env.tunnel` | `DIETARY`: `off` (default) or `on` ([ADR-0027](adr/0027-allergies-and-dietary-needs.md)); any other value stops the API at startup. The other variables of `compose.prod.yaml` still apply, except the fixed ones, `SITE_ADDRESS`, `HTTP_PORT` and `HTTPS_PORT`. |
 

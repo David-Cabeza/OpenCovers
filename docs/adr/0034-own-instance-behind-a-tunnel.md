@@ -88,6 +88,17 @@ The owner decided that each customer instance needs a name for the guest widget 
 
 **Measured** on 2026-12-09 with the stack from `compose.tunnel.yaml` running `db`, `api` and `web`, and a `curl` container holding `10.213.34.2` on the `edge` network in `cloudflared`'s place. **No real tunnel and no Cloudflare account was used.** Staff host (`Host: staff.example`): `/w/x`, `/r` and `/v1/public/nokey` gave `404`, `/` and `/health` `200`. Widget host (`Host: book.example.com`): `/`, `/health`, `/v1/venues` and `/api/auth/get-session` gave `404` from Caddy, `/r` `200`, `/favicon.ico` `204`, and `/v1/public/nokey` the API's JSON `venue_not_found`. With `RATE_LIMIT_PUBLIC_READ=3/15m`, visitor A named in `Cf-Connecting-Ip` got `404` three times and then `429`, visitor B's first call got `404`, A sending a two-address `X-Forwarded-For` was still `429`, and a container that was not the hop rotating `Cf-Connecting-Ip` got three calls and then `429`. `DIETARY=maybe` stopped the API, `on` and unset started it with `dietary: on` and `dietary: off`.
 
+## Amendment of 2026-12-23: the shipped file loads the tunnel's options
+
+The shipped `apps/web/Caddyfile` now has a global block of its own, which keeps the query and the headers of a request out of what Caddy logs ([Guest searches and proxy logs](../deploy.md#guest-searches-and-proxy-logs)). Caddy takes one global block, so `compose.tunnel.Caddyfile` can no longer declare one and import the shipped file. This amends decision 6 and point 3 of the amendment of 2026-12-09 in how the file is loaded, not in what is trusted.
+
+1. `compose.tunnel.Caddyfile` holds the server options only. `compose.tunnel.yaml` mounts it and sets `CADDY_GLOBAL_OPTIONS` to its `import`, which the global block of the shipped file pastes. Caddy runs `/etc/caddy/Caddyfile`, as in the other stacks, so the image's command is no longer overridden.
+2. The variable is empty in every other stack.
+3. `scripts/check-tunnel-caddy.mjs` fails when the global block stops pasting the variable, when it sets `servers` itself, or when the compose file stops setting it.
+4. `cloudflared` is outside the filter. When it cannot complete a request it logs the whole address. Lowering its log level would hide every error it reports, so it is left as it is and the deployment guide says so.
+
+The adapted Caddy configuration of the tunnel stack is the same as before except for the logging block: `10.213.34.2/32` trusted, `Cf-Connecting-Ip`, strict. Not run behind a real tunnel.
+
 ## Consequences
 
 **Easier.** The instance opens no port and needs no certificate of its own. It runs next to another stack that holds 80 and 443. Nothing redeploys it, so it changes only when someone updates it by hand.
