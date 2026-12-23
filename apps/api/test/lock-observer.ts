@@ -144,34 +144,41 @@ const READS_PER_STATEMENT = 4;
 
 type Query = (...args: unknown[]) => unknown;
 type PooledClient = { query: Query; processID: number };
+/** `@types/pg` leaves these out. */
+type ObserverClient = pg.Client & { ref(): void; unref(): void };
 
 class Observer {
-  private client: pg.Client | undefined;
+  private client: ObserverClient | undefined;
   private last: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: pg.ClientConfig) {}
 
-  private async connect(): Promise<pg.Client> {
-    const client = new pg.Client(this.options);
+  private async connect(): Promise<ObserverClient> {
+    const client = new pg.Client(this.options) as ObserverClient;
     client.on("error", () => {
       if (this.client === client) this.client = undefined;
     });
     await client.connect();
     await client.query(SETUP);
     await client.query("set lock_timeout = '50ms'");
+    // It holds the process only while it reads, so a server a test starts can still exit on SIGTERM.
+    client.unref();
     return client;
   }
 
   /** Null when a table it must read is being truncated or altered. */
   held(backend: number, txn: Txn): Promise<Snapshot | null> {
     const next = this.last.then(async () => {
-      this.client ??= await this.connect();
+      const client = (this.client ??= await this.connect());
+      client.ref();
       try {
-        const result = await this.client.query(`select ${SCHEMA}.held($1, $2, $3) as held`, [backend, txn.xids, [...txn.keys]]);
+        const result = await client.query(`select ${SCHEMA}.held($1, $2, $3) as held`, [backend, txn.xids, [...txn.keys]]);
         return result.rows[0].held as Snapshot;
       } catch (error) {
         if ((error as { code?: string }).code === "55P03") return null;
         throw error;
+      } finally {
+        client.unref();
       }
     });
     this.last = next.catch(() => {});
@@ -182,6 +189,7 @@ class Observer {
     await this.last;
     const client = this.client;
     this.client = undefined;
+    client?.ref();
     await client?.end().catch(() => {});
   }
 }
