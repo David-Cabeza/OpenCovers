@@ -25,6 +25,7 @@ import {
   listMembershipAudit,
 } from "./lib/membership-audit";
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
+import { retentionHealthy } from "./lib/retention-status";
 import { getReservationTrace } from "./lib/reservation-trace";
 import { staffOriginGuard } from "./lib/staff-origin";
 import { CHANNEL_HEADER, isKeyOrigin, keyOrigin, sessionOrigin, WIDGET, type Origin } from "./lib/origin";
@@ -235,6 +236,11 @@ app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimi
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
+// For a monitor outside the instance. It is public, so it says nothing but ok.
+app.get("/health/retention", (c) => {
+  const ok = retentionHealthy();
+  return c.json({ ok }, ok ? 200 : 503);
+});
 
 app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
 

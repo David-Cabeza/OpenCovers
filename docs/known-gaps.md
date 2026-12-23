@@ -20,6 +20,7 @@ The owner decides these.
 - A create refused with `no_suitable_table` does not say whether the table was just taken or the party never fits. `reservation.availability_explain` answers that.
 - The staff app has no password change or reset screen, and the API sends no reset mail. Whoever enables reset must add its path to `REVOKES_OAUTH_GRANTS` in `lib/auth.ts`.
 - `/health` does not report which version or commit is running.
+- `/health/retention` reads a status the API keeps in memory (`lib/retention-status.ts`). A restart clears a failure until the next pass, an hour later. An API restarted more often than hourly never runs retention and never reports it. A failure that the next pass clears can fall between two probes.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
 
 ## Not covered by a test or a check

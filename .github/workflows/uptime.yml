@@ -1,8 +1,9 @@
 name: uptime
 
-# Probes the hosted demo and the public site every 15 minutes. A failed run is the alert: GitHub emails the
-# repository owner when a scheduled workflow fails. Each probe is tried 3 times, 20 seconds apart, so one blip
-# does not alert. Needs no secrets. Notes: docs/deploy.md#monitoring.
+# Probes the hosted demo and the public site. The cron asks for a run every 15 minutes, but GitHub delays
+# scheduled runs: the median gap has been about 8 hours (docs/deploy.md#monitoring). A failed run is the alert:
+# GitHub emails the repository owner when a scheduled workflow fails. Each probe is tried 3 times, 20 seconds
+# apart, so one blip does not alert. Needs no secrets.
 
 on:
   schedule:
@@ -16,7 +17,7 @@ jobs:
     # Forks do not monitor the project's hosts.
     if: github.repository == 'David-Cabeza/OpenCovers'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       DEMO_URL: https://demo.opencovers.dev
       SITE_URL: https://opencovers.dev
@@ -39,6 +40,7 @@ jobs:
             return 1
           }
           probe "$DEMO_URL/health" '"ok":true' || fail=1
+          probe "$DEMO_URL/health/retention" '"ok":true' || fail=1
           probe "$DEMO_URL/api/demo/status" '"enabled":true' || fail=1
           probe "$SITE_URL/" - || fail=1
           exit "$fail"

@@ -12,7 +12,7 @@ alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
 
 | Service | Published to the host | Notes |
 | --- | --- | --- |
-| `web` (Caddy) | `HTTP_PORT` (80) and `HTTPS_PORT` (443) | The only public entry point. Two site blocks: the staff host (`SITE_ADDRESS`) serves the staff app and proxies `/api/*`, `/v1/*` and `/health` to the API, and the widget host (`WIDGET_ADDRESS`) serves the guest booking channel. See The public booking channel. |
+| `web` (Caddy) | `HTTP_PORT` (80) and `HTTPS_PORT` (443) | The only public entry point. Two site blocks: the staff host (`SITE_ADDRESS`) serves the staff app and proxies `/api/*`, `/v1/*`, `/health` and `/health/retention` to the API, and the widget host (`WIDGET_ADDRESS`) serves the guest booking channel. See The public booking channel. |
 | `api` | nothing | Listens on port 3000 inside the compose network only. |
 | `db` (PostgreSQL 16) | nothing | Reachable only by the `api` service. Data lives in the `pgdata` volume. |
 
@@ -31,7 +31,7 @@ What the widget host exposes, with no credentials:
 - `/v1/public/*`, the guest API: the widget config, availability, creating a booking, joining the waitlist, resending a lost link, and self-service changes. Every create needs a signed challenge and a proof of work, see Secrets.
 - `/favicon.ico`. Every other path answers `404`.
 
-What it does not expose: the staff app, `/api/*` and `/health`. The staff host answers `/w/*` and `/r` with `404`.
+What it does not expose: the staff app, `/api/*`, `/health` and `/health/retention`. The staff host answers `/w/*` and `/r` with `404`.
 
 Two limits you should know:
 
@@ -391,7 +391,7 @@ Close these before you serve real guests, or accept the risk knowingly.
 
    Better Auth's own limiter is replaced. Measured on 1.7.18, it was on only with `NODE_ENV=production` (so in the compose stack, not in `pnpm dev`), allowed 3 sign-ins or sign-ups per 10 seconds per address, kept its state in memory, covered only `/api/auth`, and answered `429` with `X-Retry-After` and no error code. Add a CDN, a firewall or a Caddy rate-limit module for the rest.
 3. **Backups are a script you schedule.** `scripts/backup.sh`, `scripts/restore.sh` and `scripts/drill.sh` do the work, but nothing installs the timers for you, nothing alerts when a run fails, and the stack does not drill a restore by itself. See [Backups](#backups).
-4. **Single instance.** Compose runs one API process. There is no high availability. Compose runs a health check on `api` (`GET /health` on port 3000) and on `web` (the Caddy admin endpoint at `127.0.0.1:2019`), and `docker compose ps` shows the result. `restart: unless-stopped` restarts a container that exits, but nothing restarts or alerts on `unhealthy`, and the stack ships no uptime check. Caddy routes `GET /health` to the API, so you can monitor `https://your-domain/health` from outside.
+4. **Single instance.** Compose runs one API process. There is no high availability. Compose runs a health check on `api` (`GET /health` on port 3000) and on `web` (the Caddy admin endpoint at `127.0.0.1:2019`), and `docker compose ps` shows the result. `restart: unless-stopped` restarts a container that exits, but nothing restarts or alerts on `unhealthy`, and the stack ships no uptime check. Caddy routes `GET /health` to the API, so you can monitor `https://your-domain/health` from outside. Point a monitor at `https://your-domain/health/retention` too: it answers `503` when the hourly retention job, which removes data past its retention period, had a failed step or has stopped finishing. Compose's health check does not read it, so without a monitor only the API's log says so. See [Monitoring](deploy.md#monitoring).
 5. **The audit log is narrow, and old credentials have no known creator.** Guest merges, invitations (created, revoked, redeemed), member removals, role changes and creator transfers keep an audit trail. Sign-ins, key creation and revocation, webhook changes and config changes do not. The membership log holds ids and a role, not the counts of what a removal revoked, and anyone with SQL access can edit it. Two limits on removal, from [ADR-0011](adr/0011-member-removal-revocation.md):
    - API keys and webhook endpoints created before that change, keys made with an `admin` key, and webhooks made with a key have no recorded creator. Removing a person does not reach them. After a leaver, review the key list and the webhook list.
    - A removed person keeps their sessions when they still belong to another venue. Sessions belong to the account, so they cannot be revoked per venue. Their access to the venue they left ends at once, because it is checked on every request.
