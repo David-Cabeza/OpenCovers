@@ -29,7 +29,7 @@ const es = {
   "confirmation.leadNoVenue": "Todo listo: tienes mesa para {party}.",
   "confirmation.change": "¿Cambio de planes? Avisa al restaurante cuanto antes: otro grupo podrá ocupar tu mesa.",
   "confirmation.manage": "Gestionar mi reserva",
-  "confirmation.manageHint": "Desde este enlace puedes ver tu reserva, cambiar el número de personas o la nota, y cancelarla. Para otro día u otra hora, o si ya falta poco para la reserva, contacta con el restaurante.",
+  "confirmation.manageHint": "Desde este enlace puedes ver tu reserva, cambiar el número de personas o el comentario, y cancelarla. Para otro día u otra hora, o si ya falta poco para la reserva, contacta con el restaurante.",
   "modification.subject": "Reserva modificada en {venue}: {dayShort}, {time}",
   "modification.subjectNoVenue": "Reserva modificada: {dayShort}, {time}",
   "modification.preheader": "Nuevo horario: {day} a las {time}, {party}.",
