@@ -519,7 +519,7 @@ El script borra al terminar la base de datos y las copias que ha bajado. La clav
 
 ### Paso 26. Abrir una vez los datos bloqueados
 
-Primero crea algo bloqueado. **Dónde:** el navegador. En una reserva de prueba, escribe una **Nota**, guarda, y después **cámbiala** y guarda otra vez: la nota antigua queda sellada.
+Primero crea algo bloqueado. **Dónde:** el navegador, en **Agenda**. En una reserva de prueba, pulsa los tres puntos (**⋯**) → **Editar detalles**, escribe una **Nota** y pulsa **Guardar**. Entra otra vez, **cambia** la nota y vuelve a guardar: la nota antigua queda sellada.
 
 **Dónde:** el servidor. Fuerza una copia y apunta el identificador del restaurante:
 
