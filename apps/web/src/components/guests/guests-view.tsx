@@ -2,12 +2,13 @@ import { BookUserIcon, SearchXIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { EmptyState } from "@/components/empty-state";
+import { useNavigation } from "@/components/layout/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import type { GuestSearch } from "@/lib/guest-search";
 import { cn } from "cn";
-import { GuestRecord } from "./guest-record";
+import { GuestRecord, type GuestDialog } from "./guest-record";
 import { GuestResults } from "./guest-results";
 import { GuestSearchForm } from "./guest-search-form";
 
@@ -15,11 +16,16 @@ import { GuestSearchForm } from "./guest-search-form";
 interface Screen {
   search: GuestSearch;
   selected: string | null;
+  /** The dialog open over the selected record. */
+  dialog: GuestDialog;
 }
+
+const CLOSED: GuestDialog = { kind: "none" };
 
 export function GuestsView({ venueId }: { venueId: string }) {
   const t = useT();
-  const [{ search, selected }, setScreen] = useState<Screen>({ search: {}, selected: null });
+  const admin = useNavigation()?.role === "admin";
+  const [{ search, selected, dialog }, setScreen] = useState<Screen>({ search: {}, selected: null, dialog: CLOSED });
   const venues = useVenues();
   const timeZone = venues.data?.venues.find((v) => v.id === venueId)?.timezone;
   const list = useRef<HTMLElement>(null);
@@ -36,12 +42,12 @@ export function GuestsView({ venueId }: { venueId: string }) {
   };
 
   const open = (guestId: string) => {
-    flushSync(() => setScreen((s) => ({ ...s, selected: guestId })));
+    flushSync(() => setScreen((s) => ({ ...s, selected: guestId, dialog: CLOSED })));
     focusRecord();
   };
 
   const back = () => {
-    flushSync(() => setScreen((s) => ({ ...s, selected: null })));
+    flushSync(() => setScreen((s) => ({ ...s, selected: null, dialog: CLOSED })));
     const rows = [...(list.current?.querySelectorAll<HTMLElement>("[data-guest-row]") ?? [])];
     (rows.find((row) => row.dataset.guestRow === selected) ?? searchBox.current)?.focus();
   };
@@ -89,7 +95,17 @@ export function GuestsView({ venueId }: { venueId: string }) {
           )}
         >
           {selected ? (
-            <GuestRecord key={selected} venueId={venueId} guestId={selected} timeZone={timeZone} onBack={back} />
+            <GuestRecord
+              key={selected}
+              venueId={venueId}
+              guestId={selected}
+              timeZone={timeZone}
+              admin={admin}
+              dialog={dialog}
+              onDialog={(next) => setScreen((s) => ({ ...s, dialog: next }))}
+              onBack={back}
+              onFocusRecord={focusRecord}
+            />
           ) : (
             <EmptyState icon={BookUserIcon} title={t("guests.record.placeholder")} />
           )}

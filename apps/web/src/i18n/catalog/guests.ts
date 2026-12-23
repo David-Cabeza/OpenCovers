@@ -38,6 +38,33 @@ export default defineMessages({
     "guests.history.loadFailed": "Could not load this booking.",
 
     "guests.merged.title": "Merged records",
+    "guests.merged.description": "These records were merged into this one.",
+    "guests.merged.undo": "Undo merge",
+    "guests.merged.undoOf": "Undo merge of {record}",
+
+    "guests.merge.open": "Merge a duplicate into this guest",
+    "guests.merge.title": "Merge a duplicate",
+    "guests.merge.find": "Find the duplicate record of {name}.",
+    "guests.merge.none": "No other guest matches this search.",
+    "guests.merge.stays": "This record stays",
+    "guests.merge.goes": "This record leaves the list",
+    "guests.merge.moves": {
+      one: "{count} booking moves to the record that stays.",
+      other: "{count} bookings move to the record that stays.",
+    },
+    "guests.merge.later": "Later bookings made with its email or phone will be linked to the record that stays.",
+    "guests.merge.reversible": "You can undo this from the record that stays.",
+    "guests.merge.another": "Choose another record",
+    "guests.merge.confirm": "Merge records",
+    "guests.merge.pending": "Merging…",
+    "guests.merge.done": "Records merged",
+    "guests.merge.failed": "Could not merge these records.",
+
+    "guests.unmerge.title": "Undo this merge?",
+    "guests.unmerge.description":
+      "{name} returns to the guest list, with the bookings that moved at the merge and any made later with its email or phone.",
+    "guests.unmerge.done": "Merge undone",
+    "guests.unmerge.failed": "Could not undo the merge.",
   },
   es: {
     "guests.title": "Clientes",
@@ -76,5 +103,32 @@ export default defineMessages({
     "guests.history.loadFailed": "No se pudo cargar esta reserva.",
 
     "guests.merged.title": "Fichas fusionadas",
+    "guests.merged.description": "Estas fichas se fusionaron con esta.",
+    "guests.merged.undo": "Deshacer fusión",
+    "guests.merged.undoOf": "Deshacer la fusión de {record}",
+
+    "guests.merge.open": "Fusionar un duplicado en este cliente",
+    "guests.merge.title": "Fusionar un duplicado",
+    "guests.merge.find": "Busca la ficha duplicada de {name}.",
+    "guests.merge.none": "Ningún otro cliente coincide con la búsqueda.",
+    "guests.merge.stays": "Esta ficha se queda",
+    "guests.merge.goes": "Esta ficha sale de la lista",
+    "guests.merge.moves": {
+      one: "{count} reserva pasa a la ficha que se queda.",
+      other: "{count} reservas pasan a la ficha que se queda.",
+    },
+    "guests.merge.later": "Las próximas reservas con su email o teléfono se asociarán a la ficha que se queda.",
+    "guests.merge.reversible": "Puedes deshacerlo desde la ficha que se queda.",
+    "guests.merge.another": "Elegir otra ficha",
+    "guests.merge.confirm": "Fusionar fichas",
+    "guests.merge.pending": "Fusionando…",
+    "guests.merge.done": "Fichas fusionadas",
+    "guests.merge.failed": "No se pudieron fusionar las fichas.",
+
+    "guests.unmerge.title": "¿Deshacer la fusión?",
+    "guests.unmerge.description":
+      "{name} vuelve a la lista de clientes, con las reservas que pasaron al fusionar y las que se hicieron después con su email o teléfono.",
+    "guests.unmerge.done": "Fusión deshecha",
+    "guests.unmerge.failed": "No se pudo deshacer la fusión.",
   },
 });

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, UserRoundXIcon } from "lucide-react";
+import { ArrowLeftIcon, MergeIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
@@ -12,17 +12,30 @@ import { isoDateIn, mediumDate } from "@/lib/date";
 import { isApiError } from "@/lib/error-message";
 import { GuestContact, guestName } from "./guest-contact";
 import { GuestHistory, HISTORY_PAGE } from "./guest-history";
+import { MergeDialog } from "./merge-dialog";
+import { UnmergeDialog } from "./unmerge-dialog";
+
+export type GuestDialog = { kind: "none" } | { kind: "merge" } | { kind: "unmerge"; mergedId: string };
 
 export function GuestRecord({
   venueId,
   guestId,
   timeZone,
+  admin,
+  dialog,
+  onDialog,
   onBack,
+  onFocusRecord,
 }: {
   venueId: string;
   guestId: string;
   timeZone: string | undefined;
+  /** Only an admin merges and unmerges. */
+  admin: boolean;
+  dialog: GuestDialog;
+  onDialog: (dialog: GuestDialog) => void;
   onBack: () => void;
+  onFocusRecord: () => void;
 }) {
   const t = useT();
   const record = useGuestRecord(venueId, guestId);
@@ -72,6 +85,7 @@ export function GuestRecord({
   }
 
   const guest = record.data;
+  const close = () => onDialog({ kind: "none" });
   const day = (at: string) => mediumDate(isoDateIn(timeZone, new Date(at)));
   const facts = [
     [t("guests.record.bookings"), String(guest.visitCount)],
@@ -95,16 +109,42 @@ export function GuestRecord({
             </div>
           ))}
         </dl>
+        {admin && (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-11 whitespace-normal"
+            onClick={() => onDialog({ kind: "merge" })}
+          >
+            <MergeIcon aria-hidden="true" /> {t("guests.merge.open")}
+          </Button>
+        )}
       </div>
 
       {guest.mergedGuests.length > 0 && (
         <section className="space-y-3">
-          <h3 className="font-semibold">{t("guests.merged.title")}</h3>
+          <div>
+            <h3 className="font-semibold">{t("guests.merged.title")}</h3>
+            <p className="text-sm text-muted-foreground">{t("guests.merged.description")}</p>
+          </div>
           <ul className="space-y-2">
             {guest.mergedGuests.map((merged) => (
-              <li key={merged.id} className="rounded-lg border bg-card px-3 py-2 text-sm">
-                <span className="block font-medium break-words">{guestName(merged)}</span>
-                <GuestContact guest={merged} className="text-muted-foreground" />
+              <li key={merged.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
+                <div className="min-w-0">
+                  <span className="block font-medium break-words">{guestName(merged)}</span>
+                  <GuestContact guest={merged} className="text-muted-foreground" />
+                </div>
+                {admin && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label={t("guests.merged.undoOf", { record: merged.email ?? merged.phone ?? guestName(merged) })}
+                    onClick={() => onDialog({ kind: "unmerge", mergedId: merged.id })}
+                  >
+                    {t("guests.merged.undo")}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -112,6 +152,12 @@ export function GuestRecord({
       )}
 
       <GuestHistory ids={ids} bookings={bookings} onShowMore={() => setShown((n) => n + HISTORY_PAGE)} />
+      {admin && dialog.kind === "merge" && (
+        <MergeDialog venueId={venueId} target={guest} timeZone={timeZone} onClose={close} />
+      )}
+      {admin && dialog.kind === "unmerge" && (
+        <UnmergeDialog venueId={venueId} guest={guest} mergedId={dialog.mergedId} onClose={close} onFocusRecord={onFocusRecord} />
+      )}
       <StaleNotice message={stale} />
     </div>
   );

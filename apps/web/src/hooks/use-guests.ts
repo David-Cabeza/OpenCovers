@@ -1,13 +1,21 @@
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { isApiError } from "@/lib/error-message";
 import type { GuestSearch } from "@/lib/guest-search";
 import { liveQuery } from "@/lib/refresh";
+import { refreshBookings } from "@/lib/reservation-cache";
 
 // Guest data stays in memory only while a screen shows it.
 const TRANSIENT = { gcTime: 0, staleTime: 0 } as const;
 
 const isGone = (err: unknown) => isApiError(err, "guest_not_found");
+
+/** After a merge or its undo, or a refused one: the lists, the records named, and the screens that show bookings. */
+export function refreshGuests(queryClient: QueryClient, venueId: string, ...guestIds: string[]) {
+  void queryClient.invalidateQueries({ queryKey: ["guests", venueId] });
+  for (const id of guestIds) void queryClient.invalidateQueries({ queryKey: ["guest", venueId, id] });
+  refreshBookings(queryClient, venueId);
+}
 
 export function useGuestList(venueId: string, search: GuestSearch) {
   return useInfiniteQuery({
