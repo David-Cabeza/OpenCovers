@@ -321,7 +321,7 @@ curl -fsS https://app.example.com/health
 **La cuenta y el restaurante**
 
 1. Pulsa la pestaña **Registrarse**, rellena tus datos con una contraseña nueva (guárdala en tu gestor) y pulsa **Crear cuenta**.
-2. En **Crear un local**, pon el nombre y la zona horaria, y pulsa **Crear local**.
+2. Pulsa **Crear tu primer local**, pon el nombre y la zona horaria, y pulsa **Crear local**.
 3. En **Ajustes** → **Sala**, crea las **mesas** y los **servicios** (comidas, cenas). Usa datos inventados.
 4. En **Ajustes** → **General** → **Reservas**, escribe en **Dirección de avisos** un correo tuyo, activa **Aceptar reservas** y pulsa **Guardar ajustes**.
 
@@ -345,7 +345,7 @@ curl -fsS https://app.example.com/health
 9. Haz una reserva poniendo **tu propio correo** como cliente.
 
 **Debes ver:** la reserva en la agenda **y, en la bandeja de entrada de tu correo, dos mensajes**: la confirmación para el cliente y el aviso de reserva nueva. Que la aplicación diga que está enviando no basta: hasta que los correos no estén en tu bandeja, este paso no está hecho.
-Si la confirmación lleva un enlace a la reserva, pasa el ratón por encima (o mantén el dedo): tiene que empezar por `https://book.example.com/`. Si empieza por otra cosa, el seguimiento de Resend está encendido: apágalo (paso 7).
+Si la confirmación lleva un enlace para ver o cancelar la reserva, pasa el ratón por encima (o mantén el dedo): tiene que empezar por `https://book.example.com/`. Si empieza por otra cosa, el seguimiento de Resend está encendido: apágalo (paso 7).
 
 **Si no llegan**, en este orden:
 
