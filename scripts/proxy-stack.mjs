@@ -52,7 +52,8 @@ export function webService({ file, env }) {
   const web = config.services.web;
   return {
     command: web.command ?? [],
-    environment: web.environment,
+    // `config` writes a literal `$` as `$$`, for the output to be read by Compose again.
+    environment: Object.fromEntries(Object.entries(web.environment).map(([name, value]) => [name, value.replaceAll("$$", "$")])),
     mounts: (web.configs ?? []).map(({ source, target }) => [config.configs[source].file, target]),
   };
 }

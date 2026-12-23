@@ -102,9 +102,10 @@ services:
       WIDGET_ADDRESS: ${WIDGET_ADDRESS:-http://widget.invalid}
       # Caddy forwards /mcp and the OAuth metadata to the API only when this is on.
       MCP_REMOTE: ${MCP_REMOTE:-off}
-      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. A write with
-      # an idempotency key is also sent again when its connection is cut, and the API answers it once. The body is kept
-      # for that. No connection is reused (ADR-0057).
+      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. A GET, and a
+      # keyed write on a route that answers a repeat without writing again, is also sent again when its connection is
+      # cut. The body is kept for that. Any other write is sent once: the paths are the "resent" list of
+      # scripts/write-routes.json. No connection is reused (ADR-0057).
       API_UPSTREAM: |-
         api:3000 {
           lb_try_duration 30s
@@ -112,7 +113,14 @@ services:
             method GET
           }
           lb_retry_match {
+            method POST
             header Idempotency-Key *
+            path_regexp ^/v1/(venues/[^/]+/(reservations(/walk-in|/[^/]+/(modify|cancel|status|late/acknowledge))?|waitlist(/[^/]+/(seat|cancel))?|guests/[^/]+/merge|floor-items)|public/(self-service/(modify|cancel)|waitlist-entry/leave|[^/]+/(reservations|waitlist)))$$
+          }
+          lb_retry_match {
+            method PUT DELETE
+            header Idempotency-Key *
+            path_regexp ^/v1/venues/[^/]+/online-booking/logo$$
           }
           request_buffers 1MiB
           transport http {

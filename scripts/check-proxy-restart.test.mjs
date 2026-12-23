@@ -4,13 +4,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
-import { STACKS, STAFF, image, startProxy } from "./proxy-stack.mjs";
+import { STACKS, STAFF, WIDGET, image, startProxy } from "./proxy-stack.mjs";
 
 const PATH = "/v1/venues/VENUE/reservations";
+// Every write route of the API, by whether a second send is safe. apps/api/test/write-routes.test.ts keeps it whole.
+const ROUTES = JSON.parse(readFileSync(new URL("./write-routes.json", import.meta.url), "utf8"));
 // Larger than one network read, so a body that was not kept cannot arrive whole by chance.
 const BODY = JSON.stringify({ note: "x".repeat(200_000) });
+// The widget host refuses more than 16 KB.
+const PUBLIC_BODY = JSON.stringify({ note: "x".repeat(12_000) });
 
 /** The API: it records each request whole, and cuts the connection of the first one for a key that starts `cut-`. */
 function api() {
@@ -35,10 +40,13 @@ function api() {
   return { seen, listen, close };
 }
 
-function post(port, headers) {
+function send(port, headers, { method = "POST", path = PATH } = {}) {
+  const guest = path.startsWith("/v1/public/");
+  const body = guest ? PUBLIC_BODY : BODY;
   return new Promise((done, fail) => {
     const req = request(
-      { host: "127.0.0.1", port, method: "POST", path: PATH, headers: { Host: STAFF, "Content-Length": Buffer.byteLength(BODY), ...headers } },
+      // Each host forwards only its own half of the API.
+      { host: "127.0.0.1", port, method, path, headers: { Host: guest ? WIDGET : STAFF, "Content-Length": Buffer.byteLength(body), ...headers } },
       (res) => {
         res.resume();
         res.on("end", () => done(res.statusCode));
@@ -46,7 +54,7 @@ function post(port, headers) {
     );
     req.on("error", fail);
     req.setTimeout(20000, () => req.destroy(new Error("no answer")));
-    req.end(BODY);
+    req.end(body);
   });
 }
 
@@ -78,25 +86,42 @@ for (const stack of STACKS) {
       }
     }
 
-    // Away: the request waits and is answered when the API listens, with its body.
-    const held = post(port, { "Idempotency-Key": "away" });
+    // Away: the request waits and is answered when the API listens, with its body. On every route, resent or not.
+    const held = send(port, { "Idempotency-Key": "away" }, { path: "/v1/venues/VENUE/webhooks" });
     await sleep(1500);
     await upstream.listen(upstreamPort);
     t.after(() => upstream.close());
     assert.equal(await held, 200, `held while the API was away\n${logs()}`);
     assert.deepEqual(upstream.seen, [{ key: "away", body: BODY }]);
 
-    // Cut after the request arrived: with a key it is sent again, whole.
+    // Cut after the request arrived. A GET, and a keyed write on a route that can take it again, is sent again whole.
     upstream.seen.length = 0;
-    assert.equal(await post(port, { "Idempotency-Key": "cut-with-key" }), 200, `a keyed write that was cut\n${logs()}`);
-    assert.deepEqual(upstream.seen, [
-      { key: "cut-with-key", body: BODY },
-      { key: "cut-with-key", body: BODY },
-    ]);
+    assert.equal(await send(port, { "Idempotency-Key": "cut-read" }, { method: "GET" }), 200, `a GET that was cut\n${logs()}`);
+    assert.equal(upstream.seen.length, 2);
+
+    const wrong = [];
+    // `ALL /*` is middleware of the API, not a path of its own for the proxy to forward.
+    const routes = [...ROUTES.resent.map((route) => [route, 2]), ...ROUTES.sentOnce.map((route) => [route, 1])].filter(
+      ([route]) => route !== "ALL /*",
+    );
+    for (const [index, [route, expected]] of routes.entries()) {
+      const [method, pattern] = route.split(" ");
+      upstream.seen.length = 0;
+      const status = await send(
+        port,
+        { "Idempotency-Key": `cut-${index}` },
+        { method: method === "ALL" ? "POST" : method, path: pattern.replace(/:\w+|\*/g, "x1") },
+      );
+      const whole = upstream.seen.every((request) => request.body === (pattern.startsWith("/v1/public/") ? PUBLIC_BODY : BODY));
+      if (upstream.seen.length !== expected || status !== (expected === 2 ? 200 : 502) || !whole) {
+        wrong.push(`${route}: sent ${upstream.seen.length} times, expected ${expected}; answered ${status}`);
+      }
+    }
+    assert.deepEqual(wrong, [], wrong.join("\n"));
 
     // Without a key the API could not tell a repeat from a second write, so it gets the request once.
     upstream.seen.length = 0;
-    assert.equal(await post(port, { "X-Case": "cut-without-key" }), 502, "a write without a key that was cut");
+    assert.equal(await send(port, { "X-Case": "cut-without-key" }), 502, "a write without a key that was cut");
     assert.equal(upstream.seen.length, 1);
   });
 }
