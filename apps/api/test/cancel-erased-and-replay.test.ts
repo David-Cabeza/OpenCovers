@@ -87,7 +87,7 @@ describe("a create replay ignores the rules and the clock of now", () => {
     const first = await book(venueId, "k-1");
     await db.update(venues).set({ blockedDates: [{ from: DATE, to: DATE }] }).where(eq(venues.id, venueId));
 
-    expect(await createReservation(db, venueId, input(), "k-1")).toEqual(first);
+    expect(await createReservation(db, venueId, input(), "k-1")).toEqual({ ...first, replayed: true });
     expect(await createReservation(db, venueId, input(), "k-2")).toEqual({ ok: false, code: "date_blocked" });
     const keys = await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.venueId, venueId));
     expect(keys.map((k) => k.key)).toEqual(["k-1"]);
@@ -100,7 +100,7 @@ describe("a create replay ignores the rules and the clock of now", () => {
     const first = await book(venueId, "k-1");
 
     vi.setSystemTime(new Date("2026-11-12T17:30:00Z")); // now inside the 120 minute lead time
-    expect(await createReservation(db, venueId, input(), "k-1")).toEqual(first);
+    expect(await createReservation(db, venueId, input(), "k-1")).toEqual({ ...first, replayed: true });
     expect(await createReservation(db, venueId, input(), "k-2")).toMatchObject({ ok: false, code: "lead_time_violation" });
   });
 
