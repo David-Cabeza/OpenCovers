@@ -1,5 +1,5 @@
 // The widget inside a venue's page, the way the README embeds it: framed by another site, both on https.
-import { expect, t, test } from "./fixtures";
+import { dayChip, expect, t, test } from "./fixtures";
 
 // Both sites are made up. The browser asks for them, and the test answers: the widget's from the test API.
 const venueSite = "https://venue.example";
@@ -34,6 +34,10 @@ for (const [how, snippet] of Object.entries(snippets)) {
     await page.goto(`${venueSite}/`);
     const widget = page.frameLocator("iframe");
     const button = (name: string) => widget.getByRole("button", { name, exact: true });
+    // Not tonight: its 14:15 is gone once the venue's clock passes it.
+    const chip = dayChip(widget, venue.day(5));
+    await guest.press(chip);
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
     await guest.press(widget.getByRole("radio", { name: "14:15" }));
     await guest.press(button(t("action.continue")));
     await expect(widget.getByRole("heading", { name: t("step.summary") })).toBeFocused();

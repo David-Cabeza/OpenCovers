@@ -2,7 +2,7 @@
 // for errors. This folder is Apache-2.0 like the widget, so it talks to the API and imports none of it.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { expect, test as base, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test as base, type APIRequestContext, type FrameLocator, type Locator, type Page } from "@playwright/test";
 import { addDays } from "../src/dates";
 import { translator } from "../src/messages";
 
@@ -101,7 +101,7 @@ export const dayAndMonth = (date: string) =>
   new Intl.DateTimeFormat("es", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
 /** A day of the strip. Its accessible name starts with the weekday and the number, and 12 days never repeat one. */
-export const dayChip = (page: Page, date: string) =>
+export const dayChip = (page: Page | FrameLocator, date: string) =>
   page
     .getByRole("group", { name: t("strip.label") })
     .getByRole("button", { name: new RegExp(`^\\S+ ${Number(date.slice(8))}, `) });
