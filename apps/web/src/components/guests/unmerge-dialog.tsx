@@ -27,6 +27,8 @@ export function UnmergeDialog({
   const merged = guest.mergedGuests.find((g) => g.id === mergedId);
   const undone = useRef(false);
   const unmerge = useMutation({
+    // As in the merge: the answer is a whole guest record.
+    gcTime: 0,
     mutationFn: () => api.unmergeGuest(venueId, mergedId),
     onSuccess: () => {
       undone.current = true;

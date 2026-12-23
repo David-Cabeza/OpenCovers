@@ -40,6 +40,8 @@ export function MergeDialog({
   // One key for each pair, so trying again after a lost answer applies the merge once.
   const keys = useRef(new Map<string, string>());
   const merge = useMutation({
+    // The answer is a whole guest record, which must not stay in the mutation cache after the screen.
+    gcTime: 0,
     mutationFn: (source: string) => {
       const key = keys.current.get(source) ?? crypto.randomUUID();
       keys.current.set(source, key);
@@ -64,7 +66,9 @@ export function MergeDialog({
       <DialogContent className="grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>{t("guests.merge.title")}</DialogTitle>
-          <DialogDescription className="break-words">{t("guests.merge.find", { name: guestName(target) })}</DialogDescription>
+          <DialogDescription className="break-words">
+            {sourceId === null ? t("guests.merge.find", { name: guestName(target) }) : t("guests.merge.review")}
+          </DialogDescription>
         </DialogHeader>
         {sourceId === null ? (
           <div className="space-y-4">

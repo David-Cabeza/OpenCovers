@@ -175,7 +175,8 @@ describe("the guest list", () => {
     await user.click(screen.getByRole("button", { name: "Start again from the first page" }));
 
     await waitFor(() => expect(screen.queryByText("The list cannot continue from here.")).not.toBeInTheDocument());
-    expect(await row(/Eva Ruiz/)).toBeInTheDocument();
+    const first = await row(/Eva Ruiz/);
+    await waitFor(() => expect(first).toHaveFocus());
     expect(server.searches()).toEqual([{}, { cursor: "next" }, {}]);
   });
 });

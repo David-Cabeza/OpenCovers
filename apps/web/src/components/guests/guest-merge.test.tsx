@@ -18,10 +18,12 @@ const confirm = () => within(dialog()).getByRole("button", { name: "Merge record
 const pick = async (user: ReturnType<typeof userEvent.setup>, contact: RegExp) =>
   user.click(await within(dialog()).findByRole("button", { name: contact }));
 
+let app: ReturnType<typeof renderWithApp>;
+
 /** Opens Eva's record (g1) as `role`. */
 async function openEva(role: Role = "admin") {
   const user = userEvent.setup();
-  renderWithApp(
+  app = renderWithApp(
     <NavigationProvider value={{ goTo: vi.fn(), role }}>
       <GuestsView venueId="v1" />
     </NavigationProvider>,
@@ -60,6 +62,7 @@ describe("merge", () => {
     await pick(user, /\+34600123456/);
 
     expect(await within(dialog()).findByText("1 booking moves to the record that stays.")).toBeInTheDocument();
+    expect(dialog()).toHaveAccessibleDescription("Check what stays and what moves.");
     const side = (label: string) => within(dialog()).getByText(label).nextElementSibling;
     expect(side("This record stays")).toHaveTextContent("eva@example.com");
     expect(side("This record leaves the list")).toHaveTextContent("+34600123456");
@@ -79,6 +82,27 @@ describe("merge", () => {
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(within(list()).queryByText("+34600123456")).not.toBeInTheDocument();
     expect(await openButton()).toHaveFocus();
+  });
+
+  it("leaves nothing about any guest in memory once the screen is closed", async () => {
+    guestServer();
+    const user = await openEva();
+    await user.click(await openButton());
+    await pick(user, /\+34600123456/);
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    await user.click(confirm());
+    await user.click(await within(record()).findByRole("button", { name: "Undo merge of +34600123456" }));
+    await user.click(within(dialog()).getByRole("button", { name: "Undo merge" }));
+    await screen.findByText("Merge undone");
+
+    app.unmount();
+
+    const held = () =>
+      JSON.stringify([
+        app.queryClient.getQueryCache().getAll().map((q) => [q.queryKey, q.state.data]),
+        app.queryClient.getMutationCache().getAll().map((mutation) => mutation.state.data),
+      ]);
+    await waitFor(() => expect(held()).not.toMatch(/Eva|example\.com|34600123456|Window table/));
   });
 
   it("cannot be confirmed until the duplicate has been read", async () => {
