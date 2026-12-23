@@ -1,35 +1,22 @@
 // C115: the upgrade of a database whose venues had the stored email switch on or off. It builds one at the schema
-// before migration 0058, in its own database, so the shared test database is left alone. No venue sends differently
-// after the upgrade: a venue that was on is `on`, one that was off is `default` with no confirmation, so it sends nothing.
+// before migration 0058. No venue sends differently after the upgrade: a venue that was on is `on`, one that was off
+// is `default` with no confirmation, so it sends nothing.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_email_default_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0058_guest_email_default");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 const OLD = [

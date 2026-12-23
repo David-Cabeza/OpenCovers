@@ -1,38 +1,25 @@
 // ADR-0044: the upgrade of a database whose events were numbered by one instance-wide sequence. It builds one at the
-// schema before the venue's own numbers, in its own database, so the shared test database is left alone.
+// schema before the venue's own numbers.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_event_seq_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { appendEvents } from "../src/lib/events";
 import { getEvents } from "../src/lib/reservations";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 const write = (venueId: string, type = "modified") =>
   db.transaction((tx) => appendEvents(tx, venueId, [{ type, reservationId: `r-${venueId}`, version: 1 }]));
 const ids = async (venueId: string, after = 0) => (await getEvents(db, venueId, after, 100)).map((e) => e.id);
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0061_venue_event_seq");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 });
 
 describe("ADR-0044 on a database with events from before it", () => {

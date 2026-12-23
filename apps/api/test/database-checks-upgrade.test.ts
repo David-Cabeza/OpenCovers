@@ -1,52 +1,31 @@
 // ADR-0048, migrations 0068 and 0070: the upgrade of a database that holds rows stored before the checks. 0068 adds
-// them NOT VALID and 0070 validates each one that no stored row breaks, so neither stops the API at startup. Each case
-// copies a database built at an older schema, so the shared test database is left alone. The operator's statements in
-// docs/deploy.md are run here as written.
+// them NOT VALID and 0070 validates each one that no stored row breaks, so neither stops the API at startup. The
+// operator's statements in docs/deploy.md are run here as written.
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_database_checks_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, describe, expect, it } from "vitest";
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { backfillGuests } from "../src/lib/guests";
-import { migrateBefore as migrateBeforeTag, serverOn, urlFor } from "./upgrade-helpers";
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
-/** A database migrated up to, not including, 0068; the other one up to, not including, 0070. */
-const BEFORE_CHECKS = `${name}_0067`;
-const BEFORE_VALIDATION = `${name}_0069`;
-const CASE = `${name}_case`;
+/** A schema up to, not including, 0068; the other one up to, not including, 0070. */
+const BEFORE_CHECKS = "0068_database_checks";
+const BEFORE_VALIDATION = "0070_validate_database_checks";
 
-const onServer = serverOn(admin);
-
-const drop = (database: string) => onServer(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
-const create = async (database: string, template = "template1") => {
-  await drop(database);
-  await onServer(`CREATE DATABASE ${database} TEMPLATE ${template}`);
-};
-
-async function withPool<T>(database: string, run: (pool: Pool) => Promise<T>): Promise<T> {
-  const pool = new Pool({ connectionString: urlFor(admin, database) });
+async function withPool<T>(run: (pool: Pool) => Promise<T>): Promise<T> {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     return await run(pool);
   } finally {
     await pool.end();
   }
 }
-
-const migrateBefore = (database: string, tag: string) => migrateBeforeTag(tag, urlFor(admin, database));
 
 const upgrade = (pool: Pool) => migrate(drizzle(pool), { migrationsFolder: "migrations" });
 
@@ -174,26 +153,19 @@ const GOOD = [
   `insert into api_keys (hash, principal, role) values ('good', 'p', 'admin')`,
 ];
 
-beforeAll(async () => {
-  await create(BEFORE_CHECKS);
-  await migrateBefore(BEFORE_CHECKS, "0068_database_checks");
-  await create(BEFORE_VALIDATION);
-  await migrateBefore(BEFORE_VALIDATION, "0070_validate_database_checks");
-}, 120_000);
-
 afterAll(async () => {
   await db.$client.end();
-  for (const database of [name, CASE, BEFORE_CHECKS, BEFORE_VALIDATION]) await drop(database);
+  await resetDatabase();
 }, 60_000);
 
-// Each case creates and drops a database, which waits for a checkpoint: slow while the other files run.
+// Each case runs every migration on an empty database, which is slow while the other files run.
 describe("migrations 0068 to 0070 on a database with rows from before the checks", { timeout: 60_000 }, () => {
   it.each([
     ["from before 0068, with all pending migrations in one transaction", BEFORE_CHECKS],
     ["from 0069", BEFORE_VALIDATION],
-  ])("validates all ten on clean data, %s", async (_from, template) => {
-    await create(CASE, template);
-    await withPool(CASE, async (pool) => {
+  ])("validates all ten on clean data, %s", async (_from, tag) => {
+    await migrateBefore(tag);
+    await withPool(async (pool) => {
       for (const statement of GOOD) await pool.query(statement);
       await upgrade(pool);
       const rows = (
@@ -204,8 +176,8 @@ describe("migrations 0068 to 0070 on a database with rows from before the checks
   });
 
   it.each(CASES)("leaves only $check NOT VALID for its bad row, and takes the documented repair", async (c) => {
-    await create(CASE, BEFORE_CHECKS);
-    await withPool(CASE, async (pool) => {
+    await migrateBefore(BEFORE_CHECKS);
+    await withPool(async (pool) => {
       for (const statement of [...GOOD, ...c.bad]) await pool.query(statement);
       await upgrade(pool);
       expect(await unvalidated(pool)).toEqual([c.check]);
@@ -227,7 +199,7 @@ describe("migrations 0068 to 0070 on a database with rows from before the checks
   });
 
   it("starts the API with a bad row, and still refuses a new violation", async () => {
-    await create(name, BEFORE_CHECKS);
+    await migrateBefore(BEFORE_CHECKS);
     await db.execute(sql.raw(VENUE));
     await db.execute(sql.raw(reservation("bad-party", { party: 0 })));
 

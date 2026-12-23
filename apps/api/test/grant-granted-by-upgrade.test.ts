@@ -1,33 +1,20 @@
-// ADR-0011, amendment of 2026-12-08: the upgrade of a database whose key grants did not record who gave them. It builds
-// one at the schema before `grants.granted_by`, in its own database, so the shared test database is left alone.
+// ADR-0011, amendment of 2026-12-08: the upgrade of a database whose key grants did not record who gave them. It
+// builds one at the schema before `grants.granted_by`.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_grant_granted_by_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { changeMemberRole } from "../src/lib/members";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0064_grant_granted_by");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("grants.granted_by on a database with grants from before it", () => {

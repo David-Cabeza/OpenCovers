@@ -32,6 +32,10 @@ export const EXCEPTIONS: Record<string, Record<string, Reason>> = {
   "bind-limit.test.ts": {
     res_status_unknown: `${SQL_DIRECT}: bulk-inserts reservations with the legacy status 'completed' to pass the bind limit`,
   },
+  "database-checks-upgrade.test.ts": {
+    res_party_not_positive: `${SQL_DIRECT}: stores a party of 0 before the check exists and leaves it, to show the API still starts`,
+    seated_without_active_table: `${SQL_DIRECT}: the bad row for reservations_late_only_booked is a seated reservation with no allocation`,
+  },
   "dietary.test.ts": {
     date_ne_local_start_date: `${SQL_DIRECT}: moves starts_at without the stored date`,
     waitlist_seated_without_reservation: `${SQL_DIRECT}: marks a waitlist row seated without a reservation, then tests erasure`,
@@ -81,7 +85,7 @@ let unavailable = false;
 async function connection(): Promise<pg.Client | null> {
   if (client || unavailable) return client;
   const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  // A dropped connection (a test that drops or restarts the database) must not end the run with an unhandled error.
+  // A dropped connection (the server restarted or ended it) must not end the run with an unhandled error.
   c.on("error", () => {
     if (client === c) client = null;
   });
@@ -106,7 +110,7 @@ export async function closeInvariants(): Promise<void> {
  * in this worker before it: a file truncates only the tables it knows, and a row an earlier file left in another
  * (events, say) would otherwise be read as broken state once this file truncated the table that explains it.
  * Keeps oauth_resource: the OAuth provider writes it when auth is created, as the test file is imported, before any hook.
- * Does nothing when the database or its tables do not exist yet (the upgrade tests build theirs in beforeAll).
+ * Does nothing when there are no tables yet: a new worker database, or one an upgrade test emptied.
  */
 export async function clearLeftovers(): Promise<void> {
   const c = await connection();

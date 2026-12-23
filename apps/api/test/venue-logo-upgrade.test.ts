@@ -1,37 +1,23 @@
 // C117: the upgrade of a database that already holds venues with online booking. It builds one at the schema before
-// migration 0060, in its own database, so the shared test database is left alone. Every venue reads `logo` null, its
-// settings do not change, and it can upload afterwards.
+// migration 0060. Every venue reads `logo` null, its settings do not change, and it can upload afterwards.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_venue_logo_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 import { png } from "./logo-files";
 
-const onServer = serverOn(admin);
-
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0060_venue_logos");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("a database with venues from before the logo upload (C117)", () => {

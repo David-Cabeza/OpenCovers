@@ -1,22 +1,11 @@
 // C8, migration 0063: the upgrade of a database whose service times and slot intervals were stored before the checks.
-// It builds one at the schema before them, in its own database, so the shared test database is left alone.
+// It builds one at the schema before them.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_service_checks_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 const checks = async () =>
   (
@@ -26,14 +15,12 @@ const checks = async () =>
   ).rows.map((r) => [r.conname, r.convalidated]);
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0063_service_time_checks");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("C8 checks on a database with rows from before them", () => {

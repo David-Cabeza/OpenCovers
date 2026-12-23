@@ -1,24 +1,12 @@
 // ADR-0044, step 3: the upgrade of a database whose membership audit entries were numbered by one instance-wide
-// sequence. It builds one at the schema before the venue's own audit numbers, in its own database, so the shared test
-// database is left alone.
+// sequence. It builds one at the schema before the venue's own audit numbers.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_audit_seq_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { decodeAuditCursor, encodeAuditCursor, listMembershipAudit, recordMembershipAudit } from "../src/lib/membership-audit";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 const write = (venueId: string) =>
   db.transaction((tx) => recordMembershipAudit(tx, venueId, [{ action: "email_identity_confirmed", actorUserId: "u" }]));
@@ -35,14 +23,12 @@ async function ids(venueId: string, cursor?: string) {
 }
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0062_membership_audit_seq");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("ADR-0044 on a database with audit entries from before it", () => {
