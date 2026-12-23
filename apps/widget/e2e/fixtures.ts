@@ -157,7 +157,7 @@ function watchInPage() {
 }
 
 // Runs in the page. What is wider than the window, sticks out of the box that holds it, or cuts its own text.
-function layoutProblems(width: number): string[] {
+export function layoutProblems(width: number): string[] {
   const found: string[] = [];
   const nameOf = (el: Element) =>
     `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`;
