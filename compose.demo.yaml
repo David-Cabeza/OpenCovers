@@ -30,6 +30,10 @@ services:
         condition: service_healthy
     environment: &api-env
       DATABASE_URL: postgres://opencovers:${POSTGRES_PASSWORD}@db:5432/opencovers
+      # How long the database waits on a lock, a statement and an idle transaction (ADR-0056). Unset: 10, 30 and 30 s.
+      DATABASE_LOCK_TIMEOUT_MS: ${DATABASE_LOCK_TIMEOUT_MS:-}
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env.demo. Generate one with openssl rand -base64 32}
       BLOCKLIST_KEY: ${BLOCKLIST_KEY:?Set BLOCKLIST_KEY in .env.demo. Generate one with openssl rand -base64 32}
       BLOCKLIST_KEY_PREVIOUS: ${BLOCKLIST_KEY_PREVIOUS:-}

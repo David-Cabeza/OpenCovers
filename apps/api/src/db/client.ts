@@ -11,9 +11,12 @@ const pool = new Pool({
   // A request that cannot get a connection fails after the timeout instead of waiting forever (ADR-0022 audit F1).
   ...poolSettings(),
 });
-// A connection that fails while it waits in the pool, or while it closes, is reported here and dropped by the pool.
-// Without a listener the pool's `error` event would end the process: a database restart, or the server's own timeout
-// on a cut export (ADR-0047), would take the API down.
-pool.on("error", (err) => console.error("database pool: a connection failed and was dropped", loggable(err)));
+// An `error` event with no listener ends the process. The pool listens only while a connection waits in it, and
+// PostgreSQL also ends one that is checked out: a transaction idle past its limit (ADR-0056).
+pool.on("connect", (client) => {
+  client.on("error", (err) => console.error("database: a connection failed and is dropped", loggable(err)));
+});
+// The pool repeats the error of a connection that failed while it waited, already logged above.
+pool.on("error", () => {});
 
 export const db = drizzle(pool, { schema });

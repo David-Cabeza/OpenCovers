@@ -128,6 +128,9 @@ describe("F1: provisioning never needs a second connection while holding one", (
     expect(poolSettings({ DATABASE_POOL_MAX: "20", DATABASE_CONNECTION_TIMEOUT_MS: "500" })).toEqual({
       max: 20,
       connectionTimeoutMillis: 500,
+      lock_timeout: 10_000,
+      statement_timeout: 30_000,
+      idle_in_transaction_session_timeout: 30_000,
     });
   });
 

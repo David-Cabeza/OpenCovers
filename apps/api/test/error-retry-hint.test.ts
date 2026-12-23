@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
+import { venues } from "../src/db/schema";
+import { addKey } from "../src/lib/api-keys";
 import { ERRORS, errorBody } from "../src/lib/errors";
 
 const { default: app } = await import("../src/app");
@@ -12,6 +16,7 @@ const read = (file: string) => readFileSync(path.join(contractDir, file), "utf8"
 
 beforeAll(async () => {
   await migrateDb();
+  await db.execute(sql`TRUNCATE TABLE waitlist, idempotency_keys, grants, api_keys, venues CASCADE`);
 });
 
 describe("error retry hint", () => {
@@ -31,6 +36,30 @@ describe("error retry hint", () => {
   it("returns retryable true for a 5xx that the same request can outlive", () => {
     expect(ERRORS.transient.status).toBe(500);
     expect(errorBody("transient")).toEqual({ code: "transient", message: "transient", retryable: true });
+  });
+
+  it("answers an unexpected error in the same format, and keeps the error to the log", async () => {
+    await db.insert(venues).values({ enabled: true, id: "hint-500", timezone: "Europe/Madrid" });
+    await addKey(db, "key-hint-500", "p-hint-500", ["hint-500"], "write");
+    await db.execute(sql`create function test_unexpected() returns trigger language plpgsql as
+      $$ begin raise exception 'sentinel-7f3a of the database'; end $$`);
+    await db.execute(sql`create trigger test_unexpected before insert on waitlist for each row execute function test_unexpected()`);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await app.request("/v1/venues/hint-500/waitlist", {
+        method: "POST",
+        headers: { apikey: "key-hint-500", "content-type": "application/json" },
+        body: JSON.stringify({ partySize: 2 }),
+      });
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(await res.json()).toEqual({ code: "transient", message: "transient", retryable: true });
+      expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: "sentinel-7f3a of the database" }));
+    } finally {
+      log.mockRestore();
+      await db.execute(sql`drop function test_unexpected() cascade`);
+    }
   });
 
   it("keeps the 429 from the rate limiter in step with the registry", () => {

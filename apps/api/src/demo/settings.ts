@@ -78,8 +78,11 @@ export function sandboxCaps(env: Env = process.env): { reservations: number; gue
   return { reservations, guests };
 }
 
-/** The database pool. A request that cannot get a connection within the timeout fails instead of hanging. */
-export function poolSettings(env: Env = process.env): { max: number; connectionTimeoutMillis: number } {
+/**
+ * The database pool. A request that cannot get a connection within the timeout fails instead of hanging, and every
+ * session it opens starts with the three limits of ADR-0056. None of them can be 0, which PostgreSQL reads as no limit.
+ */
+export function poolSettings(env: Env = process.env) {
   const read = (name: string, fallback: number, min: number) => {
     const value = setting(env, name);
     if (value === undefined) return fallback;
@@ -91,6 +94,9 @@ export function poolSettings(env: Env = process.env): { max: number; connectionT
   return {
     max: read("DATABASE_POOL_MAX", 10, 4),
     connectionTimeoutMillis: read("DATABASE_CONNECTION_TIMEOUT_MS", 10_000, 1),
+    lock_timeout: read("DATABASE_LOCK_TIMEOUT_MS", 10_000, 1),
+    statement_timeout: read("DATABASE_STATEMENT_TIMEOUT_MS", 30_000, 1),
+    idle_in_transaction_session_timeout: read("DATABASE_IDLE_TRANSACTION_TIMEOUT_MS", 30_000, 1),
   };
 }
 

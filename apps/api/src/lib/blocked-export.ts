@@ -62,6 +62,8 @@ export async function exportBlocked(db: Db, request: ExportRequest): Promise<Exp
   const { privateKey, venueId, reason, subjectId } = request;
   const keyId = keyIdOf(createPublicKey(privateKey));
   return db.transaction(async (tx) => {
+    // Opening rows is CPU work that PostgreSQL counts as idle time, and no write waits on this transaction (ADR-0056).
+    await tx.execute(sql`set local idle_in_transaction_session_timeout = 0`);
     const [venue] = await tx.select({ id: venues.id }).from(venues).where(eq(venues.id, venueId));
     if (!venue) return { ok: false, why: "no_venue" } as const;
     const found = await tx
