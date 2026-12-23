@@ -12,6 +12,8 @@ The same holds for any writes that claim one table at the same time, whatever th
 
 A create, walk-in, modify, cancel, status change or seat from the waitlist waits at most 5 seconds for each lock another write holds. A write that gives up fails with `venue_busy` (`503`, retryable), changes nothing and does not store its idempotency key, so the same key succeeds once the other write has finished.
 
+No transaction holds a venue's writes without limit. A statement is cancelled after 30 seconds, and a transaction left idle for 30 seconds is ended, both rolled back with their locks freed, so the writes that waited for them go through. An operator can change both limits and cannot remove them (ADR-0056). The venue export keeps its own limits (C140). Migrations have none.
+
 ## C2. Idempotent create
 
 Replaying a create with the same idempotency key returns the same reservation, by its original id, in its current state: its version and fields are those it has now, so a change made after the first call shows in the replay. No second reservation exists. A replay returns the stored answer even when the rules or the clock have since changed: after the date is blocked, or after the start moves inside the lead time, the same key still returns the original reservation, while a new key for the same request is refused with `date_blocked` or `lead_time_violation`. The hours, lead time, horizon, blocked date and table checks refuse a first attempt only. The prefix `public:` is the guest channel's: a staff write (key or session) whose `Idempotency-Key` starts with it, in any case, fails with `invalid_request` and stores nothing, so it cannot land in the guest routes' key namespace.
