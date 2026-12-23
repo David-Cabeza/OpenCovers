@@ -140,8 +140,11 @@ export interface SealItem {
   values: unknown;
 }
 
+// Sealing is CPU work that PostgreSQL counts as idle time, so a statement runs between batches (ADR-0056).
+const SEAL_BATCH = 1000;
+
 /**
- * Seals each item in the caller's transaction, one row per subject in one statement, and returns the destroy date:
+ * Seals each item in the caller's transaction, one row per subject, and returns the destroy date:
  * the transaction's time plus the venue's `blockingYears` at that moment (C132). Null when blocking is off, in the
  * demo, or with no items, and nothing is written. A failure throws, so the transaction that was about to clear the
  * values rolls back.
@@ -153,19 +156,27 @@ export async function seal(
   settings: Blocking = blocking,
 ): Promise<Date | null> {
   if (!settings.on || items.length === 0) return null;
-  const ids = items.map(() => randomUUID());
-  const subjectIds = items.map((i) => i.subjectId);
-  const sealed = items.map((i) => sealValues(settings.key, { ...group, subjectId: i.subjectId }, i.values));
-  const { rows } = await tx.execute<{ destroy_after: Date }>(sql`
-    insert into blocked_data (id, venue_id, subject_kind, subject_id, reason, blocked_at, destroy_after, key_id, sealed)
-    select s.id, v.id, ${group.subjectKind}, s.subject_id, ${group.reason}, now(),
-      now() + make_interval(years => v.blocking_years), ${settings.key.id}, s.sealed
-    from venues v,
-      unnest(${sql.param(ids)}::text[], ${sql.param(subjectIds)}::text[], ${sql.param(sealed)}::bytea[]) as s(id, subject_id, sealed)
-    where v.id = ${group.venueId}
-    returning destroy_after`);
-  if (rows.length !== items.length) throw new Error(`no venue ${group.venueId} to seal for`);
-  return new Date(rows[0].destroy_after);
+  let destroyAfter: Date | null = null;
+  // A later batch takes the first one's date: `blocking_years` can change between two statements.
+  let until: string | null = null;
+  for (let at = 0; at < items.length; at += SEAL_BATCH) {
+    const batch = items.slice(at, at + SEAL_BATCH);
+    const ids = batch.map(() => randomUUID());
+    const subjectIds = batch.map((i) => i.subjectId);
+    const sealed = batch.map((i) => sealValues(settings.key, { ...group, subjectId: i.subjectId }, i.values));
+    const { rows }: { rows: { destroy_after: Date; until: string }[] } = await tx.execute(sql`
+      insert into blocked_data (id, venue_id, subject_kind, subject_id, reason, blocked_at, destroy_after, key_id, sealed)
+      select s.id, v.id, ${group.subjectKind}, s.subject_id, ${group.reason}, now(),
+        coalesce(${until}::timestamptz, now() + make_interval(years => v.blocking_years)), ${settings.key.id}, s.sealed
+      from venues v,
+        unnest(${sql.param(ids)}::text[], ${sql.param(subjectIds)}::text[], ${sql.param(sealed)}::bytea[]) as s(id, subject_id, sealed)
+      where v.id = ${group.venueId}
+      returning destroy_after, destroy_after::text as until`);
+    if (rows.length !== batch.length) throw new Error(`no venue ${group.venueId} to seal for`);
+    destroyAfter = new Date(rows[0].destroy_after);
+    until = rows[0].until;
+  }
+  return destroyAfter;
 }
 
 /** The later of two destroy dates, where null is "nothing sealed". */
