@@ -25,10 +25,10 @@ pnpm --filter @opencovers/widget test:browsers
 
 The test server listens on port 3475 (`E2E_PORT`). `E2E_DATABASE_URL` names another database. `--project=mobile-webkit` runs one project. Screenshots are in `apps/widget/test-results/`.
 
-On a Linux machine that cannot launch WebKit, run the browsers in Playwright's image in one terminal and point the tests at it from another:
+On a Linux machine that cannot launch WebKit, run the browsers in Playwright's image in one terminal, from the repository root, and point the tests at it from another:
 
 ```sh
-docker run --rm --network host mcr.microsoft.com/playwright:v1.66.0-noble npx -y playwright@1.66.0 run-server --port 3175 --host 127.0.0.1
+docker run --rm --network host -v "$PWD":/work:ro -w /work/apps/widget mcr.microsoft.com/playwright:v1.66.0-noble node node_modules/@playwright/test/cli.js run-server --port 3175 --host 127.0.0.1
 E2E_BROWSER_WS=ws://127.0.0.1:3175/ pnpm --filter @opencovers/widget test:browsers
 ```
 
