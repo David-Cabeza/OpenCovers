@@ -22,18 +22,16 @@ async function missingSides(page: Page, drawn: ElementHandle<HTMLElement>): Prom
   return Object.keys(bands).filter((_, side) => withRing[side].equals(without[side]));
 }
 
-test("every control the keyboard reaches on the first step shows a whole focus ring", async ({ page, browserName, guest, newVenue }) => {
+test("every control the keyboard reaches on the first step shows a whole focus ring", async ({ page, guest, newVenue }) => {
   const venue = await newVenue();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/w/${venue.bookingKey}`);
   await expect(page.getByRole("radio").first()).toBeVisible();
-  // Safari moves to buttons and links only with Option held.
-  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   const reached = new Set<string>();
   const last = `button ${t("action.continue")}`;
 
   for (let presses = 0; presses < 40 && !reached.has(last); presses++) {
-    await page.keyboard.press(tab);
+    await page.keyboard.press("Tab");
     const focused = await page.evaluate(() => {
       const el = document.activeElement as HTMLInputElement;
       const kind =
