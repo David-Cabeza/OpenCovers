@@ -17,11 +17,11 @@
       "seen": "fb8d1b6456"
     },
     "guest-facing": {
-      "seen": "63e19dd3e5"
+      "seen": "ea54943bce"
     },
     "messages": {
       "untold": "Pendiente: enseñar un email necesita una cuenta de envío de pruebas.",
-      "seen": "b4ea7ae2cc"
+      "seen": "f34d3025de"
     },
     "noshow-payments": {
       "untold": "Solo estados puestos a mano; no hay nada que enseñar todavía.",
@@ -84,7 +84,7 @@
       "title": "El comensal reserva solo",
       "text": "Elige día, personas y hora en tu web. La reserva aparece en la agenda con su mesa y la marca «En línea».",
       "alt": "Un comensal reserva para dos en la página de reservas y la reserva aparece en la agenda de la sala",
-      "note": "Con su enlace privado puede cambiar o cancelar. Los emails salen solo en español, con texto provisional, y no hay recordatorios."
+      "note": "Con su enlace privado, que también le llega en el email de confirmación, puede cambiar o cancelar. Los emails salen solo en español, con texto provisional, y no hay recordatorios."
     },
     {
       "id": "phone-booking",

@@ -121,7 +121,7 @@ async function waitFor<T>(probe: () => T | Promise<T>, ok: (value: T) => boolean
 
 const tokensIn = (text: string) => [...text.matchAll(/\/r\?lang=[a-z]{2}#([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/g)].map((m) => m[1]);
 /** The link emails sent to an address. A booking's own confirmation goes there too and is left out. */
-const mailTo = (address: string) => mail.sent.filter((m) => m.to === address && tokensIn(m.text).length > 0);
+const mailTo = (address: string) => mail.sent.filter((m) => m.to === address && m.subject.startsWith("Tu enlace"));
 
 async function snapshot(res: Response) {
   return { status: res.status, body: await res.text(), headers: [...res.headers.entries()] };
@@ -208,7 +208,7 @@ describe("a resend adds a link and mails the stored address", () => {
     const b = await book(v, `  ${stored} `);
     expect((await resend(v.key, { email: `  ${stored.toLowerCase()}\t` })).status).toBe(202);
     const [message] = await waitFor(() => mailTo(stored), (m) => m.length === 1);
-    const anyCase = mail.sent.filter((m) => m.to.toLowerCase().includes(stored.toLowerCase()) && tokensIn(m.text).length > 0);
+    const anyCase = mail.sent.filter((m) => m.to.toLowerCase().includes(stored.toLowerCase()) && m.subject.startsWith("Tu enlace"));
     expect(anyCase).toEqual([message]);
     const [token] = tokensIn(message.text);
     expect(message.text).toContain("http://localhost:3000/r?lang=es#");

@@ -106,7 +106,7 @@ export const dayChip = (page: Page | FrameLocator, date: string) =>
     .getByRole("group", { name: t("strip.label") })
     .getByRole("button", { name: new RegExp(`^\\S+ ${Number(date.slice(8))}, `) });
 
-export function sentMail(): { kind: "mail" | "blocked"; to: string | string[]; subject?: string; text?: string }[] {
+export function sentMail(): { kind: "mail" | "blocked"; to: string | string[]; subject?: string; text?: string; html?: string }[] {
   const file = process.env.E2E_MAILBOX!;
   if (!existsSync(file)) return [];
   return readFileSync(file, "utf8")

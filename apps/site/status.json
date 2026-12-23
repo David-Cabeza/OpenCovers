@@ -81,14 +81,14 @@
       "es": {
         "area": "Cara al comensal",
         "works": "",
-        "preview": "Widget de reservas y enlace para ver, cambiar o cancelar. Antes de enviar sus datos, el widget muestra quién es el responsable y, si el local los ha puesto, cómo contactarle y dónde está su aviso. Siete idiomas, de los que español e inglés están revisados.",
-        "missing": "El enlace dentro del email, sin decidir; revisión nativa de los otros catálogos; pruebas en navegadores reales."
+        "preview": "Widget de reservas y enlace para ver, cambiar o cancelar, que también llega en el email de confirmación. Antes de enviar sus datos, el widget muestra quién es el responsable y, si el local los ha puesto, cómo contactarle y dónde está su aviso. Siete idiomas, de los que español e inglés están revisados.",
+        "missing": "Revisión nativa de los otros catálogos; pruebas en navegadores reales."
       },
       "en": {
         "area": "Guest side",
         "works": "",
-        "preview": "Booking widget and a link to view, change or cancel. Before sending their details, the widget shows who is responsible and, if the venue set them, how to contact it and where its notice is. Seven languages, of which Spanish and English are reviewed.",
-        "missing": "The link inside the email is undecided; native review of the other catalogs; tests in real browsers."
+        "preview": "Booking widget and a link to view, change or cancel, which the confirmation email also carries. Before sending their details, the widget shows who is responsible and, if the venue set them, how to contact it and where its notice is. Seven languages, of which Spanish and English are reviewed.",
+        "missing": "Native review of the other catalogs; tests in real browsers."
       }
     },
     {
@@ -96,13 +96,13 @@
       "es": {
         "area": "Mensajes",
         "works": "",
-        "preview": "Emails de confirmación, cambio, cancelación y reenvío del enlace: solo en español, texto provisional sin revisión profesional. Salen por defecto cuando un administrador del local confirma el remitente y la identidad; el local puede encenderlos o apagarlos. Cada email al comensal termina con un pie fijo: quién responde de sus datos y cómo contactarlo, por qué le escribimos, para qué se usan sus datos, cómo pedir acceso, rectificación o supresión y cómo oponerse, y el enlace al aviso de privacidad del local. Es un texto provisional, escrito a partir de la ley y de la guía de la AEPD, sin revisión profesional.",
+        "preview": "Emails de confirmación, cambio, cancelación y reenvío del enlace, con el enlace para cambiar o cancelar en la confirmación de una reserva online y aviso al local cuando cancela el comensal: solo en español, texto provisional sin revisión profesional. Salen por defecto cuando un administrador del local confirma el remitente y la identidad; el local puede encenderlos o apagarlos. Cada email al comensal termina con un pie fijo: quién responde de sus datos y cómo contactarlo, por qué le escribimos, para qué se usan sus datos, cómo pedir acceso, rectificación o supresión y cómo oponerse, y el enlace al aviso de privacidad del local. Es un texto provisional, escrito a partir de la ley y de la guía de la AEPD, sin revisión profesional.",
         "missing": "Recordatorio, baja por STOP, SMS y WhatsApp."
       },
       "en": {
         "area": "Messages",
         "works": "",
-        "preview": "Confirmation, change, cancellation and link-resend emails: Spanish only, provisional text with no professional review. They go out by default once a venue admin confirms the sender and identity; the venue can turn them on or off. Every guest email ends with a fixed footer: who answers for their data and how to contact them, why we write, what the data is used for, how to ask for access, rectification or erasure and how to object, and the link to the venue's privacy notice. The text is provisional, written from the law and the AEPD guidance, with no professional review.",
+        "preview": "Confirmation, change, cancellation and link-resend emails, with the change-or-cancel link in the confirmation of an online booking and a notice to the venue when a guest cancels: Spanish only, provisional text with no professional review. They go out by default once a venue admin confirms the sender and identity; the venue can turn them on or off. Every guest email ends with a fixed footer: who answers for their data and how to contact them, why we write, what the data is used for, how to ask for access, rectification or erasure and how to object, and the link to the venue's privacy notice. The text is provisional, written from the law and the AEPD guidance, with no professional review.",
         "missing": "Reminders, STOP opt-out, SMS and WhatsApp."
       }
     },
@@ -228,9 +228,9 @@
     }
   ],
   "facts": {
-    "conformancePass": 128,
+    "conformancePass": 133,
     "conformanceTotal": 137,
-    "conformancePartial": 9,
+    "conformancePartial": 4,
     "mcpTools": 21
   }
 }

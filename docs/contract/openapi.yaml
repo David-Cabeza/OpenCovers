@@ -3442,7 +3442,8 @@ paths:
         once, so staff can read the link to a guest on the phone. It is the
         only staff route that returns a token. When `notificationsEnabled` is
         on and the contact is an email, it sends one `self_service_link`
-        email for the new link.
+        email for the new link. That email counts toward the 3 a repeated
+        public create may send for a booking, and is never held back by them.
 
         Only a `booked` reservation gets a link. Any other status fails with
         `invalid_transition`, so a cancelled booking never gets a new link. A
@@ -3782,14 +3783,16 @@ paths:
         confirmation, and skips the challenge check. Because the engine keeps
         only a hash of the token, a repeat revokes the booking's link and
         returns a new token, and sends one `self_service_link` email when
-        email is on. A repeat for a booking that is no longer `booked`
+        email is on, up to 3 such emails for a booking; a repeat past that
+        rotates and sends none. A repeat for a booking that is no longer `booked`
         returns it with `selfServiceToken: null` and mints nothing.
 
         The answer is the guest view and the self-service token, which is
         shown only here. It emits one `created` event. With
         `notificationsEnabled` on it sends the `confirmation`, carrying the
         self-service link when the contact is an email, and a `notice` to
-        the venue. An unknown or disabled key gives `venue_not_found`.
+        the venue. The link is `/r?lang=<locale>#<token>` on the widget
+        origin. An unknown or disabled key gives `venue_not_found`.
         Limited by `public_booking` and `public_venue`. Not exposed through
         MCP.
       security: []

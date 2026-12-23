@@ -17,15 +17,8 @@ import { buildIcs, icsInstant, type IcsEvent } from "./ics";
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL;
 
-export type EmailKind = "confirmation" | "cancellation" | "notice";
-
-/**
- * Whether the guest's confirmation carries the self-service link (ADR-0017 stage 8). It stays off because stage 8 is
- * not built, not because of a review: no caller passes a `manageUrl`, and the link is a credential that the
- * notification path does not hold. The layout slot and the catalog keys `confirmation.manage` and
- * `confirmation.manageHint` exist, so the stage needs this constant and a caller that passes a `manageUrl`.
- */
-export const GUEST_MANAGE_LINK_ENABLED = false;
+/** `notice` and `cancellation_notice` go to the venue. The other two go to the guest. */
+export type EmailKind = "confirmation" | "cancellation" | "notice" | "cancellation_notice";
 
 /** The longest subject line a builder produces. Inboxes cut longer ones, and the day and time are at the end. */
 export const MAX_SUBJECT_LENGTH = 60;
@@ -42,8 +35,10 @@ interface EmailContext {
   venue?: EmailVenue;
   /** The reservation as the calendar sees it. Without it no calendar entry is built. */
   booking?: { uid: string; version: number; startsAt: Date; endsAt: Date };
-  /** The guest's self-service link, used only while `GUEST_MANAGE_LINK_ENABLED` is on. */
+  /** The guest's self-service link (ADR-0017). Only a confirmation shows it: it is a credential. */
   manageUrl?: string;
+  /** The guest was handed a link before, and this mail cannot carry it: only its hash is stored. */
+  hasEarlierLink?: boolean;
   /** For the calendar entry's stamp. Tests pass it. */
   now?: Date;
 }
@@ -82,6 +77,9 @@ export function resolveSender(
   if (!key || !fromAddress) return null;
   return { account: apiKey ? "venue" : "instance", key, from: fromAddress };
 }
+
+/** A self-service or waitlist leave token in a link's fragment: `#<uuid>.<secret>`. */
+const CAPABILITY_LINK = /#[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\./;
 
 const MAIL_ATTEMPTS = 3;
 const MAIL_ATTEMPT_MS = 10_000;
@@ -156,7 +154,8 @@ export async function sendEmail(
   if (refusal && attachments.length > 0 && (refusal.status === 400 || refusal.status === 422)) {
     refusal = await post(`${idempotencyKey}/no-attachments`, false);
   }
-  if (refusal) throw new Error(`Resend ${refusal.status}: ${refusal.text}`);
+  // A provider may quote the mail in its refusal, and a mail with a capability link must not reach a log.
+  if (refusal) throw new Error(`Resend ${refusal.status}${CAPABILITY_LINK.test(text) ? "" : `: ${refusal.text}`}`);
 }
 
 /** The subject for `base` (`confirmation.subject` and `confirmation.subjectNoVenue`), cut to `MAX_SUBJECT_LENGTH`. */
@@ -230,17 +229,18 @@ function googleCalendarUrl(summary: string, location: string | undefined, start:
 // text: whoever books types it, so it would put a stranger's text, links included, in the guest's inbox. The venue's
 // notice keeps the same rule, so nothing a guest typed reaches either inbox. `requested` is the resolved locale
 // (`resolveEmailLocale`); a locale without a catalog reads, and dates, in es.
-export function buildEmail(
-  kind: EmailKind,
-  c: EmailContext,
-  requested: string,
-  { manageLinkEnabled = GUEST_MANAGE_LINK_ENABLED }: { manageLinkEnabled?: boolean } = {},
-): BuiltEmail {
+export function buildEmail(kind: EmailKind, c: EmailContext, requested: string): BuiltEmail {
   const locale = resolveEmailLocale(requested, null);
   const venue = c.venue;
   const venueName = venue?.name ?? "";
+  const toVenue = kind === "notice" || kind === "cancellation_notice";
   // A confirmation after the first version is the confirmation of a change.
-  const base = kind === "confirmation" && c.booking && c.booking.version > 1 ? "modification" : kind;
+  const base =
+    kind === "cancellation_notice"
+      ? "noticeCancelled"
+      : kind === "confirmation" && c.booking && c.booking.version > 1
+        ? "modification"
+        : kind;
   const day = formatEmailDay(c.date, locale);
   const party = partyLabel(locale, c.partySize);
   const slots = { day, dayShort: formatEmailDayShort(c.date, locale), time: c.time, party };
@@ -254,13 +254,13 @@ export function buildEmail(
     { label: message(locale, "row.time"), value: c.time },
     { label: message(locale, "row.party"), value: String(c.partySize) },
   ];
-  // Only the venue's own notice names the guest. It goes to staff, who see the name in the agenda; the guest's
+  // Only the venue's own notices name the guest. They go to staff, who see the name in the agenda; the guest's
   // mails never carry it. It is plain text in a row, never a link.
-  const guest = kind === "notice" ? noticeName(c.guestName) : "";
+  const guest = toVenue ? noticeName(c.guestName) : "";
   if (guest) rows.push({ label: message(locale, "row.guest"), value: guest });
   const service = c.service.trim();
   if (service) rows.push({ label: message(locale, "row.service"), value: service });
-  if (kind !== "notice") {
+  if (!toVenue) {
     if (venue?.address) rows.push({ label: message(locale, "row.where"), value: venue.address, ...(venue.mapUrl ? { href: venue.mapUrl } : {}) });
     if (venue?.phone) rows.push({ label: message(locale, "row.phone"), value: venue.phone.display, href: venue.phone.href });
   }
@@ -268,7 +268,7 @@ export function buildEmail(
   const blocks: EmailBlock[] = [{ kind: "paragraph", text: lead }, { kind: "summary", rows }];
   const attachments: EmailAttachment[] = [];
 
-  if (kind !== "notice") {
+  if (!toVenue) {
     const cancelled = kind === "cancellation";
     if (!cancelled && venue?.mapUrl) blocks.push({ kind: "button", label: message(locale, "map.open"), url: venue.mapUrl });
     if (c.booking) {
@@ -305,17 +305,19 @@ export function buildEmail(
       blocks.push({ kind: "paragraph", text: message(locale, "cancellation.again") });
     } else {
       blocks.push({ kind: "paragraph", text: message(locale, "confirmation.change") });
-      if (manageLinkEnabled && c.manageUrl) {
+      if (c.manageUrl) {
         blocks.push({ kind: "paragraph", text: message(locale, "confirmation.manageHint") });
-        blocks.push({ kind: "button", label: message(locale, "confirmation.manage"), url: c.manageUrl });
+        blocks.push({ kind: "button", label: message(locale, "confirmation.manage"), url: c.manageUrl, showUrl: true });
+        blocks.push({ kind: "note", text: message(locale, "link.private") });
+      } else if (c.hasEarlierLink) {
+        blocks.push({ kind: "paragraph", text: message(locale, "modification.earlierLink") });
       }
     }
   } else {
-    blocks.push({ kind: "paragraph", text: message(locale, "notice.where") });
+    blocks.push({ kind: "paragraph", text: message(locale, id("where")) });
   }
 
-  const footerNote =
-    kind === "notice" && venueName ? message(locale, "footer.notice", { venue: venueName }) : undefined;
+  const footerNote = toVenue && venueName ? message(locale, "footer.notice", { venue: venueName }) : undefined;
 
   const layout: EmailLayout = {
     ...brandOf(venue),
@@ -324,7 +326,7 @@ export function buildEmail(
     blocks,
     footer: message(locale, "footer"),
     ...(footerNote ? { footerNote } : {}),
-    ...(kind === "notice" ? {} : { legal: legalFooter(locale, venue, "booking") }),
+    ...(toVenue ? {} : { legal: legalFooter(locale, venue, "booking") }),
     lang: locale,
   };
   return {
@@ -337,7 +339,13 @@ export function buildEmail(
 
 // The `self_service_link` kind (ADR-0017), provisional like the templates above. It
 // carries only what the engine wrote: dates, times, party sizes and links. No name, note or other text a guest typed.
-export function buildLinkEmail(lines: readonly LinkLine[], requested: string, venue?: EmailVenue): BuiltEmail {
+export function buildLinkEmail(
+  lines: readonly LinkLine[],
+  requested: string,
+  venue?: EmailVenue,
+  /** A rotation (create replay, staff reissue) ends the earlier links. A resend leaves them working. */
+  { replacesEarlier = false }: { replacesEarlier?: boolean } = {},
+): BuiltEmail {
   const locale = resolveEmailLocale(requested, null);
   const venueName = venue?.name ?? "";
   const blocks: EmailBlock[] = [
@@ -353,7 +361,8 @@ export function buildLinkEmail(lines: readonly LinkLine[], requested: string, ve
       },
       { kind: "button", label: message(locale, "link.button"), url: l.url, showUrl: true },
     ]),
-    { kind: "paragraph", text: message(locale, "link.outro") },
+    { kind: "note", text: message(locale, "link.private") },
+    { kind: "paragraph", text: message(locale, replacesEarlier ? "link.outro.replaced" : "link.outro") },
   ];
   const layout: EmailLayout = {
     ...brandOf(venue),

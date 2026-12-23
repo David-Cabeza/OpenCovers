@@ -100,7 +100,8 @@ describe("email layout", () => {
     expect(text).toContain("Gestionar mi reserva: https://x.example/r?lang=es#b");
     expect(text).toContain("Día: martes 1 de diciembre");
     expect(text).toContain("Día: miércoles 2 de diciembre");
-    expect(text).toContain("Los enlaces anteriores ya no funcionan.");
+    expect(text).toContain("Los enlaces que ya tenías siguen funcionando.");
+    expect(buildLinkEmail(lines, "es", undefined, { replacesEarlier: true }).text).toContain("Los enlaces anteriores de esta reserva ya no funcionan.");
   });
 
   it("builds the magic link fully branded", () => {
