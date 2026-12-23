@@ -12,7 +12,6 @@ import { isNextDay, nightOfReservation } from "@/lib/night";
 
 export const HISTORY_PAGE = 10;
 
-/** The bookings of a record, newest first. `bookings` are the reads of the ones shown so far. */
 export function GuestHistory({
   held,
   bookings,
@@ -68,8 +67,10 @@ export function GuestHistory({
   );
 }
 
-// Allergies, diets and tags are not shown on this screen, so nothing but these fields is read from the booking.
-function Booking({ reservation: r, status }: { reservation: Reservation; status: string }) {
+/** What a history row reads of a booking. Allergies, diets and tags are not shown on this screen. */
+type ShownBooking = Pick<Reservation, "date" | "serviceDate" | "time" | "partySize" | "commentary">;
+
+function Booking({ reservation: r, status }: { reservation: ShownBooking; status: string }) {
   const t = useT();
   return (
     <>

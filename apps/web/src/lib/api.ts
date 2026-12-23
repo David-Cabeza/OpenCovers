@@ -655,7 +655,6 @@ export const api = {
       body: JSON.stringify({ intoGuestId }),
     }),
 
-  /** Admin only. Answers the restored guest. */
   unmergeGuest: (venueId: string, guestId: string) =>
     request<GuestDetail>(`/v1/venues/${venueId}/guests/${guestId}/unmerge`, { method: "POST" }),
 

@@ -75,7 +75,6 @@ export function longDate(iso: string): string {
   }).format(parseIso(iso));
 }
 
-/** "Nov 19, 2026" or "19 nov 2026", in the language of the app, for dates that can be years apart. */
 export function mediumDate(iso: string): string {
   return new Intl.DateTimeFormat(currentLocale(), { day: "numeric", month: "short", year: "numeric" }).format(parseIso(iso));
 }

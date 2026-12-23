@@ -20,7 +20,6 @@ const pick = async (user: ReturnType<typeof userEvent.setup>, contact: RegExp) =
 
 let app: ReturnType<typeof renderWithApp>;
 
-/** Opens Eva's record (g1) as `role`. */
 async function openEva(role: Role = "admin") {
   const user = userEvent.setup();
   app = renderWithApp(
