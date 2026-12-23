@@ -43,7 +43,9 @@ An update restarts the API first and Caddy after it. `docker compose up` for the
 
 ## Consequences
 
-- A guest or a host waits some seconds while the API restarts instead of getting an error. A release that rebuilds the `web` image still refuses new connections for the moment Caddy restarts, about 2 seconds.
+- A guest or a host waits some seconds while the API restarts instead of getting an error. An update that replaces the `web` container still refuses new connections while Caddy restarts, 1.2 to 1.7 seconds in our runs.
+- With Docker's containerd image store every update replaces it: a fully cached build still gives the image a new id, from its attestations. Building with `BUILDX_NO_DEFAULT_ATTESTATIONS=1` keeps the id. We do not set it here: first it has to be checked that a change to a file Caddy only mounts still restarts Caddy.
+- The update to the first release with this behavior runs the old `update.sh` against the old API, which is killed after 10 seconds. In three runs under load, requests failed for about 5 seconds and one booking each time was saved without its answer.
 - `docker compose up -d --build` by hand, on an instance taking bookings, needs the two steps.
 - While the API is down for good, a request now takes 30 seconds to fail instead of failing at once.
 - Caddy holds each request body, 1 MiB at most, before it sends it on.
