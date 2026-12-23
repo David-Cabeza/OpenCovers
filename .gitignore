@@ -23,3 +23,5 @@ desktop.ini
 !.claude/skills/
 
 vitest-report.json
+test-results/
+playwright-report/

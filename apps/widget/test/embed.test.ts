@@ -88,7 +88,8 @@ describe("embed.js", () => {
     expect(before).toBe(script.next);
     expect(node.src).toBe(`${WIDGET}/w/${KEY}`);
     expect(node.title).toBe("Book a table");
-    expect(node.attributes).toEqual({ loading: "lazy" });
+    // Without the clipboard grant, Chromium refuses the Copy button inside the frame.
+    expect(node.attributes).toEqual({ loading: "lazy", allow: "clipboard-write" });
     expect(node.style).toEqual({ display: "block", width: "100%", height: "640px", border: "0" });
   });
 
