@@ -100,6 +100,10 @@ export function sandboxWebhooksBlocked(db: Db, venueId: string): Promise<boolean
   return isSandboxVenue(db, venueId);
 }
 
+// Lower case only where upper case leads back: the Kelvin sign lowers to `k`, but it is another mailbox.
+const foldCase = (address: string) =>
+  address.replace(/./gu, (char) => (char.toLowerCase().toUpperCase() === char ? char.toLowerCase() : char));
+
 /**
  * Whether the engine may email `to` for this venue. A real venue: always. A sandbox: only the verified address of the
  * account that owns it (the `demo_sandbox` row), so a diner booking in the demo can show a real confirmation without
@@ -114,7 +118,7 @@ export async function mayEmail(db: Db, venueId: string, to: string): Promise<boo
     .innerJoin(user, eq(user.id, demoSandboxes.userId))
     .where(eq(demoSandboxes.venueId, venueId))
     .limit(1);
-  return owner !== undefined && owner.verified && owner.email.toLowerCase() === to.trim().toLowerCase();
+  return owner !== undefined && owner.verified && foldCase(owner.email) === foldCase(to.trim());
 }
 
 /**
