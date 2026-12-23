@@ -4,7 +4,7 @@
 - Date: 2026-11-17
 - Deciders: David Cabeza
 
-Built so far: stages 0 to 7, 9, 10, 12 and 15 of the staged table in section 7 (stages 8 and 11 are not built, see the amendment of 2026-12-06, stage 13 is not built, and stage 14 is deferred by Q2). The record decided the design so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow it, in that order. The maintainer accepted decisions 1 to 14 and answered Q1 to Q4 on 2026-11-17. The other open questions are answered before the stage that needs them.
+Built so far: stages 0 to 10, 12 and 15 of the staged table in section 7 (stage 8 since the amendment of 2026-12-23, stage 11 is not built, see the amendment of 2026-12-06, stage 13 is not built, and stage 14 is deferred by Q2). The record decided the design so that the contract (`docs/contract/openapi.yaml`), the conformance cases and the code can follow it, in that order. The maintainer accepted decisions 1 to 14 and answered Q1 to Q4 on 2026-11-17. The other open questions are answered before the stage that needs them.
 
 ## Decisions at a glance
 
@@ -341,7 +341,7 @@ Each stage is one pull request, sized S or M, and each starts from the contract.
 | 5 | Widget app (`apps/widget`): booking flow, the `/w/{bookingKey}` HTML shell served by the API with per-venue `frame-ancestors`, the widget site block in the Caddyfile and `compose.prod.yaml`, the `/w/*` proxy in the staff app's dev server for local development only, `docs/deploy.md`. | M | 3 | none |
 | 6 | Widget: self-service page at `/r`, reading the token from the fragment. | S | 4, 5 | none |
 | 7 | Staff app: an Online booking card in Setup with the settings, allowed origins, the snippet to copy, and key rotation. | M | 2, 5 | none |
-| 8 | Email: self-service link in the confirmation, `self_service_link` kind, guest-cancel notice. | S | 4 | Not built. The link is a credential the notification path does not hold (amendment of 2026-12-06). |
+| 8 | Email: self-service link in the confirmation, `self_service_link` kind, guest-cancel notice. | S | 4 | Built (amendment of 2026-12-23). |
 | 9 | Theme tokens: validation, widget rendering, contrast warning, Setup form. | M | 5, 7 | none |
 | 10 | `embed.js` resize script. Done (see the stage 10 amendment). | S | 5 | none |
 | 11 | Consent question in the widget (`askConsent`). | S | 5 | Not built. The consent question stays off (amendment of 2026-12-06). |
@@ -589,3 +589,17 @@ The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no profession
 - **Stage 11 stays off.** The consent question is about contact after the visit. The owner keeps it, marketing capture and review requests off (ROADMAP C2). This amendment does not change that.
 - **Health data is untouched.** `dietary` stays behind `DIETARY` (ADR-0027) and the widget collects no allergy field.
 - **Q10, guest-initiated erasure,** and the deletion rules of ADR-0003 are not about email text. They are not changed here.
+
+## Amendment 2026-12-23: the link by email (stage 8)
+
+The owner decided on 2026-12-23 to build stage 8. The contract (C43, C44, C50 and C51) says what follows. No route, field or migration is added. Where the amendment of 2026-12-06 says stage 8 stays unbuilt, this one replaces it.
+
+- **The token is handed over once, in memory.** The public create passes it to `notifyReservation` for its `confirmation`. A create replay and a staff reissue pass it to `sendLinkEmail`. Nothing stores it. Besides these three, only the lost-link resend (stage 12) sends a link, with tokens it mints itself. A staff, API or MCP booking has none until staff reissue one, so its `confirmation` carries no link.
+- **A replay is told by the transaction.** Two requests with one new key can both miss the lookup before the create. `createReservation` answers `replayed`, so one request sends the `confirmation` and the other rotates and sends the `self_service_link` email, never two confirmations with one dead link between them.
+- **A change points at the link already held.** The `confirmation` of a later version carries no link. When the booking has a working link, it says to use the one received at booking, or the most recent.
+- **Repeats are capped.** At most 3 `self_service_link` emails per booking from repeats (`REPLAY_LINK_EMAILS`), recorded in `sent_emails` with kind `self_service_link`. Whoever books chooses the address and holds the key, so without a cap one booking could mail that address on demand, as the guest modify and the resend could before their limits. A repeat past the cap still rotates, as C44 needs, so the last emailed link stops working and the screen shows the new one. A staff reissue counts toward the cap and is never held back.
+- **The venue's notice of a guest cancel** is a new kind, `cancellation_notice`, sent to the notice address in the venue's language. It names the guest, as the notice of a new booking does. A staff cancel sends none.
+- **A mail with a link gives no provider text to the log.** A refusal from the provider can quote the request. For a mail that holds a link, only the status is logged.
+- **The resend's text was wrong.** It said the earlier links no longer work, but a resend has added a link and revoked none since C51 changed. It now says they keep working, and only the email of a rotation says they stopped.
+- **Text.** Every new or changed text is provisional, under the amendment of 2026-12-06.
+

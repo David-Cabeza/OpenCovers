@@ -32,6 +32,7 @@ export const LOCK_ORDER: readonly (LockClass | readonly LockClass[])[] = [
   "advisory:waitlist-date",
   "advisory:link-resend",
   "advisory:guest-modify-email",
+  "advisory:link-email",
   "advisory:blocklist",
   // FOR SHARE (retention) and FOR NO KEY UPDATE (config save). FOR UPDATE has its own rule below.
   "row:venues",

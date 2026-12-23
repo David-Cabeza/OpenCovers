@@ -5,8 +5,8 @@ import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { createReservation, modifyReservation } from "../src/lib/reservations";
 
-// The rest of this file is in test/contract/reservations.test.ts, which runs against a URL. These two stay because
-// `slotOrPartyChanged` is not in any HTTP answer: it decides whether the modify route sends a confirmation.
+// The rest of this file is in test/contract/reservations.test.ts, which runs against a URL. These stay because what
+// they assert is in no HTTP answer: `slotOrPartyChanged` and `replayed` decide whether a route sends an email.
 
 async function seedVenue(venueId: string) {
   await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" }).onConflictDoNothing();
@@ -43,6 +43,13 @@ beforeAll(async () => {
 });
 
 describe("reservations", () => {
+  it("replays a create with the same idempotency key", async () => {
+    await seedVenue("replay");
+    const first = await createReservation(db, "replay", input, "k1");
+    const second = await createReservation(db, "replay", input, "k1");
+    expect(second).toEqual({ ...first, replayed: true });
+  });
+
   it("modifies and bumps the version", async () => {
     await seedVenue("modify");
     const created = await createReservation(db, "modify", input, "k1");

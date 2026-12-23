@@ -808,7 +808,7 @@ describe("C49 and C50 email on guest writes", () => {
     return rows.map((r) => `${r.kind}@${r.version}`).sort();
   }
 
-  it("sends a confirmation for a party change only, and a cancellation, none carrying the link", async () => {
+  it("sends a confirmation for a party change only and both cancellation mails, the link in the first confirmation alone", async () => {
     const v = await makeVenue({
       seats: [4, 4],
       venue: { notificationsEnabled: true, noticeAddress: "venue@example.com", fromEmail: "venue@example.com", resendApiKey: "re_test" },
@@ -817,12 +817,10 @@ describe("C49 and C50 email on guest writes", () => {
     await modify(a.token, { version: 1, commentary: "note only" });
     await modify(a.token, { version: 2, partySize: 3 });
     await cancel(a.token);
-    expect(await kinds(a.id, 4)).toEqual(["cancellation@4", "confirmation@1", "confirmation@3", "notice@1"]);
+    expect(await kinds(a.id, 5)).toEqual(["cancellation@4", "cancellation_notice@4", "confirmation@1", "confirmation@3", "notice@1"]);
     const [linkId, secret] = a.token.split(".");
-    for (const mail of sent) {
-      expect(mail.text).not.toContain(linkId);
-      expect(mail.text).not.toContain(secret);
-    }
+    const carrying = sent.filter((mail) => mail.text.includes(linkId) || mail.text.includes(secret));
+    expect(carrying.map((mail) => mail.subject.split(" en ")[0])).toEqual(["Reserva confirmada"]);
   });
 });
 

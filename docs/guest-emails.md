@@ -6,9 +6,9 @@ A reservation product sends a guest a set of emails over the life of a booking. 
 
 | Email | Sent when | Status | Depends on |
 | --- | --- | --- | --- |
-| Confirmation | A booking is made, on any channel. | Built. Provisional text. | REQ-N2. The self-service link in it is not built (ADR-0017 stage 8): the slot exists, no caller passes a link. |
+| Confirmation | A booking is made, on any channel. | Built. Provisional text. A booking made online carries the self-service link (ADR-0017 stage 8). One made by staff, a key or MCP has none until staff issue it. | REQ-N2. |
 | Modification | The date, time, or party size changes. Staff can send `notifyGuest: false` to send none for one change. | Built. Provisional text. A guest's own changes send at most 3, 15 minutes apart. | REQ-N2. |
-| Cancellation by the guest | The guest cancels with the self-service link. | Built. Provisional text. | REQ-N2. The venue's notice of a guest cancel waits for ADR-0017 stage 8. |
+| Cancellation by the guest | The guest cancels with the self-service link. | Built. Provisional text. | REQ-N2. The venue also gets a notice. |
 | Cancellation by the venue | Staff or a platform cancels. | Built, with the same text as a guest cancel. Provisional text. | REQ-N2. |
 | Reminder | A set time before the visit. | Planned in Phase 13. The calendar file in the confirmation already sets an alarm 2 hours before. | ADR-0024 catalogs, consent enforcement, REQ-N2. |
 | Reconfirmation request | A set time before the visit, to ask the guest to confirm. | Planned in Phase 12. The status exists, and staff or a platform set it by hand (C25). | A way for the guest to answer. REQ-N2. |
@@ -18,8 +18,10 @@ A reservation product sends a guest a set of emails over the life of a booking. 
 | Request received | A booking waits for staff approval. | Blocked on a decision. ADR-0017 stage 14 is deferred, and `confirmationMode: approval` is reserved. | A `pending` status, which changes REQ-B6. |
 | Post-visit survey and review request | The visit is over. | Planned in Phase 13. | Granted consent. REQ-N2. |
 | Waitlist join | A guest joins the public waitlist. | Built (ADR-0021 stage 11), and the widget join that triggers it (stage 12), off by default. Provisional text. | C70. |
-| Self-service link | The guest asks for a new link. | Built (ADR-0017 stage 12). Provisional text. | REQ-N2. |
+| Self-service link | The guest asks for a new link, staff issue one, or an online create is repeated. | Built (ADR-0017 stages 8 and 12). Provisional text. A repeat sends at most 3 per booking. | REQ-N2. |
 | Birthday | The guest's birthday comes near. | Blocked. | Data the product does not store (a date of birth, a guest identity across bookings) and marketing consent. See the [guest-data design rule](README.md#design-rules). |
 | Welcome | A guest signs up to hear from the venue. | Blocked. | Data the product does not store (a guest identity across bookings) and marketing consent. See the [guest-data design rule](README.md#design-rules). |
 
-Two more emails are built and go to people other than the guest: the venue's notice of a new booking, and the sign-in link of the hosted demo.
+Three more emails are built and go to people other than the guest: the venue's notice of a new booking, its notice of a guest's cancellation, and the sign-in link of the hosted demo.
+
+The self-service link gives access to the booking. It is built on the widget origin (`WIDGET_ADDRESS`), so an instance that serves no widget sends none, and it goes in the guest's email only: not in the calendar file, the venue's notices or a log. The mail provider receives it as part of the message. If the sending domain tracks clicks, the provider rewrites links and sees the token when the guest taps one, so leave click tracking off.

@@ -6,7 +6,7 @@ import { magicLinkEmail } from "../src/lib/auth";
 import { accentFor, BODY_PX, DARK, DEFAULT_ACCENT, LIGHT } from "../src/lib/email-layout";
 import { EMAIL_CATALOGS, MAGIC_LINK_CATALOGS, formatEmailDay, message, partyLabel } from "../src/lib/email-messages";
 import { emailVenue, type EmailVenue } from "../src/lib/email-venue";
-import { buildEmail, buildLinkEmail, buildWaitlistJoinEmail, GUEST_MANAGE_LINK_ENABLED, MAX_SUBJECT_LENGTH, type BuiltEmail } from "../src/lib/mailer";
+import { buildEmail, buildLinkEmail, buildWaitlistJoinEmail, MAX_SUBJECT_LENGTH, type BuiltEmail } from "../src/lib/mailer";
 import { contrast } from "../src/lib/contrast";
 import { icsUid } from "../src/lib/ics";
 import { parseIcs } from "./ics-parse";
@@ -64,6 +64,10 @@ function cases(): Case[] {
       out.push({ name: `${locale} modification ${vname}`, locale, mail: buildEmail("confirmation", { ...ctx, booking: booking(2) }, locale), facts, calendar: "PUBLISH" });
       out.push({ name: `${locale} cancellation ${vname}`, locale, mail: buildEmail("cancellation", { ...ctx, booking: booking(3) }, locale), facts, calendar: "CANCEL" });
       out.push({ name: `${locale} notice ${vname}`, locale, mail: buildEmail("notice", { ...ctx, booking: booking(1) }, locale), facts, calendar: null });
+      out.push({ name: `${locale} cancellation notice ${vname}`, locale, mail: buildEmail("cancellation_notice", { ...ctx, booking: booking(2) }, locale), facts, calendar: null });
+      // The manage link, and the pointer to an earlier one on a change.
+      out.push({ name: `${locale} confirmation with link ${vname}`, locale, mail: buildEmail("confirmation", { ...ctx, booking: booking(1), manageUrl: "https://reservas.example.com/r?lang=es#tokenC" }, locale), facts, calendar: "PUBLISH" });
+      out.push({ name: `${locale} modification with link held ${vname}`, locale, mail: buildEmail("confirmation", { ...ctx, booking: booking(2), hasEarlierLink: true }, locale), facts, calendar: "PUBLISH" });
       out.push({
         name: `${locale} self-service link ${vname}`,
         locale,
@@ -356,25 +360,18 @@ describe("what a mail says about the venue", () => {
     expect(buildEmail("notice", { ...base, venue: full, guestName: " \n\t " }, "es").html).not.toContain("A nombre de");
   });
 
-  it("leaves the self-service link out of the confirmation while the stage is off", () => {
-    expect(GUEST_MANAGE_LINK_ENABLED).toBe(false);
+  it("shows the manage link on a confirmation that has one, and on no other kind", () => {
     const withUrl = { ...base, venue: full, booking: booking(1), manageUrl: "https://reservas.example.com/r?lang=es#secret" };
-    for (const kind of ["confirmation", "cancellation", "notice"] as const) {
-      const mail = buildEmail(kind, withUrl, "es");
+    const confirmation = buildEmail("confirmation", withUrl, "es");
+    expect(confirmation.text).toContain("Gestionar mi reserva: https://reservas.example.com/r?lang=es#secret");
+    expect(confirmation.html).toContain('href="https://reservas.example.com/r?lang=es#secret"');
+    expect(buildEmail("confirmation", { ...withUrl, manageUrl: undefined }, "es").html).not.toContain("Gestionar");
+    for (const kind of ["cancellation", "notice", "cancellation_notice"] as const) {
+      const mail = buildEmail(kind, { ...withUrl, hasEarlierLink: true }, "es");
       expect(mail.html).not.toContain("secret");
       expect(mail.text).not.toContain("secret");
-      expect(mail.html).not.toContain(EMAIL_CATALOGS.es["confirmation.manage"]);
+      expect(mail.text).not.toContain("enlace que recibiste");
     }
-  });
-
-  it("has the manage slot ready: on, the confirmation gets its button, a change does too, a cancel and a notice never", () => {
-    const withUrl = { ...base, venue: full, booking: booking(1), manageUrl: "https://reservas.example.com/r?lang=es#secret" };
-    const on = buildEmail("confirmation", withUrl, "es", { manageLinkEnabled: true });
-    expect(on.html).toContain("Gestionar mi reserva");
-    expect(on.text).toContain("Gestionar mi reserva: https://reservas.example.com/r?lang=es#secret");
-    expect(buildEmail("confirmation", { ...withUrl, manageUrl: undefined }, "es", { manageLinkEnabled: true }).html).not.toContain("Gestionar");
-    expect(buildEmail("cancellation", withUrl, "es", { manageLinkEnabled: true }).html).not.toContain("secret");
-    expect(buildEmail("notice", withUrl, "es", { manageLinkEnabled: true }).html).not.toContain("secret");
   });
 });
 
