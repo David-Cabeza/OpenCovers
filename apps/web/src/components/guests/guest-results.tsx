@@ -11,7 +11,6 @@ import { isApiError } from "@/lib/error-message";
 import type { GuestSearch } from "@/lib/guest-search";
 import { GuestContact, guestName } from "./guest-contact";
 
-/** The guests a search matches, a page at a time, each one a button that picks it. */
 export function GuestResults({
   venueId,
   search,

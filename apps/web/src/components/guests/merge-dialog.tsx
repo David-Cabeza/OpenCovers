@@ -21,7 +21,6 @@ import { GuestContact, guestName } from "./guest-contact";
 import { GuestResults } from "./guest-results";
 import { GuestSearchForm } from "./guest-search-form";
 
-/** Merges a duplicate into `target`: find it, then confirm what moves. */
 export function MergeDialog({
   venueId,
   target,

@@ -30,7 +30,6 @@ export function GuestRecord({
   venueId: string;
   guestId: string;
   timeZone: string | undefined;
-  /** Only an admin merges and unmerges. */
   admin: boolean;
   dialog: GuestDialog;
   onDialog: (dialog: GuestDialog) => void;

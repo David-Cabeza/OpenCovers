@@ -16,7 +16,6 @@ import { GuestSearchForm } from "./guest-search-form";
 interface Screen {
   search: GuestSearch;
   selected: string | null;
-  /** The dialog open over the selected record. */
   dialog: GuestDialog;
 }
 

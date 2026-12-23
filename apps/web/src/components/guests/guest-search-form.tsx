@@ -5,7 +5,6 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import { guestSearch, type GuestSearch } from "@/lib/guest-search";
 
-/** Searches when submitted, not while typing. */
 export function GuestSearchForm({
   search,
   onSearch,
