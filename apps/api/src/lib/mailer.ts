@@ -128,7 +128,7 @@ export async function sendEmail(
   text: string,
   html?: string,
   attachments: readonly EmailAttachment[] = [],
-  /** Calls that share a key and a body are one mail to Resend for 24 hours. Left out, no two calls share one. */
+  /** Calls that share a key and a body are one mail to Resend for 24 hours. */
   idempotencyKey: string = randomUUID(),
 ): Promise<void> {
   const sender = resolveSender(apiKey, from);
