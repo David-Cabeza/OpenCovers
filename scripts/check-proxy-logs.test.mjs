@@ -125,8 +125,11 @@ test.before(() => {
 for (const stack of STACKS) {
   test(`${stack.file}: a request that fails leaves no guest data in the log`, async (t) => {
     const { command, environment, mounts } = webService(stack);
-    // Port 1 refuses the connection, as the API does while it restarts.
-    const upstream = (environment.API_UPSTREAM ?? "api:3000").replace("api:3000", "127.0.0.1:1");
+    // Port 1 refuses the connection, as the API does while it restarts. The stacks hold such a request for a while
+    // before the 502 (ADR-0057), cut short here: what is logged when the wait ends is what this reads.
+    const upstream = (environment.API_UPSTREAM ?? "api:3000")
+      .replace("api:3000", "127.0.0.1:1")
+      .replace(/lb_try_duration \S+/, "lb_try_duration 300ms");
     const name = `oc-proxy-logs-${process.pid}-${stack.file.split(".")[1]}`;
     t.after(() => spawnSync("docker", ["rm", "-f", "-v", name]));
     docker(
