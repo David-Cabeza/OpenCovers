@@ -5,10 +5,14 @@ import { expect, t, test } from "./fixtures";
 const venueSite = "https://venue.example";
 const widgetSite = "https://book.example.test";
 
+const iframe = (key: string, grant: string) =>
+  `<iframe src="${widgetSite}/w/${key}" title="Book a table" width="100%" height="900" style="border:0"${grant}></iframe>`;
+
 const snippets = {
   "the embed script": (key: string) => `<script src="${widgetSite}/w/embed.js" data-key="${key}"></script>`,
-  "a pasted iframe": (key: string) =>
-    `<iframe src="${widgetSite}/w/${key}" title="Book a table" width="100%" height="900" style="border:0"></iframe>`,
+  "the staff app's iframe": (key: string) => iframe(key, ' allow="clipboard-write"'),
+  // What a venue that pasted the snippet before it carried the grant still has.
+  "an iframe without the grant": (key: string) => iframe(key, ""),
 };
 
 for (const [how, snippet] of Object.entries(snippets)) {
@@ -43,8 +47,8 @@ for (const [how, snippet] of Object.entries(snippets)) {
     const link = widget.getByLabel(t("done.linkTitle"));
     await guest.press(button(t("action.copy")));
     const copied = widget.getByText(t("action.copied"));
-    if (how === "a pasted iframe" && browserName === "chromium") {
-      // A pasted frame has no clipboard grant, so Chromium refuses. The guest finds the link selected, ready to copy.
+    if (how === "an iframe without the grant" && browserName === "chromium") {
+      // Chromium refuses a frame with no clipboard grant. The guest finds the link selected, ready to copy.
       const selected = () =>
         link.evaluate((field: HTMLInputElement) => field.value.slice(field.selectionStart!, field.selectionEnd!));
       await expect.poll(selected).toBe(await link.inputValue());

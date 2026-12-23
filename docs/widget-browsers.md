@@ -11,7 +11,7 @@
 | `mobile-webkit` | iPhone SE preset, 320 by 568 | |
 | `mobile-firefox` | 375 by 667 with touch | Playwright has no mobile mode for Firefox. This is desktop Firefox in a small window. |
 
-In every project a guest books a table (day strip and date field), changes it from the private link, cancels it, joins the waitlist of a full day and leaves it. A guest also books inside a frame on another site, once through `embed.js` and once through a pasted `<iframe>`. The mobile projects tap. The journeys read each result back from the server. Every step checks that nothing is wider than the window and that there is no page error, console error or CSP violation, and saves a screenshot. The desktop projects also tab through the first step, check the pixels of the focus ring on each kind of control, and time the proof of work.
+In every project a guest books a table (day strip and date field), changes it from the private link, cancels it, joins the waitlist of a full day and leaves it. A guest also books inside a frame on another site, through `embed.js`, through the `<iframe>` snippet the staff app offers and through an `<iframe>` with no clipboard grant. The mobile projects tap. The journeys read each result back from the server. Every step checks that nothing is wider than the window and that there is no page error, console error or CSP violation, and saves a screenshot. The desktop projects also tab through the first step, check the pixels of the focus ring on each kind of control, and time the proof of work.
 
 ## Run it
 
@@ -40,14 +40,14 @@ The `widget-browsers` workflow is separate from the required `test` check. It ru
 
 ## Results on 2026-12-23
 
-Playwright 1.66.0 with Chromium 160.0.8195.19, Firefox 162.0 and WebKit 27.2. All 36 tests passed.
+Playwright 1.66.0 with Chromium 160.0.8195.19, Firefox 162.0 and WebKit 27.2. All 42 tests passed.
 
-The suite found two faults, both fixed with it:
+The suite found two faults in the widget, both fixed with it:
 
-- In Chromium, **Copy link** did nothing when another site framed the widget. `embed.js` now grants the frame `clipboard-write`. Without the grant, the widget selects the link for the guest to copy.
+- In Chromium, **Copy link** did nothing when another site framed the widget. `embed.js` and the `<iframe>` snippet in the staff app now grant the frame `clipboard-write`. Without the grant, the widget selects the link for the guest to copy.
 - The day strip cut off part of each day's focus ring in all three engines, and in Firefox it took a tab stop with no visible ring.
 
-A pasted `<iframe>` with no `allow="clipboard-write"` still cannot copy in Chromium, and the link is left selected. The `<iframe>` snippet the staff app offers is one.
+An `<iframe>` pasted before this change has no grant. In Chromium it still cannot copy, and the link is left selected, until the venue pastes the snippet again.
 
 ## Proof-of-work time
 
