@@ -35,15 +35,19 @@ A booking is one transaction. It is committed or it is not, and the request that
 
 ### The proxy while the API restarts
 
-The compose files have Caddy hold a request it cannot connect, and try again, for up to 30 seconds (`lb_try_duration`). Only a request that never reached the API is sent again, so no write is repeated. Caddy also stops reusing connections to the API (`keepalive off`): a write sent on a connection the API is closing answers `502` and is not tried again.
+The compose files have Caddy hold a request it cannot connect, and try again, for up to 30 seconds (`lb_try_duration`). Caddy stops reusing connections to the API (`keepalive off`), so none is closed under it between two requests.
 
-An update restarts the API first and Caddy after it. `docker compose up` for the whole stack stops the old API, then recreates Caddy before it starts the new API. Caddy waits for the requests it holds, which wait for an API not yet started, until Docker kills it 10 seconds later. We measured that: the held requests were cut and the restart took 10 seconds longer. `scripts/update.sh` and the demo deploy run `up -d --build api` and then `up -d --build`.
+A closing server can still reset a connection after the request was sent. In 55 restarts under load this answered `502` five times, to requests that were not saved. Once, in an earlier run, the booking was saved and answered `502`; we did not find how. So Caddy also sends a `GET`, or a write with an `Idempotency-Key`, again after such a failure (`lb_retry_match`), with its body kept in memory to do it (`request_buffers`). The key makes the second send safe: the API replays the answer it stored, or takes the booking once. A write without a key answers `502` and is not sent again.
+
+An update restarts the API first and Caddy after it. `docker compose up` for the whole stack stops the old API, then recreates Caddy before it starts the new API. Caddy waits for the requests it holds, which wait for an API not yet started, until Docker kills it 10 seconds later. We measured that: the held requests were cut and the restart took 10 seconds longer. `scripts/update.sh` and the demo deploy run `build`, then `up -d --no-build api`, then `up -d --no-build`. A second `--build` in place of the first command would rebuild the API image and replace the API a second time, which we also measured.
 
 ## Consequences
 
 - A guest or a host waits some seconds while the API restarts instead of getting an error. A release that rebuilds the `web` image still refuses new connections for the moment Caddy restarts, about 2 seconds.
 - `docker compose up -d --build` by hand, on an instance taking bookings, needs the two steps.
 - While the API is down for good, a request now takes 30 seconds to fail instead of failing at once.
+- Caddy holds each request body, 1 MiB at most, before it sends it on.
+- A request that brings the API down is sent again, once the API is back, for as long as the 30 seconds last.
 - Each request from Caddy to the API opens its own connection, on the stack's private network.
 - A timer or a socket that lives as long as the process must be stopped at shutdown, or the process stays until the 20 seconds run out.
 - A stop during the migration at startup still waits for Docker to kill the container. The migration is one transaction.

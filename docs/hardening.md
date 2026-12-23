@@ -313,8 +313,9 @@ On an instance that serves real guests, update with `scripts/update.sh` to a rel
 ```sh
 git pull
 oc exec -T db pg_dump -U opencovers -Fc opencovers > "pre-update-$(date +%F).dump"
-oc up -d --build api   # first, so Caddy is not stopped while it holds requests (ADR-0057)
-oc up -d --build
+oc build
+oc up -d --no-build api   # alone, so Caddy is not stopped while it holds requests (ADR-0057)
+oc up -d --no-build
 oc logs api --tail 50
 ```
 

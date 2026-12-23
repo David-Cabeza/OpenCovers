@@ -102,11 +102,19 @@ services:
       WIDGET_ADDRESS: ${WIDGET_ADDRESS:-http://widget.invalid}
       # Caddy forwards /mcp and the OAuth metadata to the API only when this is on.
       MCP_REMOTE: ${MCP_REMOTE:-off}
-      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. No connection
-      # is reused, so none is cut by the old API as it leaves (ADR-0057).
+      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. A write with
+      # an idempotency key is also sent again when its connection is cut, and the API answers it once. The body is kept
+      # for that. No connection is reused (ADR-0057).
       API_UPSTREAM: |-
         api:3000 {
           lb_try_duration 30s
+          lb_retry_match {
+            method GET
+          }
+          lb_retry_match {
+            header Idempotency-Key *
+          }
+          request_buffers 1MiB
           transport http {
             keepalive off
           }

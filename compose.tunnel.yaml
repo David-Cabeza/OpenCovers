@@ -43,10 +43,17 @@ services:
       WIDGET_ADDRESS: http://${WIDGET_ADDRESS:?Set WIDGET_ADDRESS in .env.tunnel to the widget host name, such as book.example.com}
       # The visitor's address per request, for the API's rate limits. Caddy pastes these tokens after each
       # `reverse_proxy` to the API in apps/web/Caddyfile, so each one sends X-Forwarded-For as Caddy decided it.
-      # The first two options are compose.prod.yaml's, which this value replaces (ADR-0057).
+      # All but the last line are compose.prod.yaml's options, which this value replaces (ADR-0057).
       API_UPSTREAM: |-
         api:3000 {
           lb_try_duration 30s
+          lb_retry_match {
+            method GET
+          }
+          lb_retry_match {
+            header Idempotency-Key *
+          }
+          request_buffers 1MiB
           transport http {
             keepalive off
           }

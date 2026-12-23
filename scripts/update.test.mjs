@@ -137,14 +137,14 @@ test("update on success runs backup, checkout, up and the health probe in that o
   assert.equal(t.head(), v2);
   const lines = t.lines();
   assert.match(lines[0], /^backup -f .*-d .*backups$/);
-  assert.match(lines[1], /^docker compose -f .* --env-file .* up -d --build api \| head=/);
+  assert.match(lines[1], /^docker compose -f .* --env-file .* build \| head=/);
   // The stack was started on the new code, after the checkout.
   assert.ok(lines[1].endsWith(`head=${v2.slice(0, 7)}`) || lines[1].includes(`head=${v2.slice(0, 7)}`));
   // The API before the rest, so the proxy is not stopped while it waits for an API that has not started.
-  assert.match(lines[1], / up -d --build api \|/);
-  assert.match(lines[2], / up -d --build \|/);
-  assert.match(lines[3], / exec -T api node -e /);
-  assert.equal(lines.length, 4);
+  assert.match(lines[2], / up -d --no-build api \|/);
+  assert.match(lines[3], / up -d --no-build \|/);
+  assert.match(lines[4], / exec -T api node -e /);
+  assert.equal(lines.length, 5);
   assert.match(r.stdout, /Previous ref:\s+v0\.1\.0/);
   assert.match(r.stdout, /New ref:\s+v0\.2\.0/);
   assert.match(r.stdout, /Backup:\s+\S+opencovers-2026-12-09T0000\.dump\.age/);

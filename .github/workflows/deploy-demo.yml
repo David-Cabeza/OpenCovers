@@ -120,8 +120,9 @@ jobs:
           git checkout --quiet --force --detach "$sha"
           dc="docker compose --env-file .env.demo -f compose.demo.yaml"
           # The API first, so Caddy is not stopped while it holds requests for an API not yet started (ADR-0057).
-          $dc up -d --build --wait api
-          $dc up -d --build --wait --remove-orphans
+          $dc build
+          $dc up -d --no-build --wait api
+          $dc up -d --no-build --wait --remove-orphans
           # The API image also migrates at start. This run is idempotent and shows the result in the log.
           $dc exec -T api pnpm db:migrate
           $dc ps

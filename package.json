@@ -22,6 +22,7 @@
     "check:publication": "bash scripts/check-publication.sh",
     "check:status": "node apps/site/scripts/status.mjs",
     "check:proxy-logs": "node --test scripts/check-proxy-logs.test.mjs",
+    "check:proxy-restart": "node --test scripts/check-proxy-restart.test.mjs",
     "check:docs": "node scripts/check-docs.mjs && node scripts/check-tunnel-caddy.mjs && node scripts/check-migrations.mjs",
     "db:seed-demo": "pnpm --filter @opencovers/api db:seed-demo",
     "demo:seed": "pnpm --filter @opencovers/api demo:seed",
