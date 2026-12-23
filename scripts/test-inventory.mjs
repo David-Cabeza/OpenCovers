@@ -49,12 +49,12 @@ export const BUCKETS = [
   ["needs a configured server", has("configures the server")],
   ["needs the clock", has("controls the clock")],
   ["calls the engine's functions", has("calls code below HTTP")],
-  ["speaks HTTP, seeds through the database", () => true],
+  ["none of the above: most speak HTTP and seed through the database", () => true],
 ];
 
 /** The order the server-bound buckets are converted in: fewest obstacles first (ADR-0054). */
 const ORDER = [
-  "speaks HTTP, seeds through the database",
+  "none of the above: most speak HTTP and seed through the database",
   "calls the engine's functions",
   "needs the clock",
   "needs a configured server",

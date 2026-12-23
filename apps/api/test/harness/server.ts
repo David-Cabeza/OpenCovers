@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
 const API = resolve(import.meta.dirname, "../..");
+const DIE_WITH_PARENT = resolve(import.meta.dirname, "die-with-parent.ts");
 const PRELOAD = resolve(import.meta.dirname, "server-preload.ts");
 
 export interface Drained {
@@ -18,7 +19,8 @@ export interface Server {
 }
 
 export async function startServer(env: NodeJS.ProcessEnv, { preload = true } = {}): Promise<Server> {
-  const args = ["--import", "tsx", ...(preload ? ["--import", PRELOAD] : []), "src/index.ts"];
+  const preloads = ["tsx", DIE_WITH_PARENT, ...(preload ? [PRELOAD] : [])];
+  const args = [...preloads.flatMap((module) => ["--import", module]), "src/index.ts"];
   const child = spawn(process.execPath, args, { cwd: API, env: { ...env, PORT: "0" }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
   child.stderr!.pipe(process.stderr, { end: false });

@@ -1,7 +1,8 @@
 // ADR-0054: what lets a test move the server's clock cannot exist or be switched on in the production image, and a
 // contract case cannot lean on anything private to this server.
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -79,5 +80,28 @@ describe("test hooks stay out of production", () => {
       [...text.matchAll(/(?:from\s+|import\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => ({ file, spec: m[1]! })),
     );
     expect(imports.filter(({ spec }) => !allowed.test(spec))).toEqual([]);
+  });
+});
+
+describe("a server a test starts", () => {
+  it("ends with a parent that is killed, and removes the clock file", async () => {
+    const orphanClock = join(tmpdir(), `opencovers-clock-${randomUUID()}`);
+    writeFileSync(orphanClock, "");
+    const script = `import { startServer } from "./test/harness/server.ts";
+      console.log((await startServer(process.env, { preload: false })).url);`;
+    const parent = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+      cwd: API,
+      env: { ...process.env, OPENCOVERS_TEST_CLOCK_FILE: orphanClock },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    try {
+      const url = await new Promise<string>((started) => parent.stdout.once("data", (chunk) => started(String(chunk).trim())));
+      parent.kill("SIGKILL");
+      await expect.poll(() => fetch(url).then(() => "up", () => "gone"), { timeout: 5000 }).toBe("gone");
+      expect(existsSync(orphanClock)).toBe(false);
+    } finally {
+      parent.kill("SIGKILL");
+      rmSync(orphanClock, { force: true });
+    }
   });
 });

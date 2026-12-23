@@ -58,7 +58,7 @@ A test moves only when every assertion has an equivalent. One that asserts somet
 
 | Order | Files | What stops them | What converting them takes |
 | --- | --- | --- | --- |
-| 1 | 23 | Speak HTTP already, seed through the database | Seed through the API. A few test this server itself (`contract-routes`, `lock-order`, `event-park`) and stay |
+| 1 | 23 | None of the below. Most speak HTTP already and seed through the database | Seed through the API. Five make no request and stay: `contract-routes` and `caddyfile` check the app's route list against a file, `dietary-startup` reads what the process prints as it starts, `event-park` and `lock-order` test the suite's own database checks |
 | 2 | 63 | Call the engine's functions | Call the route instead. What no route shows stays |
 | 3 | 9 | Need the clock | `setClock` |
 | 4 | 44 | Need a configured server | The harness starts the server with the file's environment (not built yet) |

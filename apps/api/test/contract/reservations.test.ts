@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newVenue, type Reply, type Venue } from "./kit";
+import { daysAhead, newVenue, type Reply, type Venue } from "./kit";
 
 const SERVICES = [
   { name: "lunch", openStart: "12:00", openEnd: "16:00" },
@@ -27,7 +27,7 @@ const seedZonedVenue = () =>
   });
 
 const input = {
-  date: "2026-11-12",
+  date: daysAhead(10),
   time: "21:00",
   partySize: 2,
   tables: ["1"],
@@ -61,6 +61,12 @@ describe("reservations", () => {
     const venue = await seedVenue();
     await created(venue);
     refused(await create(venue, { time: "21:30" }), 409, "slot_taken");
+  });
+
+  it("rejects a named table for the last hour of the booking that holds it", async () => {
+    const venue = await seedVenue();
+    await created(venue, { time: "20:00" });
+    refused(await create(venue, { time: "21:00" }), 409, "slot_taken");
   });
 
   it("replays a create with the same idempotency key", async () => {
