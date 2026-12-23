@@ -7,6 +7,7 @@ import { blocklistKeys } from "./lib/blocklist";
 import { countStoredDietary, dietaryEnabled } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
 import { runRetention } from "./lib/retention";
+import { resendKeyring, sealStoredResendKeys } from "./lib/resend-key";
 import { challengeConfigFromEnv, describeChallenge } from "./lib/public-challenge";
 import { describeRateLimit, rateLimitConfigFromEnv } from "./lib/rate-limit";
 import { assertDemoDatabase } from "./demo/guard";
@@ -24,6 +25,7 @@ await assertDemoDatabase(db, demo.enabled);
 const dietaryLine = dietary
   ? "dietary: on"
   : `dietary: off (reservations holding a stored value: ${await countStoredDietary(db)})`;
+const resendKeys = await sealStoredResendKeys(db, resendKeyring);
 const rateLimit = rateLimitConfigFromEnv();
 const challenge = describeChallenge(challengeConfigFromEnv());
 const port = Number(process.env.PORT ?? 3000);
@@ -32,6 +34,10 @@ serve({ fetch: app.fetch, port }, (info) => {
   console.log(describeDemo(demo));
   console.log(dietaryLine);
   console.log(describeBlocking(blocking));
+  console.log(`venue Resend keys: ${resendKeyring ? `encrypted (${resendKeys.sealed} rewritten at startup)` : "stored as typed"}`);
+  if (resendKeys.unreadable > 0) {
+    console.error(`${resendKeys.unreadable} venue Resend keys cannot be decrypted, so those venues send no email. Check RESEND_KEY_ENCRYPTION_KEY.`);
+  }
   console.log(describeRateLimit(rateLimit));
   console.log(describeWidgetServing(widgetServingFromEnv()));
   console.log(challenge.line);
