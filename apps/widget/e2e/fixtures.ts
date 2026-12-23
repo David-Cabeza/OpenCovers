@@ -222,7 +222,7 @@ export const test = base.extend<{
       },
     });
     expect(problems, "page errors, console errors and CSP violations").toEqual([]);
-    expect(sentMail().filter((entry) => entry.kind === "blocked"), "requests out of this machine").toEqual([]);
+    expect(sentMail().filter((entry) => entry.kind === "blocked"), "the test API tried to reach another machine").toEqual([]);
   },
 });
 

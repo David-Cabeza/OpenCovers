@@ -82,7 +82,7 @@ test("a guest books a table, changes it from the link, and cancels", async ({ pa
     expect(link).toMatch(/\/r\?lang=es#[0-9a-f-]{36}\.[\w-]{43}$/);
     await guest.press(button(t("action.copy")));
     await expect(page.getByText(t("action.copied"))).toBeVisible();
-    // Paste it back with the keyboard, the one way every engine lets a test read the clipboard.
+    // Read the clipboard by pasting with the keyboard, which needs no permission API and works in all three engines.
     await page.evaluate(() => document.body.appendChild(document.createElement("textarea")).focus());
     await page.keyboard.press("ControlOrMeta+v");
     await expect(page.locator("body > textarea")).toHaveValue(link);
