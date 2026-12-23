@@ -48,10 +48,11 @@ services:
           header_up X-Forwarded-For {client_ip}
         }
       TUNNEL_HOP: *tunnel_hop
+      # Pasted into the global block of apps/web/Caddyfile: the trusted hop, from compose.tunnel.Caddyfile.
+      CADDY_GLOBAL_OPTIONS: import /etc/caddy/tunnel.Caddyfile
     configs:
       - source: caddyfile
         target: /etc/caddy/tunnel.Caddyfile
-    command: caddy run --config /etc/caddy/tunnel.Caddyfile --adapter caddyfile
     networks: [default, edge]
 
   # Connects out to Cloudflare. In the dashboard, the tunnel's two published applications, the staff name and the widget

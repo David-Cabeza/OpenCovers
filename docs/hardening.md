@@ -333,6 +333,7 @@ What the code does provide:
 - Request body limits. The API refuses a body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget.
 - Rate limits per client address on sign-in and other writes under `/api/auth`, on sign-up, on invitation redemption, on venue creation, and on the guest routes under `/v1/public`, kept in memory. They are on when `NODE_ENV=production` or `RATE_LIMIT=on`, and the compose stack sets both. Outside Docker the operator must set one of them. See known gap 2.
 - Security headers, set by `apps/web/Caddyfile` on every response from the `web` service. See Security headers below.
+- No guest data in Caddy's log: the same file removes the query and the request headers from what it logs. See [Guest searches and proxy logs](deploy.md#guest-searches-and-proxy-logs).
 - Bot checks on a public booking create: a signed challenge, a proof of work and a 3-second minimum fill time.
 - Webhook targets are checked before delivery. Plain `http` and private addresses are rejected unless `WEBHOOK_ALLOW_INSECURE=true`. Never set that variable in production. The API logs a warning at startup when it is on.
 - Every write needs an idempotency key, so a retried request does not double-book.
