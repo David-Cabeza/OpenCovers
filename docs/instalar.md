@@ -347,7 +347,7 @@ sudo sh -c 'RCLONE_CONFIG=/etc/opencovers/rclone.conf rclone lsl storagebox:open
 **Debes ver:** `backup: done` y, en la última orden, un fichero `opencovers-...dump.age`. En Healthchecks.io la comprobación se pone en verde.
 **Si no:** la línea `ERROR` del registro dice qué falló. Si la Storage Box rechaza la llave (`unable to authenticate`), repite la línea `sudo sh -c` del paso 19.
 
-A partir de ahora hay una copia sola cada hora, en el minuto 20. Lo compruebas con `systemctl list-timers opencovers-backup.timer`.
+A partir de ahora hay una copia sola cada hora, en el minuto 20. Lo compruebas con `systemctl list-timers --no-pager opencovers-backup.timer`.
 
 ### Paso 21. Provocar una copia fallida
 
@@ -506,7 +506,7 @@ Y el límite de intentos de entrada, desde tu ordenador (después **no entres en
 for i in $(seq 31); do curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/auth/sign-in/email -H 'Origin: https://app.example.com' -H 'Content-Type: application/json' -d '{"email":"nadie@example.com","password":"incorrecta-12345"}'; done | sort | uniq -c
 ```
 
-**Debes ver:** `30` respuestas `401` y `1` respuesta `429`.
+**Debes ver:** unas `30` respuestas `401` y al menos una `429` (si acabas de entrar en la aplicación, serán algo menos de 30). Si no sale ninguna `429`, el límite no está funcionando.
 
 A mano, en la aplicación: cada clave de agente con el permiso más bajo que sirva y un nombre reconocible; el plazo de conservación de datos puesto; y leídos todos los textos que el restaurante envía a sus clientes.
 
