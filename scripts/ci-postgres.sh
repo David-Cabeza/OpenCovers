@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts the PostgreSQL 16 preinstalled on the ubuntu-24.04 runner as the test server, so CI downloads no database image.
 # Usage: scripts/ci-postgres.sh [database]. Serves postgres://postgres:postgres@localhost:5432/<database>.
-# CI only: it drops the runner's cluster and gives up durability for speed. Never copy these settings to compose*.yaml.
+# CI only: it drops the runner's cluster and gives up durability for speed. Never copy these settings to a server with real data.
 set -euo pipefail
 
 [ "${CI:-}" = true ] || { echo "ci-postgres.sh destroys the local PostgreSQL 16 cluster; it runs in CI only" >&2; exit 1; }

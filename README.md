@@ -180,7 +180,7 @@ Exact steps from a clean machine to a running stack. Intended layout: Ubuntu on 
 4. **Install and start the database**:
    ```sh
    pnpm install --frozen-lockfile
-   docker compose up -d     # PostgreSQL 16 on :5432 (opencovers + opencovers_test)
+   docker compose up -d     # PostgreSQL 16: dev data on :5432, throwaway test server on :5433
    pnpm db:migrate
    ```
 5. **Check it works**:
