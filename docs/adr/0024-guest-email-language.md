@@ -218,3 +218,8 @@ This amendment replaces Q3 ("reviewed locales only") and Q5 (a legal review per 
 - **Machine-assisted text stays labeled.** The `ca`, `fr`, `de`, `it` and `pt` widget catalogs are machine-assisted and have had no native review. The repository says so wherever it describes them.
 - **Email catalogs.** Only `es` exists. This amendment adds none. Any other catalog is added later under the rule above, one small PR each, and a locale without one still falls back along the chain of section 3.
 - **Catalonia.** Consumer law in Catalonia expects the information in Catalan. The `ca` catalog is machine-assisted, and an open risk is recorded in `docs/legal-review-waitlist.md`.
+
+## Amendment 2026-12-23: the manage link is built
+
+[ADR-0017](0017-booking-widget-and-self-service-link.md), amendment of 2026-12-23, builds its stage 8. `GUEST_MANAGE_LINK_ENABLED` is gone: a `confirmation` shows the link when its caller passes one. This replaces "The manage link stays off" in the two amendments above. The link's `lang` is the stored locale, then the venue's, as section 2 says.
+

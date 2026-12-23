@@ -46,6 +46,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 
 ## Conventions
 - Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`. One flag (scoped task) per pull request, small diffs, tests with behavior changes.
+- A test of what the HTTP API answers goes in `apps/api/test/contract` and uses only its `kit.ts`, so it can judge any server at a URL (ADR-0054).
 - After every API test, `apps/api/test/invariants.ts` checks the database for state the engine forbids and fails the test if it finds any. A test that seeds such a state on purpose (SQL writes) goes in its `EXCEPTIONS` with the reason. A test file that truncates `venues` also truncates `idempotency_keys`.
 - The API tests also check the order of row locks: a transaction that locks rows out of the order in `apps/api/test/lock-order.ts` fails its test, even when no deadlock happens. A new lock goes into that table; an `ACCEPTED` or `UNWATCHED` entry needs a reason that says why no deadlock can close (`docs/lock-order-check.md`). CI runs the check in its own `lock-order` job; `LOCK_ORDER=off` skips it locally.
 - A change to the contract needs `docs/contract/openapi.yaml`, `docs/contract/conformance.md` and `conformance-status.md` updated together.

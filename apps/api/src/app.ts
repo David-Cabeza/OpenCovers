@@ -182,7 +182,7 @@ import {
 import { toCountryCode } from "./lib/contact";
 import { isDayChangeTime, isMaxActivePerGuest, isMaxAdvanceDays, isSlotInterval, parseBlockedDates } from "./lib/booking-policy";
 import { parseTurnTimes } from "./lib/turn-times";
-import { notifyReservation } from "./lib/notifications";
+import { notifyReservation, sendLinkEmail } from "./lib/notifications";
 import {
   addFloorItem,
   deleteFloorItem,
@@ -413,7 +413,10 @@ app.post("/v1/public/self-service/cancel", async (c) => {
   if (!result.ok) return error(c, result.code);
   const view = await guestView(db, target, link.reservationId);
   if (!view) return error(c, "self_service_link_invalid");
-  if (!link.revokedAt) void notifyReservation(db, link.venueId, link.reservationId, view.version, "cancellation");
+  if (!link.revokedAt) {
+    void notifyReservation(db, link.venueId, link.reservationId, view.version, "cancellation");
+    void notifyReservation(db, link.venueId, link.reservationId, view.version, "cancellation_notice");
+  }
   return c.json(view);
 });
 
@@ -551,8 +554,12 @@ app.post("/v1/public/:bookingKey/reservations", async (c) => {
     storedKey(key),
   );
   if (!result.ok) return error(c, result.code);
-  if (!replay) {
-    void notifyReservation(db, venueId, result.id, result.version, "confirmation");
+  const link = result.selfServiceToken ? { token: result.selfServiceToken, origin: linkOrigin } : undefined;
+  // The transaction's answer, not the look above: two requests with one key can both miss there.
+  if (result.replayed) {
+    if (link) void sendLinkEmail(db, venueId, result.id, link, { replay: true });
+  } else {
+    void notifyReservation(db, venueId, result.id, result.version, "confirmation", { link });
     void notifyReservation(db, venueId, result.id, result.version, "notice");
   }
   const reservation = await guestView(db, target, result.id);
@@ -1187,8 +1194,11 @@ app.post("/v1/venues/:venueId/reservations/:id/self-service-link", async (c) => 
   c.header("Cache-Control", "no-store");
   const key = c.req.header("Idempotency-Key");
   if (!key) return error(c, "invalid_request");
-  const result = await reissueLink(db, c.req.param("venueId"), c.req.param("id"), key);
+  const venueId = c.req.param("venueId");
+  const id = c.req.param("id");
+  const result = await reissueLink(db, venueId, id, key);
   if (!result.ok) return error(c, result.code);
+  void sendLinkEmail(db, venueId, id, { token: result.link.token, origin: linkOrigin });
   return c.json({ selfServiceToken: result.link.token, linkExpiresAt: result.link.expiresAt.toISOString() });
 });
 

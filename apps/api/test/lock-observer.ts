@@ -282,6 +282,11 @@ const observers = new Set<Observer>();
 
 const found = new Set<string>();
 
+/** Adds the problems seen in another process (test/harness/setup.ts). */
+export function reportLockProblems(problems: string[]): void {
+  for (const problem of problems) found.add(problem);
+}
+
 /** The problems seen since the last call, each once. */
 export function lockOrderProblems(): string[] {
   const problems = [...found];

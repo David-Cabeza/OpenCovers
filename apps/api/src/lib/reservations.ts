@@ -331,11 +331,12 @@ export type WriteErrorCode =
 
 /**
  * `selfServiceToken` is set only by a public create: the new link, or null on a repeat for a booking no longer `booked`.
+ * `replayed` is set only by a create whose key had already created the booking, as the transaction saw it.
  * `slotOrPartyChanged` is set only by a modify that changed the date, the time or the party size (C90): a repeat of a
  * key never sets it.
  */
 export type WriteResult =
-  | { ok: true; id: string; version: number; selfServiceToken?: string | null; slotOrPartyChanged?: boolean }
+  | { ok: true; id: string; version: number; selfServiceToken?: string | null; slotOrPartyChanged?: boolean; replayed?: boolean }
   | { ok: false; code: WriteErrorCode; fields?: FieldProblem[] };
 
 export type CancelResult =
@@ -1142,7 +1143,7 @@ export async function createReservation(
         }
         // Only a hash of the token is stored, so a public repeat cannot return the first token. It rotates.
         const link = channel.kind === "public" ? await rotateLink(tx, venueId, existing.reservationId) : undefined;
-        return { id: existing.reservationId, version: existing.version, selfServiceToken: link && link.token };
+        return { id: existing.reservationId, version: existing.version, selfServiceToken: link && link.token, replayed: true };
       }
       // After the replay, so a key whose create succeeded answers it still. Before the slot's rules, so a venue that
       // does not accept bookings says only that.

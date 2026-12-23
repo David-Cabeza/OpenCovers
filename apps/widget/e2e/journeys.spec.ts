@@ -130,6 +130,90 @@ test("a guest books a table, changes it from the link, and cancels", async ({ pa
   });
 });
 
+test("a guest changes one booking and cancels another from the confirmation email", async ({ context, guest, newVenue }) => {
+  const venue = await newVenue();
+  // Every test writes to the one mailbox, so the addresses and the name say whose mail this is.
+  const run = randomUUID().slice(0, 8);
+  const guestName = `Marina ${run}`;
+
+  /** The nth mail to an address, rendered in a tab of its own as the guest's mail app would show it. */
+  async function open(address: string, subject: RegExp) {
+    const find = () => sentMail().find((mail) => [mail.to].flat().includes(address) && subject.test(mail.subject ?? ""));
+    await expect.poll(() => find()?.subject).toMatch(subject);
+    const tab = await context.newPage();
+    await tab.setContent(find()!.html!);
+    return { tab, mail: find()! };
+  }
+
+  async function book(date: string, email: string) {
+    const page = await context.newPage();
+    await page.goto(`/w/${venue.bookingKey}`);
+    await guest.press(dayChip(page, date));
+    await guest.press(page.getByRole("radio", { name: "14:15" }));
+    await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
+    await expect(page.getByRole("heading", { name: t("step.summary") })).toBeFocused();
+    await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
+    await page.getByLabel(t("field.name")).fill(guestName);
+    await page.getByLabel(t("field.contact")).fill(email);
+    await guest.press(page.getByRole("button", { name: t("action.book"), exact: true }));
+    await expect(page.getByRole("heading", { name: t("done.title") })).toBeFocused();
+    const link = await page.getByLabel(t("done.linkTitle")).inputValue();
+    await page.close();
+    return link;
+  }
+
+  /** Opens the confirmation and presses its button, which leads to the same link the done screen showed. */
+  async function follow(email: string, link: string) {
+    const { tab, mail } = await open(email, /^Reserva confirmada/);
+    expect(mail.text).toContain(link);
+    await guest.step(tab, "confirmation email");
+    await guest.press(tab.getByRole("link", { name: "Gestionar mi reserva", exact: true }));
+    await expect(tab.getByRole("heading", { name: t("manage.title") })).toBeVisible();
+    return tab;
+  }
+
+  const changed = { date: venue.day(5), email: `change.${run}@example.com` };
+  const cancelled = { date: venue.day(6), email: `cancel.${run}@example.com` };
+  const changeLink = await book(changed.date, changed.email);
+  const cancelLink = await book(cancelled.date, cancelled.email);
+
+  await test.step("change the party from the email", async () => {
+    const tab = await follow(changed.email, changeLink);
+    await guest.press(tab.getByRole("button", { name: t("manage.edit"), exact: true }));
+    await guest.press(tab.getByRole("button", { name: t("manage.partyMore"), exact: true }));
+    await guest.press(tab.getByRole("button", { name: t("manage.save"), exact: true }));
+    await expect(tab.getByRole("status").filter({ hasText: t("manage.saved") })).toBeVisible();
+    expect(await venue.agenda(changed.date)).toMatchObject([{ partySize: 3, status: "booked" }]);
+    await guest.step(tab, "changed from the email");
+
+    const change = await open(changed.email, /^Reserva modificada/);
+    expect(change.mail.text).toContain("usa el enlace que recibiste al reservar");
+    expect(change.mail.text).not.toContain("/r?");
+    await guest.step(change.tab, "change email");
+  });
+
+  await test.step("cancel from the email", async () => {
+    const tab = await follow(cancelled.email, cancelLink);
+    await guest.press(tab.getByRole("button", { name: t("manage.cancel"), exact: true }));
+    await guest.press(tab.getByRole("button", { name: t("manage.cancelConfirm"), exact: true }));
+    await expect(tab.getByRole("heading", { name: t("manage.cancelledTitle") })).toBeFocused();
+    expect(await venue.agenda(cancelled.date)).toMatchObject([{ status: "cancelled" }]);
+    await guest.step(tab, "cancelled from the email");
+
+    const goodbye = await open(cancelled.email, /^Reserva cancelada/);
+    expect(goodbye.mail.text).not.toContain("/r?");
+    await guest.step(goodbye.tab, "cancellation email");
+
+    const notice = () =>
+      sentMail().find((mail) => [mail.to].flat().includes("avisos@example.invalid") && mail.text?.includes("cancelada por el cliente") && mail.text.includes(guestName));
+    await expect.poll(() => notice()?.subject).toMatch(/^Reserva cancelada: 2 personas/);
+    expect(notice()!.text).not.toContain("/r?");
+    const venueTab = await context.newPage();
+    await venueTab.setContent(notice()!.html!);
+    await guest.step(venueTab, "venue notice of the cancellation");
+  });
+});
+
 test("a guest joins the waitlist of a full day and leaves it from the link", async ({ page, context, guest, newVenue }) => {
   // Two hours of turn time against a one-hour service: one booking at the only table fills the day.
   const venue = await newVenue({ openStart: "20:00", openEnd: "21:00" });

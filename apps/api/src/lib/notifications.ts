@@ -10,7 +10,8 @@ import { icsUid } from "./ics";
 import { loggable } from "./loggable";
 import { guestLogo } from "./logo";
 import { getOnlineBooking } from "./online-booking";
-import { buildEmail, sendEmail, type EmailKind } from "./mailer";
+import { buildEmail, buildLinkEmail, sendEmail, type EmailKind } from "./mailer";
+import { hasLiveLink, linkUrl } from "./self-service";
 import { formatTime } from "./time";
 import { guestEmail } from "./guest-email";
 
@@ -25,8 +26,30 @@ export type Db = NodePgDatabase<typeof schema>;
  */
 export const GUEST_MODIFY_EMAILS = { intervalMinutes: 15, perReservation: 3 } as const;
 
+/**
+ * The limit on `self_service_link` emails a repeated public create sends. Whoever holds the create key can repeat it,
+ * and whoever books chooses the address, so without a limit a booking would send mail to that address on demand.
+ * A repeat past the limit still rotates the link. A staff reissue's email counts toward the limit and is never held
+ * back by it.
+ */
+export const REPLAY_LINK_EMAILS = { perReservation: 3 } as const;
+
+/** The `sent_emails` kind of a rotation's email. Its `version` counts them for that reservation. */
+export const LINK_EMAIL_KIND = "self_service_link";
+
+/**
+ * A link's token in clear, held only for the one mail that carries it: the database has its hash (ADR-0017).
+ * `origin` is the widget's, or null when this API serves no widget, and then no link is sent.
+ */
+export interface NewLink {
+  token: string;
+  origin: string | null;
+}
+
 export interface NotifyOptions {
   guestModify?: boolean;
+  /** The new link of a public create, for its confirmation. */
+  link?: NewLink;
 }
 
 export async function notifyReservation(
@@ -35,7 +58,7 @@ export async function notifyReservation(
   reservationId: string,
   version: number,
   kind: EmailKind,
-  { guestModify = false }: NotifyOptions = {},
+  { guestModify = false, link }: NotifyOptions = {},
 ): Promise<void> {
   try {
     const venue = (
@@ -57,7 +80,8 @@ export async function notifyReservation(
     )[0];
     if (!reservation) return;
 
-    const to = kind === "notice" ? venue.noticeAddress : reservation.guestContact;
+    const toVenue = kind === "notice" || kind === "cancellation_notice";
+    const to = toVenue ? venue.noticeAddress : reservation.guestContact;
     // A phone number is a valid contact and not an address: it never reaches the mail provider.
     if (!to?.includes("@")) return;
     if (!(await mayEmail(db, venueId, to))) return;
@@ -85,7 +109,12 @@ export async function notifyReservation(
     if (guestModify && !(await claimGuestModify(db, venueId, reservationId, version))) return;
 
     const online = await getOnlineBooking(db, venueId);
-    const locale = resolveEmailLocale(reservation.guestLocale, online?.locale);
+    // The venue's notices are in the venue's language, never the guest's (C67).
+    const locale = resolveEmailLocale(toVenue ? null : reservation.guestLocale, online?.locale);
+    const manageUrl = link?.origin
+      ? linkUrl(link.origin, link.token, reservation.guestLocale ?? online?.locale ?? "es")
+      : undefined;
+    const hasEarlierLink = kind === "confirmation" && version > 1 && (await hasLiveLink(db, venueId, reservationId));
     const { subject, text, html, attachments } = buildEmail(
       kind,
       {
@@ -94,7 +123,9 @@ export async function notifyReservation(
         time: formatTime(reservation.startsAt, venue.timezone),
         partySize: reservation.partySize,
         service: reservation.service,
-        ...(kind === "notice" ? { guestName: reservation.guestName } : {}),
+        ...(toVenue ? { guestName: reservation.guestName } : {}),
+        manageUrl,
+        hasEarlierLink,
         booking: { uid: icsUid(venueId, reservationId), version, startsAt: reservation.startsAt, endsAt: reservation.endsAt },
         // The calendar file carries this stamp. The same mail needs the same bytes, or Resend refuses its key.
         now: reservation.createdAt,
@@ -112,6 +143,80 @@ export async function notifyReservation(
   } catch (err) {
     console.error(`notification ${kind} failed`, loggable(err));
   }
+}
+
+/**
+ * The `self_service_link` email of one rotation: a repeated public create, or a staff reissue. Sent once, right after
+ * the rotation, the only moment the token exists in clear. Never throws and logs no token.
+ */
+export async function sendLinkEmail(
+  db: Db,
+  venueId: string,
+  reservationId: string,
+  { token, origin }: NewLink,
+  { replay = false }: { replay?: boolean } = {},
+): Promise<void> {
+  try {
+    if (origin === null) return;
+    const venue = (await db.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
+    if (!venue) return;
+    const mail = await guestEmail(db, venueId, venue);
+    if (!mail.effective || !mail.sender) return;
+    const reservation = (
+      await db
+        .select()
+        .from(reservations)
+        .where(and(eq(reservations.id, reservationId), eq(reservations.venueId, venueId)))
+        .limit(1)
+    )[0];
+    if (!reservation || reservation.status !== "booked" || reservation.erased) return;
+    const to = reservation.guestContact.trim();
+    if (!to.includes("@") || !(await mayEmail(db, venueId, to))) return;
+    if (!(await claimLinkEmail(db, venueId, reservationId, replay))) return;
+
+    const online = await getOnlineBooking(db, venueId);
+    const { subject, text, html } = buildLinkEmail(
+      [
+        {
+          date: reservation.date,
+          time: formatTime(reservation.startsAt, venue.timezone),
+          partySize: reservation.partySize,
+          url: linkUrl(origin, token, reservation.guestLocale ?? online?.locale ?? "es"),
+        },
+      ],
+      resolveEmailLocale(reservation.guestLocale, online?.locale),
+      emailVenue(venue, online?.theme, emailController(venue, online), await guestLogo(db, venueId)),
+      { replacesEarlier: true },
+    );
+    const identity = await mailIdentity(db, venueId, venue);
+    // The link's id, not its secret: one mail to Resend per link.
+    const key = createHash("sha256").update(JSON.stringify([LINK_EMAIL_KIND, token.split(".")[0]])).digest("hex");
+    await sendEmail(identity.apiKey, identity.from, to, subject, text, html, [], key);
+  } catch (err) {
+    console.error(`notification ${LINK_EMAIL_KIND} failed`, loggable(err));
+  }
+}
+
+/** Records a rotation's email before it is sent, so concurrent repeats cannot pass the limit together. */
+async function claimLinkEmail(db: Db, venueId: string, reservationId: string, replay: boolean): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`link-email:${venueId}:${reservationId}`}, 0))`);
+    const [prior] = await tx
+      .select({ sent: count() })
+      .from(sentEmails)
+      .where(
+        and(
+          eq(sentEmails.venueId, venueId),
+          eq(sentEmails.reservationId, reservationId),
+          eq(sentEmails.kind, LINK_EMAIL_KIND),
+        ),
+      );
+    if (replay && prior.sent >= REPLAY_LINK_EMAILS.perReservation) return false;
+    await tx
+      .insert(sentEmails)
+      .values({ id: crypto.randomUUID(), venueId, reservationId, kind: LINK_EMAIL_KIND, version: prior.sent + 1 });
+    return true;
+  });
 }
 
 /** Records the guest-modify confirmation before it is sent, so concurrent modifies cannot both pass the limit. */
