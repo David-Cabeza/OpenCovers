@@ -7,6 +7,8 @@ Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técni
 ## Cómo leer esta guía
 
 - Haz un paso cada vez y en orden. Cada paso dice **dónde** se hace, **qué** copiar, **qué debes ver** y qué hacer **si no** lo ves.
+- **Cómo pegar:** copia el bloque gris entero, pégalo en la terminal (en Windows Terminal, con clic derecho o Ctrl+V; si avisa de que vas a pegar varias líneas, acepta) y pulsa **Intro**. Las órdenes se ejecutan una detrás de otra.
+- **Las órdenes `ssh` van solas** en su bloque. Pégala, espera a que aparezca la línea del servidor (acaba en `#` o `$`) y solo entonces pega el bloque siguiente.
 - **Cambia los valores de ejemplo** por los tuyos:
 
   | En la guía | Es |
@@ -47,6 +49,8 @@ El servidor ya solo deja entrar con llave.
 ```sh
 ssh root@TU-SERVIDOR true && echo "Entro con mi llave"
 ```
+
+La primera vez pregunta `Are you sure you want to continue connecting (yes/no/[fingerprint])?`: escribe `yes` y pulsa Intro. Si pide la frase de paso de tu llave, es la tuya, no la del servidor.
 
 **Debes ver:** `Entro con mi llave`, sin que pida contraseña del servidor.
 **Si no:** no sigas. Sin esa llave no podrás hacer la parte 2.
@@ -91,6 +95,8 @@ Aquí van las copias. Nunca en Contabo: si fallara Contabo, perderías el servid
 
 La mitad pública cifra las copias en el servidor. La privada las abre, y **nunca** va al servidor.
 
+**Si ya creaste este par** (está en tu gestor o en una carpeta como `opencovers-claves`, con un fichero `publicas.txt`), usa ese y salta al paso 6: un par nuevo no abre las copias hechas con el anterior.
+
 **Dónde:** tu ordenador.
 
 ```sh
@@ -103,6 +109,8 @@ Guarda **las dos** en tu gestor de contraseñas, con el nombre «OpenCovers clav
 ### Paso 6. El par de claves de bloqueo
 
 Sirve para los datos de clientes borrados que la ley obliga a conservar bloqueados ([para qué sirve](deploy.md#blocking-key)). Es **distinto** del par anterior.
+
+**Si ya creaste este par**, usa ese y salta al paso 7. La pública es la línea `BORRADOS:` de `publicas.txt`, sin la palabra `BORRADOS:`.
 
 **Dónde:** tu ordenador.
 
@@ -146,30 +154,40 @@ Guarda el **código de recuperación** en tu gestor.
 
 ### Paso 9. Primera pasada: preparar el servidor
 
-**Dónde:** tu ordenador, y a partir de la segunda línea ya estás en el servidor.
+**Dónde:** tu ordenador, para entrar en el servidor:
 
 ```sh
 ssh root@TU-SERVIDOR
+```
+
+**Dónde:** ya en el servidor (la línea empieza por `root@`):
+
+```sh
 apt-get update && apt-get install -y git
-git clone https://github.com/David-Cabeza/OpenCovers.git /srv/opencovers
+[ -d /srv/opencovers ] || git clone https://github.com/David-Cabeza/OpenCovers.git /srv/opencovers
 bash /srv/opencovers/scripts/server-setup.sh
 ```
 
 El script actualiza Ubuntu, crea el usuario `operador`, deja el cortafuegos con solo SSH, 80 y 443, activa las actualizaciones automáticas con reinicio a las 05:00 (hora de España) e instala Docker. Tarda unos minutos. Te pedirá una contraseña para `operador`: genérala en tu gestor de contraseñas. Al escribirla no se ve.
 
 **Debes ver:** al final, `FALTA UN PASO`.
-**Si no:** lee la línea que empieza por `ERROR`. El script se puede repetir sin miedo: vuelve a lanzar la última línea. Si dice que no encuentra tu llave, no ha cambiado nada.
+**Si no:** lee la línea que empieza por `ERROR` y las de encima. El script se puede repetir sin miedo, también si el servidor se reinició o se cortó la conexión a medias: entra otra vez y vuelve a pegar el bloque. Si dice que no encuentra tu llave, no ha cambiado nada.
 
-Si tu restaurante está en otra zona horaria, añade por ejemplo `-z Atlantic/Canary` al final de la última línea, y repítelo en el paso 10.
+Si tu restaurante está en otra zona horaria, añade por ejemplo `-z Atlantic/Canary` al final de la última línea. El servidor la recuerda: no hay que repetirla después.
 
 ### Paso 10. Segunda pasada: entrar con el usuario nuevo
 
 **No cierres la ventana del paso 9.** Es tu salvavidas si algo sale mal.
 
-**Dónde:** una ventana **nueva** de tu ordenador, y luego ya en el servidor.
+**Dónde:** una ventana **nueva** de tu ordenador:
 
 ```sh
 ssh operador@TU-SERVIDOR
+```
+
+**Dónde:** ya en el servidor (la línea empieza por `operador@`). Pedirá la contraseña de `operador`:
+
+```sh
 sudo bash /srv/opencovers/scripts/server-setup.sh
 ```
 
@@ -201,10 +219,15 @@ Si algún día no puedes entrar por SSH, vuelve a activarlo desde el panel: es t
 sudo reboot
 ```
 
-Espera dos minutos, entra otra vez y comprueba:
+Se cierra la conexión. Espera dos minutos y, desde tu ordenador, entra otra vez:
 
 ```sh
 ssh operador@TU-SERVIDOR
+```
+
+Y ya en el servidor:
+
+```sh
 sudo bash /srv/opencovers/scripts/server-setup.sh --check
 ```
 
@@ -212,7 +235,7 @@ sudo bash /srv/opencovers/scripts/server-setup.sh --check
 
 ### Qué queda abierto de verdad
 
-**Docker abre sus puertos por delante del cortafuegos.** Si un programa dentro de Docker publica un puerto, se ve desde internet aunque el cortafuegos diga que no. La aplicación solo publica el 80 y el 443; la base de datos y la API no se publican. No añadas líneas `ports:` a ningún fichero, y si cambias algo, ejecuta `server-setup.sh --check`, que avisa de puertos de más.
+**Docker abre sus puertos por delante del cortafuegos.** Si un programa dentro de Docker publica un puerto, se ve desde internet aunque el cortafuegos diga que no. La aplicación solo publica el 80 y el 443; la base de datos y la API no se publican. No añadas líneas `ports:` a ningún fichero. Si cambias algo, ejecuta `sudo bash /srv/opencovers/scripts/server-setup.sh --check`: marca `MAL` si Docker publica algún puerto de más, y `AVISO` si el cortafuegos deja entrar por algún puerto que no sea SSH, 80 o 443.
 
 **Dónde:** tu ordenador. Repítelo después del paso 16.
 
@@ -253,10 +276,11 @@ ls scripts/drill.sh scripts/env-prod-init.sh scripts/backup-setup.sh
 **Dónde:** el servidor, en `/srv/opencovers`.
 
 ```sh
+cd /srv/opencovers
 sudo bash scripts/env-prod-init.sh
 ```
 
-Te pregunta, en orden: los dos dominios, la mitad **pública** de la clave de bloqueo (paso 6), la clave de Resend (paso 7) y el remitente, por ejemplo `Reservas <reservas@example.com>`. Las demás claves las genera él en el servidor.
+Te pregunta, en orden: los dos dominios, la mitad **pública** de la clave de bloqueo (paso 6), la clave de Resend (paso 7; no la dejes vacía, o no saldrá ningún correo) y el remitente, por ejemplo `Reservas <reservas@example.com>`. Las demás claves las genera él en el servidor.
 
 **Debes ver:** `Escrito /srv/opencovers/.env.prod`.
 **Si no:** el mensaje `ERROR` dice qué respuesta está mal. No ha escrito nada: repítelo.
@@ -268,6 +292,7 @@ Sin estas claves, una copia restaurada no sirve del todo.
 **Dónde:** el servidor.
 
 ```sh
+cd /srv/opencovers
 sudo cat .env.prod
 ```
 
@@ -278,6 +303,7 @@ Copia **todo** lo que sale en una nota segura de tu gestor de contraseñas («Op
 **Dónde:** el servidor. La primera vez tarda unos diez minutos.
 
 ```sh
+cd /srv/opencovers
 sudo docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
 sudo docker compose -f compose.prod.yaml --env-file .env.prod ps
 curl -fsS https://app.example.com/health
@@ -286,22 +312,55 @@ curl -fsS https://app.example.com/health
 **Debes ver:** tres servicios (`api`, `db`, `web`) en `healthy` (si alguno dice `starting`, espera un minuto y repite la segunda línea), y `{"ok":true,"service":"opencovers"}`.
 **Si no:** si `curl` habla de certificado o no conecta, revisa el paso 3 (registros A, «Solo DNS») y mira `sudo docker compose -f compose.prod.yaml --env-file .env.prod logs web | tail -20`. Si `api` se reinicia, mira lo mismo con `logs api`.
 
-### Paso 17. Crear tu cuenta y tu restaurante **ahora**
+### Paso 17. Crear tu cuenta y tu restaurante **ahora**, y recibir el primer correo
 
 **La primera cuenta que se crea es la del dueño.** No dejes este paso para luego.
 
-**Dónde:** el navegador.
+**Dónde:** el navegador, en `https://app.example.com`.
 
-1. Abre `https://app.example.com` y pulsa **Crear cuenta**. Contraseña nueva, guardada en tu gestor.
-2. Crea el restaurante, sus **mesas** y sus **servicios** (comidas, cenas) en **Ajustes**. Usa datos inventados.
-3. En **Ajustes** → **General** → **Reservas**, pon una **Dirección de avisos** (un correo tuyo) y activa **Aceptar reservas**.
-4. En **Ajustes** → **En línea**, pon la **Dirección del aviso de privacidad** y activa **Aceptar reservas en línea**. Abre la página de reservas que te muestra: su dirección empieza por `https://book.example.com/w/`.
-5. Haz una reserva de prueba en esa página con **tu propio correo**.
+**La cuenta y el restaurante**
 
-**Debes ver:** la reserva en la agenda y un correo de confirmación. Si el correo lleva un enlace a la reserva, pasa el ratón por encima (o mantén el dedo): tiene que empezar por `https://book.example.com/`. Si empieza por otra cosa, el seguimiento de Resend está encendido: apágalo (paso 7).
-**Si no llega el correo:** mira la carpeta de spam y, en Resend, la lista **Emails**.
+1. Pulsa la pestaña **Registrarse**, rellena tus datos con una contraseña nueva (guárdala en tu gestor) y pulsa **Crear cuenta**.
+2. En **Crear un local**, pon el nombre y la zona horaria, y pulsa **Crear local**.
+3. En **Ajustes** → **Sala**, crea las **mesas** y los **servicios** (comidas, cenas). Usa datos inventados.
+4. En **Ajustes** → **General** → **Reservas**, escribe en **Dirección de avisos** un correo tuyo, activa **Aceptar reservas** y pulsa **Guardar ajustes**.
 
-Comprueba que nadie más puede crear cuenta: abre `https://app.example.com` en una ventana privada e intenta crear otra. **Debe** negarse.
+**Lo que hace falta para que salgan los correos.** Sin estos tres campos y la confirmación, las reservas se guardan pero **no se envía ningún correo**, y la aplicación no avisa al reservar.
+
+5. En **Ajustes** → **En línea** → reserva en línea, rellena estos tres, aunque la pantalla diga «Opcional»:
+   - **Nombre del responsable**: tu nombre o el de tu empresa.
+   - **Contacto para el cliente**: un correo tuyo.
+   - **Dirección del aviso de privacidad**: la dirección `https://` de tu aviso. Para las pruebas con datos inventados vale cualquier página tuya; antes de recibir clientes de verdad tiene que ser el aviso real.
+6. En la misma pantalla, activa **Aceptar reservas en línea** y pulsa **Guardar reserva en línea**.
+7. Vuelve a **Ajustes** → **General** → **Email**. Deja **Email a los clientes** en «Por defecto» y pulsa **Confirmar remitente e identidad**.
+
+**Debes ver:** «Se está enviando email a los clientes.»
+**Si no:**
+- Si sale «El remitente o los datos de contacto han cambiado…», pulsa otra vez **Confirmar remitente e identidad**.
+- Si no aparece el botón, debajo de «Falta para el valor por defecto» dice qué queda por rellenar. Si falta el **Remitente**, la clave de Resend no está en la configuración: ve al final de esta guía, [Cambiar la clave de Resend](#cambiar-la-clave-de-resend).
+
+**Una reserva de prueba, hasta que el correo llegue**
+
+8. En **Ajustes** → **En línea**, copia la **Clave pública de reservas** (empieza por `pk_`). Tu página de reservas es `https://book.example.com/w/` seguido de esa clave. Ábrela.
+9. Haz una reserva poniendo **tu propio correo** como cliente.
+
+**Debes ver:** la reserva en la agenda **y, en la bandeja de entrada de tu correo, dos mensajes**: la confirmación para el cliente y el aviso de reserva nueva. Que la aplicación diga que está enviando no basta: hasta que los correos no estén en tu bandeja, este paso no está hecho.
+Si la confirmación lleva un enlace a la reserva, pasa el ratón por encima (o mantén el dedo): tiene que empezar por `https://book.example.com/`. Si empieza por otra cosa, el seguimiento de Resend está encendido: apágalo (paso 7).
+
+**Si no llegan**, en este orden:
+
+1. Mira la carpeta de **spam**.
+2. En `resend.com`, lista **Emails**. Si están ahí, Resend dice qué pasó con cada uno (por ejemplo, `Bounced` si la dirección está mal). Si dice `Delivered`, búscalos en tu correo.
+3. Si la lista está vacía, mira en el servidor qué dijo la aplicación al enviar:
+
+```sh
+cd /srv/opencovers
+sudo docker compose -f compose.prod.yaml --env-file .env.prod logs api | grep -iE 'notification|email' | tail -5
+```
+
+   Si no sale nada, la aplicación no intentó enviar: repite el paso 7 de esta lista y haz otra reserva. Si sale `failed`, el motivo va al lado: una clave mal copiada o un remitente de un dominio que Resend no ha verificado son los habituales.
+
+**Para acabar:** abre `https://app.example.com` en una ventana privada e intenta registrar otra cuenta. **Debe** negarse (el mensaje sale en inglés).
 
 ---
 
@@ -325,6 +384,7 @@ La dirección para «va bien» es esa. La de «falla» es la misma acabada en `/
 **Dónde:** el servidor, en `/srv/opencovers`.
 
 ```sh
+cd /srv/opencovers
 sudo bash scripts/backup-setup.sh -u uXXXXXX -r age1...
 ```
 
@@ -354,6 +414,7 @@ A partir de ahora hay una copia sola cada hora, en el minuto 20. Lo compruebas c
 **Dónde:** el servidor, en `/srv/opencovers`. No toca los datos: pide una base de datos que no existe.
 
 ```sh
+cd /srv/opencovers
 sudo sh -c 'set -a; . /etc/opencovers/backup.env; DB_NAME=no_existe scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers'
 ```
 
@@ -411,12 +472,14 @@ Hazlo fuera del horario de servicio (entre las 00:00 y las 12:00).
 **Dónde:** el servidor, en `/srv/opencovers`.
 
 ```sh
+cd /srv/opencovers
 sudo docker compose -f compose.prod.yaml --env-file .env.prod stop web
 ```
 
 **Debes ver:** en unos 5 o 10 minutos, **correo y notificación** de que la web está caída. Entonces:
 
 ```sh
+cd /srv/opencovers
 sudo docker compose -f compose.prod.yaml --env-file .env.prod start web
 ```
 
@@ -440,8 +503,9 @@ cd /srv/opencovers && sudo git describe --tags
 **Dónde:** tu ordenador, con esa misma versión:
 
 ```sh
-git clone https://github.com/David-Cabeza/OpenCovers.git ~/opencovers-ensayo
+[ -d ~/opencovers-ensayo ] || git clone https://github.com/David-Cabeza/OpenCovers.git ~/opencovers-ensayo
 cd ~/opencovers-ensayo
+git fetch --tags
 git checkout --detach vX.Y.Z
 sudo bash scripts/drill-box.sh -u uXXXXXX
 ```
@@ -481,9 +545,10 @@ Te pide la clave privada de copias y después la línea de la clave de bloqueo q
 
 ## Parte 7. La lista antes de dar el piloto por listo
 
-Es la [lista de hardening.md](hardening.md#checklist-before-the-first-real-venue), con cómo comprobar cada punto. Las órdenes `sudo` son en el servidor, en `/srv/opencovers`. Para acortarlas, escribe primero:
+Es la [lista de hardening.md](hardening.md#checklist-before-the-first-real-venue), con cómo comprobar cada punto. Las órdenes `sudo` son en el servidor. Pega primero este bloque, que te lleva a la carpeta y define `oc` como atajo:
 
 ```sh
+cd /srv/opencovers
 alias oc='sudo docker compose -f compose.prod.yaml --env-file .env.prod'
 ```
 
@@ -516,7 +581,27 @@ A mano, en la aplicación: cada clave de agente con el permiso más bajo que sir
 
 **El servidor se reinicia solo** a las 05:00 cuando una actualización lo pide, y la aplicación vuelve sola.
 
-**Si te llega un aviso de la web** (UptimeRobot): entra en el servidor, ejecuta `sudo bash /srv/opencovers/scripts/server-setup.sh --check` y `oc ps` (define `oc` como arriba). Si algo no está `healthy`: `oc up -d`. Si sigue igual, pide ayuda con las últimas líneas de `oc logs api` y `oc logs web` (pueden llevar datos de clientes: con datos inventados no hay problema).
+**Si te llega un aviso de la web** (UptimeRobot): entra en el servidor y pega:
+
+```sh
+cd /srv/opencovers
+sudo bash scripts/server-setup.sh --check
+sudo docker compose -f compose.prod.yaml --env-file .env.prod ps
+```
+
+Si algún servicio no está `healthy`, arráncalos:
+
+```sh
+cd /srv/opencovers
+sudo docker compose -f compose.prod.yaml --env-file .env.prod up -d
+```
+
+Si sigue igual, pide ayuda con lo que sale aquí (puede llevar datos de clientes: con datos inventados no hay problema):
+
+```sh
+cd /srv/opencovers
+sudo docker compose -f compose.prod.yaml --env-file .env.prod logs --tail 30 api web
+```
 
 **Si te llega un aviso de las copias** (Healthchecks.io): `sudo journalctl -u opencovers-backup -n 20 --no-pager`. Un fallo suelto hacia las 06:00 puede ser una actualización de Docker y arreglarse solo a la hora siguiente.
 
@@ -531,3 +616,20 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 **Debes ver:** `update: updated: ...`. Si falla, el propio mensaje dice cómo volver atrás. Haz después en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
 
 **Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia.
+
+### Cambiar la clave de Resend
+
+En el servidor, abre la configuración:
+
+```sh
+sudo nano /srv/opencovers/.env.prod
+```
+
+Pon la clave en la línea `RESEND_API_KEY=` y el remitente en `RESEND_FROM_EMAIL=`, entre comillas, por ejemplo `RESEND_FROM_EMAIL="Reservas <reservas@example.com>"`. Guarda con Ctrl+O e Intro, sal con Ctrl+X y arranca otra vez:
+
+```sh
+cd /srv/opencovers
+sudo docker compose -f compose.prod.yaml --env-file .env.prod up -d
+```
+
+Actualiza la copia de la configuración en tu gestor de contraseñas (paso 15).

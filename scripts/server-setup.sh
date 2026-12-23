@@ -8,12 +8,17 @@
 #   -z ZONE   time zone of the venue, which the reboot time is read in. Default Europe/Madrid
 #   -r HH:MM  when to reboot after an update that needs it. Default 05:00
 #
+# A setup run keeps the three in /etc/opencovers/server-setup.conf, so later runs and --check need no flag.
+#
 # Root login over SSH is turned off only when this runs through sudo from USER's own session, which is the proof that
 # USER can log in and use sudo. The first run, as root, keeps root's key login.
 # The messages are in Spanish: they are read next to the Spanish guide.
-set -euo pipefail
+set -Eeuo pipefail
 
-user=operador zone=Europe/Madrid reboot_at=05:00 check_only=0
+conf=/etc/opencovers/server-setup.conf
+saved() { if [ -r "$conf" ]; then sed -n "s/^$1=//p" "$conf"; fi; }
+user=$(saved user) zone=$(saved zone) reboot_at=$(saved reboot_at) check_only=0
+user=${user:-operador} zone=${zone:-Europe/Madrid} reboot_at=${reboot_at:-05:00}
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) check_only=1 ;;
@@ -41,7 +46,7 @@ wrong() { printf '  MAL   %s\n' "$*"; bad=$((bad + 1)); }
 is() { if [ "$2" = "$3" ]; then good "$1: $2"; else wrong "$1: ${2:-nada} (debe ser $3)"; fi; }
 
 check() {
-  local sshd_conf ports rules proxied p
+  local sshd_conf ports rules proxied extra p
 
   step "Comprobación"
   mkdir -p /run/sshd
@@ -61,6 +66,10 @@ check() {
   for p in $ports 80 443; do
     if grep -Eq "^$p/tcp +ALLOW" <<< "$rules"; then good "cortafuegos: puerto $p abierto"; else wrong "cortafuegos: falta el puerto $p"; fi
   done
+  extra=$(awk -v ports="${ports//$'\n'/ } 80 443" '
+    BEGIN { split(ports, p, " "); for (i in p) { ok[p[i]] = 1; ok[p[i] "/tcp"] = 1 }; ok["OpenSSH"] = 1 }
+    /(ALLOW|LIMIT)/ && !($1 in ok) { print $1 }' <<< "$rules" | sort -u | tr '\n' ' ')
+  [ -z "$extra" ] || printf '  AVISO el cortafuegos también deja entrar por: %s(se quita con: sudo ufw delete allow <eso>)\n' "$extra"
 
   is "reinicio automático" "$(apt-config dump Unattended-Upgrade::Automatic-Reboot | cut -d'"' -f2)" true
   is "hora del reinicio" "$(apt-config dump Unattended-Upgrade::Automatic-Reboot-Time | cut -d'"' -f2)" "$reboot_at"
@@ -105,11 +114,20 @@ if [ -z "$user_keys" ] || [ ! -s "$user_keys" ]; then
   ! grep -q 'command=' "$caller_keys" || fail "$caller_keys limita lo que puede hacer la llave. No se ha cambiado nada"
 fi
 
+mkdir -p /etc/opencovers
+printf 'user=%s\nzone=%s\nreboot_at=%s\n' "$user" "$zone" "$reboot_at" > "$conf"
+
+trap 'printf "\nERROR: ha fallado un paso; las líneas de arriba dicen cuál. Vuelve a lanzar la misma orden. Si se repite, pide ayuda con esas líneas.\n" >&2' ERR
+
 step "Actualizar Ubuntu e instalar lo necesario (varios minutos)"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-apt-get update -q
-apt-get -yq -o Dpkg::Options::=--force-confold full-upgrade
-apt-get -yq -o Dpkg::Options::=--force-confold install \
+# A run cut short, by a reboot for one, leaves packages half configured, and apt refuses to go on until they are.
+dpkg --force-confold --configure -a || true
+# Waits for another apt, such as the one of a run whose connection dropped, instead of failing on its lock.
+apt=(apt-get -yq -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold)
+"${apt[@]}" update
+"${apt[@]}" full-upgrade
+"${apt[@]}" install \
   openssh-server sudo ufw unattended-upgrades git curl openssl age rclone docker.io docker-compose-v2 docker-buildx
 
 step "Zona horaria $zone"
@@ -164,8 +182,9 @@ if [ "$root_login" != no ]; then
 FALTA UN PASO. La entrada como root sigue abierta, con llave, hasta que compruebes que $user entra:
   1. No cierres esta ventana. Abre OTRA y entra con:  ssh $user@app.example.com   (tu dominio o tu servidor)
   2. En esa otra ventana, ejecuta:  sudo bash /srv/opencovers/scripts/server-setup.sh
-     (si cambiaste el usuario, la hora o la zona con -u, -r o -z, repítelos)
 TXT
   exit 0
 fi
+# A failed check prints its own summary.
+trap - ERR
 check
