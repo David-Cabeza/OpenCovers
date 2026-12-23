@@ -27,7 +27,6 @@ The owner decides these.
 - **Night hours.** A test that depends on the venue's current day can pass all day and fail between 00:00 and 05:00 Europe/Madrid. No CI job runs the suite at those hours. Fix the clock in the test (`vi.useFakeTimers`) or use `nightOf`.
 - **Test types.** `pnpm typecheck` skips the tests of `apps/api` and `apps/widget`. Including them on 2026-12-22 gave 17 errors in the widget and about 1,500 in the API, most of them untyped `res.json()`.
 - **Web test timeouts.** `apps/web` keeps Vitest's 5 second default, and typing-heavy tests have timed out on a loaded machine.
-- **Retention concurrency.** No test makes two retention runs collide on event pruning (`lib/retention.ts`).
 - **Real devices.** Touch gestures on the Service screen and table dragging in the floor editor were tried with simulated events only. The demo's "Reset my demo" button was not tried on a phone or with a screen reader.
 - **Email placement.** Demo email has landed in the Outlook junk folder. The cause is not established. Check it before mail goes to real guests.
 

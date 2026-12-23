@@ -23,8 +23,26 @@ export async function installParkTrigger() {
   `));
 }
 
+/** The same hold for a delete: a prune that removed a PARK event waits before it commits. */
+export async function installPruneParkTrigger() {
+  await db.execute(sql.raw(`
+    create or replace function test_prune_park() returns trigger language plpgsql as $$
+    begin
+      if old.actor = '${PARK}' then perform pg_advisory_xact_lock(${PARK_KEY}); end if;
+      return old;
+    end $$;
+    drop trigger if exists test_prune_park on events;
+    create trigger test_prune_park after delete on events for each row execute function test_prune_park();
+  `));
+}
+
 export async function dropParkTrigger() {
-  await db.execute(sql.raw(`drop trigger if exists test_event_park on events; drop function if exists test_event_park();`));
+  await db.execute(
+    sql.raw(`
+      drop trigger if exists test_event_park on events; drop function if exists test_event_park();
+      drop trigger if exists test_prune_park on events; drop function if exists test_prune_park();
+    `),
+  );
 }
 
 /** Holds the park lock on its own session until `release`. */
@@ -52,6 +70,13 @@ async function count(query: string): Promise<number> {
 /** Sessions waiting on the park lock: writers held after their event insert. */
 export const parked = () =>
   count(`select count(*) as n from pg_locks where ${HERE} and locktype = 'advisory' and not granted and classid = 0 and objid = ${PARK_KEY}`);
+
+/** Sessions waiting on a lock that a parked session holds. */
+export const waitingOnParked = () =>
+  count(
+    `select count(*) as n from pg_stat_activity w join pg_stat_activity p on p.pid = any(pg_blocking_pids(w.pid))
+     where p.datname = current_database() and p.wait_event = 'advisory'`,
+  );
 
 /** Sessions waiting on any other advisory lock (the events lock among them). */
 export const waitingElsewhere = () =>
