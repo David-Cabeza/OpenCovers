@@ -53,6 +53,8 @@
   iframe.src = origin + "/w/" + key + (query.length ? "?" + query.join("&") : "");
   iframe.title = script.getAttribute("data-title") || "Book a table";
   iframe.setAttribute("loading", "lazy");
+  // Chromium lets a frame from another origin write the clipboard only when the page grants it: the Copy link button.
+  iframe.setAttribute("allow", "clipboard-write");
   iframe.style.display = "block";
   iframe.style.width = "100%";
   iframe.style.height = "640px";

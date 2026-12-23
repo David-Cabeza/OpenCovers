@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { selfServiceUrl, type Created, type Joined, type Failure, type PublicApi, type PublicConfig, type PublicDay } from "./api";
+import { copyField } from "./clipboard";
 import { DayStrip } from "./DayStrip";
 import { addDays, formatDate, isoWeekday, todayLocal } from "./dates";
 import { explain, type Explanation } from "./errors";
@@ -701,6 +702,7 @@ function Confirmation(props: { t: Translate; locale: string; created: Created; n
   const { t, locale, created, night } = props;
   const { reservation, selfServiceToken } = created;
   const [copied, setCopied] = useState(false);
+  const linkField = useRef<HTMLInputElement>(null);
   const ids = useId();
   const link = selfServiceToken ? selfServiceUrl(window.location.origin, selfServiceToken, locale) : null;
   const party = reservation.partySize === 1 ? t("field.partyOptionOne") : t("field.partyOption", { n: reservation.partySize });
@@ -725,6 +727,7 @@ function Confirmation(props: { t: Translate; locale: string; created: Created; n
             {t("done.linkBody")}
           </p>
           <input
+            ref={linkField}
             id={`${ids}-link`}
             readOnly
             value={link}
@@ -736,9 +739,7 @@ function Confirmation(props: { t: Translate; locale: string; created: Created; n
             <button
               type="button"
               className={secondaryButton}
-              onClick={() => {
-                void navigator.clipboard?.writeText(link).then(() => setCopied(true));
-              }}
+              onClick={() => void copyField(linkField.current!).then(setCopied)}
             >
               {t("action.copy")}
             </button>

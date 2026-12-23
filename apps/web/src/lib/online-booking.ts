@@ -452,7 +452,7 @@ export function parseForm(
 
 export function embedSnippet(origin: string, key: string, followDark = false): string {
   const base = origin.trim().replace(/\/+$/, "");
-  return `<iframe src="${base}/w/${key}${followDark ? "?scheme=auto" : ""}" title="Book a table" width="100%" height="640" style="border:0" loading="lazy"></iframe>`; // i18n-ok
+  return `<iframe src="${base}/w/${key}${followDark ? "?scheme=auto" : ""}" title="Book a table" width="100%" height="640" style="border:0" loading="lazy" allow="clipboard-write"></iframe>`; // i18n-ok
 }
 
 /** The widget address as an origin without a trailing slash, or null when it is not one (http or https, no path). */

@@ -1,0 +1,103 @@
+name: widget-browsers
+
+# The guest widget in Chromium, Firefox and WebKit against a real API and a real PostgreSQL (docs/widget-browsers.md).
+# It is not part of the required `test` check. It runs when the widget or the code that serves it changes, and each
+# night for every change outside these paths. A failed night opens or updates ONE issue.
+on:
+  pull_request:
+    paths:
+      - "apps/widget/**"
+      - "apps/api/src/app.ts"
+      - "apps/api/src/lib/widget-page.ts"
+      - "apps/api/src/lib/public-*.ts"
+      - "apps/api/src/lib/self-service.ts"
+      - "apps/api/src/lib/link-resend.ts"
+      - "apps/api/src/lib/online-booking.ts"
+      - "scripts/ci-postgres.sh"
+      - ".github/workflows/widget-browsers.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/widget/**"
+      - "apps/api/src/app.ts"
+      - "apps/api/src/lib/widget-page.ts"
+      - "apps/api/src/lib/public-*.ts"
+      - "apps/api/src/lib/self-service.ts"
+      - "apps/api/src/lib/link-resend.ts"
+      - "apps/api/src/lib/online-booking.ts"
+      - "scripts/ci-postgres.sh"
+      - ".github/workflows/widget-browsers.yml"
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the runs it replaces. Every other event gets a group of its own: a shared
+# group on main would cancel the run that is waiting, even with cancel-in-progress off.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/opencovers_e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      # The runner's own PostgreSQL 16: pulling a database image from a public registry fails when its quota runs out.
+      - run: scripts/ci-postgres.sh opencovers_e2e
+      - run: pnpm install --filter @opencovers/widget... --filter @opencovers/api...
+      - run: pnpm --filter @opencovers/widget exec playwright install --with-deps chromium firefox webkit
+      # Its own limit: a step that times out fails the job, so the night is reported.
+      - run: pnpm --filter @opencovers/widget test:browsers
+        timeout-minutes: 12
+      - name: Keep the report and the screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: widget-browsers-report
+          path: |
+            apps/widget/playwright-report
+            apps/widget/test-results
+          retention-days: 14
+
+  report:
+    needs: browsers
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          cat > body.md <<EOF
+          Night of $(date -u +%F): the guest widget's browser suite failed.
+
+          - Run: $RUN_URL
+          - Screenshots, traces and the HTML report: the run's \`widget-browsers-report\` artifact.
+          - Run it locally: \`docs/widget-browsers.md\`.
+          EOF
+          gh label create nightly-widget-browsers --color d93f0b --description "Failed nightly widget browser run" 2>/dev/null || true
+          prefix="Nightly widget browsers: failing run"
+          existing=$(gh issue list --state open --label nightly-widget-browsers --limit 50 --json number,title --jq "[.[] | select(.title | startswith(\"$prefix\"))][0].number // empty")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+            echo "updated issue #$existing"
+          else
+            gh issue create --title "$prefix" --label nightly-widget-browsers --body-file body.md
+          fi
