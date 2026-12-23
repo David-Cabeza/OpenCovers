@@ -10,6 +10,8 @@ const pool = new Pool({
     "postgres://postgres:postgres@localhost:5432/opencovers",
   // A request that cannot get a connection fails after the timeout instead of waiting forever (ADR-0022 audit F1).
   ...poolSettings(),
+  // An idle connection does not keep the process alive, so a stop can tell when the work has ended (lib/shutdown.ts).
+  allowExitOnIdle: true,
 });
 // An `error` event with no listener ends the process. The pool listens only while a connection waits in it, and
 // PostgreSQL also ends one that is checked out: a transaction idle past its limit (ADR-0056).

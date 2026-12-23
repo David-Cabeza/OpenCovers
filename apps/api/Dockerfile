@@ -38,8 +38,11 @@ RUN groupadd --system --gid 10001 opencovers \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin opencovers \
  && chmod -R a+rX /app/apps
 WORKDIR /app/apps/api
-ENV NODE_ENV=production HOME=/tmp
+# Before every `pnpm run`, pnpm installs again when a package.json is newer than the install. A layer from Docker's
+# cache is older than a fresh checkout, the install cannot write to the read-only image, and the API never starts.
+ENV NODE_ENV=production HOME=/tmp pnpm_config_verify_deps_before_run=false
 USER 10001:10001
 EXPOSE 3000
 
-CMD ["sh", "-c", "pnpm db:migrate && pnpm start"]
+# `exec` makes the API process 1, so the signal `docker stop` sends reaches it (ADR-0057). Behind `sh` and `pnpm` it never did.
+CMD ["sh", "-c", "pnpm db:migrate && exec node --env-file-if-exists=../../.env --import tsx src/index.ts"]

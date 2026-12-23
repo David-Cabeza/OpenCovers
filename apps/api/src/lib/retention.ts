@@ -84,15 +84,18 @@ export interface RetentionResult {
 /**
  * One pass of retention over the instance. Each step of each venue runs in its own transactions and a step that throws
  * is logged and counted, not raised: one venue whose step always fails must not keep the venues scanned after it, or
- * its own other steps, past their retention period. A failed step is met again on the next run.
+ * its own other steps, past their retention period. A failed step is met again on the next run. Once `stopping` is
+ * aborted the batch in flight finishes and nothing else starts.
  */
 export async function runRetention(
   db: Db,
   now = new Date(),
   batch: RetentionBatch = RETENTION_BATCH,
+  stopping?: AbortSignal,
 ): Promise<RetentionResult> {
   const failures: RetentionFailure[] = [];
   const attempt = async (venueId: string | null, step: string, run: () => Promise<unknown>) => {
+    if (stopping?.aborted) return;
     try {
       await run();
     } catch (err) {
@@ -112,20 +115,20 @@ export async function runRetention(
     await attempt(venue.id, "events", () =>
       db.transaction(async (tx) => pruneEvents(tx, venue.id, await lockedCutoff(tx, venue.id, now, "no key update"))),
     );
-    await attempt(venue.id, "guests", () => inBatches(batch, (limit) => expireGuests(db, venue.id, now, limit)));
+    await attempt(venue.id, "guests", () => inBatches(batch, stopping, (limit) => expireGuests(db, venue.id, now, limit)));
     await attempt(venue.id, "unlinked reservations", () =>
-      inBatches(batch, (limit) => expireUnlinkedReservations(db, venue.id, now, limit)),
+      inBatches(batch, stopping, (limit) => expireUnlinkedReservations(db, venue.id, now, limit)),
     );
-    await attempt(venue.id, "waitlist", () => inBatches(batch, (limit) => expireWaitlist(db, venue.id, now, limit)));
+    await attempt(venue.id, "waitlist", () => inBatches(batch, stopping, (limit) => expireWaitlist(db, venue.id, now, limit)));
     await attempt(venue.id, "public waitlist", () => {
       const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
-      return inBatches(batch, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
+      return inBatches(batch, stopping, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
     });
     await attempt(venue.id, "membership audit", () =>
-      inBatches(batch, (limit) => expireMembershipAudit(db, venue.id, now, limit)),
+      inBatches(batch, stopping, (limit) => expireMembershipAudit(db, venue.id, now, limit)),
     );
-    await attempt(venue.id, "blocklist", () => inBatches(batch, (limit) => expireBlocklist(db, venue.id, now, limit)));
-    await attempt(venue.id, "blocked data", () => inBatches(batch, (limit) => destroyBlocked(db, venue.id, now, limit)));
+    await attempt(venue.id, "blocklist", () => inBatches(batch, stopping, (limit) => expireBlocklist(db, venue.id, now, limit)));
+    await attempt(venue.id, "blocked data", () => inBatches(batch, stopping, (limit) => destroyBlocked(db, venue.id, now, limit)));
   }
   return { venues: all.length, failures };
 }
@@ -153,8 +156,12 @@ async function lockedCutoff(
   return new Date(now.getTime() - Math.max(venue.retentionDays, atLeastDays) * DAY_MS);
 }
 
-async function inBatches(batch: RetentionBatch, step: (limit: number) => Promise<number>): Promise<void> {
-  for (let i = 0; i < batch.perRun; i++) {
+async function inBatches(
+  batch: RetentionBatch,
+  stopping: AbortSignal | undefined,
+  step: (limit: number) => Promise<number>,
+): Promise<void> {
+  for (let i = 0; i < batch.perRun && !stopping?.aborted; i++) {
     if ((await step(batch.size)) < batch.size) return;
   }
 }
