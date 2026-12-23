@@ -308,11 +308,12 @@ It writes one JSON document to standard output, the same one the route answers, 
 
 ## Updates
 
-On an instance that serves real guests, update with `scripts/update.sh` to a release tag, not with `git pull`. It refuses a dirty tree, runs `scripts/backup.sh` first and stops if there is no valid backup, checks out the tag, rebuilds, and waits for `/health`. See [Updating a pinned instance](deploy.md#updating-a-pinned-instance) for the rollback, which restores the backup into a new database when a migration was applied. The manual way, for a machine that has no backup setup yet:
+On an instance that serves real guests, update with `scripts/update.sh` to a release tag, not with `git pull`. It refuses a dirty tree, runs `scripts/backup.sh` first and stops if there is no valid backup, checks out the tag, rebuilds, and waits for `/health/ready`. See [Updating a pinned instance](deploy.md#updating-a-pinned-instance) for the rollback, which restores the backup into a new database when a migration was applied. The manual way, for a machine that has no backup setup yet:
 
 ```sh
 git pull
 oc exec -T db pg_dump -U opencovers -Fc opencovers > "pre-update-$(date +%F).dump"
+oc up -d --build api   # first, so Caddy is not stopped while it holds requests (ADR-0057)
 oc up -d --build
 oc logs api --tail 50
 ```
@@ -392,7 +393,7 @@ Close these before you serve real guests, or accept the risk knowingly.
 
    Better Auth's own limiter is replaced. Measured on 1.7.18, it was on only with `NODE_ENV=production` (so in the compose stack, not in `pnpm dev`), allowed 3 sign-ins or sign-ups per 10 seconds per address, kept its state in memory, covered only `/api/auth`, and answered `429` with `X-Retry-After` and no error code. Add a CDN, a firewall or a Caddy rate-limit module for the rest.
 3. **Backups are a script you schedule.** `scripts/backup.sh`, `scripts/restore.sh` and `scripts/drill.sh` do the work, but nothing installs the timers for you, nothing alerts when a run fails, and the stack does not drill a restore by itself. See [Backups](#backups).
-4. **Single instance.** Compose runs one API process. There is no high availability. Compose runs a health check on `api` (`GET /health` on port 3000) and on `web` (the Caddy admin endpoint at `127.0.0.1:2019`), and `docker compose ps` shows the result. `restart: unless-stopped` restarts a container that exits, but nothing restarts or alerts on `unhealthy`, and the stack ships no uptime check. Caddy routes `GET /health` to the API, so you can monitor `https://your-domain/health` from outside. Point a monitor at `https://your-domain/health/retention` too: it answers `503` when the hourly retention job, which removes data past its retention period, had a failed step or has stopped finishing. Compose's health check does not read it, so without a monitor only the API's log says so. See [Monitoring](deploy.md#monitoring).
+4. **Single instance.** Compose runs one API process. There is no high availability. Compose runs a health check on `api` (`GET /health` on port 3000) and on `web` (the Caddy admin endpoint at `127.0.0.1:2019`), and `docker compose ps` shows the result. `restart: unless-stopped` restarts a container that exits, but nothing restarts or alerts on `unhealthy`, and the stack ships no uptime check. Point an outside monitor at `https://your-domain/health/ready`: it answers `503` when the database does not answer or the migrations are not applied, which `/health` and Compose's health check do not see. Point one at `https://your-domain/health/retention` too: it answers `503` when the hourly retention job, which removes data past its retention period, had a failed step or has stopped finishing. Compose's health check does not read either, so without a monitor only the API's log says so. See [Monitoring](deploy.md#monitoring).
 5. **The audit log is narrow, and old credentials have no known creator.** Guest merges, invitations (created, revoked, redeemed), member removals, role changes and creator transfers keep an audit trail. Sign-ins, key creation and revocation, webhook changes and config changes do not. The membership log holds ids and a role, not the counts of what a removal revoked, and anyone with SQL access can edit it. Two limits on removal, from [ADR-0011](adr/0011-member-removal-revocation.md):
    - API keys and webhook endpoints created before that change, keys made with an `admin` key, and webhooks made with a key have no recorded creator. Removing a person does not reach them. After a leaver, review the key list and the webhook list.
    - A removed person keeps their sessions when they still belong to another venue. Sessions belong to the account, so they cannot be revoked per venue. Their access to the venue they left ends at once, because it is checked on every request.
@@ -407,7 +408,7 @@ Close these before you serve real guests, or accept the risk knowingly.
 - [ ] `curl -I https://your-widget-domain/` answers `404`, and `curl -I https://your-domain/w/BOOKING_KEY` on the staff host answers `404`.
 - [ ] `SITE_ADDRESS` and `PUBLIC_URL` use your real domain, and `https://` loads with a valid certificate.
 - [ ] `oc ps` shows only `web` with published ports, and all three services report `healthy`.
-- [ ] `curl -I https://your-domain/` shows the headers listed under Security headers, and `curl https://your-domain/health` returns `{"ok":true,"service":"opencovers"}`.
+- [ ] `curl -I https://your-domain/` shows the headers listed under Security headers, and `curl https://your-domain/health/ready` returns `{"ok":true}`.
 - [ ] `oc exec api printenv TRUST_PROXY` prints `true`, and 31 wrong sign-ins from one machine to `/api/auth/sign-in/email` end in `429` with a `Retry-After` header. Wait 15 minutes before you sign in yourself.
 - [ ] `SIGNUP` is `first-user` or `closed` (check `oc exec api printenv SIGNUP`), you registered your own account before publishing the address, you know how you will add staff, and you know which account is the owner who can create venues.
 - [ ] A backup ran, the dump left the machine encrypted, dumps older than 30 days are deleted, and `scripts/drill.sh` passed on a spare machine.

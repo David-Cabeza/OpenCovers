@@ -1,0 +1,57 @@
+# ADR-0057: A readiness check, and a shutdown that finishes the work in flight
+
+- Status: Proposed
+- Date: 2026-12-23
+- Deciders: David Cabeza
+
+## Context
+
+The Saturday Gate asks for both. `/health` answered the same whatever the database did, so an update or a monitor could not tell that the API was unable to serve.
+
+The API had no handler for a stop signal. In the image it also never received one: the start command ran under `sh` and `pnpm`, and `sh` as process 1 ignores `SIGTERM`. Docker waited 10 seconds and killed the process. A booking could be saved and never answered, and a mail or a webhook in flight was cut. Meanwhile the API kept taking bookings it was about to lose.
+
+## Decision
+
+### Two questions, two routes
+
+`/health` stays as it is: the process is up. The compose health check keeps asking it, so a database that is down does not turn the API unhealthy. Restarting the API would not bring a database back.
+
+`GET /health/ready` says whether the API can serve: the database answers within 2 seconds and holds the newest migration this build ships. It answers `200` `{"ok":true}` or `503` `{"ok":false}` and nothing else, since anyone can read it. The answer is reused for 2 seconds and only one probe runs at a time, so calling it often costs the database one query every 2 seconds at most. A probe the database does not answer closes its connection.
+
+`scripts/update.sh`, the demo deploy and the uptime workflow ask `/health/ready`.
+
+### Stopping
+
+The API process is process 1 of its container (`exec`), so `docker stop` reaches it. On `SIGTERM` or `SIGINT` it:
+
+1. stops listening and closes idle connections;
+2. stops the hourly retention job and the webhook passes. A retention batch or a webhook delivery already started finishes;
+3. lets every request and mail in flight end, then closes the database pool and exits 0;
+4. exits 1 after 20 seconds if something has not ended. The compose files give the container 30 seconds.
+
+It does not keep a list of the work. The pool no longer holds the process open while idle, so Node exits its event loop when the last query, socket and timer of the work are gone. A mail or job added later is covered without registering it.
+
+A booking is one transaction. It is committed or it is not, and the request that made it is answered before the process leaves. The exception is a request still running after 20 seconds: it gets no answer, and a `COMMIT` it had already sent stands. Its idempotency key replays the answer. A killed process or a lost machine has the same window.
+
+### The proxy while the API restarts
+
+The compose files have Caddy hold a request it cannot connect, and try again, for up to 30 seconds (`lb_try_duration`). Only a request that never reached the API is sent again, so no write is repeated. Caddy also stops reusing connections to the API (`keepalive off`): a write sent on a connection the API is closing answers `502` and is not tried again.
+
+An update restarts the API first and Caddy after it. `docker compose up` for the whole stack stops the old API, then recreates Caddy before it starts the new API. Caddy waits for the requests it holds, which wait for an API not yet started, until Docker kills it 10 seconds later. We measured that: the held requests were cut and the restart took 10 seconds longer. `scripts/update.sh` and the demo deploy run `up -d --build api` and then `up -d --build`.
+
+## Consequences
+
+- A guest or a host waits some seconds while the API restarts instead of getting an error. A release that rebuilds the `web` image still refuses new connections for the moment Caddy restarts, about 2 seconds.
+- `docker compose up -d --build` by hand, on an instance taking bookings, needs the two steps.
+- While the API is down for good, a request now takes 30 seconds to fail instead of failing at once.
+- Each request from Caddy to the API opens its own connection, on the stack's private network.
+- A timer or a socket that lives as long as the process must be stopped at shutdown, or the process stays until the 20 seconds run out.
+- A stop during the migration at startup still waits for Docker to kill the container. The migration is one transaction.
+- A Caddyfile used outside the compose files does not retry unless `API_UPSTREAM` carries the same options.
+
+## Alternatives considered
+
+- Making `/health` check the database. The compose health check, the monitors and the `cleanup` service read it, and each would report the API down for a fault that is not its own.
+- Counting requests and background jobs and awaiting the list. Every new fire-and-forget call would have to register, and a forgotten one would be cut with no test noticing.
+- `init: true` in the compose files. `tini` would pass the signal to `sh`, which still would not pass it on.
+- A second API container and a rolling update. It removes the wait too, and it is its own objective in the roadmap.
