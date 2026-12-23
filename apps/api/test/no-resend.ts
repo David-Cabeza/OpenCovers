@@ -4,6 +4,11 @@ export function drainBlockedSends(): string[] {
   return blocked.splice(0);
 }
 
+/** Adds the sends blocked in another process (test/harness/setup.ts). */
+export function reportBlockedSends(urls: string[]): void {
+  blocked.push(...urls);
+}
+
 export function blockResend(): void {
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init) => {

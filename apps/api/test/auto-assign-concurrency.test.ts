@@ -52,16 +52,6 @@ async function outcome(res: Response): Promise<Outcome> {
   return { status: res.status, code: body.code };
 }
 
-function staffBook(v: Venue, n: number) {
-  return app
-    .request(`/v1/venues/${v.id}/reservations`, {
-      method: "POST",
-      headers: { apikey: v.admin, "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({ date: DATE, time: "20:00", partySize: 2, guest: { name: `Guest ${n}` } }),
-    })
-    .then(outcome);
-}
-
 let contacts = 0;
 function publicBook(v: Venue) {
   const challenge = issueChallenge(config, v.bookingKey, Date.now() - 10_000);
@@ -81,16 +71,12 @@ function publicBook(v: Venue) {
     .then(outcome);
 }
 
-const channels = [
-  { name: "staff route", full: "no_suitable_table", book: (v: Venue, n: number) => staffBook(v, n) },
-  { name: "public channel", full: "slot_taken", book: (v: Venue) => publicBook(v) },
-];
-
-describe.each(channels)("concurrent auto-assign on the $name", ({ book, full }) => {
+// The same races on the staff route are in test/contract/double-booking-races.test.ts.
+describe("concurrent auto-assign on the public channel", () => {
   it("books every request when there are as many free tables as requests", async () => {
     for (let round = 0; round < ROUNDS; round++) {
       const v = await makeVenue(4);
-      const results = await Promise.all([0, 1, 2, 3].map((n) => book(v, n)));
+      const results = await Promise.all([0, 1, 2, 3].map(() => publicBook(v)));
       expect(results.filter((r) => r.code === "slot_taken")).toEqual([]);
       expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
       const held = await db.select().from(tableAllocations).where(eq(tableAllocations.venueId, v.id));
@@ -101,9 +87,9 @@ describe.each(channels)("concurrent auto-assign on the $name", ({ book, full }) 
   it("books exactly the free tables and refuses the rest once the tables are gone", async () => {
     for (let round = 0; round < ROUNDS; round++) {
       const v = await makeVenue(2);
-      const results = await Promise.all([0, 1, 2, 3].map((n) => book(v, n)));
+      const results = await Promise.all([0, 1, 2, 3].map(() => publicBook(v)));
       expect(results.filter((r) => r.status === 200)).toHaveLength(2);
-      expect(results.filter((r) => r.status !== 200).map((r) => r.code)).toEqual([full, full]);
+      expect(results.filter((r) => r.status !== 200).map((r) => r.code)).toEqual(["slot_taken", "slot_taken"]);
       const held = await db.select().from(tableAllocations).where(eq(tableAllocations.venueId, v.id));
       expect(new Set(held.map((a) => a.tableId)).size).toBe(2);
       expect(await db.select().from(reservations).where(eq(reservations.venueId, v.id))).toHaveLength(2);
@@ -114,7 +100,7 @@ describe.each(channels)("concurrent auto-assign on the $name", ({ book, full }) 
 describe("the exclusion constraint stays the final arbiter", () => {
   it("rejects an overlapping allocation written around the planner", async () => {
     const v = await makeVenue(1);
-    expect((await staffBook(v, 0)).status).toBe(200);
+    expect((await publicBook(v)).status).toBe(200);
     const [held] = await db.select().from(tableAllocations).where(eq(tableAllocations.venueId, v.id));
     const [other] = await db.select().from(reservations).where(eq(reservations.venueId, v.id));
     await expect(

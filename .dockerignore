@@ -5,3 +5,5 @@
 .env.*
 !.env.example
 !.env.*.example
+# The API tests, and with them what a test loads into a server to move its clock (ADR-0054).
+apps/api/test
