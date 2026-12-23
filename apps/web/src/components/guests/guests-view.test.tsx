@@ -323,6 +323,26 @@ describe("the keyboard", () => {
     expect(jon).toHaveFocus();
   });
 
+  it("keeps the focus on the back button while the record arrives", async () => {
+    const user = userEvent.setup();
+    const server = guestServer();
+    let arrive = () => {};
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === `${GUESTS}/g3`) await new Promise<void>((resolve) => (arrive = resolve));
+      return real(input, init);
+    });
+    open();
+    await user.click(await row(/Jon Sanz/));
+    const back = within(record()).getByRole("button", { name: "Back to the list" });
+    back.focus();
+
+    await act(async () => arrive());
+
+    await within(record()).findByRole("heading", { name: server.guest("g3").name });
+    expect(back).toHaveFocus();
+  });
+
   it("goes to the search box when the row is no longer in the list", async () => {
     const user = userEvent.setup();
     const server = guestServer();

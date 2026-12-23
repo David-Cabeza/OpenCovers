@@ -46,118 +46,114 @@ export function GuestRecord({
   const bookings = useGuestBookings(venueId, guestId, ids.slice(0, shown));
   const gone = recordGone || bookings.some((b) => isApiError(b.error, "guest_not_found"));
 
-  const back = (
-    <Button data-slot="guest-back" type="button" variant="ghost" size="sm" className="-ml-2 scroll-mt-20 lg:hidden" onClick={onBack}>
-      <ArrowLeftIcon aria-hidden="true" /> {t("guests.record.back")}
-    </Button>
-  );
-
-  if (gone) {
-    return (
-      <div className="space-y-4">
-        {back}
+  function content() {
+    if (gone) {
+      return (
         <div role="alert">
           <EmptyState icon={UserRoundXIcon} title={t("errors.api.guest_not_found")} description={t("guests.record.goneHint")} />
         </div>
-      </div>
-    );
-  }
-  if (!record.data) {
-    return (
-      <div className="space-y-4">
-        {back}
-        {record.isError ? (
-          <LoadError
-            title={t("guests.record.loadFailed")}
-            error={record.error}
-            retrying={record.isRefetching}
-            onRetry={() => void record.refetch()}
-          />
-        ) : (
-          <Loading className="space-y-3">
-            <Skeleton className="h-8 w-56" />
-            <Skeleton className="h-40 w-full" />
-          </Loading>
-        )}
-      </div>
-    );
-  }
+      );
+    }
+    if (!record.data) {
+      return record.isError ? (
+        <LoadError
+          title={t("guests.record.loadFailed")}
+          error={record.error}
+          retrying={record.isRefetching}
+          onRetry={() => void record.refetch()}
+        />
+      ) : (
+        <Loading className="space-y-3">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-40 w-full" />
+        </Loading>
+      );
+    }
 
-  const guest = record.data;
-  const close = () => onDialog({ kind: "none" });
-  const day = (at: string) => mediumDate(isoDateIn(timeZone, new Date(at)));
-  const facts = [
-    [t("guests.record.bookings"), String(guest.visitCount)],
-    [t("guests.record.firstBooking"), guest.firstVisitAt ? day(guest.firstVisitAt) : "—"],
-    [t("guests.record.lastActivity"), day(guest.lastVisitAt)],
-  ];
+    const guest = record.data;
+    const close = () => onDialog({ kind: "none" });
+    const day = (at: string) => mediumDate(isoDateIn(timeZone, new Date(at)));
+    const facts = [
+      [t("guests.record.bookings"), String(guest.visitCount)],
+      [t("guests.record.firstBooking"), guest.firstVisitAt ? day(guest.firstVisitAt) : "—"],
+      [t("guests.record.lastActivity"), day(guest.lastVisitAt)],
+    ];
+
+    return (
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <div>
+            <h2 className="font-display text-2xl break-words">{guestName(guest)}</h2>
+            <GuestContact guest={guest} />
+          </div>
+          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {admin && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 whitespace-normal"
+              onClick={() => onDialog({ kind: "merge" })}
+            >
+              <MergeIcon aria-hidden="true" /> {t("guests.merge.open")}
+            </Button>
+          )}
+        </div>
+
+        {guest.mergedGuests.length > 0 && (
+          <section className="space-y-3">
+            <div>
+              <h3 className="font-semibold">{t("guests.merged.title")}</h3>
+              <p className="text-sm text-muted-foreground">{t("guests.merged.description")}</p>
+            </div>
+            <ul className="space-y-2">
+              {guest.mergedGuests.map((merged) => (
+                <li key={merged.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <span className="block font-medium break-words">{guestName(merged)}</span>
+                    <GuestContact guest={merged} className="text-muted-foreground" />
+                  </div>
+                  {admin && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={t("guests.merged.undoOf", { record: merged.email ?? merged.phone ?? guestName(merged) })}
+                      onClick={() => onDialog({ kind: "unmerge", mergedId: merged.id })}
+                    >
+                      {t("guests.merged.undo")}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <GuestHistory ids={ids} bookings={bookings} onShowMore={() => setShown((n) => n + HISTORY_PAGE)} />
+        {admin && dialog.kind === "merge" && (
+          <MergeDialog venueId={venueId} target={guest} timeZone={timeZone} onClose={close} />
+        )}
+        {admin && dialog.kind === "unmerge" && (
+          <UnmergeDialog venueId={venueId} guest={guest} mergedId={dialog.mergedId} onClose={close} onFocusRecord={onFocusRecord} />
+        )}
+        <StaleNotice message={stale} />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        {back}
-        <div>
-          <h2 className="font-display text-2xl break-words">{guestName(guest)}</h2>
-          <GuestContact guest={guest} />
-        </div>
-        <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="font-medium">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {admin && (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto min-h-11 whitespace-normal"
-            onClick={() => onDialog({ kind: "merge" })}
-          >
-            <MergeIcon aria-hidden="true" /> {t("guests.merge.open")}
-          </Button>
-        )}
-      </div>
-
-      {guest.mergedGuests.length > 0 && (
-        <section className="space-y-3">
-          <div>
-            <h3 className="font-semibold">{t("guests.merged.title")}</h3>
-            <p className="text-sm text-muted-foreground">{t("guests.merged.description")}</p>
-          </div>
-          <ul className="space-y-2">
-            {guest.mergedGuests.map((merged) => (
-              <li key={merged.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <span className="block font-medium break-words">{guestName(merged)}</span>
-                  <GuestContact guest={merged} className="text-muted-foreground" />
-                </div>
-                {admin && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={t("guests.merged.undoOf", { record: merged.email ?? merged.phone ?? guestName(merged) })}
-                    onClick={() => onDialog({ kind: "unmerge", mergedId: merged.id })}
-                  >
-                    {t("guests.merged.undo")}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <GuestHistory ids={ids} bookings={bookings} onShowMore={() => setShown((n) => n + HISTORY_PAGE)} />
-      {admin && dialog.kind === "merge" && (
-        <MergeDialog venueId={venueId} target={guest} timeZone={timeZone} onClose={close} />
-      )}
-      {admin && dialog.kind === "unmerge" && (
-        <UnmergeDialog venueId={venueId} guest={guest} mergedId={dialog.mergedId} onClose={close} onFocusRecord={onFocusRecord} />
-      )}
-      <StaleNotice message={stale} />
+    <div className="space-y-3">
+      <Button data-slot="guest-back" type="button" variant="ghost" size="sm" className="-ml-2 scroll-mt-20 lg:hidden" onClick={onBack}>
+        <ArrowLeftIcon aria-hidden="true" /> {t("guests.record.back")}
+      </Button>
+      {content()}
     </div>
   );
 }
