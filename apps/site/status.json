@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-23",
   "areas": [
     {
       "id": "bookings",
@@ -50,15 +50,15 @@
       "id": "guests",
       "es": {
         "area": "Clientes",
-        "works": "Una ficha por local emparejada por email o teléfono, fusión y lista de bloqueados, por API.",
+        "works": "Una ficha por local emparejada por email o teléfono. En la app de sala se buscan clientes, se ve su historial de reservas y un administrador fusiona duplicados y lo deshace. La lista de bloqueados, por API.",
         "preview": "",
-        "missing": "Pantalla en la app de sala."
+        "missing": "Pantalla de la lista de bloqueados."
       },
       "en": {
         "area": "Guests",
-        "works": "One record per venue, matched by email or phone, merge and a block list, through the API.",
+        "works": "One record per venue, matched by email or phone. The staff app searches guests, shows their booking history, and lets an admin merge duplicates and undo it. The block list is used through the API.",
         "preview": "",
-        "missing": "A screen in the staff app."
+        "missing": "A screen for the block list."
       }
     },
     {

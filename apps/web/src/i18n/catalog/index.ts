@@ -9,6 +9,7 @@ import dietary from "./dietary";
 import elements from "./elements";
 import errors from "./errors";
 import floor from "./floor";
+import guests from "./guests";
 import layout from "./layout";
 import onlinebooking from "./onlinebooking";
 import pacing from "./pacing";
@@ -34,6 +35,7 @@ export const AREAS = {
   elements,
   errors,
   floor,
+  guests,
   layout,
   onlinebooking,
   pacing,
@@ -58,6 +60,7 @@ const en = {
   ...elements.en,
   ...errors.en,
   ...floor.en,
+  ...guests.en,
   ...layout.en,
   ...onlinebooking.en,
   ...pacing.en,
@@ -84,6 +87,7 @@ const es: Record<MessageKey, Message> = {
   ...elements.es,
   ...errors.es,
   ...floor.es,
+  ...guests.es,
   ...layout.es,
   ...onlinebooking.es,
   ...pacing.es,

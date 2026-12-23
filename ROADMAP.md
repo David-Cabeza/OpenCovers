@@ -83,7 +83,7 @@ No tasks beyond the commitment itself. It needs C1 and the rules from the owner.
 - **The guest is informed.** Done when the widget shows who the controller is, how to reach them and their privacy notice. The widget shows them before the guest sends a booking or joins the waitlist, the contact and the link when the venue has them ([ADR-0036](docs/adr/0036-the-guest-is-told-who-the-controller-is.md)). The link in the confirmation email (ADR-0017 stage 8) is undecided and the consent question (stage 11) is not being built, so C43, C44, C50, C51, C55 and C70 stay partial. Blocked on: nothing.
 - **A trust page.** The guest data model, retention, erasure, processors, known gaps and the legal status of each text, each with a link to its test or its date. Blocked on: nothing.
 - **Move a booking to another date.** Done when staff and integrators change a booking's date and time without cancelling it, and C83 to C92 pass. The API moves a booking, checks a move before it is sent and keeps its history, and C83 to C92 pass ([ADR-0028](docs/adr/0028-move-a-reservation.md)). The staff app moves a booking from its agenda. Left: the MCP tools. Blocked on: nothing.
-- **A guest screen in the staff app** (#374). Blocked on: nothing.
+- **A guest screen in the staff app** (#374). Staff search guests by name, email or phone and open a record with its booking history, and an admin merges two records of one person and undoes it. Blocked on: nothing.
 - **A printable service sheet and a pre-shift check.** Blocked on: nothing.
 - **The pilot agreement, the rehearsal, and First Service** (C5). Blocked on: a venue.
 - **A CSV importer**, built from the pilot's real file. Blocked on: a venue.

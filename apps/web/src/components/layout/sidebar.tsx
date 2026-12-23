@@ -1,4 +1,5 @@
 import {
+  BookUserIcon,
   CalendarClockIcon,
   CalendarDaysIcon,
   PanelLeftCloseIcon,
@@ -25,6 +26,7 @@ export type ViewId =
   | "floor"
   | "availability"
   | "waitlist"
+  | "guests"
   | "preshift"
   | "pacing"
   | "setup"
@@ -42,6 +44,7 @@ const NAV: {
   { id: "floor", labelKey: "layout.nav.floor", icon: LayoutGridIcon },
   { id: "availability", labelKey: "layout.nav.availability", icon: CalendarClockIcon },
   { id: "waitlist", labelKey: "layout.nav.waitlist", icon: UsersIcon },
+  { id: "guests", labelKey: "layout.nav.guests", icon: BookUserIcon },
   { id: "pacing", labelKey: "layout.nav.pacing", icon: GaugeIcon },
   { id: "setup", labelKey: "layout.nav.setup", icon: SettingsIcon },
   { id: "team", labelKey: "layout.nav.team", icon: UserCogIcon, adminOnly: true },

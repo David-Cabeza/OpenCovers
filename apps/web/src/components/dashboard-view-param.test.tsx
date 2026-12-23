@@ -14,6 +14,7 @@ vi.mock("./preshift/pre-shift-view", () => ({ PreShiftView: () => <p>PreShiftVie
 vi.mock("./floor/floor-view", () => ({ FloorView: () => <p>FloorView</p> }));
 vi.mock("./availability/availability-view", () => ({ AvailabilityView: () => <p>AvailabilityView</p> }));
 vi.mock("./waitlist/waitlist-view", () => ({ WaitlistView: () => <p>WaitlistView</p> }));
+vi.mock("./guests/guests-view", () => ({ GuestsView: () => <p>GuestsView</p> }));
 vi.mock("./pacing/pacing-view", () => ({ PacingView: () => <p>PacingView</p> }));
 vi.mock("./setup/setup-view", () => ({ SetupView: () => <p>SetupView</p> }));
 vi.mock("./team/team-view", () => ({ TeamView: () => <p>TeamView</p> }));
@@ -41,6 +42,13 @@ describe("the open screen in the address", () => {
     show("/?view=floor");
     expect(await screen.findByText("FloorView")).toBeInTheDocument();
     expect(window.location.search).toBe("?view=floor");
+  });
+
+  it("opens the guests screen after a reload for a role that only reads", async () => {
+    show("/?view=guests", "read");
+    expect(await screen.findByText("GuestsView")).toBeInTheDocument();
+    expect(window.location.search).toBe("?view=guests");
+    expect(screen.getAllByRole("button", { name: "Guests" })[0]).toHaveAttribute("aria-current", "page");
   });
 
   it("falls back to the service screen for a screen the role cannot see", async () => {

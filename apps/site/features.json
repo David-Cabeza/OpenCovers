@@ -11,8 +11,7 @@
       "seen": "5c0089b32a"
     },
     "guests": {
-      "untold": "No tiene pantalla: se usa por la API.",
-      "seen": "92a91562c3"
+      "seen": "6362bfe2af"
     },
     "waitlist": {
       "seen": "fb8d1b6456"
@@ -151,6 +150,16 @@
       "text": "Apuntas a quien espera, ves cuánto lleva y lo sientas desde la lista.",
       "alt": "La sala apunta a un grupo de tres en la lista de espera y lo sienta",
       "note": "No avisa al cliente cuando su mesa está lista."
+    },
+    {
+      "id": "guest-records",
+      "chapter": "service",
+      "area": "guests",
+      "state": "works",
+      "title": "Quién es y cuándo ha venido",
+      "text": "Busca por nombre, email o teléfono y mira sus reservas. Si alguien tiene dos fichas, un administrador las junta, y puede deshacerlo.",
+      "alt": "La sala busca a una clienta que tiene dos fichas, las fusiona y ve su historial de reservas",
+      "note": "No muestra alergias ni etiquetas. La lista de bloqueados todavía no tiene pantalla."
     },
     {
       "id": "room-editor",

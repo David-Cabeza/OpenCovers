@@ -91,6 +91,25 @@ export const scenes = [
     },
   },
   {
+    id: "guest-records",
+    async setup(p, h) {
+      await h.view("guests");
+      await p.locator("[data-guest-row]").first().waitFor();
+    },
+    async run(p, h) {
+      await h.type(p.getByRole("searchbox", { name: "Buscar clientes" }), "Lucía");
+      await p.keyboard.press("Enter");
+      await h.wait(900);
+      await h.click(p.locator("[data-guest-row]").filter({ hasText: "lucia.prado@example.com" }));
+      await h.click(p.getByRole("button", { name: "Fusionar un duplicado en este cliente" }));
+      await h.click(dialog(p).locator("[data-guest-row]").filter({ hasText: "lucia.prado.trabajo" }));
+      await h.wait(1200);
+      await h.click(dialog(p).getByRole("button", { name: "Fusionar fichas" }));
+      await dialog(p).waitFor({ state: "detached" });
+      await h.show(p.getByRole("heading", { name: "Historial de reservas" }));
+    },
+  },
+  {
     id: "move-booking",
     async setup(p, h) {
       await h.view("agenda");
