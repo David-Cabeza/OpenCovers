@@ -6,7 +6,7 @@
 
 ## Context
 
-Three things could fail without bound. Only the reservation writes, some config saves and the demo reset bounded their lock waits, and no statement or idle transaction had a limit, so one stuck transaction could hold a venue's writes until someone restarted something. An unexpected error answered `text/plain`, outside the contract (C34). The request to the mail provider had no time limit, and the demo's sign-in waits for it.
+Three things could fail without bound. Lock waits were limited only where the code asked (the reservation and waitlist writes, some config saves, the demo reset), and statements and idle transactions only in the venue export, so one stuck transaction could hold a venue's writes until someone restarted something. An unexpected error answered `text/plain`, outside the contract (C34). The request to the mail provider had no time limit of its own, and the demo's sign-in waits for it.
 
 ## Decision
 
@@ -19,6 +19,8 @@ They are session settings because `db/client.ts` builds the only pool, so no tra
 Migrations run on one connection with the three set to 0, which is closed afterwards.
 
 The server ends a connection that is idle in a transaction for too long, and it may be checked out. The pool puts an `error` listener on every connection, because an `error` event with no listener ends the process.
+
+PostgreSQL counts the time a transaction spends computing in Node as idle. Two transactions compute in proportion to their rows. Measured on a loaded 16-core machine, sealing blocked values took about 0.24 ms a row and opening them about 0.15 ms, so about 125,000 and 200,000 rows would have passed 30 s on every attempt. Sealing now sends a statement every 1000 rows, and the rows of one call keep one destroy date. The operator's blocked export, which no write waits on, sets the idle limit to 0 for its transaction.
 
 ### Unexpected errors
 
@@ -36,10 +38,12 @@ For a reservation mail the key is the SHA-256 of venue, reservation, kind and ve
 - A statement that needs more than 30 s fails each time it runs. An operator raises the limit.
 - No limit covers a transaction's total length, which PostgreSQL 16 cannot set. One that keeps running short statements still holds its locks.
 - A connection pooler in front of PostgreSQL must pass the startup parameters.
-- A mail is still lost if the provider fails all three attempts or the process stops in the middle of one. Nothing is recorded as sent, and nothing sends it again on its own.
+- A later send of a mail whose first one failed has the same key. If the venue's settings changed the mail in between, Resend refuses it for 24 hours.
+- A mail that fails, after one attempt or after three, or that is in flight when the process stops, is still lost. Nothing is recorded as sent, and nothing sends it again on its own.
 
 ## Alternatives considered
 
 - `SET LOCAL` in each transaction. About sixty places, every new one a chance to forget, and no effect on a statement outside a transaction.
+- No idle limit. A transaction whose code is stuck outside the database is the case that holds locks with nothing for the other two limits to see.
 - Settings on the database or the role. They live outside the code and the tests, and each self-hosted instance would have to set them.
 - An outbox table for mail, with a worker that retries. It is the fix for a lost mail, but it needs a migration, a job and a retention rule for the guest addresses it holds. Not now.

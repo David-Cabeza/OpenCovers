@@ -69,7 +69,6 @@ The number is the order of work. If an objective waits on someone outside the co
 ### 1. C1, the base holds real data
 
 - **A server for the stable instance.** Done when a host apart from the demo is ready to run tagged releases. Blocked on: owner.
-- **Timeouts and errors that fail safely.** Done when a stuck transaction cannot hold a venue's writes without limit, and an unexpected error answers in the contract's error format. Blocked on: nothing.
 - **The Saturday Gate, technical part** (C1). See [the gate](#the-saturday-gate). Blocked on: owner, for a server.
 - **An availability target for the stable instance:** 99.5% a month, measured from outside, with a public status page. Blocked on: nothing.
 - **Continuous archiving of the database.** Blocked on: nothing.
