@@ -10,6 +10,21 @@ vi.hoisted(() => {
   process.env.RESEND_FROM_EMAIL = "operator@opencovers.test";
 });
 
+// The app sends the booking mails after it answers, with nobody awaiting them. A test waits for the sends themselves:
+// polling for their rows gave up after a second on a loaded machine, and the send then outlived the test.
+const sends = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("../src/lib/notifications", async (original) => {
+  const actual = await original<typeof import("../src/lib/notifications")>();
+  return {
+    ...actual,
+    notifyReservation: (...args: Parameters<typeof actual.notifyReservation>) => {
+      const send = actual.notifyReservation(...args);
+      sends.push(send);
+      return send;
+    },
+  };
+});
+
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
@@ -77,7 +92,9 @@ beforeEach(async () => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Before the stubs go: a send still in flight would reach the real fetch.
+  await Promise.all(sends.splice(0));
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -269,12 +286,9 @@ describe("sandbox provisioning", () => {
     const detail = await app.request(`/v1/venues/${venueId}/reservations/${booked!.id}`, json(cookie));
     expect(((await detail.json()) as { bookedVia: string }).bookedVia).toBe("widget");
 
-    // The booking mails the diner and the venue after it answers, with nobody awaiting it. Wait for both to land
-    // while this test's fetch stub is still in place: a send that outlives the test reaches the guard in setup.ts.
-    await vi.waitFor(async () => {
-      const mails = await db.select({ kind: sentEmails.kind }).from(sentEmails).where(eq(sentEmails.reservationId, booked!.id));
-      expect(mails.map((m) => m.kind).sort()).toEqual(["confirmation", "notice"]);
-    });
+    await Promise.all(sends);
+    const mails = await db.select({ kind: sentEmails.kind }).from(sentEmails).where(eq(sentEmails.reservationId, booked!.id));
+    expect(mails.map((m) => m.kind).sort()).toEqual(["confirmation", "notice"]);
   });
 
   // The agenda's notice searches the nights before the one running, so after midnight "yesterday" is still tonight.
