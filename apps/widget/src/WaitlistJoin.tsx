@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { waitlistEntryUrl, type Joined, type PublicApi, type PublicConfig, type WaitlistFields } from "./api";
+import { copyField } from "./clipboard";
 import { formatDate } from "./dates";
 import { explainWaitlist, type Explanation } from "./errors";
 import type { Translate } from "./messages";
@@ -222,6 +223,7 @@ export function WaitlistJoin(props: {
 export function WaitlistJoined({ t, locale, joined }: { t: Translate; locale: string; joined: Joined }) {
   const { entry, waitlistToken } = joined;
   const [copied, setCopied] = useState(false);
+  const linkField = useRef<HTMLInputElement>(null);
   const ids = useId();
   const link = waitlistToken ? waitlistEntryUrl(window.location.origin, waitlistToken, locale) : null;
   const party = entry.partySize === 1 ? t("field.partyOptionOne") : t("field.partyOption", { n: entry.partySize });
@@ -241,6 +243,7 @@ export function WaitlistJoined({ t, locale, joined }: { t: Translate; locale: st
               {t("waitlist.done.linkBody")}
             </p>
             <input
+              ref={linkField}
               id={`${ids}-link`}
               readOnly
               value={link}
@@ -252,9 +255,7 @@ export function WaitlistJoined({ t, locale, joined }: { t: Translate; locale: st
               <button
                 type="button"
                 className={secondaryButton}
-                onClick={() => {
-                  void navigator.clipboard?.writeText(link).then(() => setCopied(true));
-                }}
+                onClick={() => void copyField(linkField.current!).then(setCopied)}
               >
                 {t("action.copy")}
               </button>
