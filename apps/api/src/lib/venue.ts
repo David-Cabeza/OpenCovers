@@ -46,6 +46,7 @@ import { boundLockWaits, isLockFailure, lockAcceptingOff, lockOverbooking, sha25
 import { deleteLinks } from "./self-service";
 import { nightOf, normalizeMinute, serviceWindow, toMinutes } from "./time";
 import type { TurnTime } from "./turn-times";
+import { resendKeyring, sealResendKey } from "./resend-key";
 
 export type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -288,7 +289,7 @@ export async function setConfig(
       input.resendApiKey !== undefined
         ? input.resendApiKey === ""
           ? null
-          : input.resendApiKey
+          : sealResendKey(input.resendApiKey, venueId, resendKeyring)
         : venue.resendApiKey;
     // C115: a choice wins over `notificationsEnabled`, which changes nothing when it equals what the venue reads now.
     let notificationsEnabled = venue.notificationsEnabled;

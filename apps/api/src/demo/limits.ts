@@ -16,6 +16,7 @@ import {
 } from "../db/schema";
 import type { Db } from "../lib/venue";
 import { sandboxLimits, type SandboxLimits } from "./settings";
+import { openResendKey, resendKeyring } from "../lib/resend-key";
 
 export async function isSandboxVenue(db: Db, venueId: string): Promise<boolean> {
   const [row] = await db
@@ -132,5 +133,8 @@ export async function mailIdentity(
   venue: { resendApiKey: string | null; fromEmail: string },
 ): Promise<{ apiKey: string; from: string }> {
   if (await isSandboxVenue(db, venueId)) return { apiKey: "", from: "" };
-  return { apiKey: venue.resendApiKey ?? "", from: venue.fromEmail };
+  const stored = venue.resendApiKey;
+  // A key nothing opens stays the venue's, and the provider refuses it: the instance's account never stands in.
+  const apiKey = stored ? (openResendKey(stored, venueId, resendKeyring)?.key ?? "unreadable") : "";
+  return { apiKey, from: venue.fromEmail };
 }

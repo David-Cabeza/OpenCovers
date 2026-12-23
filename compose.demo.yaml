@@ -33,6 +33,9 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env.demo. Generate one with openssl rand -base64 32}
       BLOCKLIST_KEY: ${BLOCKLIST_KEY:?Set BLOCKLIST_KEY in .env.demo. Generate one with openssl rand -base64 32}
       BLOCKLIST_KEY_PREVIOUS: ${BLOCKLIST_KEY_PREVIOUS:-}
+      # Encrypts each venue's own Resend key in the database (ADR-0055). Optional.
+      RESEND_KEY_ENCRYPTION_KEY: ${RESEND_KEY_ENCRYPTION_KEY:-}
+      RESEND_KEY_ENCRYPTION_KEY_PREVIOUS: ${RESEND_KEY_ENCRYPTION_KEY_PREVIOUS:-}
       BETTER_AUTH_URL: ${PUBLIC_URL:-https://demo.opencovers.dev}
       TRUSTED_ORIGINS: ${PUBLIC_URL:-https://demo.opencovers.dev}
       # The demo signs visitors in by magic link or Google and never by password, whatever this says. closed is
