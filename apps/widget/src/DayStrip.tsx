@@ -63,14 +63,15 @@ export function DayStrip(props: {
         <button type="button" className={arrow} aria-label={t("strip.prev")} disabled={!props.onPrev} onClick={props.onPrev}>
           <span aria-hidden="true">‹</span>
         </button>
-        {/* A scrolling box cuts what is drawn outside it, so the padding holds the chips' focus rings and the margins
-            give the space back. No tab stop: Firefox would add one, its ring cut by the mask, and each day is a button. */}
+        {/* A scrolling box cuts what is drawn outside it, so the padding holds the days' focus rings. The side margins
+            give back only half, so a day scrolled partly out still stops short of the arrow. No tab stop of its own:
+            Firefox adds one, the mask cuts its ring, and each day is a button. */}
         <div
           ref={scroller}
           role="group"
           aria-label={t("strip.label")}
           tabIndex={-1}
-          className="relative -mx-1 -mt-1 flex min-w-0 flex-1 snap-x gap-1 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
+          className="relative -mx-0.5 -mt-1 flex min-w-0 flex-1 snap-x gap-1 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
         >
           {days.map((day) => {
             const status = day.status === "outside_window" ? "closed" : day.status;
