@@ -1,6 +1,5 @@
-// Shared by the upgrade tests (`*-upgrade.test.ts`). Each builds a database at an older schema, in its own database, so the
-// shared test database is left alone. The test file sets DATABASE_URL to its own database in `vi.hoisted`, so this module
-// imports nothing from `../src`.
+// Shared by the upgrade tests (`*-upgrade.test.ts`). Each builds an older schema in its worker's own database
+// (test/worker-database.ts) and empties it when done, so the next file on that worker starts as on a new database.
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,28 +8,20 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, Pool } from "pg";
 import { expect } from "vitest";
 
-/** The URL of `database` on the server that `admin` names. */
-export function urlFor(admin: string, database: string): string {
-  const url = new URL(admin);
-  url.pathname = `/${database}`;
-  return url.href;
+/** Removes the engine's schema and the record of the applied migrations from the worker's database. */
+export async function resetDatabase() {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query("DROP SCHEMA IF EXISTS public, drizzle CASCADE; CREATE SCHEMA public");
+  } finally {
+    await client.end();
+  }
 }
 
-/** Runs one statement on the server that `admin` names, outside any database of the test. */
-export function serverOn(admin: string) {
-  return async function onServer(statement: string) {
-    const client = new Client({ connectionString: admin });
-    await client.connect();
-    try {
-      await client.query(statement);
-    } finally {
-      await client.end();
-    }
-  };
-}
-
-/** Applies the migrations before `tag`, as a database deployed before it did. */
-export async function migrateBefore(tag: string, connectionString = process.env.DATABASE_URL) {
+/** Empties the worker's database and applies the migrations before `tag`, as a database deployed before it did. */
+export async function migrateBefore(tag: string) {
+  await resetDatabase();
   const folder = mkdtempSync(join(tmpdir(), "migrations-"));
   cpSync("migrations", folder, { recursive: true });
   const journalPath = join(folder, "meta", "_journal.json");
@@ -38,7 +29,7 @@ export async function migrateBefore(tag: string, connectionString = process.env.
   const at = journal.entries.findIndex((e: { tag: string }) => e.tag === tag);
   expect(at).toBeGreaterThan(0);
   writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }));
-  const pool = new Pool({ connectionString });
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     await pool.query("CREATE EXTENSION IF NOT EXISTS btree_gist");
     await migrate(drizzle(pool), { migrationsFolder: folder });

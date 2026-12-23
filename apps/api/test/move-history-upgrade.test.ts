@@ -1,37 +1,23 @@
-// C91: the upgrade of a database that already holds events. It builds one at the schema before the history column, in
-// its own database, so the shared test database is left alone.
+// C91: the upgrade of a database that already holds events. It builds one at the schema before the history column.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { saturdayAhead } from "./dates";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 const DATE = saturdayAhead();
 
-const onServer = serverOn(admin);
-
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0051_event_placement");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 });
 
 describe("C91 on a database with events from before it", () => {

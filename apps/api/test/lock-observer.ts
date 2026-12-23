@@ -314,7 +314,7 @@ export function watchLocks(): () => Promise<void> {
   };
   prototype.end = function (this: pg.Pool, ...args: unknown[]) {
     const observer = ofPool.get(this);
-    // A test drops its database once its pool has ended, so the observer leaves first.
+    // A test resets its database once its pool has ended, so the observer leaves first.
     const closed = observer ? observer.close() : Promise.resolve();
     ofPool.delete(this);
     if (typeof args.at(-1) === "function") {

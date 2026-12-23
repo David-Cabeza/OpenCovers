@@ -1,18 +1,12 @@
-// C109: the upgrade of a database that holds a venue with online booking on and no privacy notice. It builds one at the
-// schema before the controller columns, in its own database, so the shared test database is left alone.
+// C109: the upgrade of a database that holds a venue with online booking on and no privacy notice. It builds one at
+// the schema before the controller columns.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { saturdayAhead } from "./dates";
 
-const { admin, name } = vi.hoisted(() => {
+vi.hoisted(() => {
   process.env.PUBLIC_CHALLENGE_SECRET = "test-secret-for-the-public-form-challenge";
   process.env.PUBLIC_POW_DIFFICULTY = "4";
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_notice_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
 });
 
 import app from "../src/app";
@@ -20,21 +14,17 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 const BOOKING_KEY = "pk_AAAAAAAAAAAAAAAAAAAAAA";
 
-const onServer = serverOn(admin);
-
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0054_online_booking_controller");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("a venue with online booking on and no notice, from before it was asked for (C109)", () => {

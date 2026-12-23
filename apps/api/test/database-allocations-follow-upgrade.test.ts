@@ -1,29 +1,17 @@
-// ADR-0049, migration 0069: the upgrade of a database that holds allocations that do not follow their reservation.
-// It builds one at the schema before the migration, in its own database, so the shared test database is left alone.
-// The migration must not stop (the API runs it at startup), and the operator's two statements in docs/deploy.md are
-// run here as written.
+// ADR-0049, migration 0069: the upgrade of a database that holds allocations that do not follow their reservation. It
+// builds one at the schema before the migration. The migration must not stop (the API runs it at startup), and the
+// operator's two statements in docs/deploy.md are run here as written.
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_allocations_follow_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
 import { backfillGuests } from "../src/lib/guests";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 /** The SQL blocks of the upgrade notes, in order: the query that finds the rows, and the repair. */
 function operatorSql(): string[] {
@@ -61,14 +49,12 @@ const statusOf = async (id: string) =>
   (await db.execute<{ status: string }>(sql`select status from reservations where id = ${id}`)).rows[0]!.status;
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0069_allocations_follow_reservation");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("migration 0069 on a database with allocations that drifted before it", () => {

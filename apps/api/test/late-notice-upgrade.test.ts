@@ -1,35 +1,21 @@
-// C123: the upgrade of a database that already holds reservations. It builds one at the schema before migration 0059,
-// in its own database, so the shared test database is left alone. Every existing row reads the three late fields as
-// null and nothing else changes.
+// C123: the upgrade of a database that already holds reservations. It builds one at the schema before migration 0059.
+// Every existing row reads the three late fields as null and nothing else changes.
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-const { admin, name } = vi.hoisted(() => {
-  const admin = process.env.DATABASE_URL!;
-  const name = "opencovers_late_notice_upgrade_test";
-  const url = new URL(admin);
-  url.pathname = `/${name}`;
-  process.env.DATABASE_URL = url.href;
-  return { admin, name };
-});
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
-import { migrateBefore, serverOn } from "./upgrade-helpers";
-
-const onServer = serverOn(admin);
+import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 beforeAll(async () => {
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-  await onServer(`CREATE DATABASE ${name}`);
   await migrateBefore("0059_guest_late_notice");
 }, 60_000);
 
 afterAll(async () => {
   await db.$client.end();
-  await onServer(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await resetDatabase();
 }, 60_000);
 
 describe("a database with reservations from before the late notice (C123)", () => {
