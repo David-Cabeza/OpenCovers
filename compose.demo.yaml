@@ -95,6 +95,8 @@ services:
       # Required in practice: without them no magic link is delivered.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+    # The API finishes its requests, mail and webhooks within 20 seconds of a stop, then leaves (ADR-0057).
+    stop_grace_period: 30s
     # Hardening (docs/hardening.md): the image runs as uid 10001. Its only writable path is /tmp (tsx's cache).
     read_only: true
     tmpfs:
@@ -143,6 +145,15 @@ services:
       MCP_REMOTE: ${MCP_REMOTE:-off}
       # The demo hosts hold fake data: Caddy sends X-Robots-Tag and answers /robots.txt with Disallow: / on both.
       NOINDEX: "on"
+      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. No connection
+      # is reused, so none is cut by the old API as it leaves (ADR-0057).
+      API_UPSTREAM: |-
+        api:3000 {
+          lb_try_duration 30s
+          transport http {
+            keepalive off
+          }
+        }
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
       interval: 10s

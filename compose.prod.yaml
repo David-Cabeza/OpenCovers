@@ -73,6 +73,8 @@ services:
       LOGO_TAKEDOWN_CONTACT: ${LOGO_TAKEDOWN_CONTACT:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+    # The API finishes its requests, mail and webhooks within 20 seconds of a stop, then leaves (ADR-0057).
+    stop_grace_period: 30s
     # Hardening (docs/hardening.md): the image runs as uid 10001. Its only writable path is /tmp (tsx's cache).
     read_only: true
     tmpfs:
@@ -100,6 +102,15 @@ services:
       WIDGET_ADDRESS: ${WIDGET_ADDRESS:-http://widget.invalid}
       # Caddy forwards /mcp and the OAuth metadata to the API only when this is on.
       MCP_REMOTE: ${MCP_REMOTE:-off}
+      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. No connection
+      # is reused, so none is cut by the old API as it leaves (ADR-0057).
+      API_UPSTREAM: |-
+        api:3000 {
+          lb_try_duration 30s
+          transport http {
+            keepalive off
+          }
+        }
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
       interval: 10s

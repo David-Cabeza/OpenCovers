@@ -7,8 +7,9 @@
 #   1. refuse a dirty working tree, and a tag that is not vX.Y.Z or does not exist after `git fetch --tags`;
 #   2. run scripts/backup.sh and check that it wrote a new, valid encrypted file. No backup, no update. There is no flag
 #      and no variable that skips this step;
-#   3. check out the tag (detached), rebuild and restart the stack;
-#   4. wait for the API's /health to answer, a bounded number of tries.
+#   3. check out the tag (detached), rebuild and restart the API, then the rest of the stack;
+#   4. wait for the API's /health/ready to answer ok (database reached, migrations applied), a bounded number of tries.
+#      A release from before that route answers 404 there, and its /health is asked instead, so a rollback works.
 # It prints the previous ref, the new ref, the backup file and how to go back. It never restores a backup and never
 # deletes anything: the data path of a rollback is a deliberate act (scripts/restore.sh into a NEW database).
 #
@@ -90,6 +91,7 @@ Backup:        $backup_file
 
 To go back to the code:
   git -C "$root" checkout --detach $prev_sha
+  $docker_bin compose -f $compose --env-file $envfile up -d --build api
   $docker_bin compose -f $compose --env-file $envfile up -d --build
   (for a previous release tag, scripts/update.sh ... $prev_ref does the same and takes a new backup first)
 Migrations only go forward. If $tag applied a migration, the previous code may not run on the new schema. Then do not
@@ -106,16 +108,19 @@ g checkout --quiet --detach "refs/tags/$tag"
 checked_out=1
 
 log "building and starting the stack"
+# The API first. One `up` for everything stops Caddy before it starts the new API, while Caddy holds requests for it,
+# so Caddy is killed with them (ADR-0057).
+oc up -d --build api
 oc up -d --build
 
 log "waiting for the API (up to $tries tries, ${interval}s apart)"
-probe="fetch('http://localhost:3000/health').then(r => r.json()).then(j => process.exit(j.ok === true ? 0 : 1)).catch(() => process.exit(1))"
+probe="const get = (path) => fetch('http://localhost:3000' + path); get('/health/ready').then(r => r.status === 404 ? get('/health') : r).then(r => r.json()).then(j => process.exit(j.ok === true ? 0 : 1)).catch(() => process.exit(1))"
 healthy=0
 for ((i = 1; i <= tries; i++)); do
   if oc exec -T api node -e "$probe" >/dev/null 2>&1; then healthy=1; break; fi
   sleep "$interval"
 done
-[ "$healthy" -eq 1 ] || fail "the API did not answer /health after $tries tries; read the logs with: $docker_bin compose -f $compose --env-file $envfile logs api --tail 100"
+[ "$healthy" -eq 1 ] || fail "the API was not ready after $tries tries; read the logs with: $docker_bin compose -f $compose --env-file $envfile logs api --tail 100"
 
 new_version=$(g describe --tags --always HEAD)
 log "updated: $prev_version -> $new_version"
@@ -127,7 +132,8 @@ Backup:        $backup_file
 
 To roll the code back, for a previous release tag:
   scripts/update.sh -f $compose -e $envfile -r $recipients -d $target $prev_ref
-Otherwise: git checkout --detach $prev_sha, then $docker_bin compose -f $compose --env-file $envfile up -d --build.
+Otherwise: git checkout --detach $prev_sha, then $docker_bin compose -f $compose --env-file $envfile up -d --build api, then
+the same without \`api\`.
 If $tag applied a migration the old code may not run on the new schema. Then restore the backup into a NEW database
 with scripts/restore.sh, check it, and switch deliberately. See docs/deploy.md#updating-a-pinned-instance.
 DONE

@@ -38,7 +38,10 @@ esac
 const stubDocker = `#!/usr/bin/env bash
 echo "docker $* | head=$(git -C "$REPO" rev-parse --short HEAD)" >> "$LOG"
 case " $* " in
-  *" exec "*) [ "\${HEALTH:-ok}" = fail ] && exit 1 ;;
+  *" exec "*)
+    [ "\${HEALTH:-ok}" = fail ] && exit 1
+    # With ROUTES set, the probe itself runs, against the answers in it.
+    [ -z "\${ROUTES:-}" ] || NODE_OPTIONS="--import $FETCH_STUB" exec node "\${@: -2}" ;;
 esac
 exit 0
 `;
@@ -60,6 +63,11 @@ function makeRepo() {
   git(repo, "tag", "v0.2.0");
   git(repo, "checkout", "-q", "--detach", "v0.1.0");
 
+  const fetchStub = join(dir, "fetch.mjs");
+  writeFileSync(
+    fetchStub,
+    "globalThis.fetch = async (url) => new Response(...(JSON.parse(process.env.ROUTES)[new URL(url).pathname] ?? ['no such route', 404]).map((v, i) => (i ? { status: v } : v)));\n",
+  );
   const docker = join(dir, "docker");
   writeFileSync(docker, stubDocker);
   chmodSync(docker, 0o755);
@@ -74,7 +82,7 @@ function makeRepo() {
   writeFileSync(log, "");
   const run = (extra = [], env = {}, opts = {}) =>
     spawnSync("bash", [join(repo, "scripts/update.sh"), "-f", compose, "-e", envFile, "-r", recipients, "-d", backups, ...extra], {
-      env: { ...process.env, OC_DOCKER: docker, LOG: log, REPO: repo, UPDATE_HEALTH_TRIES: "3", UPDATE_HEALTH_INTERVAL: "0", ...env },
+      env: { ...process.env, OC_DOCKER: docker, LOG: log, REPO: repo, FETCH_STUB: fetchStub, UPDATE_HEALTH_TRIES: "3", UPDATE_HEALTH_INTERVAL: "0", ...env },
       encoding: "utf8",
       ...opts,
     });
@@ -129,11 +137,14 @@ test("update on success runs backup, checkout, up and the health probe in that o
   assert.equal(t.head(), v2);
   const lines = t.lines();
   assert.match(lines[0], /^backup -f .*-d .*backups$/);
-  assert.match(lines[1], /^docker compose -f .* --env-file .* up -d --build \| head=/);
+  assert.match(lines[1], /^docker compose -f .* --env-file .* up -d --build api \| head=/);
   // The stack was started on the new code, after the checkout.
   assert.ok(lines[1].endsWith(`head=${v2.slice(0, 7)}`) || lines[1].includes(`head=${v2.slice(0, 7)}`));
-  assert.match(lines[2], / exec -T api node -e /);
-  assert.equal(lines.length, 3);
+  // The API before the rest, so the proxy is not stopped while it waits for an API that has not started.
+  assert.match(lines[1], / up -d --build api \|/);
+  assert.match(lines[2], / up -d --build \|/);
+  assert.match(lines[3], / exec -T api node -e /);
+  assert.equal(lines.length, 4);
   assert.match(r.stdout, /Previous ref:\s+v0\.1\.0/);
   assert.match(r.stdout, /New ref:\s+v0\.2\.0/);
   assert.match(r.stdout, /Backup:\s+\S+opencovers-2026-12-09T0000\.dump\.age/);
@@ -147,7 +158,7 @@ test("update exits non-zero and prints rollback instructions when the API never 
   const v1 = t.head();
   const r = t.run(["v0.2.0"], { HEALTH: "fail" });
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /did not answer \/health after 3 tries/);
+  assert.match(r.stderr, /was not ready after 3 tries/);
   assert.match(r.stderr, /Previous ref:\s+v0\.1\.0/);
   assert.match(r.stderr, new RegExp(`checkout --detach ${v1}`));
   assert.match(r.stderr, /NEW database with scripts\/restore\.sh/);
@@ -169,4 +180,19 @@ test("update has no way to skip the backup", () => {
   const r = t.run(["v0.2.0"], { SKIP_BACKUP: "1", UPDATE_SKIP_BACKUP: "1", BACKUP_MODE: "fail" });
   assert.notEqual(r.status, 0);
   assert.equal(t.head(), before);
+});
+
+const up = '{"ok":true}';
+const probed = (routes) => makeRepo().run(["v0.2.0"], { ROUTES: JSON.stringify(routes) });
+
+test("update waits for readiness, not for a process that only answers /health", () => {
+  assert.equal(probed({ "/health": [up, 200], "/health/ready": [up, 200] }).status, 0);
+  const notReady = probed({ "/health": [up, 200], "/health/ready": ['{"ok":false}', 503] });
+  assert.notEqual(notReady.status, 0);
+  assert.match(notReady.stderr, /was not ready/);
+});
+
+test("update to a release without /health/ready asks its /health", () => {
+  const r = probed({ "/health": [up, 200] });
+  assert.equal(r.status, 0, r.stderr);
 });
