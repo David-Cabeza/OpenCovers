@@ -55,7 +55,11 @@ info:
     A reservation write that waits 5 seconds for another write of the venue
     gives up with 503 and the code `venue_busy`. Nothing was written, so
     send it again with the same `Idempotency-Key` (C1). A config save that
-    changes `overbookingCeiling` can answer it too (C24).
+    changes `overbookingCeiling` can answer it too (C24). A statement that
+    runs 30 seconds is cancelled and a transaction left idle that long is
+    ended, so neither holds a venue's writes without limit (C1). Any other
+    write waits 10 seconds for a lock and then answers `venue_busy` too. An
+    error nobody handles answers 500 `transient` in the same format (C34).
 
     `mailSender` in the venue configuration is whose mail account the
     venue's mail leaves through: `venue`, `instance`, or `none` when nothing
@@ -2891,7 +2895,8 @@ paths:
         blocklist's keyed hash, and sealed data, which only the operator
         command of C135 opens. `blocked` gives only how many sealed rows
         exist and until when. `dietary` is in, and `containsHealthData`
-        says so.
+        says so. This holds with the instance switch `DIETARY` off too: the
+        export is the one answer that then carries the stored values (C82).
 
         The answer sends `Cache-Control: no-store`,
         `X-Content-Type-Options: nosniff`, `Content-Security-Policy:
@@ -5270,7 +5275,8 @@ components:
             walk-in, modify, cancel and status, over HTTP and MCP. Never in
             `reservation.list` or `reservation.search`. Absent when nothing was
             declared, when the instance switch `DIETARY` is off, and on every
-            other answer. Absent never means "no allergies", and no client may
+            other answer. The venue export is the exception: it holds the
+            stored value whatever the switch says. Absent never means "no allergies", and no client may
             show it as that.
         reconfirmation:
           $ref: "#/components/schemas/Reconfirmation"
@@ -6181,7 +6187,7 @@ components:
             ADR-0027, C82. Read only. `true` when the instance switch `DIETARY`
             is off and a `booked` or `seated` reservation of this venue, of the
             night before the current night or later (C100), holds a stored
-            `dietary` value that no answer returns. Staff must then not read
+            `dietary` value that only the venue export returns. Staff must then not read
             an empty screen as
             nobody having an allergy. It is `false` with the switch on. `false`
             with the switch off says only that no such reservation holds a

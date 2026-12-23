@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, count, eq, gt, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { reservations, sentEmails, venues } from "../db/schema";
@@ -95,11 +96,15 @@ export async function notifyReservation(
         service: reservation.service,
         ...(kind === "notice" ? { guestName: reservation.guestName } : {}),
         booking: { uid: icsUid(venueId, reservationId), version, startsAt: reservation.startsAt, endsAt: reservation.endsAt },
+        // The calendar file carries this stamp. The same mail needs the same bytes, or Resend refuses its key.
+        now: reservation.createdAt,
       },
       locale,
     );
     const identity = await mailIdentity(db, venueId, venue);
-    await sendEmail(identity.apiKey, identity.from, to, subject, text, html, attachments);
+    // The columns `sent_emails` is unique on, so two calls for one mail are one mail to Resend (ADR-0056).
+    const key = createHash("sha256").update(JSON.stringify([venueId, reservationId, kind, version])).digest("hex");
+    await sendEmail(identity.apiKey, identity.from, to, subject, text, html, attachments, key);
     await db
       .insert(sentEmails)
       .values({ id: crypto.randomUUID(), venueId, reservationId, kind, version })

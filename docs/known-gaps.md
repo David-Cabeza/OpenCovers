@@ -6,7 +6,6 @@ Facts that no test enforces, so someone has to know them. Each was checked again
 
 The owner decides these.
 
-- **Venue export with DIETARY off.** The export returns stored `dietary` values (`apps/api/src/lib/export.ts`), while the contract says no answer carries the field when the switch is off. Either the contract names the export as an exception, or the export drops the field.
 - **Note length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`), and `maxLength` in `openapi.yaml` counts characters. A note with emoji is refused before it reaches the documented limit.
 - **Minimum Node version.** The repository says 22.9. The Hono release the API uses declares 22.12.
 - **ADR-0021 and ADR-0022** still say Proposed, although what they describe is built.
@@ -16,7 +15,9 @@ The owner decides these.
 
 - The events feed reads its cursor with `parseInt`, so `{venueId}:5abc` is accepted instead of answering `invalid_request` (`apps/api/src/app.ts`).
 - The guest list cursor keeps milliseconds and `last_visit_at` can hold microseconds (a future visit is clamped to `now()`), so paging can skip a guest at a page boundary (`lib/guests.ts`). Found by reading, not reproduced.
-- The request to the mail provider has no timeout (`lib/mailer.ts`).
+- A mail that fails to send, or is in flight when the API stops, is lost: there is no outbox and nothing sends it later. Only a request with no answer, or with its key in flight, is tried again (`lib/mailer.ts`, ADR-0056).
+- Nothing limits how long a whole transaction lasts: PostgreSQL 16 has no setting for it. One that keeps sending short statements keeps its locks (ADR-0056).
+- The database limits travel as startup parameters (`db/client.ts`). A connection pooler between the API and PostgreSQL has to pass them on, or it refuses the connection or drops the limits. No pooler was tried.
 - A create refused with `no_suitable_table` does not say whether the table was just taken or the party never fits. `reservation.availability_explain` answers that.
 - The staff app has no password change or reset screen, and the API sends no reset mail. Whoever enables reset must add its path to `REVOKES_OAUTH_GRANTS` in `lib/auth.ts`.
 - `/health` does not report which version or commit is running.

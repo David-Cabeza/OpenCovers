@@ -39,7 +39,7 @@ Notificar a la autoridad en 72 horas (art. 33.1) y comunicar a los interesados (
 
 Lo que existe:
 
-- `GET /health` responde `{"ok":true,"service":"opencovers"}`. Compose comprueba la salud de `api` y de `web`, y `docker compose ps` la muestra. Nada reinicia ni avisa cuando un servicio queda `unhealthy`.
+- `GET /health` responde `{"ok":true,"service":"opencovers"}`. Compose comprueba la salud de `api` y de `web`, y `docker compose ps` la muestra. Nada reinicia ni avisa cuando un servicio queda `unhealthy`. `GET /health/retention` responde `{"ok":true}`, o `503` con `{"ok":false}` si la última pasada de retención falló o no termina ninguna desde hace más de tres horas. Compose no lo consulta.
 - La API escribe líneas de arranque y de error. No registra las peticiones. La retención anota `retention step failed` y `retention finished with N failed steps` cuando falla un paso.
 - La copia de seguridad anota cada ejecución en `journalctl` o en su archivo de registro. Un fallo sale con un código distinto de cero.
 - Cada apertura de datos bloqueados deja una fila en `blocked_data_access`.

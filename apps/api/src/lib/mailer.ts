@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { renderEmailHtml, renderEmailText, DEFAULT_ACCENT, type EmailBlock, type EmailLayout, type LegalFooter, type EmailRow } from "./email-layout";
 import {
   EMAIL_CATALOGS,
@@ -81,6 +83,43 @@ export function resolveSender(
   return { account: apiKey ? "venue" : "instance", key, from: fromAddress };
 }
 
+const MAIL_ATTEMPTS = 3;
+const MAIL_ATTEMPT_MS = 10_000;
+const MAIL_RETRY_PAUSE_MS = 1_000;
+
+/**
+ * Posts one mail to Resend. Null when Resend takes it, else its refusal. An attempt that gets no answer in time, or
+ * finds its key still in flight, is sent again with the same key and body, so the mail is not sent twice (ADR-0056).
+ * Throws when the last attempt gets no answer in time.
+ */
+async function deliver(apiKey: string, idempotencyKey: string, body: string): Promise<{ status: number; text: string } | null> {
+  for (let attempt = 1; ; attempt++) {
+    const signal = AbortSignal.timeout(MAIL_ATTEMPT_MS);
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          "Idempotency-Key": idempotencyKey,
+        },
+        body,
+        signal,
+      });
+      if (res.ok) {
+        await res.body?.cancel().catch(() => {});
+        return null;
+      }
+      const refusal = { status: res.status, text: await res.text() };
+      const inFlight = refusal.status === 409 && refusal.text.includes("concurrent_idempotent_requests");
+      if (!inFlight || attempt === MAIL_ATTEMPTS) return refusal;
+    } catch (err) {
+      if (!signal.aborted || attempt === MAIL_ATTEMPTS) throw err;
+    }
+    await sleep(MAIL_RETRY_PAUSE_MS);
+  }
+}
+
 export async function sendEmail(
   apiKey: string,
   from: string,
@@ -89,20 +128,19 @@ export async function sendEmail(
   text: string,
   html?: string,
   attachments: readonly EmailAttachment[] = [],
+  /** Calls that share a key and a body are one mail to Resend for 24 hours. */
+  idempotencyKey: string = randomUUID(),
 ): Promise<void> {
   const sender = resolveSender(apiKey, from);
   if (!sender) {
     console.warn("email not sent: missing Resend API key or from address");
     return;
   }
-  const post = (withAttachments: boolean) =>
-    fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${sender.key}`,
-      },
-      body: JSON.stringify({
+  const post = (key: string, withAttachments: boolean) =>
+    deliver(
+      sender.key,
+      key,
+      JSON.stringify({
         from: sender.from,
         to: [to],
         subject,
@@ -111,13 +149,14 @@ export async function sendEmail(
         // Resend's `attachments` take `filename` and a Base64 `content`; the type comes from the file name.
         ...(withAttachments && attachments.length > 0 ? { attachments } : {}),
       }),
-    });
-  let res = await post(true);
+    );
+  let refusal = await post(idempotencyKey, true);
   // A calendar file must never cost the guest the mail itself: if Resend refuses the request, send it without.
-  if (!res.ok && attachments.length > 0 && (res.status === 400 || res.status === 422)) res = await post(false);
-  if (!res.ok) {
-    throw new Error(`Resend ${res.status}: ${await res.text()}`);
+  // That is another body, so it takes another key.
+  if (refusal && attachments.length > 0 && (refusal.status === 400 || refusal.status === 422)) {
+    refusal = await post(`${idempotencyKey}/no-attachments`, false);
   }
+  if (refusal) throw new Error(`Resend ${refusal.status}: ${refusal.text}`);
 }
 
 /** The subject for `base` (`confirmation.subject` and `confirmation.subjectNoVenue`), cut to `MAX_SUBJECT_LENGTH`. */

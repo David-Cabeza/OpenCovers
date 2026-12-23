@@ -21,6 +21,7 @@ import {
   PARK,
   dropParkTrigger,
   holdPark,
+  installErasurePark,
   installParkTrigger,
   parked,
   settlesOrBlocks,
@@ -82,12 +83,16 @@ function reader(venueId: string) {
   };
 }
 
-beforeAll(async () => {
-  await migrateDb();
-  await db.execute(
+const emptyDatabase = () =>
+  db.execute(
     sql`TRUNCATE TABLE sent_emails, waitlist, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
+
+beforeAll(async () => {
+  await migrateDb();
+  await emptyDatabase();
   await installParkTrigger();
+  await installErasurePark();
 });
 
 afterAll(async () => {
@@ -172,59 +177,49 @@ describe("pull feed under concurrent writers of one venue", () => {
 });
 
 describe("the events lock under load", () => {
-  it("lets another venue write promptly while one venue erases and twelve of its writers queue", async () => {
+  it("lets both venues write while an erasure of one is half done", async () => {
     const busy = "pool-busy";
     const quiet = "pool-quiet";
-    const ERASED = 1000;
     await seedVenue(busy, 12);
     await seedVenue(quiet, 1);
-    const startsAt = new Date("2027-06-01T18:00:00Z");
-    const endsAt = new Date("2027-06-01T20:00:00Z");
-    for (let i = 0; i < ERASED; i += 500) {
-      await db.insert(reservations).values(
-        Array.from({ length: Math.min(500, ERASED - i) }, (_, j) => ({
-          id: crypto.randomUUID(),
-          venueId: busy,
-          date: "2027-06-01",
-          service: "all",
-          startsAt,
-          endsAt,
-          partySize: 2,
-          status: "booked",
-          version: 1,
-          ownerPrincipal: "bulk",
-          guestName: `Guest ${i + j}`,
-          guestContact: `guest${i + j}@example.com`,
-        })),
+    for (const table of [1, 2]) {
+      const seeded = await createReservation(
+        db,
+        busy,
+        { date: day(0), time: "20:00", partySize: 2, tableIds: [String(table)], ownerPrincipal: "bulk" },
+        `pool-erased-${table}`,
       );
+      expect(seeded.ok).toBe(true);
     }
-    let running = true;
-    const erasure = erase(db, busy, undefined, "bulk").finally(() => (running = false));
-    const writers = Array.from({ length: 12 }, async (_, w) => {
-      for (let i = 0; running; i++) await book(busy, w + 1, 100 + i, `pool-${w}-${i}`, { channel: "api", actor: "x" });
-    });
-    const quietLatencies: number[] = [];
-    const quietWriter = (async () => {
-      for (let i = 0; running; i++) {
-        const started = Date.now();
-        await book(quiet, 1, 200 + i, `quiet-${i}`, { channel: "api", actor: "x" });
-        quietLatencies.push(Date.now() - started);
-      }
-    })();
-    const erased = await erasure;
-    await Promise.all([...writers, quietWriter]);
+    const hold = await holdPark();
+    const erasure = erase(db, busy, undefined, "bulk");
+    let writes: Promise<unknown> | undefined;
+    try {
+      await waitUntil(async () => (await parked()) === 1, "the erasure to park");
+      // More writers of the erasing venue than the pool has connections: if the erasure already held the events lock,
+      // they would queue on it, keep every connection and leave none for the other venue.
+      let written = false;
+      writes = Promise.all([
+        ...Array.from({ length: 12 }, (_, w) => book(busy, w + 1, 100, `pool-${w}`)),
+        book(quiet, 1, 100, "quiet"),
+      ]).then(() => (written = true));
+      writes.catch(() => {});
+      await waitUntil(async () => written, "both venues' writes to finish while the erasure is parked");
+    } finally {
+      await hold.release();
+      await Promise.allSettled([erasure, writes]);
+    }
 
-    expect(erased.erasedReservations).toBe(ERASED);
-    expect(quietLatencies.length).toBeGreaterThan(0);
-    // The pool waits up to 10 s for a connection. A same-venue queue that held every connection for the whole
-    // erasure would push this toward the erasure's duration; holding the lock only for its last insert keeps it short.
-    expect(Math.max(...quietLatencies)).toBeLessThan(1_000);
+    expect((await erasure).erasedReservations).toBe(2);
   });
 
   it("never deadlocks when every event writer races on one venue", async () => {
     const ROUNDS = 12;
     const failures: string[] = [];
     for (let round = 0; round < ROUNDS; round++) {
+      // Retention walks every venue in the database: with earlier rounds left in it, each round costs more than the
+      // last and retention reaches this round's venue after the other writers are done, so the two never race.
+      await emptyDatabase();
       const venueId = `deadlock-${round}`;
       await seedVenue(venueId, 3, { overbookingCeiling: 4, maxActivePerGuestPerDay: 3, retentionDays: 1 });
       const ana = "ana@example.com";

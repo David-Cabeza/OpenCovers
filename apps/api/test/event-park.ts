@@ -36,11 +36,27 @@ export async function installPruneParkTrigger() {
   `));
 }
 
+/** Holds an erasure in the middle of its work: right after it blanks a reservation, before it writes its events. */
+export async function installErasurePark() {
+  await db.execute(sql.raw(`
+    create or replace function test_erasure_park() returns trigger language plpgsql as $$
+    begin
+      if old.venue_id = 'pool-busy' and new.erased and not old.erased then
+        perform pg_advisory_xact_lock(${PARK_KEY});
+      end if;
+      return new;
+    end $$;
+    drop trigger if exists test_erasure_park on reservations;
+    create trigger test_erasure_park after update on reservations for each row execute function test_erasure_park();
+  `));
+}
+
 export async function dropParkTrigger() {
   await db.execute(
     sql.raw(`
       drop trigger if exists test_event_park on events; drop function if exists test_event_park();
       drop trigger if exists test_prune_park on events; drop function if exists test_prune_park();
+      drop trigger if exists test_erasure_park on reservations; drop function if exists test_erasure_park();
     `),
   );
 }
