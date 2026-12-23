@@ -21,6 +21,7 @@ The owner decides these.
 - The staff app has no password change or reset screen, and the API sends no reset mail. Whoever enables reset must add its path to `REVOKES_OAUTH_GRANTS` in `lib/auth.ts`.
 - `/health` does not report which version or commit is running.
 - `/health/retention` reads a status the API keeps in memory (`lib/retention-status.ts`). A restart clears a failure until the next pass, an hour later. An API restarted more often than hourly never runs retention and never reports it. A failure that the next pass clears can fall between two probes.
+- The `<iframe>` snippet the staff app offers (`embedSnippet`, `apps/web/src/lib/online-booking.ts`) has no `allow="clipboard-write"`, so in Chromium the widget's Copy link button in that frame selects the link instead of copying it.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
 
 ## Not covered by a test or a check
