@@ -69,6 +69,7 @@ export function PublicProfileCard({ venueId }: { venueId: string }) {
     mutationFn: (update: Partial<PublicProfile>) => api.setPublicProfile(venueId, update),
     onSuccess: (profile) => {
       queryClient.setQueryData(["public-profile", venueId], profile);
+      void queryClient.invalidateQueries({ queryKey: ["config", venueId] });
       setIncomplete(null);
       toast.success(t("publicprofile.saved"));
     },

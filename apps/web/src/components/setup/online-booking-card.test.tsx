@@ -70,6 +70,19 @@ describe("OnlineBookingCard", () => {
     expect(screen.getByText(/created the first time you turn online booking on/)).toBeInTheDocument();
   });
 
+  it("reads the venue config again after a save, because guest email depends on these fields", async () => {
+    const user = userEvent.setup();
+    setup();
+    const { queryClient } = renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await user.click(screen.getByLabelText("Accept online bookings"));
+    await user.click(screen.getByRole("button", { name: "Save online booking" }));
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["config", "v1"] }));
+  });
+
   it("sends only the changed fields when saving", async () => {
     const user = userEvent.setup();
     const api = setup();

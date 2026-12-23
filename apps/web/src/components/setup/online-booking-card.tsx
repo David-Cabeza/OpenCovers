@@ -285,6 +285,8 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
       api.setOnlineBooking(venueId, update),
     onSuccess: ({ warnings, ...settings }) => {
       queryClient.setQueryData(["online-booking", venueId], settings);
+      // Where guest email stands, and the digest a confirmation sends back, are computed from these fields (C115).
+      void queryClient.invalidateQueries({ queryKey: ["config", venueId] });
       setIncomplete(false);
       toast.success(t("onlinebooking.saved"));
       const low = warnings.find((w) => w.code === "low_contrast" && w.palette !== "dark");
