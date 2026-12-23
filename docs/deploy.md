@@ -171,6 +171,14 @@ ALTER TABLE venue_memberships VALIDATE CONSTRAINT venue_memberships_role;
 ALTER TABLE api_keys VALIDATE CONSTRAINT api_keys_role;
 ```
 
+## Guest searches and proxy logs
+
+**No proxy in front of the API may keep the query string.** A guest search (`GET /v1/venues/{venueId}/guests?name=` or `?contact=`), which the Guests screen of the staff app sends, carries a guest's name, email or phone in the address. A log that records the address keeps that value outside the database, where erasure and retention do not reach it.
+
+- In your own reverse proxy, load balancer or CDN, turn the access log off, or log the path without the query. Check the error log too.
+- The shipped Caddyfile writes no access log. Caddy's error log still holds the whole address of a request that fails, such as a `502` while the API restarts. Treat the logs of `web` as personal data: limit who reads them and how long they are kept.
+- Behind a Cloudflare Tunnel, Cloudflare and `cloudflared` see the address as well.
+
 ## Booking widget
 
 Guests book through a page that venues embed with an `<iframe>`, or link to: `https://book.example.com/w/BOOKING_KEY`. A venue admin turns online booking on and gets the booking key in the staff app or through `PUT /v1/venues/VENUE_ID/online-booking`. Turning it on needs `privacyNoticeUrl`, the `https` address of the venue's own privacy notice ([ADR-0036](adr/0036-the-guest-is-told-who-the-controller-is.md)). The page answers `404` while the venue is not accepting reservations. See [ADR-0017](adr/0017-booking-widget-and-self-service-link.md).
@@ -520,6 +528,7 @@ Run through these steps before you publish your demo. The project's own status i
 
 - Each visitor has its own rate-limit budget only while Cloudflare names the visitor in `Cf-Connecting-Ip`. Step 4 lists the settings that would break it.
 - Cloudflare reads all traffic in clear, passwords and API keys included.
+- A guest search puts a name, email or phone in the address: see [Guest searches and proxy logs](#guest-searches-and-proxy-logs).
 - Health data (`DIETARY=on`) and guest data cross Cloudflare in clear too. `DIETARY` stays `off` unless you set it in `.env.tunnel`.
 
 It builds on `compose.prod.yaml` and changes this:
