@@ -140,6 +140,7 @@ import {
   getFloorPlan,
   getPacing,
   getReservation,
+  isLockFailure,
   listByDate,
   listByNights,
   MAX_RESERVATIONS_PER_READ,
@@ -295,13 +296,14 @@ app.post("/api/demo/reset", async (c) => {
   return c.json({ code: result.code, message, retryable }, status);
 });
 
-// A sandbox hit one of its caps. A code outside the contract, and only a demo instance can emit it.
 app.onError((err, c) => {
+  // A sandbox hit one of its caps. A code outside the contract, and only a demo instance can emit it.
   if (err instanceof DemoLimitError) {
     return c.json({ code: "demo_limit_reached", message: "demo_limit_reached", kind: err.kind, retryable: false }, 409);
   }
   console.error(loggable(err));
-  return c.text("Internal Server Error", 500);
+  // Every session has a lock limit, so a write that sets none of its own can still give up (C1).
+  return error(c, isLockFailure(err) ? "venue_busy" : "transient");
 });
 
 // Public and unauthenticated by design (ADR-0012). It must stay above the

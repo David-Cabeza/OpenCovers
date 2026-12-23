@@ -1,7 +1,7 @@
 // C1: PostgreSQL ends what would hold a venue's writes without limit (ADR-0056). The limits are set short here, before
 // the pool is created.
 import { setTimeout as sleep } from "node:timers/promises";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +18,7 @@ const LIMITS = vi.hoisted(() => {
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { services, tables, venues } from "../src/db/schema";
+import { idempotencyKeys, services, tables, venues, waitlist } from "../src/db/schema";
 import { poolSettings } from "../src/demo/settings";
 import { addKey } from "../src/lib/api-keys";
 
@@ -113,6 +113,33 @@ describe("a transaction that would hold a venue's writes without limit", () => {
 
     expect((await book(venueId)).status).toBe(200);
     expect(await stuck.outcome).toBe("57014");
+  });
+
+  it("answers venue_busy to a write with no limit of its own, and writes nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const venueId = await seedVenue();
+    const key = `${venueId}-wait`;
+    const add = async () => post(venueId, "waitlist", key, { partySize: 2 });
+    const written = async () => ({
+      waiting: (await db.select().from(waitlist).where(eq(waitlist.venueId, venueId))).length,
+      keys: (await db.select().from(idempotencyKeys).where(eq(idempotencyKeys.venueId, venueId))).length,
+    });
+
+    const holder = await hold("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`idempotency:${venueId}:${key}`]);
+    const first = add();
+    let answer: Response | "still waiting";
+    try {
+      answer = await within(4000, first);
+    } finally {
+      await holder.end();
+      await first;
+    }
+
+    if (answer === "still waiting") throw new Error("the write waited for the lock without limit");
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({ code: "venue_busy", message: "venue_busy", retryable: true });
+    expect(await written()).toEqual({ waiting: 0, keys: 0 });
+    expect((await add()).status).toBe(201);
   });
 });
 

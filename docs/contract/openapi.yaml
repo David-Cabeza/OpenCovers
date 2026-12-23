@@ -57,7 +57,9 @@ info:
     send it again with the same `Idempotency-Key` (C1). A config save that
     changes `overbookingCeiling` can answer it too (C24). A statement that
     runs 30 seconds is cancelled and a transaction left idle that long is
-    ended, so neither holds a venue's writes without limit (C1).
+    ended, so neither holds a venue's writes without limit (C1). Any other
+    write waits 10 seconds for a lock and then answers `venue_busy` too. An
+    error nobody handles answers 500 `transient` in the same format (C34).
 
     `mailSender` in the venue configuration is whose mail account the
     venue's mail leaves through: `venue`, `instance`, or `none` when nothing
