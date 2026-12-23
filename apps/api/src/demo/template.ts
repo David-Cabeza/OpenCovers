@@ -62,6 +62,11 @@ export interface DemoTemplate {
   publicProfile: Record<string, unknown>;
   onlineBooking: Record<string, unknown>;
   guests: GuestTemplate[];
+  /**
+   * A booking under one of those names with another address, as a work email leaves it: a second record of one person,
+   * so the Guests screen has a merge to show. `day` is past `bookingDays`, so it is later than that guest's other one.
+   */
+  duplicateGuest: { name: string; local: string; day: number; time: string; partySize: number };
   /** Booking times, party sizes and the number of nights (the one running included) the agenda is filled for. */
   slots: string[];
   parties: number[];
@@ -189,6 +194,7 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { name: "Alba Ruiz", local: "alba.ruiz" },
     { name: "Víctor Lara", local: "victor.lara" },
   ],
+  duplicateGuest: { name: "Lucía Prado", local: "lucia.prado.trabajo", day: 4, time: "14:00", partySize: 2 },
   slots: ["13:00", "13:30", "14:00", "14:30", "15:00", "20:00", "20:30", "21:00", "21:30", "22:00"],
   parties: [2, 2, 4, 3, 2, 6, 4, 2, 5, 2, 8, 4],
   bookingDays: 4,
@@ -325,6 +331,14 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
   });
   for (const late of template.lateTonight) plan.push(named(0, late, true));
   for (const u of template.unclosed) plan.push(named(-1, u, u.seated));
+  const twin = template.duplicateGuest;
+  plan.push({
+    ...on(twin.day, twin.time),
+    partySize: twin.partySize,
+    guestName: twin.name,
+    contact: `${twin.local}@example.com`,
+    commentary: "",
+  });
   for (const { day, time, value } of template.dietary) {
     const booking = plan.find((p) => p.day === day && p.time === time);
     if (booking) booking.dietary = value;

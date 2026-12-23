@@ -188,6 +188,31 @@ describe("languages in the demo", () => {
 });
 
 describe("sandbox provisioning", () => {
+  it("holds one guest twice, under two addresses, so the Guests screen has a merge to show", async () => {
+    const email = freshEmail();
+    const { cookie } = await signInWithMagicLink(email);
+    const venueId = (await sandboxOf(email))!.venueId;
+    const read = async <T>(path: string) => {
+      const res = await app.request(`/v1/venues/${venueId}${path}`, json(cookie));
+      expect(res.status).toBe(200);
+      return (await res.json()) as T;
+    };
+
+    const { name, local } = DEMO_TEMPLATE.duplicateGuest;
+    const original = DEMO_TEMPLATE.guests.find((g) => g.name === name)!;
+    const { guests: twins } = await read<{ guests: { id: string; email: string }[] }>(`/guests?name=${encodeURIComponent(name)}`);
+    expect(twins.map((g) => g.email).sort()).toEqual([`${original.local}@example.com`, `${local}@example.com`].sort());
+
+    const startOf = async (address: string) => {
+      const guest = twins.find((g) => g.email === address)!;
+      return (await read<{ visitCount: number; firstVisitAt: string }>(`/guests/${guest.id}`));
+    };
+    const first = await startOf(`${original.local}@example.com`);
+    const second = await startOf(`${local}@example.com`);
+    expect([first.visitCount, second.visitCount]).toEqual([1, 1]);
+    expect(new Date(second.firstVisitAt).getTime()).toBeGreaterThan(new Date(first.firstVisitAt).getTime());
+  });
+
   it("builds every piece of the demo restaurant, and the diner side works", async () => {
     const email = freshEmail();
     const { account, cookie } = await signInWithMagicLink(email);
