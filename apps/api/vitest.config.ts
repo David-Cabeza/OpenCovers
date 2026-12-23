@@ -13,7 +13,7 @@ export default defineConfig({
     fileParallelism: !serial(),
     maxWorkers: workerCount(),
     globalSetup: ["./test/global-setup.ts"],
-    setupFiles: ["./test/worker-database.ts", "./test/setup.ts"],
+    setupFiles: ["./test/worker-database.ts", "./test/setup.ts", "./test/harness/setup.ts"],
     env: {
       RATE_LIMIT: "off",
       RESEND_API_KEY: "",
