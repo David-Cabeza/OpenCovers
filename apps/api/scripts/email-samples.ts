@@ -28,11 +28,12 @@ const ctx = { date: "2026-12-01", time: "20:30", partySize: 4, service: "Cena", 
 const link = (token: string) => `https://reservas.example.com/r?lang=es#${token}`;
 
 const mails = {
-  confirmation: buildEmail("confirmation", ctx, "es"),
+  confirmation: buildEmail("confirmation", { ...ctx, manageUrl: link("tokenC") }, "es"),
   "confirmation-bare": buildEmail("confirmation", { ...ctx, venue: bare, service: "" }, "es"),
-  modification: buildEmail("confirmation", { ...ctx, booking: booking(2) }, "es"),
+  modification: buildEmail("confirmation", { ...ctx, booking: booking(2), hasEarlierLink: true }, "es"),
   cancellation: buildEmail("cancellation", { ...ctx, booking: booking(3) }, "es"),
   notice: buildEmail("notice", ctx, "es"),
+  "cancellation-notice": buildEmail("cancellation_notice", { ...ctx, guestName: "Lucía Prado" }, "es"),
   "self-service-link": buildLinkEmail(
     [
       { date: "2026-12-01", time: "20:30", partySize: 4, url: link("tokenA") },
@@ -40,6 +41,12 @@ const mails = {
     ],
     "es",
     venue,
+  ),
+  "self-service-link-rotated": buildLinkEmail(
+    [{ date: "2026-12-01", time: "20:30", partySize: 4, url: link("tokenD") }],
+    "es",
+    venue,
+    { replacesEarlier: true },
   ),
   "magic-link-es": magicLinkEmail("es", "https://demo.opencovers.dev/api/auth/magic-link/verify?token=abc123&callbackURL=%2F"),
   "magic-link-en": magicLinkEmail("en", "https://demo.opencovers.dev/api/auth/magic-link/verify?token=abc123&callbackURL=%2F"),

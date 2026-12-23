@@ -35,6 +35,31 @@ const digest = (secret: string) => createHash("sha256").update(secret).digest();
 
 export const linkExpiry = (endsAt: Date) => new Date(endsAt.getTime() + LINK_LIFE_MS);
 
+/** The address a guest opens. The token rides in the fragment, which no server or proxy log sees. */
+export function linkUrl(origin: string, token: string, lang: string): string {
+  const url = new URL("/r", origin);
+  url.searchParams.set("lang", lang);
+  url.hash = token;
+  return url.href;
+}
+
+/** Whether the reservation has a link that still works, so someone was handed one. */
+export async function hasLiveLink(db: Db, venueId: string, reservationId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: selfServiceLinks.id })
+    .from(selfServiceLinks)
+    .where(
+      and(
+        eq(selfServiceLinks.venueId, venueId),
+        eq(selfServiceLinks.reservationId, reservationId),
+        isNull(selfServiceLinks.revokedAt),
+        sql`${selfServiceLinks.expiresAt} > now()`,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 /**
  * The link a token names while it has not expired, revoked links included, or null. An unknown link id
  * runs the same compare against a dummy hash, so the time taken does not tell whether the id exists.

@@ -58,7 +58,7 @@ describe("resolveEmailLocale", () => {
 
   it("builds emails for a locale without a catalog, in es", () => {
     const c = { date: "2026-12-24", time: "21:00", partySize: 4, service: "" };
-    for (const kind of ["confirmation", "cancellation", "notice"] as const) {
+    for (const kind of ["confirmation", "cancellation", "notice", "cancellation_notice"] as const) {
       expect(() => buildEmail(kind, c, unshipped)).not.toThrow();
       expect(buildEmail(kind, c, unshipped)).toEqual(buildEmail(kind, c, "es"));
     }

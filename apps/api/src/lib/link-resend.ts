@@ -7,7 +7,7 @@ import { emailController, emailVenue } from "./email-venue";
 import { guestLogo } from "./logo";
 import { buildLinkEmail, sendEmail, type LinkLine } from "./mailer";
 import type { PublicVenue } from "./public-booking";
-import { addLink } from "./self-service";
+import { addLink, linkUrl } from "./self-service";
 import { formatTime } from "./time";
 import { venueSender, type Db } from "./venue";
 
@@ -36,13 +36,6 @@ type Venue = typeof venues.$inferSelect;
 /** Whether a resend could send anything for this venue: email on, a way to send it, and a widget to link to. */
 export async function canResend(db: Db, venue: Venue, origin: string | null): Promise<boolean> {
   return origin !== null && (await venueSender(db, venue.id, venue)) !== null;
-}
-
-function linkUrl(origin: string, token: string, lang: string): string {
-  const url = new URL("/r", origin);
-  url.searchParams.set("lang", lang);
-  url.hash = token;
-  return url.href;
 }
 
 /**

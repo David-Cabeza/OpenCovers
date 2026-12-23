@@ -71,7 +71,7 @@ The sandbox keeps sending only to the owner's verified address. Step 3 makes its
 ### What this does not do
 
 - It stores no health data and asks for no consent. The booking is the basis, and the first layer informs.
-- It does not turn on the self-service link in the confirmation. That stays off.
+- It does not turn on the self-service link in the confirmation. That stays off. (Built on 2026-12-23, [ADR-0017](0017-booking-widget-and-self-service-link.md) stage 8.)
 - It does not let a key, an agent or an integrator confirm.
 - It adds no advertising. The text is fixed, so a venue cannot put promotion into a transactional email (LSSI art. 21).
 - It adds no logo upload. The owner approved it as a separate feature with its own design, and its screen belongs to the UI session.

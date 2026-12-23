@@ -386,7 +386,7 @@ Acceptance: conformance cases C45, C46 and C52.
 
 ### REQ-P6 The self-service link
 
-A booking made online gets a capability link for that one booking. The token is a random link id and a 256-bit secret, travels in the URL fragment and a header, and is stored only as a SHA-256 hash compared in constant time. Every failure, whatever its cause, gets the same `self_service_link_invalid`. The link expires 48 hours after the booking ends. It rotates on a repeated create, a staff reissue and a lost-link resend, never on a guest change. A guest cancel revokes it and issues none, yet a repeat of that same cancel, with the same key and token, returns the stored result. A staff cancel keeps it readable. Erasure and retention end it.
+A booking made online gets a capability link for that one booking. The token is a random link id and a 256-bit secret, travels in the URL fragment and a header, and is stored only as a SHA-256 hash compared in constant time. Every failure, whatever its cause, gets the same `self_service_link_invalid`. The link expires 48 hours after the booking ends. It rotates on a repeated create, a staff reissue and a lost-link resend, never on a guest change. A guest cancel revokes it and issues none, yet a repeat of that same cancel, with the same key and token, returns the stored result. A staff cancel keeps it readable. Erasure and retention end it. With email on, the guest gets it in the confirmation of an online booking, and a new one by email after a repeated create, a staff reissue or a resend. The venue is told when a guest cancels through it.
 
 Acceptance: conformance cases C47, C50, C51 and C53. A scan of the database and the logs finds no token, and a reservation never has two working links.
 

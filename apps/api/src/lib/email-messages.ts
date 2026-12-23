@@ -28,15 +28,15 @@ const es = {
   "confirmation.lead": "Todo listo: tienes mesa en {venue} para {party}.",
   "confirmation.leadNoVenue": "Todo listo: tienes mesa para {party}.",
   "confirmation.change": "¿Cambio de planes? Avisa al restaurante cuanto antes: otro grupo podrá ocupar tu mesa.",
-  // Stays off until ADR-0017 stage 8 is built. See `GUEST_MANAGE_LINK_ENABLED`.
   "confirmation.manage": "Gestionar mi reserva",
-  "confirmation.manageHint": "Desde aquí puedes ver, cambiar o cancelar tu reserva.",
+  "confirmation.manageHint": "Desde este enlace puedes ver tu reserva, cambiar el número de personas o la nota, y cancelarla. Para otro día u otra hora, o si ya falta poco para la reserva, contacta con el restaurante.",
   "modification.subject": "Reserva modificada en {venue}: {dayShort}, {time}",
   "modification.subjectNoVenue": "Reserva modificada: {dayShort}, {time}",
   "modification.preheader": "Nuevo horario: {day} a las {time}, {party}.",
   "modification.heading": "Tu reserva ha cambiado",
   "modification.lead": "Hemos actualizado tu reserva en {venue}. Estos son los datos nuevos.",
   "modification.leadNoVenue": "Hemos actualizado tu reserva. Estos son los datos nuevos.",
+  "modification.earlierLink": "Para ver, cambiar o cancelar tu reserva, usa el enlace que recibiste al reservar, o el más reciente si te hemos enviado otro.",
   "cancellation.subject": "Reserva cancelada en {venue}: {dayShort}, {time}",
   "cancellation.subjectNoVenue": "Reserva cancelada: {dayShort}, {time}",
   "cancellation.preheader": "Cancelada: {day} a las {time}, {party}.",
@@ -51,6 +51,13 @@ const es = {
   "notice.lead": "Hay una reserva nueva en {venue}.",
   "notice.leadNoVenue": "Hay una reserva nueva.",
   "notice.where": "La encontrarás en la agenda de OpenCovers.",
+  // The venue's notice of a guest's cancellation through the link.
+  "noticeCancelled.subject": "Reserva cancelada: {party}, {dayShort} a las {time}",
+  "noticeCancelled.preheader": "Ha cancelado el cliente: {party}, {day} a las {time}.",
+  "noticeCancelled.heading": "Reserva cancelada por el cliente",
+  "noticeCancelled.lead": "El cliente ha cancelado con su enlace una reserva en {venue}.",
+  "noticeCancelled.leadNoVenue": "El cliente ha cancelado una reserva con su enlace.",
+  "noticeCancelled.where": "La mesa vuelve a estar libre. Puedes verlo en la agenda de OpenCovers.",
   // The calendar entry.
   "ics.summary": "Reserva en {venue}",
   "ics.summaryNoVenue": "Reserva",
@@ -64,7 +71,9 @@ const es = {
   "link.heading": "Tu enlace para gestionar tu reserva",
   "link.intro": "Aquí tienes un enlace nuevo para ver, cambiar o cancelar tu reserva.",
   "link.intro.many": "Aquí tienes un enlace nuevo para cada una de tus reservas.",
-  "link.outro": "Los enlaces anteriores ya no funcionan. Si no lo has pedido tú, puedes ignorar este mensaje.",
+  "link.outro": "Los enlaces que ya tenías siguen funcionando. Si no lo has pedido tú, puedes ignorar este mensaje.",
+  "link.outro.replaced": "Los enlaces anteriores de esta reserva ya no funcionan.",
+  "link.private": "No reenvíes este correo: quien tenga el enlace puede cambiar o cancelar tu reserva.",
   "link.button": "Gestionar mi reserva",
   // The public waitlist join (ADR-0021, section 3, C70). PROVISIONAL text, like the placeholder templates above: it
   // has had no professional review (ADR-0040). The join takes only an email, so it promises no call.

@@ -89,7 +89,7 @@ describe("reservations", () => {
     await seedVenue("replay");
     const first = await createReservation(db, "replay", input, "k1");
     const second = await createReservation(db, "replay", input, "k1");
-    expect(second).toEqual(first);
+    expect(second).toEqual({ ...first, replayed: true });
   });
 
   it("rejects a party larger than the tables", async () => {
