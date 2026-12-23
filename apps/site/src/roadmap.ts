@@ -355,7 +355,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
       "El comensal sabe quién es el responsable, cómo contactarle y dónde está su aviso (art. 13 del RGPD).",
       "Si alojamos los datos de un local, contrato de encargo firmado con las cláusulas tipo de la Comisión Europea (art. 28.3).",
       "Procedimiento de brechas por escrito (art. 33).",
-      "Al borrar, los datos quedan bloqueados como pide la ley española (art. 32 de la LOPDGDD). Está por diseñar.",
+      "Al borrar, los datos quedan bloqueados como pide la ley española (art. 32 de la LOPDGDD). Ya está construido (ADR-0045).",
       "Las alergias y dietas son datos de salud. Solo las anota el personal, con el permiso del comensal y con un texto versionado.",
       "Ningún profesional ha revisado esto, y lo decimos.",
     ],
