@@ -1710,16 +1710,24 @@ app.put("/v1/venues/:venueId/public-profile", adminOnly, async (c) => {
   return c.json(result.profile);
 });
 
-/** The online booking settings with the venue's uploaded logo and what an upload takes (C117, C119). */
-async function withLogo<T extends object>(settings: T, venueId: string) {
-  return { ...settings, logo: await getLogo(db, venueId, linkOrigin), logoUpload: logoUpload(linkOrigin) };
+/**
+ * The online booking settings with what the instance adds to them: the booking host of its own, which the staff app
+ * cannot read from its own address (C41), and the venue's uploaded logo with what an upload takes (C117, C119).
+ */
+async function served<T extends object>(settings: T, venueId: string) {
+  return {
+    ...settings,
+    widgetOrigin: widgetServing.kind === "host" ? widgetServing.origin : null,
+    logo: await getLogo(db, venueId, linkOrigin),
+    logoUpload: logoUpload(linkOrigin),
+  };
 }
 
 app.get("/v1/venues/:venueId/online-booking", async (c) => {
   const venueId = c.req.param("venueId");
   const settings = await getOnlineBooking(db, venueId);
   if (!settings) return error(c, "venue_not_found");
-  return c.json(await withLogo(settings, venueId));
+  return c.json(await served(settings, venueId));
 });
 
 app.put("/v1/venues/:venueId/online-booking", adminOnly, async (c) => {
@@ -1729,14 +1737,14 @@ app.put("/v1/venues/:venueId/online-booking", adminOnly, async (c) => {
   if (!input) return error(c, "invalid_request");
   const result = await setOnlineBooking(db, venueId, input);
   if (!result.ok) return error(c, result.code);
-  return c.json(await withLogo({ ...result.settings, warnings: result.warnings }, venueId));
+  return c.json(await served({ ...result.settings, warnings: result.warnings }, venueId));
 });
 
 app.post("/v1/venues/:venueId/online-booking/rotate-key", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const result = await rotateBookingKey(db, venueId);
   if (!result.ok) return error(c, result.code);
-  return c.json(await withLogo(result.settings, venueId));
+  return c.json(await served(result.settings, venueId));
 });
 
 // ADR-0042: only the staff session of a venue admin writes the logo. The body is the image itself, up to 200 KB.

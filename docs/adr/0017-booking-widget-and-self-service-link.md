@@ -589,3 +589,7 @@ The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no profession
 - **Stage 11 stays off.** The consent question is about contact after the visit. The owner keeps it, marketing capture and review requests off (ROADMAP C2). This amendment does not change that.
 - **Health data is untouched.** `dietary` stays behind `DIETARY` (ADR-0027) and the widget collects no allergy field.
 - **Q10, guest-initiated erasure,** and the deletion rules of ADR-0003 are not about email text. They are not changed here.
+
+## Amendment 2026-12-23: the settings name the widget host
+
+The widget has a host of its own (Q1), and the staff app had no way to read it: it filled the booking page address with its own origin, where `/w/{bookingKey}` answers `404`. `GET /online-booking` now reads `widgetOrigin`, the origin of `WIDGET_ADDRESS` or null without it (C41, contract `0.15.0`). The staff app uses it as the default address and keeps its own origin when it is null, which is the development proxy.

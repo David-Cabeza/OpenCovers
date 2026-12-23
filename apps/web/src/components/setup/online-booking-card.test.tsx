@@ -230,6 +230,17 @@ describe("OnlineBookingCard", () => {
     expect(writeText).toHaveBeenLastCalledWith((frame as HTMLTextAreaElement).value);
   });
 
+  it("fills the address with the booking host the server gives, not the staff app's", async () => {
+    setup({ enabled: true, bookingKey: "pk_abc123", widgetOrigin: "https://book.example.com" } as Partial<typeof SETTINGS>);
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+
+    expect(await screen.findByLabelText("Address of the booking page")).toHaveValue("https://book.example.com");
+    expect(screen.getByLabelText("Embed code with a fixed height")).toHaveValue(
+      `<iframe src="https://book.example.com/w/pk_abc123" title="Book a table" width="100%" height="640" style="border:0" loading="lazy" allow="clipboard-write"></iframe>`,
+    );
+  });
+
   it("adds the dark-mode option to both snippets when asked", async () => {
     const user = userEvent.setup();
     setup({ enabled: true, bookingKey: "pk_abc123" });
