@@ -63,7 +63,7 @@ rclone copy storagebox:opencovers "$work/dumps" --max-age 3h --include 'opencove
 # Throwaway values: compose refuses to start without them, and this database holds nothing afterwards.
 (umask 077 && printf 'POSTGRES_PASSWORD=%s\nBETTER_AUTH_SECRET=%s\nBLOCKLIST_KEY=%s\nBLOCKING=off\n' \
   "$(openssl rand -hex 16)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" > "$work/env")
-dc up -d --wait db
+dc --progress quiet up -d --wait db
 
 printf 'Mitad PRIVADA de la clave de copias (empieza por AGE-SECRET-KEY-; no se ve al pegarla): ' >&2
 IFS= read -rs dump_key || true
