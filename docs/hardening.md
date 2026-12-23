@@ -51,7 +51,7 @@ Put secrets in `.env.prod` and nothing else. `.env.prod` is git-ignored and excl
 | `BETTER_AUTH_SECRET` | Staff sessions | Generate with `openssl rand -base64 32`. Compose refuses to start without it. |
 | `BLOCKLIST_KEY` | The guest blocklist | Generate with `openssl rand -base64 32`, a different value from `BETTER_AUTH_SECRET`. Compose refuses to start without it. Never store it with a database dump. A dump restored under another key leaves the list inactive. During a rotation, set the old value as `BLOCKLIST_KEY_PREVIOUS`. See [ADR-0018](adr/0018-guest-blocklist.md). |
 | `POSTGRES_PASSWORD` | The database | Letters and digits only, because it goes inside the database URL. Compose refuses to start without it. Use a long random value. |
-| `PUBLIC_CHALLENGE_SECRET` | The signed challenge every public booking create carries | At least 32 characters, for example `openssl rand -base64 32`. Optional, but set it. Without it each API process signs with a random key, so a restart voids open challenges and a guest mid-form fails once. The API logs a warning under `NODE_ENV=production` when it is unset. `compose.prod.yaml` passes it through, but `.env.prod.example` does not list it, so add the line yourself. A shorter value stops the API at startup. |
+| `PUBLIC_CHALLENGE_SECRET` | The signed challenge every public booking create carries | At least 32 characters, for example `openssl rand -base64 32`. Optional, but set it. Without it each API process signs with a random key, so a restart voids open challenges and a guest mid-form fails once. The API logs a warning under `NODE_ENV=production` when it is unset. `compose.prod.yaml` passes it through, and `.env.prod.example` lists it commented out. A shorter value stops the API at startup. |
 | `RESEND_API_KEY` | Outgoing email | Optional. Create a key limited to sending. |
 | `RESEND_KEY_ENCRYPTION_KEY` | The Resend key each venue saves | Optional. Generate with `openssl rand -base64 32`. Without it those keys are stored as typed. With it, the API encrypts the stored ones at its next start. Keep a copy away from the database backups: without it, or after going back to a release that does not know it, each venue types its Resend key again. Dumps taken before you set it hold the keys as typed until they expire, so reissue in Resend a key that may have been exposed. To rotate, set the new value, move the old one to `RESEND_KEY_ENCRYPTION_KEY_PREVIOUS` and run `oc up -d api` (`oc restart` does not read `.env.prod` again). Remove the old value once the log says the keys were rewritten and reports none that could not be rewritten or decrypted. A dump taken before the rotation needs the old value again. See [ADR-0055](adr/0055-encrypt-venue-resend-keys.md). |
 
@@ -314,7 +314,7 @@ On an instance that serves real guests, update with `scripts/update.sh` to a rel
 git pull
 oc exec -T db pg_dump -U opencovers -Fc opencovers > "pre-update-$(date +%F).dump"
 oc build
-oc up -d --no-build api   # alone, so Caddy is not stopped while it holds requests (ADR-0057)
+oc up -d --no-build --wait api   # alone, so Caddy is not stopped while it holds requests (ADR-0057)
 oc up -d --no-build
 oc logs api --tail 50
 ```

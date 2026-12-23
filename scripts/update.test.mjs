@@ -38,6 +38,7 @@ esac
 const stubDocker = `#!/usr/bin/env bash
 echo "docker $* | head=$(git -C "$REPO" rev-parse --short HEAD)" >> "$LOG"
 case " $* " in
+  *" --wait api "*) [ "\${UPWAIT:-ok}" = fail ] && exit 1 ;;
   *" exec "*)
     [ "\${HEALTH:-ok}" = fail ] && exit 1
     # With ROUTES set, the probe itself runs, against the answers in it.
@@ -141,7 +142,7 @@ test("update on success runs backup, checkout, up and the health probe in that o
   // The stack was started on the new code, after the checkout.
   assert.ok(lines[1].endsWith(`head=${v2.slice(0, 7)}`) || lines[1].includes(`head=${v2.slice(0, 7)}`));
   // The API before the rest, so the proxy is not stopped while it waits for an API that has not started.
-  assert.match(lines[2], / up -d --no-build api \|/);
+  assert.match(lines[2], / up -d --no-build --wait api \|/);
   assert.match(lines[3], / up -d --no-build \|/);
   assert.match(lines[4], / exec -T api node -e /);
   assert.equal(lines.length, 5);
@@ -164,6 +165,15 @@ test("update exits non-zero and prints rollback instructions when the API never 
   assert.match(r.stderr, /NEW database with scripts\/restore\.sh/);
   assert.match(r.stderr, /never restores and never deletes/);
   assert.equal(t.lines().filter((l) => / exec -T api /.test(l)).length, 3);
+});
+
+test("update leaves the proxy running when the API does not become healthy", () => {
+  const t = makeRepo();
+  const r = t.run(["v0.2.0"], { UPWAIT: "fail" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /did not become healthy/);
+  assert.match(r.stderr, /Previous ref:\s+v0\.1\.0/);
+  assert.equal(t.lines().filter((l) => / up -d --no-build \|/.test(l)).length, 0);
 });
 
 test("update has no way to skip the backup", () => {

@@ -92,7 +92,7 @@ Backup:        $backup_file
 To go back to the code:
   git -C "$root" checkout --detach $prev_sha
   $docker_bin compose -f $compose --env-file $envfile build
-  $docker_bin compose -f $compose --env-file $envfile up -d --no-build api
+  $docker_bin compose -f $compose --env-file $envfile up -d --no-build --wait api
   $docker_bin compose -f $compose --env-file $envfile up -d --no-build
   (for a previous release tag, scripts/update.sh ... $prev_ref does the same and takes a new backup first)
 Migrations only go forward. If $tag applied a migration, the previous code may not run on the new schema. Then do not
@@ -110,9 +110,10 @@ checked_out=1
 
 log "building and starting the stack"
 # Built once, then the API alone, then the rest. One `up` for everything stops Caddy before it starts the new API,
-# while Caddy holds requests for it, so Caddy is killed with them. A second build would replace the API again (ADR-0057).
+# while Caddy holds requests for it, so Caddy is killed with them. The same if Caddy goes while a migration still runs,
+# hence --wait. A second build would replace the API again (ADR-0057).
 oc build
-oc up -d --no-build api
+oc up -d --no-build --wait api || fail "the API did not become healthy; read the logs with: $docker_bin compose -f $compose --env-file $envfile logs api --tail 100"
 oc up -d --no-build
 
 log "waiting for the API (up to $tries tries, ${interval}s apart)"
@@ -135,7 +136,7 @@ Backup:        $backup_file
 To roll the code back, for a previous release tag:
   scripts/update.sh -f $compose -e $envfile -r $recipients -d $target $prev_ref
 Otherwise: git checkout --detach $prev_sha, then, with \`$docker_bin compose -f $compose --env-file $envfile\`, run
-\`build\`, \`up -d --no-build api\` and \`up -d --no-build\`.
+\`build\`, \`up -d --no-build --wait api\` and \`up -d --no-build\`.
 If $tag applied a migration the old code may not run on the new schema. Then restore the backup into a NEW database
 with scripts/restore.sh, check it, and switch deliberately. See docs/deploy.md#updating-a-pinned-instance.
 DONE
