@@ -283,6 +283,15 @@ describe("mail leaves only to the sandbox owner (decision 8d)", () => {
     expect(await mayEmail(db, venueId, `${owner},${guest.email}`)).toBe(false);
   });
 
+  it("does not take a look-alike character for a letter of the owner's address", async () => {
+    const owner = `kim-${freshEmail()}`;
+    const account = await makeUser(owner);
+    const { venueId } = await provisionSandbox(db, account.id);
+
+    expect(await mayEmail(db, venueId, owner.toUpperCase())).toBe(true);
+    expect(await mayEmail(db, venueId, owner.replace("k", "\u212a"))).toBe(false);
+  });
+
   it("does not reach an owner whose address is not verified", async () => {
     const { owner, account, venueId } = await sandbox();
     await db.update(user).set({ emailVerified: false }).where(eq(user.id, account.id));

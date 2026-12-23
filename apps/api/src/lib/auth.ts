@@ -90,6 +90,8 @@ export function oauthProviderOptions(resource: string) {
     allowDynamicClientRegistration: false,
     // Only the instance owner (the first-user mark) creates a client. Nobody reads, changes or deletes one this way.
     clientPrivileges: async ({ action, user }) => action === "create" && user !== undefined && isCreator(db, user.id),
+    // The configured resource is seeded without this. The owner may name it on a new client, and nothing else is managed here.
+    resourcePrivileges: async ({ action, user }) => action === "link" && user !== undefined && isCreator(db, user.id),
     resources: [{ identifier: resource, name: "OpenCovers MCP", accessTokenTtl: ACCESS_TOKEN_TTL_S }],
     clientRegistrationDefaultResources: [resource],
     loginPage: LOGIN_PAGE,

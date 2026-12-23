@@ -630,6 +630,29 @@ describe("client registration (ADR-0014)", () => {
   });
 });
 
+describe("resource management", () => {
+  it("is refused to everyone but the instance owner", async () => {
+    const owner = await staffCookie();
+    await makeOwner(owner);
+    const headers = new Headers({ cookie: await staffCookie() });
+    const params = { identifier: RESOURCE };
+
+    await expect(auth.api.adminListOAuthResources({ headers })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+    await expect(auth.api.adminCreateOAuthResource({ headers, body: { identifier: `${ORIGIN}/other` } })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+    await expect(auth.api.adminUpdateOAuthResource({ headers, params, body: { disabled: true } })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+    await expect(auth.api.adminDeleteOAuthResource({ headers, params })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+    await expect(createClient(owner, { resources: [RESOURCE] })).resolves.toHaveProperty("client_id");
+  });
+
+  it("is not served over HTTP", async () => {
+    const cookie = await staffCookie();
+    await makeOwner(cookie);
+    const res = await appHandler(new Request(`${ISSUER}/admin/oauth2/resources`, { headers: { cookie, origin: ORIGIN } }));
+
+    expect(res.status).toBe(404);
+  });
+});
+
 describe("client metadata documents", () => {
   const CIMD_REDIRECT = "https://agent.example.com/callback";
 
