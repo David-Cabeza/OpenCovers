@@ -14,11 +14,11 @@ export const HISTORY_PAGE = 10;
 
 /** The bookings of a record, newest first. `bookings` are the reads of the ones shown so far. */
 export function GuestHistory({
-  ids,
+  held,
   bookings,
   onShowMore,
 }: {
-  ids: string[];
+  held: { id: string; status: string }[];
   bookings: UseQueryResult<Reservation>[];
   onShowMore: () => void;
 }) {
@@ -34,16 +34,16 @@ export function GuestHistory({
   return (
     <section className="space-y-3">
       <h3 className="font-semibold">{t("guests.history.title")}</h3>
-      {ids.length === 0 && <p className="text-sm text-muted-foreground">{t("guests.history.empty")}</p>}
+      {held.length === 0 && <p className="text-sm text-muted-foreground">{t("guests.history.empty")}</p>}
       <ol ref={list} className="space-y-2">
         {bookings.map((booking, i) => (
           <li
-            key={ids[i]}
+            key={held[i].id}
             tabIndex={-1}
             className="rounded-lg border bg-card px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {booking.data ? (
-              <Booking reservation={booking.data} />
+              <Booking reservation={booking.data} status={held[i].status} />
             ) : booking.isError ? (
               <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
                 {t("guests.history.loadFailed")}
@@ -59,7 +59,7 @@ export function GuestHistory({
           </li>
         ))}
       </ol>
-      {ids.length > bookings.length && (
+      {held.length > bookings.length && (
         <Button type="button" variant="outline" className="w-full" onClick={more}>
           {t("guests.history.more")}
         </Button>
@@ -69,7 +69,7 @@ export function GuestHistory({
 }
 
 // Allergies, diets and tags are not shown on this screen, so nothing but these fields is read from the booking.
-function Booking({ reservation: r }: { reservation: Reservation }) {
+function Booking({ reservation: r, status }: { reservation: Reservation; status: string }) {
   const t = useT();
   return (
     <>
@@ -79,7 +79,7 @@ function Booking({ reservation: r }: { reservation: Reservation }) {
           <NightTime time={r.time} nextDay={isNextDay(r)} />
         </span>
         <span>{t("common.partyOf", { count: r.partySize })}</span>
-        <StatusBadge status={r.status} />
+        <StatusBadge status={status} />
       </p>
       {r.commentary && (
         <p className="mt-1 text-sm break-words whitespace-pre-line text-muted-foreground">{r.commentary}</p>

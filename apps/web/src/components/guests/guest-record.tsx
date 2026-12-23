@@ -41,10 +41,9 @@ export function GuestRecord({
   const stale = useStaleMessage([record]);
   const [shown, setShown] = useState(HISTORY_PAGE);
   // An erased record keeps its last answer in the query, so the error is read before the data.
-  const recordGone = isApiError(record.error, "guest_not_found");
-  const ids = recordGone ? [] : (record.data?.reservations.map((r) => r.id).reverse() ?? []);
-  const bookings = useGuestBookings(venueId, guestId, ids.slice(0, shown));
-  const gone = recordGone || bookings.some((b) => isApiError(b.error, "guest_not_found"));
+  const gone = isApiError(record.error, "guest_not_found");
+  const held = gone ? [] : [...(record.data?.reservations ?? [])].reverse();
+  const bookings = useGuestBookings(venueId, guestId, held.slice(0, shown).map((r) => r.id));
 
   function content() {
     if (gone) {
@@ -136,7 +135,7 @@ export function GuestRecord({
           </section>
         )}
 
-        <GuestHistory ids={ids} bookings={bookings} onShowMore={() => setShown((n) => n + HISTORY_PAGE)} />
+        <GuestHistory held={held} bookings={bookings} onShowMore={() => setShown((n) => n + HISTORY_PAGE)} />
         {admin && dialog.kind === "merge" && (
           <MergeDialog venueId={venueId} target={guest} timeZone={timeZone} onClose={close} />
         )}

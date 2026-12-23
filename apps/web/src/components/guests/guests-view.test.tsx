@@ -269,6 +269,23 @@ describe("a guest's record", () => {
     expect(server.searches().length).toBeGreaterThan(1);
   });
 
+  it("shows a status the record reports later, without reading the bookings on a timer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const server = guestServer();
+    open();
+    await user.click(await row(/eva@example\.com/));
+    await waitFor(() => expect(history()[0]).toHaveTextContent("Booked"));
+    const reads = () => server.requests.filter((r) => r.path.includes("/reservations/")).length;
+    const before = reads();
+
+    server.state.bookings[1] = { ...server.state.bookings[1]!, status: "cancelled" };
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+    await waitFor(() => expect(history()[0]).toHaveTextContent("Cancelled"));
+    expect(reads()).toBe(before);
+  });
+
   it("says so when the guest picked from the list is already gone, and reads the list again", async () => {
     const user = userEvent.setup();
     const server = guestServer();

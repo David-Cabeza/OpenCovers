@@ -31,20 +31,15 @@ export function useGuestList(venueId: string, search: GuestSearch) {
 }
 
 /** A record that answers `guest_not_found` was erased or merged away, so the lists that still name it are read again. */
-function useGuestRead(venueId: string) {
-  const queryClient = useQueryClient();
-  return <T>(read: () => Promise<T>) =>
-    read().catch((err: unknown) => {
-      if (isGone(err)) void queryClient.invalidateQueries({ queryKey: ["guests", venueId] });
-      throw err;
-    });
-}
-
 export function useGuestRecord(venueId: string, guestId: string) {
-  const read = useGuestRead(venueId);
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["guest", venueId, guestId],
-    queryFn: () => read(() => api.guest(venueId, guestId)),
+    queryFn: () =>
+      api.guest(venueId, guestId).catch((err: unknown) => {
+        if (isGone(err)) void queryClient.invalidateQueries({ queryKey: ["guests", venueId] });
+        throw err;
+      }),
     ...TRANSIENT,
     ...liveQuery,
     refetchInterval: (query: Query<any, any, any, any>) =>
@@ -52,15 +47,18 @@ export function useGuestRecord(venueId: string, guestId: string) {
   });
 }
 
-/** The bookings of a record, one read each, because the record gives only their ids and statuses. */
+/**
+ * The bookings of a record, one read each, because the record gives only their ids and statuses. No timer: the record
+ * is what asks again, and it says which bookings are still held and in what status.
+ */
 export function useGuestBookings(venueId: string, guestId: string, ids: string[]) {
-  const read = useGuestRead(venueId);
   return useQueries({
     queries: ids.map((id) => ({
       queryKey: ["guest", venueId, guestId, "booking", id],
-      queryFn: () => read(() => api.getReservation(venueId, id)),
+      queryFn: () => api.getReservation(venueId, id),
       ...TRANSIENT,
-      ...liveQuery,
+      refetchOnWindowFocus: "always" as const,
+      refetchOnReconnect: "always" as const,
     })),
   });
 }
