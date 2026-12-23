@@ -80,7 +80,7 @@ The staff app has a pre-shift list of who is coming and what they need, an avail
 
 ### 🙋 Guests
 
-The engine keeps one guest record per venue, matched by normalized email or phone. The API lists and reads guests, and an admin merges and unmerges them with an audit trail. Through the API, an admin can also block a contact. The blocklist stores a keyed hash of the contact, and a new booking from that contact is refused with `booking_declined`. There is no guest screen in the staff app yet.
+The engine keeps one guest record per venue, matched by normalized email or phone. The API lists and reads guests, and an admin merges and unmerges them with an audit trail. Through the API, an admin can also block a contact. The blocklist stores a keyed hash of the contact, and a new booking from that contact is refused with `booking_declined`. The staff app has a Guests screen: search by name, email or phone, each record with its booking history, and, for an admin, merge and undo. The blocklist has no screen yet.
 
 ### ♿ Accessibility
 
@@ -289,7 +289,7 @@ OpenCovers has no hosting vendor dependency. It needs PostgreSQL and a Node.js p
 
 | Works today | Preview | Not built yet |
 | --- | --- | --- |
-| The engine and its API, the staff app, the MCP server (21 tools, on npm), signed webhooks, erasure, a production Docker Compose stack | The booking widget and the guest self-service page, guest emails (Spanish only, on by default once the venue's admin confirms sender and identity; provisional text, no professional review), the public waitlist (off by default, on in new trial restaurants of the hosted demo; wording provisional, with no professional review) | Payments, SMS and WhatsApp, reminders and STOP handling, a guest screen in the staff app, POS adapters, a remote MCP endpoint |
+| The engine and its API, the staff app, the MCP server (21 tools, on npm), signed webhooks, erasure, a production Docker Compose stack | The booking widget and the guest self-service page, guest emails (Spanish only, on by default once the venue's admin confirms sender and identity; provisional text, no professional review), the public waitlist (off by default, on in new trial restaurants of the hosted demo; wording provisional, with no professional review) | Payments, SMS and WhatsApp, reminders and STOP handling, a blocklist screen in the staff app, POS adapters, a remote MCP endpoint |
 
 The details:
 
