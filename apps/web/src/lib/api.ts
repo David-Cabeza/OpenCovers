@@ -313,6 +313,30 @@ function moveQuery(move?: MoveRead): string {
   return `&${query}`;
 }
 
+export interface GuestSummary {
+  id: string;
+  /** Empty when no booking gave one. */
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** Never later than now. A new booking moves it, so it is not the last time they came. */
+  lastVisitAt: string;
+}
+
+export interface GuestDetail extends GuestSummary {
+  /** Every booking the record holds, cancelled and future ones included. */
+  visitCount: number;
+  firstVisitAt: string | null;
+  /** By start time, oldest first. */
+  reservations: { id: string; status: string }[];
+  mergedGuests: Pick<GuestSummary, "id" | "name" | "email" | "phone">[];
+}
+
+export interface GuestPage {
+  guests: GuestSummary[];
+  nextCursor: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -612,8 +636,28 @@ export const api = {
   getReservation: (venueId: string, id: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}`),
 
+  /** `name` matches the beginning of a name, `contact` a whole email or phone. */
+  listGuests: (venueId: string, filter: { name?: string; contact?: string; cursor?: string | null }) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value);
+    const qs = query.toString();
+    return request<GuestPage>(`/v1/venues/${venueId}/guests${qs ? `?${qs}` : ""}`);
+  },
+
   guest: (venueId: string, guestId: string) =>
-    request<{ reservations: { id: string; status: string }[] }>(`/v1/venues/${venueId}/guests/${guestId}`),
+    request<GuestDetail>(`/v1/venues/${venueId}/guests/${guestId}`),
+
+  /** Admin only. Answers the guest that stays. The same key and pair applies the merge once. */
+  mergeGuest: (venueId: string, sourceId: string, intoGuestId: string, idempotencyKey: string) =>
+    request<GuestDetail>(`/v1/venues/${venueId}/guests/${sourceId}/merge`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ intoGuestId }),
+    }),
+
+  /** Admin only. Answers the restored guest. */
+  unmergeGuest: (venueId: string, guestId: string) =>
+    request<GuestDetail>(`/v1/venues/${venueId}/guests/${guestId}/unmerge`, { method: "POST" }),
 
   /** Everything the venue holds, as one JSON file (C137). A staff admin session only. */
   exportVenue: async (venueId: string) => {
