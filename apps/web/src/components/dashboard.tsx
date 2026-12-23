@@ -14,6 +14,7 @@ import { readViewParam, setViewParam, visibleView } from "@/lib/view-param";
 import { AgendaView } from "./agenda/agenda-view";
 import { AvailabilityView } from "./availability/availability-view";
 import { FloorView } from "./floor/floor-view";
+import { GuestsView } from "./guests/guests-view";
 import { NavigationProvider, useScrollToSection } from "./layout/navigation";
 import { MobileNav, Sidebar, viewLabel, type ViewId } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
@@ -145,6 +146,7 @@ export function Dashboard() {
                 {active === "floor" && <FloorView venueId={venueId} />}
                 {active === "availability" && <AvailabilityView venueId={venueId} />}
                 {active === "waitlist" && <WaitlistView venueId={venueId} />}
+                {active === "guests" && <GuestsView venueId={venueId} />}
                 {active === "pacing" && <PacingView venueId={venueId} />}
                 {active === "team" && role === "admin" && <TeamView venueId={venueId} />}
                 {active === "setup" && <SetupView venueId={venueId} role={role} />}
