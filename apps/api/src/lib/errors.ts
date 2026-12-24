@@ -85,15 +85,23 @@ export function errorBody(code: ErrorCode) {
 }
 
 const PROBLEM_TEXT: Record<Problem, string> = {
-  unknown: "Unknown field",
-  missing: "Missing field",
-  invalid: "Invalid field",
-  unchangeable: "Field cannot be changed",
+  unknown: "Unknown",
+  missing: "Missing",
+  invalid: "Invalid",
+  unchangeable: "Cannot change",
 };
 
+/** A name `checkFields` does not repeat reads `?`, so the sentence says that is meant and the answer is not broken. */
+function problemText({ path, problem }: FieldProblem, noun: "field" | "query parameter"): string {
+  if (problem === "unknown" && /(^|\.)\?$/.test(path)) {
+    return `Unrecognized ${noun}, its name is not repeated here: ${path}`;
+  }
+  return `${PROBLEM_TEXT[problem]} ${noun}: ${path}`;
+}
+
 /** `invalid_request` for an authenticated route, naming what is wrong (C94). It carries names, never a sent value. */
-export function invalidBodyError(fields: FieldProblem[]) {
+export function invalidBodyError(fields: FieldProblem[], noun: "field" | "query parameter" = "field") {
   if (fields.length === 0) return { ...errorBody("invalid_request"), message: "The body must be a JSON object" };
-  const message = fields.map((f) => `${PROBLEM_TEXT[f.problem]}: ${f.path}`).join(". ");
+  const message = fields.map((f) => problemText(f, noun)).join(". ");
   return { ...errorBody("invalid_request"), message, details: { fields } };
 }

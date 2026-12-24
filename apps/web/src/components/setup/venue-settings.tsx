@@ -1,7 +1,7 @@
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { refreshBookings } from "@/lib/reservation-cache";
 import { currentLocale, useT } from "@/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useVenueConfig } from "@/hooks/use-venue-config";
-import { api, type ConfigWarning, type EmailChoice, type Role, type VenueConfig } from "@/lib/api";
+import { api, ApiError, type ConfigWarning, type EmailChoice, type Role, type VenueConfig } from "@/lib/api";
 import { useDemoStatus } from "@/lib/demo";
 
 export const OVERBOOKING_MAX = 1000;
@@ -72,6 +72,8 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const retentionInput = useRef<HTMLInputElement>(null);
   const [blockingYears, setBlockingYears] = useState("");
   const blockingInput = useRef<HTMLInputElement>(null);
+  const leadTimeInput = useRef<HTMLInputElement>(null);
+  const lastSeatingInput = useRef<HTMLInputElement>(null);
   const [warnings, setWarnings] = useState<ConfigWarning[]>([]);
   const isAdmin = role === undefined || role === "admin";
   const demo = useDemoStatus();
@@ -132,6 +134,11 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
   const storedRetention = isAdmin && data?.capabilities?.acceptsRetentionDays ? data.retentionDays : undefined;
   const storedBlocking = isAdmin && data?.capabilities?.acceptsBlockingYears ? data.blockingYears : undefined;
 
+  function refuseMinutes(label: "setup.venue.leadTime" | "setup.venue.lastSeating", input: RefObject<HTMLInputElement | null>) {
+    toast.error(t("setup.venue.minutesRefused", { field: t(label) }));
+    input.current?.focus();
+  }
+
   const save = useMutation({
     mutationFn: ({ venueId, body }: Draft) => api.setConfig(venueId, body),
     onSuccess: ({ warnings: said, ...config }, { venueId, body, dayChanged }) => {
@@ -147,14 +154,18 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
       toast.success(t("setup.venue.saved"));
     },
     onError: (err, { body }) => {
+      // The field the API names is the one to blame, whatever else the same save carried.
+      const refused = err instanceof ApiError && err.code === "invalid_request" ? err.fields : [];
+      if (refused.includes("leadTimeMinutes")) return refuseMinutes("setup.venue.leadTime", leadTimeInput);
+      if (refused.includes("lastSeatingOffsetMinutes")) return refuseMinutes("setup.venue.lastSeating", lastSeatingInput);
       const retention = body.retentionDays !== undefined;
       const blocking = body.blockingYears !== undefined;
       const message =
-        blocking && isApiError(err, "invalid_request")
+        refused.includes("blockingYears")
           ? t("setup.blocking.refused", { min: BLOCKING_MIN, max: BLOCKING_MAX })
           : blocking && isApiError(err, "forbidden")
             ? t("setup.blocking.forbidden")
-            : retention && isApiError(err, "invalid_request")
+            : refused.includes("retentionDays")
           ? t("setup.retention.refused", { min: RETENTION_MIN, max: RETENTION_MAX })
           : retention && isApiError(err, "forbidden")
             ? t("setup.retention.forbidden")
@@ -374,6 +385,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   <Label htmlFor="lead-time">{t("setup.venue.leadTime")}</Label>
                   <Input
                     id="lead-time"
+                    ref={leadTimeInput}
                     type="number"
                     min={0}
                     value={leadTimeMinutes}
@@ -384,6 +396,7 @@ export function VenueSettings({ venueId, role }: { venueId: string; role?: Role 
                   <Label htmlFor="last-seating">{t("setup.venue.lastSeating")}</Label>
                   <Input
                     id="last-seating"
+                    ref={lastSeatingInput}
                     type="number"
                     min={0}
                     value={lastSeatingOffsetMinutes}
