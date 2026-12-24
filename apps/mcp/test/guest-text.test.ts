@@ -128,9 +128,16 @@ describe("answer: the JSON and the note that names what a guest wrote (C144)", (
   it("says how a hidden character is written when a value keeps one, and holds no value itself", () => {
     const { content } = answer({ tables: [{ name: "T1", zone: "Terraza\u200B" }], reservations: [{ guest: { contact: "qx\u200B@b.c" } }] });
     expect(JSON.parse(content[0]!.text).tables[0].zone).toBe("Terraza[U+200B]");
-    expect(content[1]!.text).toMatch(/^Guest-written text in this answer: guest\.contact\. .*written here as \[U\+XXXX\]/);
+    expect(content[1]!.text).toMatch(/^Guest-written text in this answer: guest\.contact\. .*written as \[U\+XXXX\]/);
     expect(content[1]!.text).not.toMatch(/qx|Terraza/);
-    expect(answer({ tables: [{ zone: "Terraza\u200B" }] }).content[1]!.text).toMatch(/^Some values hold characters nobody sees/);
+    expect(answer({ tables: [{ zone: "Terraza\u200B" }] }).content[1]!.text).toMatch(/^Some values hold characters written as \[U\+XXXX\]/);
+  });
+
+  it("does not call a visible character one that nobody sees", () => {
+    const { content } = answer({ fromEmail: "Casa <mesa@example.com>" });
+    expect(JSON.parse(content[0]!.text).fromEmail).toBe("Casa [U+003C]mesa@example.com>");
+    expect(content[1]!.text).toContain("or a visible one written this way on purpose, as [U+003C] for a less-than sign");
+    expect(content[1]!.text).not.toContain("<");
   });
 
   it("is the JSON alone when no guest field is filled, and does not take a venue's names for a guest's", () => {

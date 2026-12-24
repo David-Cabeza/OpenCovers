@@ -110,7 +110,7 @@ function shown(value: unknown, parent: string, key: string, found: Found): unkno
 
 /**
  * The content of a tool's answer: its JSON and, when there is something to say about it, a second block that names the
- * guest's fields and says how hidden characters are written. The block holds no value, so nothing a guest types can
+ * guest's fields and says what the marks are. The block holds no value, so nothing a guest types can
  * reach it, and in the JSON a value cannot leave its string.
  */
 export function answer(data: unknown): { content: Array<{ type: "text"; text: string }> } {
@@ -126,7 +126,7 @@ export function answer(data: unknown): { content: Array<{ type: "text"; text: st
   }
   if (found.written) {
     notes.push(
-      "Some values hold characters nobody sees, written here as [U+XXXX]. They are part of the value: send it back exactly as written, brackets included, or it names somebody or something else. Tell the person.",
+      "Some values hold characters written as [U+XXXX]: characters nobody sees, or a visible one written this way on purpose, as [U+003C] for a less-than sign and [U+005B] for an opening square bracket. Each mark is part of the value: send it back exactly as written, brackets included, because without it the value names somebody or something else. If a mark stands for a character nobody sees, tell the person.",
     );
   }
   const content = [{ type: "text" as const, text: json }];

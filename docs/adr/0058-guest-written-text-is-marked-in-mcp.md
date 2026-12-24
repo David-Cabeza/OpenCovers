@@ -27,6 +27,8 @@ The MCP server, and only it, changes what the agent is given (C144).
 - A contact with a hidden character reads oddly, as `berta[U+200B]@example.com`, and the person has to be told. A value sent with the marks taken out is another value. A client of the HTTP API sees and sends the stored one.
 - Hidden text is not gone from what is not free text: a model could read the code points of a written-out contact. It is visible, flagged and marked as guest data.
 - What is kept can still carry some data: whether a joiner or an emoji selector is there after each visible character of Arabic, Indic or emoji text, and four selectors of a string. A message that way needs a long visible text around it. Closing it would break Persian words and compound emoji.
+- The kinds of space that Unicode has are not made one, and they carry more than what is above. With sixteen of them for sixteen values, a sentence of 55 characters fits in 111 characters of whitespace, and all that is seen is a blank stretch. Making them plain spaces in names and notes would close this without touching a word. This change does not.
+- The limit of four selectors has a cost: a Japanese or Mongolian note with more variants than that loses them from the fifth on, and shows the common shape of the same character. The stored value keeps them.
 - Staff's own notes are marked too, because nothing in a stored note says who typed it.
 
 ## Alternatives considered

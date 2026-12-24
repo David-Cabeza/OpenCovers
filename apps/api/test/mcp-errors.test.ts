@@ -825,6 +825,68 @@ describe("a lost call with no key (C143)", () => {
   });
 });
 
+// The API refuses a field, a type or a number of targets it does not understand, so what the tools send must fit.
+describe("the two tools whose bodies the API reads strictly (C94)", () => {
+  const erased = async (venueId: string, args: Record<string, unknown>) =>
+    (await ok<{ erasedReservations: number }>(admin, "reservation.erasure", { venueId, ...args })).erasedReservations;
+
+  it.each([
+    ["no target", {}, "guestId missing"],
+    ["two targets", { guestId: CONTACT, principal: "errors-writer" }, "guestId invalid, principal invalid"],
+    ["an empty target beside another", { guestId: "", principal: "errors-writer" }, "guestId invalid"],
+  ])("erasure with %s is refused, names the fields and erases nothing", async (_, who, fields) => {
+    const venueId = await emptied();
+    await ok(writer, "reservation.create", booking(venueId));
+    const before = await state(venueId);
+    const head = apiError(400, "invalid_request", ` (not retryable) (fields: ${fields})`);
+    await refused(admin, "reservation.erasure", { venueId, ...who }, head, "Nothing was written. Correct the arguments.");
+    expect(await state(venueId)).toEqual(before);
+    expect(await erased(venueId, { principal: "errors-writer" })).toBe(1);
+  });
+
+  it("erasure with one target erases, by guest id, by contact and by principal", async () => {
+    const venueId = await emptied();
+    // An erased booking keeps its table, so each one takes another night.
+    for (const [night, target] of ["guestId", "contact", "principal"].entries()) {
+      const wanted = booking(venueId, { date: addDays(DATE, night), guestContact: `${target}@example.com` });
+      const { id } = await ok<Booking>(writer, "reservation.create", wanted);
+      const { guest } = await ok<{ guest: { guestId: string } }>(writer, "reservation.get", { venueId, id });
+      const who = {
+        guestId: { guestId: guest.guestId },
+        contact: { guestId: `${target}@example.com` },
+        principal: { principal: "errors-writer" },
+      }[target]!;
+      expect(await erased(venueId, who), target).toBe(1);
+    }
+  });
+
+  it("the API takes every argument venue.setConfig lists, and a call with none", async () => {
+    const venueId = "err-cut";
+    const all = {
+      enabled: true,
+      noticeAddress: "Calle Inventada 1",
+      notificationsEnabled: false,
+      notificationsChoice: "off",
+      resendApiKey: "re_invented",
+      fromEmail: "mesa@example.com",
+      slotIntervalMinutes: 15,
+      leadTimeMinutes: 0,
+      lastSeatingOffsetMinutes: 0,
+      phoneCountry: null,
+      overbookingCeiling: 0,
+      maxAdvanceDays: null,
+      maxActivePerGuestPerDay: null,
+      blockedDates: [DATE, { from: addDays(DATE, 1), to: addDays(DATE, 2) }],
+    };
+    const { tools } = await admin.listTools();
+    const listed = Object.keys(tools.find((t) => t.name === "venue.setConfig")!.inputSchema.properties!);
+    expect(listed.sort()).toEqual(["venueId", ...Object.keys(all)].sort());
+    await ok(admin, "venue.setConfig", { venueId, ...all });
+    await ok(admin, "venue.setConfig", { venueId });
+    expect(await ok(admin, "venue.getConfig", { venueId })).toMatchObject({ slotIntervalMinutes: 15, enabled: true });
+  });
+});
+
 describe("what the errors say (C143)", () => {
   it("provoked every code that has a Next", () => {
     expect(Object.keys(NEXT).filter((code) => !provoked.has(code))).toEqual([]);
