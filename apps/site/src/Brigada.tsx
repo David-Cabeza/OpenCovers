@@ -1,4 +1,4 @@
-import { REPO, allTasksHref, firstTimes, ranks, trackHref, tracks } from "./brigada";
+import { REPO, allTasksHref, firstTimes, ranks, trackHref, tracks } from "./brigada-data";
 import { DEMO_URL, H, HeadingShift, SectionHead } from "./chrome";
 
 const BRIGADA_PAGE = "/brigada/";

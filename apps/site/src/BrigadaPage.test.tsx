@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BrigadaPage from "./BrigadaPage";
-import { firstTimes, ranks } from "./brigada";
+import { firstTimes, ranks } from "./brigada-data";
 import { siteFileExists } from "./test-site";
 
 describe("brigada page", () => {
@@ -25,7 +25,7 @@ describe("brigada page", () => {
       expect(q).toContain("label:brigada");
       expect(q).toContain(label);
     });
-    // Every linked track has an open task today, so none says it is idle. A track with none sets `idle` in brigada.ts.
+    // Every linked track has an open task today, so none says it is idle. A track with none sets `idle` in brigada-data.ts.
     expect(cards.filter((li) => li.querySelector(".idle"))).toHaveLength(0);
     // Legal has no public task list and no mailbox meant for it: plain text, no link.
     expect(cards[7].querySelector("a")).toBeNull();

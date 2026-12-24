@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RoadmapPage from "./RoadmapPage";
-import { commitments, datesNote, notPlanned, orderedCommitments, queue, work } from "./roadmap";
+import { commitments, datesNote, notPlanned, orderedCommitments, queue, work } from "./roadmap-data";
 import { siteFileExists } from "./test-site";
 
 const read = (file: string) => readFileSync(resolve(process.cwd(), file), "utf8");
