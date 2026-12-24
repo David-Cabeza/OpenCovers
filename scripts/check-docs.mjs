@@ -115,7 +115,7 @@ const files = [
   "apps/site/public/en/index.html",
   "docs/contract/mcp.md",
   "ROADMAP.md",
-  "apps/site/src/roadmap.ts",
+  "apps/site/src/roadmap-data.ts",
   "apps/site/status.json",
   "apps/site/PRODUCT.md",
   "apps/site/src/faqs.json",

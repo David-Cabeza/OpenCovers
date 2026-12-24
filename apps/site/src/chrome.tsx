@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import demo from "../demo.json";
 import nav from "./nav.json";
-import { REPO } from "./brigada";
+import { REPO } from "./brigada-data";
 
 const REPO_API = "https://api.github.com/repos/David-Cabeza/OpenCovers";
 // The hosted demo (ADR-0022). Empty hides every demo link. Set `url` in apps/site/demo.json once the demo is live.

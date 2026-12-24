@@ -1,10 +1,10 @@
-import { REPO, allTasksHref } from "./brigada";
+import { REPO, allTasksHref } from "./brigada-data";
 import { H, HeadingShift, SectionHead } from "./chrome";
 import {
   longDate, boardRule, boardWarning, commitments, counters, countersNote, datesNote, foundingVenues, manifesto, milestones, northStar, notPlanned,
   orderedCommitments, orderLabel, saturdayGate, saturdayGateIntro, today, todayLegend, updatedAt, whyNotEstablished, work,
   type CommitmentState, type Gate, type Today, type Work,
-} from "./roadmap";
+} from "./roadmap-data";
 
 export const ROAD_LEDE =
   "Pre-alfa. Hoy ningún restaurante usa OpenCovers. Esto es lo que nos hemos comprometido a hacer, por orden, con su criterio de terminado y con la prueba a la vista.";

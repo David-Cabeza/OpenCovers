@@ -1,4 +1,4 @@
-import { REPO } from "./brigada";
+import { REPO } from "./brigada-data";
 import { DEMO_URL, H, HeadingShift, SectionHead } from "./chrome";
 import { FoundingVenues } from "./Roadmap";
 
