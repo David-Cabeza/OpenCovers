@@ -24,3 +24,10 @@ test("a change to any file the demo images copy redeploys the demo", () => {
   assert.ok(copied.length > 0, "found no COPY line");
   assert.deepEqual([...new Set(copied.filter((file) => !covered(file)))], []);
 });
+
+// Run together, web and widget oversubscribe the runner's cores and zones-wiring gives up on a query after its 1 s default.
+test("ci tests the packages one at a time, like the root test script", () => {
+  const step = read(".github/workflows/ci.yml").match(/^      - run: (pnpm --filter '!.* test)$/m)?.[1];
+  assert.ok(step, "found no step that tests every package but the API");
+  assert.match(step, / --workspace-concurrency=1 /);
+});

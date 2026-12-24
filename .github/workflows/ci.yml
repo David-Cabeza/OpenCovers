@@ -36,7 +36,8 @@ jobs:
       # ADR-0050: effects, timers and API imports in the browser apps. A new violation or a stale suppression fails.
       - run: pnpm lint
       # Exclusions, not a list, so a new package's tests run without an edit here. The root is excluded because its `test` script runs every package.
-      - run: pnpm --filter '!@opencovers/api' --filter '!opencovers' test
+      # One package at a time, as the root `test` script does: run together they starve each other of the 4 cores.
+      - run: pnpm --filter '!@opencovers/api' --filter '!opencovers' --workspace-concurrency=1 test
       - run: pnpm check:docs
       # Runs the shipped Caddyfile in Docker: a failed request must leave no guest data in the proxy's log.
       - run: pnpm check:proxy-logs
