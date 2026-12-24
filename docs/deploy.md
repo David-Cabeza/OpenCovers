@@ -20,6 +20,8 @@ Any PostgreSQL 16+ works: self-hosted, a container, or a managed service. The no
 pnpm db:migrate
 ```
 
+To upgrade an instance that is already running without Docker, you must stop the API first, run this, and start the new one ([why](#upgrading-past-migration-0071-stop-the-api-first)). The Docker Compose paths stop the old API before the new one migrates.
+
 `compose.yaml` starts a local PostgreSQL for development.
 
 ## Quick start with Docker Compose
@@ -172,6 +174,16 @@ ALTER TABLE waitlist VALIDATE CONSTRAINT waitlist_seated_reservation;
 ALTER TABLE venue_memberships VALIDATE CONSTRAINT venue_memberships_role;
 ALTER TABLE api_keys VALIDATE CONSTRAINT api_keys_role;
 ```
+
+### Upgrading past migration 0071: stop the API first
+
+Stop the API before you apply the migration. This is not optional. Migration 0071 builds five indexes, and writes to those tables wait until it commits. `scripts/update.sh` and the Docker Compose commands in this guide already stop the old API before the new one migrates. Without Docker, stop it yourself.
+
+If the API keeps running:
+
+- The whole migration can be cancelled by a deadlock (`pnpm db:migrate` exits with `deadlock detected`). Nothing is left half done. Stop the API and run it again.
+- A guest merge or an erasure can be the one cancelled instead. Nothing of it is written, so run it again.
+- A booking, or a change to one, that waits more than 5 seconds fails with `venue_busy`.
 
 ## Guest searches and proxy logs
 

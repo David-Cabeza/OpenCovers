@@ -165,6 +165,7 @@ export const guests = pgTable(
     uniqueIndex("uq_guests_venue_email").on(t.venueId, t.email),
     uniqueIndex("uq_guests_venue_phone").on(t.venueId, t.phone),
     index("idx_guests_venue_last_visit").on(t.venueId, t.lastVisitAt),
+    index("idx_guests_venue_merged_into").on(t.venueId, t.mergedInto).where(sql`${t.mergedInto} IS NOT NULL`),
   ],
 );
 
@@ -260,6 +261,10 @@ export const reservations = pgTable(
     index("idx_reservations_venue_date").on(t.venueId, t.date),
     index("idx_reservations_venue_starts_at").on(t.venueId, t.startsAt),
     index("idx_reservations_venue_guest").on(t.venueId, t.guestId),
+    index("idx_reservations_venue_owner").on(t.venueId, t.ownerPrincipal, t.startsAt),
+    // For the bookings without tables, which have no exclusion index. `ends_at > from` skips the history without
+    // assuming how long a booking lasts. Not partial on `status`: that would cost every status change its HOT update.
+    index("idx_reservations_venue_ends_at").on(t.venueId, t.endsAt),
     index("idx_reservations_unlinked_retention")
       .on(t.venueId, t.endsAt, t.id)
       .where(sql`${t.guestId} is null and ${t.erased} = false and (${t.guestName} <> '' or ${t.guestContact} <> '' or ${t.commentary} <> '' or ${t.dietary} is not null)`),
@@ -293,7 +298,10 @@ export const idempotencyKeys = pgTable(
     kind: text("kind").notNull(),
     version: integer("version").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.venueId, t.key] })],
+  (t) => [
+    primaryKey({ columns: [t.venueId, t.key] }),
+    index("idx_idempotency_venue_reservation").on(t.venueId, t.reservationId),
+  ],
 );
 
 export const events = pgTable(
@@ -319,6 +327,7 @@ export const events = pgTable(
   },
   (t) => [
     index("idx_events_venue_occurred").on(t.venueId, t.occurredAt),
+    index("idx_events_venue_reservation").on(t.venueId, t.reservationId),
     uniqueIndex("uq_events_venue_seq").on(t.venueId, t.seq),
     check("events_channel", sql`${t.channel} IS NULL OR ${t.channel} IN ('widget', 'staff', 'api', 'mcp')`),
   ],
