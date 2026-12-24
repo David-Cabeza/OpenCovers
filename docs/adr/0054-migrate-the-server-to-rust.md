@@ -54,7 +54,7 @@ A test moves only when every assertion has an equivalent. One that asserts somet
 
 ### Inventory
 
-`node scripts/test-inventory.mjs` prints it (`--files` names each file). Before the first part, 216 of 217 test files imported `src/`, 192 prepared or read the database, 181 called code below HTTP, 73 configured the server, 47 used doubles and 26 controlled the clock. After the second part, 216 of 227 import `src/`, 189 prepare or read the database, 182 call code below HTTP, 74 configure the server, 48 use doubles and 21 control the clock. A file can have several. Counting each file once, by the hardest thing in its way, gives the order of conversion (the files left after the second part):
+`node scripts/test-inventory.mjs` prints it (`--files` names each file). Before the first part, 216 of 217 test files imported `src/`, 192 prepared or read the database, 181 called code below HTTP, 73 configured the server, 47 used doubles and 26 controlled the clock. After the second part, 216 of 227 import `src/`, 189 prepare or read the database, 182 call code below HTTP, 75 configure the server, 49 use doubles and 21 control the clock. A file can have several. Counting each file once, by the hardest thing in its way, gives the order of conversion (the files left after the second part):
 
 | Order | Files | What stops them | What converting them takes |
 | --- | --- | --- | --- |

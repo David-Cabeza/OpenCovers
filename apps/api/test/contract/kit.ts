@@ -67,6 +67,8 @@ export async function request<T = any>(path: string, options: RequestOptions = {
   const url = serverUrl();
   const method = options.method ?? (options.body === undefined ? "GET" : "POST");
   const res = await fetch(url + path, {
+    // A redirect could lead off this machine, past the refusal in serverUrl, and take the key with it.
+    redirect: "error",
     method,
     headers: {
       ...(options.key ? { apikey: options.key } : {}),
@@ -100,6 +102,7 @@ async function signIn(): Promise<Record<string, string>> {
     : { email: `kit-${randomUUID()}@example.com`, password: randomUUID(), name: "Conformance kit" };
   const res = await fetch(`${url}/api/auth/sign-${given ? "in" : "up"}/email`, {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/json", origin: new URL(url).origin },
     body: JSON.stringify(account),
   });

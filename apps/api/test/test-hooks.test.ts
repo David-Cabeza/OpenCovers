@@ -3,6 +3,8 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -121,6 +123,35 @@ describe("the kit and a server on another machine", () => {
     await expect(kit.request("/v1/venues", { body: {} })).rejects.toThrow("not this machine");
     await expect(kit.newVenue({ services: [], tables: [] })).rejects.toThrow("not this machine");
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("follows no redirect, so nothing reaches where it points", async () => {
+    const servers: ReturnType<typeof createServer>[] = [];
+    const listen = async (handler: RequestListener) => {
+      const server = createServer(handler);
+      servers.push(server);
+      await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    };
+    try {
+      const reached: string[] = [];
+      const elsewhere = await listen((req, res) => {
+        reached.push(`${req.method} ${req.url}`);
+        res.end("{}");
+      });
+      const kit = await loadKit(await listen((req, res) => res.writeHead(307, { location: elsewhere + req.url }).end()));
+      const outcomes = await Promise.allSettled([
+        kit.request("/v1/venues", { key: "a-key", body: {} }),
+        kit.newVenue({ services: [], tables: [] }),
+      ]);
+      expect(reached).toEqual([]);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual(["rejected", "rejected"]);
+    } finally {
+      for (const server of servers) {
+        server.closeAllConnections();
+        server.close();
+      }
+    }
   });
 });
 
