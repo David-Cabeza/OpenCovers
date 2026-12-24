@@ -8,6 +8,7 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
+import { CONFIG_FIELDS, ERASURE_FIELDS } from "../src/lib/admin-writes";
 import { addKey } from "../src/lib/api-keys";
 import { CREATE_FIELDS, MODIFY_FIELDS, WAITLIST_ADD_FIELDS, WALK_IN_FIELDS } from "../src/lib/staff-writes";
 import { saturdayAhead } from "./dates";
@@ -405,6 +406,45 @@ describe("a refusal repeats no sent value", () => {
 });
 
 // The incident behind C94 was a schema that listed fields the route dropped, so the two lists are held together.
+describe("a refused configuration write or erasure", () => {
+  const ADMIN = "strict-admin";
+  // Every table of the database, so nothing a save or an erasure could touch is left out.
+  async function everything() {
+    const names = await db.execute(sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`);
+    const rows: Record<string, unknown[]> = {};
+    for (const { tablename } of names.rows as { tablename: string }[]) {
+      rows[tablename] = (await db.execute(sql.raw(`SELECT t::text AS row FROM "${tablename}" t ORDER BY 1`))).rows;
+    }
+    return rows;
+  }
+
+  it("leaves every table as it was", async () => {
+    await addKey(db, ADMIN, "boss", [VENUE], "admin");
+    const { guest: linked } = (await post("/reservations", { ...booking, guest })).body;
+    await waiting();
+    const before = await everything();
+    const refused: [string, string, object][] = [
+      ["PUT", "/config", { leadTimeMinutes: 45, noticeAdress: "x" }],
+      ["PUT", "/config", { enabled: false, blockedDates: [{ from: DATE, to: DATE, x: 1 }] }],
+      ["POST", "/erasure", {}],
+      ["POST", "/erasure", { guestId: linked.guestId, dryRun: true }],
+      ["POST", "/erasure", { guestId: linked.guestId, principal: "staff" }],
+      // Both bodies are good: only the address is wrong.
+      ["POST", "/erasure?dryRun=true", { guestId: linked.guestId }],
+      ["PUT", "/config?dryRun=true", { leadTimeMinutes: 45 }],
+    ];
+    for (const [method, path, body] of refused) {
+      const res = await app.request(`/v1/venues/${VENUE}${path}`, {
+        method,
+        headers: { apikey: ADMIN, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await everything(), JSON.stringify(body)).toEqual(before);
+    }
+  });
+});
+
 describe("openapi.yaml lists the fields the routes take", () => {
   const yaml = readFileSync(path.resolve(import.meta.dirname, "../../../docs/contract/openapi.yaml"), "utf8");
 
@@ -431,5 +471,14 @@ describe("openapi.yaml lists the fields the routes take", () => {
     ["WaitlistGuestInput", taken(WAITLIST_ADD_FIELDS.guest.fields!)],
   ])("%s", (name, expected) => {
     expect(schema(name)).toEqual(expected);
+  });
+
+  // The configuration has one schema for its read and its write, so it is not closed.
+  it("VenueConfig", () => {
+    expect(schema("VenueConfig").names).toEqual(Object.keys(CONFIG_FIELDS).sort());
+  });
+
+  it("ErasureRequest", () => {
+    expect(schema("ErasureRequest")).toEqual(taken(ERASURE_FIELDS));
   });
 });

@@ -6,9 +6,12 @@ export const INVALID: unique symbol = Symbol("invalid");
 
 /**
  * Parses one field. `undefined` is a field left out. Returns the value to use, or INVALID. `fields` is set on a nested
- * object, so a failure inside it can be named.
+ * object and `inside` on a check that names what it refuses below the field, so a failure there can be named.
  */
-export type Check<T> = ((value: unknown) => T | typeof INVALID) & { fields?: Fields };
+export type Check<T> = ((value: unknown) => T | typeof INVALID) & {
+  fields?: Fields;
+  inside?: (value: unknown) => FieldProblem[];
+};
 
 export type Fields = { [name: string]: Check<unknown> };
 
@@ -31,6 +34,8 @@ const MAX_REPORTED = 20;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const reported = (name: string) => (NAME.test(name) ? name : "?");
+
 /** `body` as a plain object, or null when it is anything else (an array, a scalar, nothing). */
 export const asRecord = (body: unknown): Record<string, unknown> | null => (isObject(body) ? body : null);
 
@@ -39,7 +44,7 @@ export function checkFields<F extends Fields>(body: unknown, fields: F): Checked
   if (!isObject(body)) return { ok: false, fields: [] };
   const problems: FieldProblem[] = Object.keys(body)
     .filter((key) => !Object.hasOwn(fields, key))
-    .map((key) => ({ path: NAME.test(key) ? key : "?", problem: "unknown" }));
+    .map((key) => ({ path: reported(key), problem: "unknown" }));
   const out: Record<string, unknown> = {};
   for (const [key, check] of Object.entries(fields)) {
     const present = Object.hasOwn(body, key);
@@ -50,7 +55,8 @@ export function checkFields<F extends Fields>(body: unknown, fields: F): Checked
       continue;
     }
     const inner = check.fields && isObject(raw) ? checkFields(raw, check.fields) : undefined;
-    if (inner && !inner.ok) problems.push(...inner.fields.map((f) => ({ ...f, path: `${key}.${f.path}` })));
+    const below = inner && !inner.ok ? inner.fields : (check.inside?.(raw) ?? []);
+    if (below.length > 0) problems.push(...below.map((f) => ({ ...f, path: `${key}.${f.path}` })));
     else problems.push({ path: key, problem: present ? "invalid" : "missing" });
   }
   if (problems.length > 0) return { ok: false, fields: problems.slice(0, MAX_REPORTED) };
@@ -78,6 +84,25 @@ export async function checkNoFields(req: { text(): Promise<string>; json(): Prom
 /** A nested object with its own field list, which may be left out. */
 export const optionalObject = <F extends Fields>(fields: F): Check<Parsed<F> | undefined> =>
   Object.assign((value: unknown) => (value === undefined ? undefined : (parseFields(value, fields) ?? INVALID)), { fields });
+
+const unknownNames = (value: unknown, names: readonly string[], at = ""): FieldProblem[] =>
+  isObject(value)
+    ? Object.keys(value)
+        .filter((key) => !names.includes(key))
+        .map((key) => ({ path: at + reported(key), problem: "unknown" }))
+    : [];
+
+/**
+ * `check` for an object, or a list of objects, that may hold `names` and nothing else. Another name fails the field and
+ * is reported, in a list as `0.name`.
+ */
+export function holding<T>(names: readonly string[], check: Check<T>): Check<T> {
+  const inside = (value: unknown) =>
+    Array.isArray(value)
+      ? value.flatMap((row, i) => unknownNames(row, names, `${i}.`))
+      : unknownNames(value, names);
+  return Object.assign((value: unknown) => (inside(value).length > 0 ? INVALID : check(value)), { inside });
+}
 
 /** An integer from `min` to `max`. */
 export const integer =

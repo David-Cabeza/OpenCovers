@@ -121,6 +121,7 @@ import {
   upsertTable,
 } from "./lib/catalog";
 import { asRecord, checkFields, checkNoFields, parseBody, text, type FieldProblem } from "./lib/body";
+import { CONFIG_FIELDS, checkErasure } from "./lib/admin-writes";
 import {
   ACKNOWLEDGE_LATE_FIELDS,
   CREATE_FIELDS,
@@ -157,7 +158,6 @@ import {
 import { dietaryViews } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
 import { createVenue, confirmEmailIdentity, erase, getConfig, setConfig } from "./lib/venue";
-import { isNotificationsChoice } from "./lib/guest-email";
 import { createExportSlots, exportConcurrencyFromEnv, startVenueExport } from "./lib/export";
 import { getLogo, logoFile, logoUpload, removeLogo, setLogo } from "./lib/logo";
 import { LOGO_MAX_BYTES, LOGO_PATH, readLogo } from "./lib/logo-image";
@@ -180,9 +180,6 @@ import {
   type GuestCursor,
   type GuestWrite,
 } from "./lib/guests";
-import { toCountryCode } from "./lib/contact";
-import { isDayChangeTime, isMaxActivePerGuest, isMaxAdvanceDays, isSlotInterval, parseBlockedDates } from "./lib/booking-policy";
-import { parseTurnTimes } from "./lib/turn-times";
 import { notifyReservation, sendLinkEmail } from "./lib/notifications";
 import {
   addFloorItem,
@@ -1637,59 +1634,21 @@ app.get("/v1/venues/:venueId/config", async (c) => {
   return c.json(config);
 });
 
-app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
+// An unknown parameter changes what the caller thinks the write does, as `?dryRun=true` on an erasure does (C94).
+// Read from the URL, not from `c.req.queries()`, which drops a parameter named `__proto__`.
+const noQueryParameters: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const sent = Object.fromEntries([...new URL(c.req.url).searchParams.keys()].map((name) => [name, ""]));
+  const query = checkFields(sent, {});
+  if (!query.ok) return c.json(invalidBodyError(query.fields, "query parameter"), ERRORS.invalid_request.status);
+  await next();
+};
+
+app.put("/v1/venues/:venueId/config", adminOnly, noQueryParameters, async (c) => {
   const venueId = c.req.param("venueId");
-  const body = await jsonObject(c);
-  if (!body) return error(c, "invalid_request");
-  if (body.phoneCountry != null && !toCountryCode(body.phoneCountry)) {
-    return error(c, "invalid_request");
-  }
-  if (body.enabled !== undefined && typeof body.enabled !== "boolean") return error(c, "invalid_request");
-  const turnTimes = body.turnTimes === undefined ? undefined : parseTurnTimes(body.turnTimes);
-  if (turnTimes === null) return error(c, "invalid_request");
-  if (body.overbookingCeiling !== undefined && !isCeiling(body.overbookingCeiling)) {
-    return error(c, "invalid_request");
-  }
-  const blockedDates = body.blockedDates === undefined ? undefined : parseBlockedDates(body.blockedDates);
-  if (blockedDates === null) return error(c, "invalid_request");
-  if (body.maxAdvanceDays != null && !isMaxAdvanceDays(body.maxAdvanceDays)) return error(c, "invalid_request");
-  if (body.dayChangeTime !== undefined && !isDayChangeTime(body.dayChangeTime)) return error(c, "invalid_request");
-  if (body.maxActivePerGuestPerDay != null && !isMaxActivePerGuest(body.maxActivePerGuestPerDay)) {
-    return error(c, "invalid_request");
-  }
-  // C115: only the three choices. `null` is not "never chose": it fails like any other value.
-  if (body.notificationsChoice !== undefined && !isNotificationsChoice(body.notificationsChoice)) {
-    return error(c, "invalid_request");
-  }
-  // The range is checked against the stored value inside the save (C111).
-  if (body.retentionDays !== undefined && !Number.isInteger(body.retentionDays)) return error(c, "invalid_request");
-  if (body.blockingYears !== undefined && !Number.isInteger(body.blockingYears)) return error(c, "invalid_request");
-  if (body.slotIntervalMinutes !== undefined && !isSlotInterval(body.slotIntervalMinutes)) {
-    return error(c, "invalid_request");
-  }
-  const result = await setConfig(db, venueId, {
-    enabled: body.enabled,
-    noticeAddress: body.noticeAddress,
-    notificationsEnabled: typeof body.notificationsEnabled === "boolean" ? body.notificationsEnabled : undefined,
-    notificationsChoice: body.notificationsChoice,
-    resendApiKey: typeof body.resendApiKey === "string" ? body.resendApiKey : undefined,
-    fromEmail: typeof body.fromEmail === "string" ? body.fromEmail : undefined,
-    slotIntervalMinutes: body.slotIntervalMinutes,
-    leadTimeMinutes: isPosInt(body.leadTimeMinutes) ? body.leadTimeMinutes : undefined,
-    lastSeatingOffsetMinutes: isPosInt(body.lastSeatingOffsetMinutes)
-      ? body.lastSeatingOffsetMinutes
-      : undefined,
-    phoneCountry: body.phoneCountry === null ? null : toCountryCode(body.phoneCountry) ?? undefined,
-    turnTimes,
-    overbookingCeiling: body.overbookingCeiling,
-    maxAdvanceDays: body.maxAdvanceDays,
-    maxActivePerGuestPerDay: body.maxActivePerGuestPerDay,
-    blockedDates,
-    dayChangeTime: body.dayChangeTime,
-    retentionDays: body.retentionDays,
-    blockingYears: body.blockingYears,
-  }, await creatorId(c));
-  if (!result.ok) return error(c, result.code);
+  const body = checkFields(await c.req.json().catch(() => undefined), CONFIG_FIELDS);
+  if (!body.ok) return invalidBody(c, body.fields);
+  const result = await setConfig(db, venueId, body.value, await creatorId(c));
+  if (!result.ok) return result.fields ? invalidBody(c, result.fields) : error(c, result.code);
   return c.json({ ...result.config, warnings: result.warnings });
 });
 
@@ -1892,12 +1851,12 @@ app.delete("/v1/venues/:venueId/webhooks/:webhookId", async (c) => {
   return c.json({ webhooks });
 });
 
-app.post("/v1/venues/:venueId/erasure", adminOnly, async (c) => {
+app.post("/v1/venues/:venueId/erasure", adminOnly, noQueryParameters, async (c) => {
   const venueId = c.req.param("venueId");
-  const body = await jsonObject(c);
-  const optionalString = (value: unknown) => value === undefined || typeof value === "string";
-  if (!body || !optionalString(body.guestId) || !optionalString(body.principal)) return error(c, "invalid_request");
-  const result = await erase(db, venueId, body.guestId, body.principal, c.get("principal") as string, c.get("origin"));
+  const body = checkErasure(await c.req.json().catch(() => undefined));
+  if (!body.ok) return invalidBody(c, body.fields);
+  const { guestId, principal } = body.value;
+  const result = await erase(db, venueId, guestId, principal, c.get("principal") as string, c.get("origin"));
   return c.json(result);
 });
 
@@ -1948,14 +1907,6 @@ function isDate(value: string): boolean {
 
 function isPartyLimit(value: unknown): boolean {
   return value === undefined || value === null || (Number.isInteger(value) && (value as number) >= 1);
-}
-
-function isCeiling(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1000;
-}
-
-function isPosInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
 export default app;

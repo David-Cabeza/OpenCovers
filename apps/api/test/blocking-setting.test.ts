@@ -10,6 +10,7 @@ import { auth } from "../src/lib/auth";
 import { blockingFromEnv, seal } from "../src/lib/blocking";
 import { addMembership } from "../src/lib/memberships";
 import { createVenue } from "../src/lib/venue";
+import { invalidBodyError } from "../src/lib/errors";
 
 beforeAll(async () => {
   await migrateDb();
@@ -64,6 +65,7 @@ const put = async (v: Venue, who: Headers, body: unknown) => {
 const stored = async (venueId: string) => (await db.select().from(venues).where(eq(venues.id, venueId)))[0];
 
 const refusal = (status: number, code: string) => ({ status, body: { code, message: code, retryable: false } });
+const invalidField = (path: string) => ({ status: 400, body: invalidBodyError([{ path, problem: "invalid" }]) });
 
 describe("blockingYears in the venue config (C133)", () => {
   it("reads 3 for a new venue to every role and a session, and says the engine accepts it", async () => {
@@ -89,7 +91,7 @@ describe("blockingYears in the venue config (C133)", () => {
     for (const blockingYears of [0, 7, -3, 2.5, "3", "4", null, true, [3], { years: 3 }]) {
       for (const who of [v.staff, v.keys.admin]) {
         expect(await put(v, who, { blockingYears, leadTimeMinutes: 45 }), JSON.stringify(blockingYears)).toEqual(
-          refusal(400, "invalid_request"),
+          invalidField("blockingYears"),
         );
       }
     }
