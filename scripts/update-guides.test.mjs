@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const GUIDES = ["docs/deploy.md", "docs/showroom.md", "docs/hardening.md"];
+const GUIDES = ["docs/deploy.md", "docs/showroom.md", "docs/hardening.md", "docs/instalar.md"];
 const MOVES_THE_CODE = /git pull|git checkout|checks? out\b/i;
 
 /** Each fenced block, and each line outside one. */

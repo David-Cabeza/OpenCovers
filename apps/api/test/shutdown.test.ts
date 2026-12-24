@@ -190,6 +190,12 @@ describe("the shutdown deadline", () => {
       expect(grace * 1000, file).toBeGreaterThan(SHUTDOWN_DEADLINE_MS);
     }
   });
+
+  it("is not waited out by the demo's cleanup loop, which a deploy stops before it starts the new proxy", () => {
+    const demo = readFileSync(path.join(root, "compose.demo.yaml"), "utf8");
+    const cleanup = /^ {2}cleanup:\n([\s\S]*?)(?=^ {2}\w+:\n)/m.exec(demo)![1];
+    expect(cleanup).toMatch(/^ {4}init: true$/m);
+  });
 });
 
 describe("the API image's start command", () => {

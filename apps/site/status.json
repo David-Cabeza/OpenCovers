@@ -185,13 +185,13 @@
       "id": "operations",
       "es": {
         "area": "Operación",
-        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, termina las peticiones en curso. El script para hacer copias cifradas cada hora está preparado, pero todavía no se ejecuta para ningún restaurante. Hay un script de restauración y otro que la ensaya.",
+        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, termina las peticiones en curso. Cada actualización rechaza conexiones nuevas un momento, y la primera a esta versión no está protegida. El script para hacer copias cifradas cada hora está preparado, pero todavía no se ejecuta para ningún restaurante. Hay un script de restauración y otro que la ensaya.",
         "preview": "",
         "missing": "Restauración ensayada cada semana, alertas, marcha atrás."
       },
       "en": {
         "area": "Operations",
-        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist.",
+        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist.",
         "preview": "",
         "missing": "A restore rehearsed every week, alerts, a rollback."
       }
