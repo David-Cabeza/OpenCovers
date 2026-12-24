@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@v7
       # First and without dependencies: a name that only differs in case breaks the build on macOS and Windows, not here.
       - run: node scripts/check-case-paths.mjs
+      # Also without dependencies: a command only Linux has breaks the day-to-day scripts on macOS, not here.
+      - run: node --test scripts/check-portable.test.mjs
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
