@@ -12,6 +12,7 @@ import { addMembership } from "../src/lib/memberships";
 import { createReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
 import { createVenue } from "../src/lib/venue";
+import { invalidBodyError } from "../src/lib/errors";
 import { waitUntil } from "./event-park";
 
 const DAY = 86_400_000;
@@ -74,6 +75,7 @@ const changes = async (venueId: string) =>
     .map((r) => [r.actorUserId, r.retentionDaysFrom, r.retentionDaysTo]);
 
 const refusal = (status: number, code: string) => ({ status, body: { code, message: code, retryable: false } });
+const invalidField = (path: string) => ({ status: 400, body: invalidBodyError([{ path, problem: "invalid" }]) });
 
 describe("retentionDays in the venue config (C111)", () => {
   it("reads 400 for a new venue, takes 30 and 1095 from a staff admin and keeps the value when omitted", async () => {
@@ -94,7 +96,7 @@ describe("retentionDays in the venue config (C111)", () => {
     for (const retentionDays of [29, 1096, 0, -400, 30.5, "90", null, true, [90]]) {
       for (const who of [v.staff, v.keys.admin]) {
         expect(await put(v, who, { retentionDays, leadTimeMinutes: 45 }), JSON.stringify(retentionDays)).toEqual(
-          refusal(400, "invalid_request"),
+          invalidField("retentionDays"),
         );
       }
     }
@@ -137,7 +139,7 @@ describe("retentionDays in the venue config (C111)", () => {
       status: 200,
       body: { retentionDays: 3650 },
     });
-    expect(await put(v, v.staff, { retentionDays: 3649 })).toEqual(refusal(400, "invalid_request"));
+    expect(await put(v, v.staff, { retentionDays: 3649 })).toEqual(invalidField("retentionDays"));
     expect(await put(v, v.staff, { retentionDays: 1095 })).toMatchObject({ status: 200 });
     expect(await changes(v.id)).toEqual([[v.staffId, 3650, 1095]]);
   });
