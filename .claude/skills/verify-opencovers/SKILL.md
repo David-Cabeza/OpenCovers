@@ -7,15 +7,25 @@ description: Drive the real OpenCovers app (staff app on a tablet, guest booking
 
 Surfaces: the staff app (`apps/web`, the primary one, tablet first), the guest widget (`apps/widget`) and the MCP server (`apps/mcp`, [features/mcp.md](features/mcp.md)). The API and public site are not covered here; the API has its own tests (`pnpm --filter @opencovers/api test`).
 
-Needs: Node from `.nvmrc`, `pnpm install` done in this worktree, Docker with the `opencovers-db-1` container created (`docker compose up -d` in the main checkout), and Chrome at `/usr/bin/google-chrome` (or set `CHROME=`). Paths below are from the repository root.
+Needs, on macOS or Linux: Node from `.nvmrc`, `pnpm install` done in this worktree, Docker with the `opencovers-db-1` container created (`docker compose up -d` in the main checkout), and Google Chrome (or set `CHROME=` to another Chromium). Paths below are from the repository root.
+
+## Run everything
+
+```sh
+.claude/skills/verify-opencovers/scripts/verify.sh run
+```
+
+Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. CI runs this on Linux (`.github/workflows/verify-screens.yml`).
 
 ## Launch
+
+To keep an instance up while you work:
 
 ```sh
 .claude/skills/verify-opencovers/scripts/verify.sh up
 ```
 
-It creates the database `opencovers_verify_<worktree>`, migrates it, builds the widget, starts the API (:3100) and the staff app (:5183), and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. If a port is taken: `API_PORT=3200 WEB_PORT=5283 .../verify.sh up`. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`.
+It creates the database `opencovers_verify_<worktree>_<hash>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. It takes the first free ports from :3100 and :5183, so two worktrees can verify at once. `API_PORT=` and `WEB_PORT=` pick them, and then a taken port is an error. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database.
 
 Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in the source). Every guest is invented.
 
@@ -52,10 +62,12 @@ Each run writes `.audit/verify/<time>-<journey>/` (git-ignored): a numbered scre
 .claude/skills/verify-opencovers/scripts/verify.sh down
 ```
 
-Stops only the two processes this worktree started, drops its database and removes its logs. Evidence in `.audit/verify/` stays. It does not stop the database container.
+Stops only what this worktree started, drops its database and removes its logs. Evidence in `.audit/verify/` stays. It stops the database container only if verify started it and nothing else is using it.
+
+After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C and two folders at once leave nothing behind.
 
 ## Gotchas
 
 - Sign in with a tap. A mouse click leaves the pointer over the next screen and hover marks a table, which looks like a bug.
-- Do not run `docker compose up` from a worktree: it recreates the shared database container with that worktree's paths. `verify.sh` uses `docker start`.
+- Do not run `docker compose up` from a worktree: it recreates the shared database container with that worktree's paths. `verify.sh` uses `docker start`. `VERIFY_DB_PORT=` and `VERIFY_DB_CONTAINER=` point it at another server.
 - The service screen depends on the time of day. The all-day seed has bookings at any hour, but "late" and "due soon" counts change.

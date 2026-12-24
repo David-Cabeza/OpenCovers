@@ -1,24 +1,24 @@
 // Shared driver: a tablet (or other) browser with real touch events, evidence folder, pass/fail steps.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { readState, ROOT, STATE } from "./instance.mjs";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
-export const ROOT = execFileSync("git", ["-C", here, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-const state = path.join(tmpdir(), `verify-${path.basename(ROOT).replace(/[^a-zA-Z0-9]/g, "_")}`);
-const env = Object.fromEntries(readFileSync(path.join(state, "env"), "utf8").trim().split("\n").map((l) => l.split("=")));
-export const WEB = `http://localhost:${env.WEB_PORT}`;
-export const API = `http://localhost:${env.API_PORT}`;
-export const seedLog = () => readFileSync(path.join(state, "seed.log"), "utf8");
+export { ROOT };
+const state = readState();
+if (!state) throw new Error("no instance of this worktree is up: run verify.sh up");
+export const WEB = `http://localhost:${state.webPort}`;
+export const API = `http://localhost:${state.apiPort}`;
+export const seedLog = () => readFileSync(path.join(STATE, "seed.log"), "utf8");
 const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("playwright-core");
 
 export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true } = {}) {
   const dir = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-${journey}`);
   mkdirSync(dir, { recursive: true });
   const log = (line) => { console.log(line); appendFileSync(path.join(dir, "steps.log"), `${line}\n`); };
-  const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+  // The `chrome` channel finds the installed Google Chrome on macOS and on Linux.
+  const chrome = process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" };
+  const browser = await chromium.launch({ ...chrome, args: ["--no-sandbox"] });
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
