@@ -119,7 +119,12 @@ command -v age >/dev/null 2>&1 || fail "age is not installed (apt install age)"
 if [ -n "$dir" ]; then
   [ -d "$dir" ] || fail "backup directory not found"
   shopt -s nullglob
-  dumps=("$dir"/opencovers-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9].dump.age)
+  # The second dump of one minute carries seconds too. Plain byte order puts it after the first, so it counts as newer.
+  dumps=()
+  LC_COLLATE=C
+  for candidate in "$dir"/opencovers-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9][0-9][0-9]*.dump.age; do
+    [[ ${candidate##*/} =~ T([0-9]{4}|[0-9]{6})\.dump\.age$ ]] && dumps+=("$candidate")
+  done
   shopt -u nullglob
   [ "${#dumps[@]}" -gt 0 ] || fail "no dump in the backup directory"
   dump=${dumps[${#dumps[@]}-1]}
@@ -129,7 +134,7 @@ file=$(basename "$dump" | tr -c 'A-Za-z0-9._\n-' '_')
 bytes=$(wc -c < "$dump" | tr -d ' ')
 
 # backup.sh puts the UTC start of the dump in the name, which survives a copy. A renamed file falls back to its mtime.
-if [[ $file =~ ^opencovers-([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2})([0-9]{2})\.dump\.age$ ]]; then
+if [[ $file =~ ^opencovers-([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})?\.dump\.age$ ]]; then
   made=$(date -u -d "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}:${BASH_REMATCH[3]}" +%s) || fail "the dump's name holds no valid time"
 else
   made=$(stat -c %Y "$dump")

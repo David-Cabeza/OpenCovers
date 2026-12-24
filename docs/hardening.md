@@ -143,7 +143,7 @@ cd /srv/opencovers
 scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers
 ```
 
-It writes `opencovers-YYYY-MM-DDTHHMM.dump.age` (UTC) and logs file names, sizes and counts, never data. The plaintext dump goes through a pipe into `age` and is never written to disk. A failure at any step exits non-zero with a message, and no partial file is left behind. The check is that the file is not empty and starts with the age header. With `BACKUP_VERIFY_IDENTITY=/path/to/dump-private.key` set on a machine that may read backups, it also decrypts the dump and lists it with `pg_restore --list`.
+It writes `opencovers-YYYY-MM-DDTHHMM.dump.age` (UTC; a second dump in the same minute takes the seconds too, so it replaces nothing) and logs file names, sizes and counts, never data. The plaintext dump goes through a pipe into `age` and is never written to disk. A failure at any step exits non-zero with a message, and no partial file is left behind. The check is that the file is not empty and starts with the age header. With `BACKUP_VERIFY_IDENTITY=/path/to/dump-private.key` set on a machine that may read backups, it also decrypts the dump and lists it with `pg_restore --list`.
 
 | Variable | Meaning |
 | --- | --- |

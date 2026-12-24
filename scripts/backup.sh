@@ -100,7 +100,8 @@ oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
 
 stamp=$(date -u +%Y-%m-%dT%H%M)
 name="opencovers-$stamp.dump.age"
-partial="$target/.$name.partial"
+# One per run: an update and the hourly timer can dump at once.
+partial="$target/.$name.$$.partial"
 
 log "dumping $db_name to $name"
 if ! oc exec -T db pg_dump -U "$db_user" -Fc "$db_name" | age -R "$recipients" -o "$partial"; then
@@ -119,6 +120,11 @@ if [ -n "${BACKUP_VERIFY_IDENTITY:-}" ]; then
   log "verified: decrypts and pg_restore can list it"
 fi
 
+# A copy never replaces another: a second one in the same minute takes the seconds in its name.
+while [ -e "$target/$name" ]; do
+  name="opencovers-$(date -u +%Y-%m-%dT%H%M%S).dump.age"
+  [ ! -e "$target/$name" ] || sleep 1
+done
 mv "$partial" "$target/$name"
 log "wrote $target/$name ($size bytes)"
 
