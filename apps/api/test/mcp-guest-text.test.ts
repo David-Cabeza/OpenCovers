@@ -18,7 +18,8 @@ vi.mock("../src/lib/mailer", async (original) => ({
 }));
 
 import { migrateDb } from "../src/db/migrate";
-import { reservations, waitlist } from "../src/db/schema";
+import { reservations, tableAllocations, tables, waitlist } from "../src/db/schema";
+import { addKey } from "../src/lib/api-keys";
 import { solve } from "../src/lib/public-challenge";
 import { addDays } from "../src/lib/time";
 import { ahead, app, challengeFor, db, join, joinBody, makeVenue, staff, type Venue } from "./waitlist-helpers";
@@ -59,7 +60,7 @@ async function call(name: string, args: Record<string, unknown>) {
   const [first, ...rest] = result.content as Content[];
   expect(result.isError, `${name}: ${first!.text}`).not.toBe(true);
   expect(rest.length, name).toBeLessThan(2);
-  const listed = rest[0] ? SAYS.exec(rest[0].text)![1]!.split(", ") : [];
+  const listed = SAYS.exec(rest[0]?.text ?? "")?.[1]!.split(", ") ?? [];
   expect(rest[0]?.text.toLowerCase() ?? "", name).not.toContain("qx");
   expect(first!.text, name).not.toContain("<");
 
@@ -198,7 +199,7 @@ describe("what a guest typed, through every MCP tool (C144)", () => {
       "waitlist.seat": ["guest.contact", "guest.name"],
       "waitlist.cancel": ["guestContact", "guestName"],
     });
-    expect(answers.get("reservation.get")!.data.guest.name).toBe("Lucía QXNAME O'Hara");
+    expect(answers.get("reservation.get")!.data.guest).toMatchObject({ name: "Lucía QXNAME O'Hara", contact: "qx[U+200B]widget@example.com" });
     expect((await call("reservation.get", { venueId, id: declared.id })).dietary.note).toBe("QXDIET nuts");
     expect(answers.get("reservation.get")!.guest).toEqual(allergies);
 
@@ -215,5 +216,86 @@ describe("what a guest typed, through every MCP tool (C144)", () => {
     expect(stored!.guestName).toBe("Lucía QXNAME O'Hara");
     expect(stored!.commentary).toBe(commentary.trim());
     expect(stored!.commentary).not.toMatch(HIDDEN);
+  });
+});
+
+describe("what finds somebody, sent back as an answer showed it (C144)", () => {
+  const rows = () => db.select().from(reservations).where(eq(reservations.venueId, venue.id));
+  const erasedOf = async (id: string) => (await rows()).find((r) => r.id === id)!.erased;
+
+  async function book(body: Record<string, unknown>, key = venue.admin) {
+    const res = await staff(venue, "POST", "/reservations", { time: "20:00", partySize: 2, ...body }, crypto.randomUUID(), key);
+    expect(res.status, await res.clone().text()).toBe(200);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  it.each([
+    ["an email", "ana@example.com", "ana\u200B@example.com"],
+    ["neither an email nor a phone", "room 12", "room\u200B 12"],
+    ["spelled like the mark", "eva\u200B@example.com", "eva[U+200B]@example.com"],
+  ])("erases by contact the person it showed and not the neighbour: %s", async (_, neighbour, contact) => {
+    const day = ahead(30);
+    const other = await book({ date: day, guest: { name: "Neighbour", contact: neighbour } });
+    const target = await book({ date: day, guest: { name: "Target", contact } });
+
+    const seen = (await call("reservation.get", { venueId: venue.id, id: target })).guest.contact;
+    const done = await call("reservation.erasure", { venueId: venue.id, guestId: seen });
+
+    expect(done.erasedReservations).toBe(1);
+    expect([await erasedOf(target), await erasedOf(other)]).toEqual([true, false]);
+  });
+
+  it("erases a guest who is only on the waitlist, who has no record id", async () => {
+    for (const contact of ["carla@example.com", "carla\u200B@example.com"]) {
+      const res = await staff(venue, "POST", "/waitlist", { partySize: 2, guest: { name: "Carla", contact } });
+      expect(res.status, await res.clone().text()).toBe(201);
+    }
+    const { entries } = await call("waitlist.list", { venueId: venue.id });
+    const seen = entries.find((e: { guestContact: string }) => e.guestContact.startsWith("carla["))!.guestContact;
+    await call("reservation.erasure", { venueId: venue.id, guestId: seen });
+
+    const left = await db.select().from(waitlist).where(eq(waitlist.venueId, venue.id));
+    expect(left.map((w) => w.guestContact).filter((c) => c.startsWith("carla"))).toEqual(["carla@example.com"]);
+  });
+
+  it("books again for the same guest record with the contact it showed", async () => {
+    const day = ahead(31);
+    const first = await widgetBooking(day, "20:00");
+    const seen = (await call("reservation.get", { venueId: venue.id, id: first.id })).guest;
+    const again = await call("reservation.create", { venueId: venue.id, date: day, time: "22:00", partySize: 2, guestName: seen.name, guestContact: seen.contact });
+
+    const [stored] = await db.select().from(reservations).where(eq(reservations.id, again.id));
+    expect([stored!.guestContact, stored!.guestId]).toEqual([CONTACT, first.guestId]);
+  });
+
+  it("erases by principal only the bookings of the key it showed", async () => {
+    const keys = { plain: `${venue.id}-op`, hidden: `${venue.id}-op-hidden` };
+    await addKey(db, keys.plain, "operator", [venue.id], "write");
+    await addKey(db, keys.hidden, "opera\u200Btor", [venue.id], "write");
+    const day = ahead(32);
+    const other = await book({ date: day, guest: { name: "Theirs" } }, keys.plain);
+    const target = await book({ date: day, guest: { name: "Mine" } }, keys.hidden);
+
+    const seen = (await call("reservation.get", { venueId: venue.id, id: target })).ownerPrincipal;
+    await call("reservation.erasure", { venueId: venue.id, principal: seen });
+
+    expect([await erasedOf(target), await erasedOf(other)]).toEqual([true, false]);
+  });
+
+  it("books the zone and the table it showed, each beside one that reads the same", async () => {
+    await db.insert(tables).values([
+      { id: "plain", venueId: venue.id, name: "P", seats: 2, zone: "Patio" },
+      { id: "pla\u200Bin", venueId: venue.id, name: "H", seats: 2, zone: "Patio\u200B" },
+    ]);
+    const day = ahead(33);
+    const floor = (await call("venue.floor", { venueId: venue.id, date: day, time: "20:00" })).tables as { id: string; zone: string }[];
+    const hidden = floor.find((t) => t.zone === "Patio[U+200B]")!;
+    expect(hidden.id).toBe("pla[U+200B]in");
+
+    for (const [time, asked] of [["12:00", { zone: hidden.zone }], ["16:00", { tables: [hidden.id] }]] as const) {
+      const made = await call("reservation.create", { venueId: venue.id, date: day, time, partySize: 2, ...asked });
+      const held = await db.select().from(tableAllocations).where(eq(tableAllocations.reservationId, made.id));
+      expect(held.map((a) => a.tableId)).toEqual(["pla\u200Bin"]);
+    }
   });
 });
