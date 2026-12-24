@@ -918,3 +918,9 @@ The MCP tool `reservation.modify` takes optional `date` (`YYYY-MM-DD`), `time` (
 Specified in [ADR-0029](../adr/0029-contract-rules-for-writes.md), amendment on MCP tool arguments. Built in `apps/mcp`.
 
 Every MCP tool, read or write, refuses an argument its input schema does not list, also one that differs from a listed name by one letter or by a capital. So does every object inside the arguments: `guest`, and a `{ from, to }` range of `blockedDates`. The call fails with an input validation error that names each unknown argument and the arguments that the same object takes, says where the object is when it is not the call itself, repeats no value, and sends no request. A call with only listed arguments sends the same request as before. One exception: a tool with no arguments, today `venue.list`, takes `random_string`, whatever its value, and sends nothing of it, while its schema still lists no argument ([ADR-0029](../adr/0029-contract-rules-for-writes.md), same amendment).
+
+## C143. An MCP tool error says what to do next
+
+Specified in [ADR-0029](../adr/0029-contract-rules-for-writes.md), amendment on MCP tool errors. Built in `apps/mcp`.
+
+An error of the API through any MCP tool is a first line with the status, the code, whether it is retryable, each field of `details.fields` with its problem and the seconds of `Retry-After`, then one line that starts with `Next:`. Every code of the API that a tool can get has its own `Next:`. A code the server does not know gets one that never says to send a different write. Followed, it leads to a correct call and writes nothing twice. When no usable answer arrives, a write reads `unknown_outcome`, says to repeat it with its `idempotencyKey` and gives the generated one, and a read reads `transient`. No error repeats guest data, the API key, or a body that is not the API's, and the only value of the call it repeats is an idempotency key that is a UUID.

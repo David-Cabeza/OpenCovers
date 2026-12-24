@@ -106,7 +106,7 @@ beforeAll(async () => {
             code: "invalid_request",
             message: "invalid",
             retryable: false,
-            details: { fields: [{ path: "lateMinutes", problem: "out_of_range" }, { path: "guest.contact secret@example.com", problem: "x" }] },
+            details: { fields: [{ path: "lateMinutes", problem: "invalid" }, { path: "rating", problem: "out_of_range" }, { path: "guest.contact secret@example.com", problem: "x" }] },
           }),
         );
         return;
@@ -485,15 +485,17 @@ describe("idempotency key on the wire", () => {
 });
 
 describe("tool error text", () => {
-  it("keeps the prefix and appends the retry hint", () => {
-    expect(fail(new ApiError("slot_taken", 409, false)).content[0].text).toBe(
-      "API error 409: slot_taken (not retryable)",
-    );
-    expect(fail(new ApiError("transient", 500, true)).content[0].text).toBe("API error 500: transient (retryable)");
+  const text = (err: unknown) => fail(err).content[0]!.text;
+  const first = (err: unknown) => text(err).split("\n")[0];
+
+  it("keeps the prefix, appends the retry hint and says what to do next", () => {
+    expect(first(new ApiError("slot_taken", 409, false))).toBe("API error 409: slot_taken (not retryable)");
+    expect(first(new ApiError("transient", 500, true))).toBe("API error 500: transient (retryable)");
+    expect(text(new ApiError("slot_taken", 409, false))).toContain("\nNext: Nothing was written");
   });
 
   it("omits the suffix when the server sent no retryable field", () => {
-    expect(fail(new ApiError("slot_taken", 409)).content[0].text).toBe("API error 409: slot_taken");
+    expect(first(new ApiError("slot_taken", 409))).toBe("API error 409: slot_taken");
   });
 
   it("reads retryable from the HTTP error body and leaves it unknown when absent", async () => {
@@ -690,14 +692,15 @@ describe("guest running late through reservation.modify (C126)", () => {
     const res = await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "late-bad", lateMinutes: 10 } });
     expect(res.isError).toBe(true);
     const text = JSON.stringify(res);
-    expect(text).toContain("API error 400: invalid_request (not retryable) (fields: lateMinutes)");
+    expect(text).toContain("API error 400: invalid_request (not retryable) (fields: lateMinutes invalid, rating)");
     expect(text).not.toContain("secret@example.com");
     expect(text).not.toContain("out_of_range");
   });
 
-  it("fail() lists only the paths", () => {
-    expect(fail(new ApiError("invalid_request", 400, false, ["lateMinutes", "version"])).content[0].text).toBe(
-      "API error 400: invalid_request (not retryable) (fields: lateMinutes, version)",
+  it("fail() says of each field whether it is missing or wrong", () => {
+    const fields = [{ path: "lateMinutes", problem: "invalid" as const }, { path: "version", problem: "missing" as const }];
+    expect(fail(new ApiError("invalid_request", 400, false, { fields })).content[0].text.split("\n")[0]).toBe(
+      "API error 400: invalid_request (not retryable) (fields: lateMinutes invalid, version missing)",
     );
   });
 });

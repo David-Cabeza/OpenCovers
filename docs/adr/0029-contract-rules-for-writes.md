@@ -59,6 +59,10 @@ The same rule holds one step before the HTTP API. An MCP tool refuses an argumen
 
 One name is an exception. A tool with no arguments, today `venue.list`, takes `random_string`, reads nothing from it and sends nothing of it. Public reports say that Cursor shows such a tool a required parameter of that name, which the model then fills, so a refusal would stop the first call a session makes and the agent could not remove the argument. We have not captured such a call from Cursor: the exception is a precaution. It hides nothing, because the tool reads no argument. Any other name is refused there, and `random_string` is refused by every tool that takes arguments.
 
+### Amendment of 2026-12-24: MCP tool errors
+
+An agent that gets only a code guesses the next step, and after a lost answer the guess can be a second booking. Every error of the API through MCP therefore carries the fields and their problem, the wait of a `429`, and one `Next:` line per code, and a lost answer gives the key to repeat the write with (C143). The text lives in the MCP server, not in the API: it names tools, and the HTTP contract does not change. A test of the API fails on a new code that has neither a `Next:` nor a reason why no tool gets it. The server says nothing of a body it cannot read, and repeats no key that is not a UUID, so no text of a proxy or of a caller reaches the model. It stops waiting after 45 seconds, before the 60 that MCP clients commonly wait, so that the key still arrives.
+
 ## Consequences
 
 - A client that sent extra fields now gets `400` and has to stop sending them. `CHANGELOG.md` lists each case.

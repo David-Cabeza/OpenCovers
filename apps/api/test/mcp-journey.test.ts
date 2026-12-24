@@ -90,6 +90,9 @@ async function refusal(agent: Client, name: string, args: Record<string, unknown
   return text;
 }
 
+/** The first line of a tool error. Its `Next:` line is checked in mcp-errors.test.ts. */
+const headline = (text: string) => text.split("\n")[0];
+
 async function onlyVenue(agent: Client) {
   const listed = await answer<{ venues: Venue[] }>(agent, "venue.list");
   expect(listed.venues).toHaveLength(1);
@@ -251,7 +254,7 @@ describe("what an agent is refused through MCP", () => {
       time: "20:00",
       partySize: 2,
     });
-    expect(error).toBe("API error 403: forbidden (not retryable)");
+    expect(headline(error)).toBe("API error 403: forbidden (not retryable)");
     expect(await reservationsOn(venueId, READ_KEY_DATE)).toEqual([]);
   });
 
@@ -262,7 +265,7 @@ describe("what an agent is refused through MCP", () => {
       time: "20:00",
       partySize: 2,
     });
-    expect(error).toBe("API error 404: venue_not_found (not retryable)");
+    expect(headline(error)).toBe("API error 404: venue_not_found (not retryable)");
   });
 
   it("books a table named by two simultaneous creates once", async () => {
@@ -274,7 +277,7 @@ describe("what an agent is refused through MCP", () => {
       partySize: 2,
       tables: ["t1"],
     });
-    expect(lost).toEqual(["API error 409: slot_taken (not retryable)"]);
+    expect(lost.map(headline)).toEqual(["API error 409: slot_taken (not retryable)"]);
     expect(won).toHaveLength(1);
     expect((await reservationsOn(venueId, NAMED_RACE_DATE)).map((r) => r.id)).toEqual([won[0].id]);
   });
@@ -284,7 +287,7 @@ describe("what an agent is refused through MCP", () => {
     const at = { venueId, date: LAST_TABLE_DATE, time: "20:00", partySize: 2 };
     const first = await answer<Reservation>(writer, "reservation.create", { ...at, tables: ["t1"] });
     const { won, lost } = await simultaneousCreates(at);
-    expect(lost).toEqual(["API error 409: no_suitable_table (not retryable)"]);
+    expect(lost.map(headline)).toEqual(["API error 409: no_suitable_table (not retryable)"]);
     expect(won.map((r) => r.tables)).toEqual([["t2"]]);
     expect((await reservationsOn(venueId, LAST_TABLE_DATE)).map((r) => r.id).sort()).toEqual([first.id, won[0].id].sort());
   });
@@ -298,7 +301,7 @@ describe("what an agent is refused through MCP", () => {
       time: "20:00",
       partySize: 2,
     });
-    expect(error).toBe("API error 409: venue_not_accepting (not retryable)");
+    expect(headline(error)).toBe("API error 409: venue_not_accepting (not retryable)");
   });
 });
 
@@ -407,14 +410,14 @@ describe("an agent moves a booking through MCP (C141)", () => {
     await book(date, "22:00", { tables: ["m3"] });
     const version = booking.version;
 
-    expect(await refusedMove(booking.id, { time: "22:00", tables: ["m1"], version })).toBe("API error 409: slot_taken (not retryable)");
-    expect(await refusedMove(booking.id, { time: "22:00", zone: "Terraza", version })).toBe(
+    expect(headline(await refusedMove(booking.id, { time: "22:00", tables: ["m1"], version }))).toBe("API error 409: slot_taken (not retryable)");
+    expect(headline(await refusedMove(booking.id, { time: "22:00", zone: "Terraza", version }))).toBe(
       "API error 409: no_suitable_table (not retryable)",
     );
-    expect(await refusedMove(booking.id, { time: "17:00", version })).toBe("API error 400: outside_hours (not retryable)");
+    expect(headline(await refusedMove(booking.id, { time: "17:00", version }))).toBe("API error 400: outside_hours (not retryable)");
 
     await answer(mover, "reservation.cancel", { venueId: MOVES, id: taken.id });
-    expect(await refusedMove(taken.id, { time: "20:00", version: taken.version + 1 })).toBe(
+    expect(headline(await refusedMove(taken.id, { time: "20:00", version: taken.version + 1 }))).toBe(
       "API error 409: invalid_transition (not retryable)",
     );
   });
