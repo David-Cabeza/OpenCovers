@@ -233,7 +233,6 @@ async function create() {
   for (let attempt = 1; ; attempt++) {
     apiPort = await choosePort("API_PORT", apiPort + 1);
     webPort = await choosePort("WEB_PORT", webPort + 1);
-    save({ apiPort, webPort });
     try {
       // node, not `pnpm start`, so the pid is the server itself.
       await startServer("api", ["--import", "tsx", path.join(ROOT, "apps/api/src/index.ts")], `listening on port ${apiPort} `, {
@@ -250,6 +249,8 @@ async function create() {
       await startServer("web", [path.join(scripts, "web.mjs")], `web ready on ${webPort}`, {
         env: { ROOT, API_PORT: String(apiPort), WEB_PORT: String(webPort) },
       });
+      // Only now are the ports ours: a journey, `doctor` and the lifecycle check believe what the state says.
+      save({ apiPort, webPort });
       break;
     } catch (e) {
       if (!(e instanceof PortTaken) || attempt === 5) throw e;

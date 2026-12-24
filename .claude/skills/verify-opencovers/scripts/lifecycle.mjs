@@ -118,7 +118,7 @@ await scenario("a failure half way", async (start) => {
 
 await scenario("Ctrl-C while it starts", async (start) => {
   const up = start(here, "up");
-  await until(up, () => here.readState()?.pids.web, "the staff app");
+  await until(up, () => here.readState()?.webPort, "the staff app");
   // The whole foreground group, as a terminal does.
   process.kill(-up.child.pid, "SIGINT");
   need((await up.done) === 130, `exit ${await up.done}`);
