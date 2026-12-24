@@ -27,6 +27,8 @@ To keep an instance up while you work:
 
 It creates the database `opencovers_verify_<worktree>_<hash>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. It takes the first free ports from :3100 and :5183, so two worktrees can verify at once. `API_PORT=` and `WEB_PORT=` pick them, and then a taken port is an error. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C. A kill -9 cannot clean up: the next `up` or `run` in the same worktree removes what it left, and so does `down`.
 
+One `up` or `run` at a time in a worktree: a second one says in one line that another is running and touches nothing. With the database server stopped and Docker not answering, it says that Docker does not answer.
+
 Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in the source). Every guest is invented.
 
 ## Doctor
@@ -66,7 +68,7 @@ Stops only what this worktree started, drops its database and removes its logs. 
 
 With no database server, `down` stops the processes and says which database is left. With a server that does not answer, for example with no free connection, it stops the processes and then fails. In both cases run `down` again once the server is back.
 
-After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C, a kill -9 and two folders at once leave nothing behind and, where there is a Docker daemon, that verify never stops a database container.
+After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C, a kill -9 and two folders at once leave nothing behind, that of two `up` in one folder only one goes on and, where there is a Docker daemon, that verify never stops a database container.
 
 ## Gotchas
 

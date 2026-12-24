@@ -3,7 +3,7 @@
 // with its dependencies installed. Where there is a Docker daemon it also proves that verify never stops a database
 // container, on a throwaway one of its own. Exit 0 pass, 1 fail.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -298,7 +298,7 @@ async function until(used, ready, what) {
 }
 
 async function stopped({ instance, pids, ports }) {
-  const { ROOT, STATE_FILE, readState, listening } = instance;
+  const { ROOT, STATE, STATE_FILE, readState, listening } = instance;
   const mine = [`${ROOT}/apps/`, `${ROOT}/${SKILL}/web.mjs`, `${ROOT}/${SKILL}/journeys/`];
   let alive;
   for (let i = 0; i < 100; i++) {
@@ -309,6 +309,8 @@ async function stopped({ instance, pids, ports }) {
   need(alive.length === 0, `processes left: ${alive.map((p) => `${p.pid} ${p.command.slice(0, 80)}`).join("; ")}`);
   for (const port of ports) need(!(await listening(port)), `port ${port} still answers`);
   need(readState() === null, `${STATE_FILE} left`);
+  const claims = readdirSync(tmpdir()).filter((file) => file.startsWith(`${path.basename(STATE)}.claim.`));
+  need(claims.length === 0, `claims left: ${claims.join(", ")}`);
 }
 
 async function leftNothing(used) {
@@ -446,6 +448,135 @@ await scenario("Ctrl-C again and again during the cleanup", async (start) => {
   need((await exit(up)) === 130, `exit ${await exit(up)}`);
   await leftNothing(up);
   return "exit 130";
+});
+
+/**
+ * An `up` that waits at its first TCP connection until `release()`: after it has read the state, before it writes it.
+ * Node's own option, so that verify.mjs runs as it is.
+ */
+function heldBeforeItWrites() {
+  const dir = scratch();
+  const [held, go] = ["held", "go"].map((name) => path.join(dir, name));
+  writeFileSync(
+    path.join(dir, "hold.mjs"),
+    `import { existsSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import net from "node:net";
+if (process.argv[1]?.endsWith("verify.mjs")) {
+  const connect = net.connect;
+  net.connect = (options, then) => {
+    if (existsSync(${JSON.stringify(go)})) return connect(options, then);
+    writeFileSync(${JSON.stringify(held)}, "");
+    const socket = new net.Socket();
+    const wait = setInterval(() => {
+      if (!existsSync(${JSON.stringify(go)})) return;
+      clearInterval(wait);
+      socket.connect(options, then);
+    }, 50);
+    return socket;
+  };
+  syncBuiltinESMExports();
+}
+`,
+  );
+  const env = { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(path.join(dir, "hold.mjs"))}` };
+  return { env, reached: () => existsSync(held), release: () => writeFileSync(go, "") };
+}
+
+/** The same with its first `ps`: after it has read what an earlier run left, before it acts on it. */
+function heldBeforeItCleans() {
+  const dir = scratch();
+  const [held, go] = ["held", "go"].map((name) => path.join(dir, name));
+  const env = shim("ps", `: > '${held}'\nwhile [ ! -e '${go}' ]; do sleep 0.05; done\nexec "$REAL" "$@"`);
+  return { env, reached: () => existsSync(held), release: () => writeFileSync(go, "") };
+}
+
+/** An environment whose first look for other claims waits until two processes are there: both see each other. */
+function seeingEachOther() {
+  const dir = scratch();
+  writeFileSync(
+    path.join(dir, "meet.mjs"),
+    `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
+if (process.argv[1]?.endsWith("verify.mjs")) {
+  const list = fs.readdirSync;
+  let met = false;
+  fs.readdirSync = (folder, ...rest) => {
+    if (!met && folder === tmpdir()) {
+      met = true;
+      fs.writeFileSync(${JSON.stringify(path.join(dir, "here-"))} + process.pid, "");
+      const nap = new Int32Array(new SharedArrayBuffer(4));
+      // With a limit: a process that is left alone here, such as the cleanup of a failed case, must still end.
+      const until = Date.now() + 20_000;
+      while (Date.now() < until && list(${JSON.stringify(dir)}).filter((file) => file.startsWith("here-")).length < 2) Atomics.wait(nap, 0, 0, 20);
+    }
+    return list(folder, ...rest);
+  };
+  syncBuiltinESMExports();
+}
+`,
+  );
+  return { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(path.join(dir, "meet.mjs"))}` };
+}
+
+/** Exactly one of two `up` went on, untouched; the other one said so in one line. */
+async function oneWentOn(start, both) {
+  for (const up of both) up.code = await exit(up);
+  need(both.map((up) => up.code).sort().join() === "0,1", `exits ${both.map((up) => up.code).join(" and ")}`);
+  const [winner, loser] = both.toSorted((a, b) => a.code - b.code);
+  const said = loser.output.trim().split("\n");
+  need(said.length === 1 && said[0].startsWith("another verify.sh is running"), `the other one said ${said.length} lines: ${said.slice(-3).join(" / ")}`);
+  const doctor = start(here, "doctor");
+  need((await exit(doctor)) === 0, "the one that went on was touched");
+  need((await exit(start(here, "down"))) === 0, "down failed");
+  for (const up of [winner, loser]) await leftNothing(up);
+  return "one went on untouched, the other said so in one line";
+}
+
+/** Two `up` in this folder, the second while `hold` keeps the first half way. One goes on; the other one only says so. */
+async function twoUps(start, hold) {
+  const first = start(here, "up", hold.env);
+  let second;
+  try {
+    await until(first, hold.reached, "the point where it is held");
+    second = start(here, "up");
+    await exit(second);
+  } finally {
+    // Also after a failure: the cleanup that follows runs with the same environment.
+    hold.release();
+  }
+  return oneWentOn(start, [first, second]);
+}
+
+await scenario("two up at once in one folder", (start) => twoUps(start, heldBeforeItWrites()));
+
+await scenario("two up at once over what a killed run left", async (start) => {
+  const killed = start(here, "up");
+  await until(killed, () => here.readState()?.webPort, "the staff app");
+  killed.child.kill("SIGKILL");
+  await exit(killed);
+  const evidence = await twoUps(start, heldBeforeItCleans());
+  await leftNothing(killed);
+  return evidence;
+});
+
+await scenario("two up at once that see each other", (start) => {
+  const env = seeingEachOther();
+  return oneWentOn(start, [start(here, "up", env), start(here, "up", env)]);
+});
+
+await scenario("up with Docker off", async (start) => {
+  // Nothing on the port, and a Docker address where nothing listens: the daemon of this machine is left as it is.
+  const up = start(here, "up", {
+    VERIFY_DB_PORT: String(await freePort()),
+    DOCKER_HOST: `unix://${path.join(scratch(), "none.sock")}`,
+    DOCKER_CONTEXT: "default",
+  });
+  need((await exit(up)) === 1, `exit ${await exit(up)}`);
+  need(up.output.includes("Docker does not answer") && !up.output.includes("no container"), "it did not say that Docker is off");
+  await leftNothing(up);
+  return "says that Docker does not answer";
 });
 
 const other = process.argv[2];

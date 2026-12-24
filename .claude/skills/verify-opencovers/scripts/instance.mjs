@@ -15,7 +15,7 @@ export const STATE = path.join(tmpdir(), `verify-${id}`);
 export const STATE_FILE = path.join(STATE, "instance.json");
 export const DB = `opencovers_verify_${id.toLowerCase()}`;
 
-/** `{ owner, apiPort, webPort, pids: { api, web } }`, or null when nothing was started. */
+/** `{ apiPort, webPort, pids: { api, web } }`, or null when nothing was started. */
 export function readState() {
   try {
     return JSON.parse(readFileSync(STATE_FILE, "utf8"));

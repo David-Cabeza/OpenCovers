@@ -2,6 +2,7 @@
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DB, DB_PORT, dbUrl, listening, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
@@ -148,6 +149,34 @@ async function ours(pid, needle = `${ROOT}/`) {
 
 const docker = (...args) => capture("docker", args);
 
+const CLAIMS = `${path.basename(STATE)}.claim.`;
+
+/** The pid of another `up` or `run` alive in this worktree. The claims of dead ones are removed on the way. */
+async function otherClaim() {
+  for (const file of readdirSync(tmpdir())) {
+    const pid = Number(file.slice(CLAIMS.length));
+    if (!file.startsWith(CLAIMS) || pid === process.pid) continue;
+    if (await ours(pid, "verify.mjs")) return pid;
+    rmSync(path.join(tmpdir(), file), { force: true });
+  }
+}
+
+// One `up` or `run` at a time in a worktree. Each leaves its claim before it looks for others, so of two that start at
+// once at most one goes on, and it does so before anything of the other is read or removed.
+async function claim() {
+  const mine = path.join(tmpdir(), `${CLAIMS}${process.pid}`);
+  process.on("exit", () => rmSync(mine, { force: true }));
+  for (let attempt = 1; ; attempt++) {
+    writeFileSync(mine, "");
+    const other = await otherClaim();
+    if (!other) return;
+    rmSync(mine);
+    if (attempt === 5) throw new Failure(`another verify.sh is running in this worktree (pid ${other}). Wait for it, or run: ${DOWN}`);
+    // Two that saw each other both stepped back: a different wait each lets one through.
+    await sleep(Math.random() * 200);
+  }
+}
+
 async function serverAnswers() {
   for (let i = 0; ; i++) {
     try {
@@ -162,7 +191,10 @@ async function serverAnswers() {
 // The database container is never verify's: it starts one that is stopped, and never stops any.
 async function ensureDatabaseServer() {
   if (!(await listening(DB_PORT))) {
-    const running = await docker("inspect", "-f", "{{.State.Running}}", DB_CONTAINER).catch(() => {
+    const running = await docker("inspect", "-f", "{{.State.Running}}", DB_CONTAINER).catch((e) => {
+      if (!/no such (object|container)/i.test(e.message)) {
+        throw new Failure(`no database: nothing on :${DB_PORT} and Docker does not answer. Start Docker and run this again (${e.message.split("\n")[0]})`);
+      }
       throw new Failure(`no database: nothing on :${DB_PORT} and no container ${DB_CONTAINER} to start. Run \`docker compose up -d\` in the main checkout`);
     });
     if (running !== "true") {
@@ -201,9 +233,9 @@ async function teardown({ keepLogs = false } = {}) {
 }
 
 async function up() {
+  await claim();
   const before = readState();
   if (before) {
-    if (await ours(before.owner, "verify.mjs")) throw new Failure(`another verify.sh is running in this worktree (pid ${before.owner}). Wait for it, or run: ${DOWN}`);
     if (before.kept && (await ours(before.pids.api)) && (await ours(before.pids.web))) throw new Failure(`already up. To stop it, run: ${DOWN}`);
     console.log("cleaning up what an earlier run left");
     await teardown();
@@ -212,8 +244,7 @@ async function up() {
   await choosePort("API_PORT", 3100);
   await choosePort("WEB_PORT", 5183);
   mkdirSync(STATE, { recursive: true });
-  rmSync(STATE_FILE, { force: true });
-  writeFileSync(STATE_FILE, JSON.stringify({ owner: process.pid, pids: {} }), { flag: "wx" });
+  writeFileSync(STATE_FILE, JSON.stringify({ pids: {} }));
   try {
     await create();
     check();
@@ -333,7 +364,10 @@ const keep = async () => {
   await up();
   save({ kept: true });
 };
-const down = () => teardown();
+const down = async () => {
+  await otherClaim();
+  await teardown();
+};
 const commands = { up: keep, doctor, down, run };
 const command = commands[process.argv[2]];
 if (!command) {
