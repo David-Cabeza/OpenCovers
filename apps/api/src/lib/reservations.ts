@@ -354,6 +354,13 @@ export type CancelResult =
     };
 
 const ACTIVE_STATUSES = ["booked", "seated"];
+
+/**
+ * The allocations whose window overlaps `from` to `to`, asked as the exclusion constraint's index holds them. Written
+ * as two comparisons, `starts_at < to` and `ends_at > from`, the same question reads every booking still active.
+ */
+const holdsDuring = (from: Date, to: Date) =>
+  sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') && tstzrange(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz, '[)')`;
 const MODIFIABLE_STATUSES = [...ACTIVE_STATUSES, "attended"];
 const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
   seated: ["booked"],
@@ -710,13 +717,6 @@ interface Snapshot {
   /** `guestNightCount` of the moving reservation's guest, by night. */
   guestNights: Map<string, number>;
 }
-
-/**
- * The allocations whose window overlaps `from` to `to`, asked as the exclusion constraint's index holds them. Written
- * as two comparisons, `starts_at < to` and `ends_at > from`, the same question reads every booking still active.
- */
-const holdsDuring = (from: Date, to: Date) =>
-  sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') && tstzrange(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz, '[)')`;
 
 const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], startsAt: Date, endsAt: Date) =>
   rows.filter((r) => r.startsAt < endsAt && r.endsAt > startsAt);
