@@ -55,16 +55,19 @@ export function isCalendarDate(value: unknown): value is string {
   return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(value);
 }
 
+/** How far a zone's wall clock is ahead of UTC at an instant on a whole second. */
+type OffsetReader = (instantMs: number, timezone: string) => number;
+
 // The instant of a calendar date and a wall-clock time in a zone. A time the clock skips moves forward by the length of
 // the gap, and a time that happens twice is its first instant: the "compatible" rule of Temporal and RFC 5545 (C8).
-export function toTimestamp(date: string, time: string, timezone = "UTC"): Date {
+export function toTimestamp(date: string, time: string, timezone = "UTC", offsetAt: OffsetReader = getOffsetMs): Date {
   const tz = normalizeTimeZone(timezone);
   const asUTC = Date.parse(`${date}T${time}:00Z`);
   if (tz === "UTC") return new Date(asUTC);
   // The offsets a day before and a day after differ when the clock changes around this time.
-  const before = getOffsetMs(asUTC - DAY_MS, tz);
-  const after = getOffsetMs(asUTC + DAY_MS, tz);
-  const readings = [before, after].map((offset) => asUTC - offset).filter((at) => at + getOffsetMs(at, tz) === asUTC);
+  const before = offsetAt(asUTC - DAY_MS, tz);
+  const after = offsetAt(asUTC + DAY_MS, tz);
+  const readings = [before, after].map((offset) => asUTC - offset).filter((at) => at + offsetAt(at, tz) === asUTC);
   return new Date(readings.length > 0 ? Math.min(...readings) : asUTC - before);
 }
 
@@ -227,4 +230,21 @@ function getOffsetMs(instantMs: number, timezone: string): number {
     Number(values.second),
   );
   return wallClockUTC - instantMs;
+}
+
+/**
+ * A reader that remembers what it answered, for one read of the calendar: neighbouring days ask for the same instants.
+ * Drop it with the read. Kept longer, it would grow with every date anyone asked for.
+ */
+export function rememberingOffsets(): OffsetReader {
+  const answered = new Map<string, number>();
+  return (instantMs, timezone) => {
+    const key = `${timezone}|${instantMs}`;
+    let offset = answered.get(key);
+    if (offset === undefined) {
+      offset = getOffsetMs(instantMs, timezone);
+      answered.set(key, offset);
+    }
+    return offset;
+  };
 }
