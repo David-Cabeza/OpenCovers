@@ -16,7 +16,7 @@ The rule behind all four decisions: the engine never answers success to a write 
 
 ## Decision
 
-### (a) A body the write does not fully understand is refused. Built for staff reservation and waitlist writes (C94)
+### (a) A body the write does not fully understand is refused. Built for staff reservation and waitlist writes, `PUT /config` and erasure (C94)
 
 - Each write route declares its fields in one place, with the strict parser of `apps/api/src/lib/body.ts`.
 - An unknown field, a wrong type, a number out of range, a body that is not a JSON object, malformed JSON or a missing body fails with `invalid_request` and writes nothing. Never `500`.
