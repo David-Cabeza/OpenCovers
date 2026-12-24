@@ -260,7 +260,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const [form, setForm] = useState<OnlineBookingForm | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [incomplete, setIncomplete] = useState(false);
-  const [host, setHost] = useState(window.location.origin);
+  const [typedHost, setHost] = useState<string | null>(null);
   const [followDark, setFollowDark] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [lowContrast, setLowContrast] = useState<number | null>(null);
@@ -285,6 +285,8 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
       api.setOnlineBooking(venueId, update),
     onSuccess: ({ warnings, ...settings }) => {
       queryClient.setQueryData(["online-booking", venueId], settings);
+      // Where guest email stands, and the digest a confirmation sends back, are computed from these fields (C115).
+      void queryClient.invalidateQueries({ queryKey: ["config", venueId] });
       setIncomplete(false);
       toast.success(t("onlinebooking.saved"));
       const low = warnings.find((w) => w.code === "low_contrast" && w.palette !== "dark");
@@ -417,6 +419,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const presence: Presence = !data?.enabled ? "off" : venueOff ? "venueOff" : config.data ? "live" : "unchecked";
   const contact = form && profile ? guestContact(form.controllerContact, profile) : undefined;
   const key = data?.bookingKey ?? null;
+  const host = typedHost ?? data?.widgetOrigin ?? window.location.origin;
   const hostOk = widgetOrigin(host) !== null;
   const snippet = key ? embedSnippet(host, key, followDark) : "";
   const script = key ? scriptSnippet(host, key, followDark) : "";

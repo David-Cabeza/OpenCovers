@@ -82,6 +82,7 @@ describe("online booking settings", () => {
         publicZones: [],
         showServiceNames: false,
         waitlistEnabled: false,
+        widgetOrigin: null,
         logo: null,
         logoUpload: {
           uploadAvailable: true,
@@ -110,8 +111,8 @@ describe("online booking settings", () => {
     expect(Object.keys(saved).sort()).toEqual([...required, "warnings"].sort());
     expect(saved.warnings).toEqual([]);
     const updateProps = schemaBlock("OnlineBookingUpdate");
-    // The key and the logo are read only (C117): a save does not take them.
-    for (const k of required.filter((k) => !["bookingKey", "logo", "logoUpload"].includes(k))) expect(updateProps).toContain(`${k}:`);
+    // The key, the widget host and the logo are read only (C41, C117): a save does not take them.
+    for (const k of required.filter((k) => !["bookingKey", "widgetOrigin", "logo", "logoUpload"].includes(k))) expect(updateProps).toContain(`${k}:`);
   });
 
   it("round-trips every field and keeps the rest on a partial update", async () => {
@@ -145,7 +146,7 @@ describe("online booking settings", () => {
     };
     const res = await put("oa", "oa-admin", full);
     expect(res.status).toBe(200);
-    const logo = { logo: null, logoUpload: expect.objectContaining({ uploadAvailable: true }) };
+    const logo = { widgetOrigin: null, logo: null, logoUpload: expect.objectContaining({ uploadAvailable: true }) };
     expect(await res.json()).toEqual({ ...full, bookingKey: null, warnings: [], ...logo });
     expect(await read()).toEqual({ ...full, bookingKey: null, ...logo });
     await put("oa", "oa-admin", { maxPartySize: 10 });

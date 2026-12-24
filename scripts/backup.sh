@@ -19,6 +19,10 @@
 #                                Example, Hetzner Storage Box over SFTP: `rclone:storagebox:opencovers` with an rclone
 #                                remote of type sftp (host uXXXX.your-storagebox.de, port 23) made by `rclone config`
 #                                on the server. Credentials stay in rclone's config or in ssh keys, never here.
+#   BACKUP_PING_OK_URL           Optional address to call (GET, no data) when the run ends well.
+#   BACKUP_PING_FAIL_URL         Optional address to call when the run fails. A monitor that also expects the success
+#                                call every hour notices a run that never happened. A call that fails is logged and
+#                                never fails the backup. The addresses are secrets: they are never printed.
 #   BACKUP_VERIFY_IDENTITY       Optional path to an age identity file. When set (a machine that may read backups),
 #                                the dump is decrypted and read with `pg_restore --list`. Leave unset on the server.
 #   DB_USER, DB_NAME             Default opencovers, as in compose.prod.yaml.
@@ -31,6 +35,30 @@ usage() {
 }
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 fail() { printf '%s backup: ERROR: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; exit 1; }
+
+# The address reaches curl on standard input, so it is not in the process list, and curl's own messages are dropped
+# because they can quote it.
+notify() {
+  [ -n "$1" ] || return 0
+  local status=0
+  printf 'url = "%s"\n' "$1" | curl -q --config - --globoff --fail --silent --output /dev/null --max-time 10 --retry 2 \
+    2> /dev/null || status=$?
+  [ "$status" = 0 ] || log "warning: could not call the $2 address (curl exit $status)"
+}
+
+partial="" finished=0
+on_exit() {
+  local status=$?
+  [ -z "$partial" ] || rm -f "$partial"
+  if [ "$finished" = 1 ]; then
+    notify "${BACKUP_PING_OK_URL:-}" success
+  else
+    notify "${BACKUP_PING_FAIL_URL:-}" failure
+    [ "$status" != 0 ] || status=1
+  fi
+  exit "$status"
+}
+trap on_exit EXIT
 
 compose="" envfile="" recipients="" target=""
 while getopts "f:e:r:d:" opt; do
@@ -73,7 +101,6 @@ oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
 stamp=$(date -u +%Y-%m-%dT%H%M)
 name="opencovers-$stamp.dump.age"
 partial="$target/.$name.partial"
-trap 'rm -f "$partial"' EXIT
 
 log "dumping $db_name to $name"
 if ! oc exec -T db pg_dump -U "$db_user" -Fc "$db_name" | age -R "$recipients" -o "$partial"; then
@@ -123,3 +150,4 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
   log "copied $name to the remote and rotated it ($retention days)"
 fi
 log "done"
+finished=1

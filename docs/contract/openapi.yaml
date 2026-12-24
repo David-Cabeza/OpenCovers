@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.14.0
+  version: 0.15.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -6951,6 +6951,7 @@ components:
         - publicZones
         - showServiceNames
         - waitlistEnabled
+        - widgetOrigin
         - logo
         - logoUpload
       properties:
@@ -7153,6 +7154,19 @@ components:
             joins only: entries already made and their leave links keep
             working.
 
+        widgetOrigin:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          example: https://book.example.com
+          description: |
+            The origin of the instance's widget host (`WIDGET_ADDRESS`),
+            where `/w/{bookingKey}` and `/w/embed.js` are served, or null on
+            an instance without one (C41). The staff app serves no widget on
+            such an instance's own address, so it builds the booking page
+            address from this. Read only: a `PUT /online-booking` ignores it.
+            From `0.15.0`.
         logo:
           allOf:
             - $ref: "#/components/schemas/VenueLogo"
@@ -7246,7 +7260,8 @@ components:
         A partial update of `OnlineBooking`. Absent fields keep their value,
         `null` resets a nullable field, and `theme: null` resets the theme
         to the built-in defaults. A `theme` object replaces the stored one.
-        `bookingKey`, `logo` and `logoUpload` are ignored (C117).
+        `bookingKey`, `widgetOrigin`, `logo` and `logoUpload` are ignored
+        (C41, C117).
       properties:
         enabled: { type: boolean }
         allowedOrigins: { type: array, maxItems: 10, items: { type: string } }

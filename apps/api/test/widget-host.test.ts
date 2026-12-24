@@ -63,6 +63,11 @@ it("serves the widget page and assets on the widget host only; the staff host ge
   expect((await app.request("http://app.example.com/w/assets/main-A1.js")).status).toBe(404);
 });
 
+it("tells the staff app the booking host, which it cannot read from its own address", async () => {
+  const res = await app.request("https://app.example.com/v1/venues/whost/online-booking", { headers: { apikey: "whost-admin" } });
+  expect((await res.json()).widgetOrigin).toBe("https://book.example.com");
+});
+
 it("answers /favicon.ico with an empty 204 on the widget host only; the staff host keeps its 404", async () => {
   const widget = await app.request("http://book.example.com/favicon.ico");
   expect(widget.status).toBe(204);
