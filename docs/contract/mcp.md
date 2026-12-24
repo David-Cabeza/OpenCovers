@@ -32,7 +32,7 @@ Every `venueId` and `id` argument is one path segment. The server encodes it wit
 
 ## Tool hints
 
-Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitly. A client that sees a write tool without `destructiveHint: false` must treat it as destructive, so none is left to the default. `idempotentHint` is true when the same call, key included, has no further effect. A write tool generates a fresh key when the caller omits it, so a retry is only idempotent when the caller passes the key back.
+Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitly. A client that sees a write tool without `destructiveHint: false` must treat it as destructive, so none is left to the default. `idempotentHint` is true when the same call, key included, has no further effect, however much later it is sent. A write tool generates a fresh key when the caller omits it, so a retry is only idempotent when the caller passes the key back. `venue.setConfig` and `reservation.erasure` take no key and say false, so that a client does not send one again on its own.
 
 | Tool id | readOnly | destructive | idempotent | Reason |
 | --- | --- | --- | --- | --- |
@@ -41,11 +41,11 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 | `reservation.modify` | false | true | true | Overwrites fields, may move the booking and release tables. A repeat with the same key changes nothing more. |
 | `reservation.cancel` | false | true | true | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
 | `reservation.status` | false | false | true | Moves the status forward, and the feed keeps the history. |
-| `reservation.erasure` | false | true | true | Removes personal data from every read, and no tool brings it back. Under ADR-0045 the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key. A repeat at once erases nothing more; a later repeat by `principal` or contact also erases what was booked since. |
+| `reservation.erasure` | false | true | false | Removes personal data from every read, and no tool brings it back. Under ADR-0045 the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key. A repeat at once erases nothing more; a later repeat by `principal` or contact also erases what was booked since. |
 | `waitlist.add` | false | false | true | Adds an entry. A repeat with the same key adds nothing and returns the list. |
 | `waitlist.seat` | false | false | true | Turns an entry into a booking. A repeat with the same key returns the same booking. |
 | `waitlist.cancel` | false | true | true | Removes an entry. A repeat with the same key changes nothing more. |
-| `venue.setConfig` | false | true | true | Overwrites the venue configuration. Takes no key. A repeat with the same values sets the same configuration, over whatever was changed since. |
+| `venue.setConfig` | false | true | false | Overwrites the venue configuration. Takes no key. A repeat with the same values sets the same configuration, over whatever was changed since. |
 
 ## Arguments
 

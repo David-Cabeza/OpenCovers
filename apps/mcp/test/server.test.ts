@@ -173,7 +173,7 @@ describe("opencovers MCP server", () => {
     }
   });
 
-  it("marks only what removes or overwrites as destructive, and every tool idempotent for the same key", async () => {
+  it("marks only what removes or overwrites as destructive, and as idempotent only what may be sent twice", async () => {
     const { tools } = await client.listTools();
     const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
     expect(destructive).toEqual([
@@ -183,8 +183,8 @@ describe("opencovers MCP server", () => {
       "venue.setConfig",
       "waitlist.cancel",
     ]);
-    const notIdempotent = tools.filter((t) => !t.annotations?.idempotentHint).map((t) => t.name);
-    expect(notIdempotent).toEqual([]);
+    const notIdempotent = tools.filter((t) => !t.annotations?.idempotentHint).map((t) => t.name).sort();
+    expect(notIdempotent).toEqual(["reservation.erasure", "venue.setConfig"]);
   });
 
   it("offers an idempotencyKey on every keyed write and tells the caller to resend it on retry", async () => {
@@ -965,7 +965,7 @@ describe("a write without an idempotencyKey (C143)", () => {
   });
 
   // A new write tool is covered with no change here: GOOD_CALLS has to name it (see "covers every tool").
-  it("is never told to send it again before reading what it wrote", async () => {
+  it("is never told, by a hint or by a Next, to send it again before reading what it wrote", async () => {
     const { tools } = await client.listTools();
     const reads = tools.filter((t) => t.annotations?.readOnlyHint && t.name !== "venue.list").map((t) => t.name);
     const keyless = tools.filter(
@@ -973,7 +973,9 @@ describe("a write without an idempotencyKey (C143)", () => {
     );
     expect(keyless.map((t) => t.name)).toEqual(expect.arrayContaining(["venue.setConfig", "reservation.erasure"]));
 
-    for (const { name } of keyless) {
+    for (const { name, annotations } of keyless) {
+      // A client may repeat a tool marked idempotent on its own, with no Next read at all.
+      expect(annotations?.idempotentHint, name).toBe(false);
       for (const met of FAILURES) {
         failure = met;
         const res = (await client.callTool({ name, arguments: GOOD_CALLS[name] })) as { isError?: boolean; content: { text: string }[] };

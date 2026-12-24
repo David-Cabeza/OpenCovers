@@ -653,7 +653,7 @@ export function createServer(): McpServer {
       title: "Erase personal data",
       description:
         "Needs an admin key, a write key gets forbidden. Erase guest data for a venue, by guest id or owner principal. A guest id erases the guest record, every reservation linked to it, and the venue's waitlist entries with the same contact. An owner principal erases the reservations it owns and the guest records left with no other visit. A guest id that is not a record is read as a contact, which is deprecated. Returns counts of erased reservations, guest records, and waitlist entries, and blockedUntil: where the law asks for it the engine seals the cleared values, unreadable to any tool, until that date and then destroys them; null when nothing was sealed. Takes no idempotency key. After a lost answer, read before sending it again: with a principal or a contact, a second call also erases what was booked since.",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         guestId: z
@@ -702,7 +702,7 @@ export function createServer(): McpServer {
       title: "Set venue config",
       description:
         "Enable or disable reservations and set the notice address. Enabling requires a notice address. notificationsChoice (on, off or default) needs an admin key. No tool confirms the venue's sender and identity: under default, guest email starts only after a venue admin confirms them in the staff app, so ask the person to confirm there. If the integrator sends its own guest email, write notificationsChoice off so the guest does not get two. Takes no idempotency key. After a lost answer, read venue.getConfig before sending it again: someone may have changed it since.",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         enabled: z.boolean().optional(),
