@@ -15,8 +15,8 @@ function ok(data: unknown): ToolResult {
  * The arguments of a tool, or an object inside them. Zod drops a key it does not know unless told not to, and a
  * dropped `guestID` answers success and erases nothing, so every object a tool takes is built here.
  */
-function closed<S extends z.ZodRawShape>(shape: S) {
-  const allowed = Object.keys(shape).join(", ") || "none";
+function closed<S extends z.ZodRawShape>(shape: S, listed = Object.keys(shape)) {
+  const allowed = listed.join(", ") || "none";
   return z.strictObject(shape, {
     error: (issue) =>
       issue.code === "unrecognized_keys"
@@ -24,6 +24,10 @@ function closed<S extends z.ZodRawShape>(shape: S) {
         : undefined,
   });
 }
+
+// Cursor is reported to show a tool with no arguments a required `random_string`, which the model then fills
+// (ADR-0029). Such a tool takes that one name and reads nothing from it, and its schema still lists no argument.
+const noArgumentsSchema = closed({ random_string: z.unknown().optional() }, []).meta({ properties: {} });
 
 const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -161,7 +165,7 @@ export function createServer(): McpServer {
       description:
         "Call this first. Lists the venues this key may act on: id, name, timezone, enabled (whether it takes bookings) and role (the key's role: read, write or admin). Every other tool takes a venueId from this list. Never guess a venueId from a venue's name; if the venue the user names is not here, this key does not reach it.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: closed({}),
+      inputSchema: noArgumentsSchema,
     },
     async () => {
       try {

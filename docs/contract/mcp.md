@@ -49,7 +49,7 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 
 ## Arguments
 
-From package version 0.9.0 every tool refuses an argument its schema does not list, before it calls the API, and so does every object inside the arguments: `guest`, and a `{ from, to }` range of `blockedDates` (C142). The error names each unknown argument and the ones that the same object takes, such as `Unknown argument "guestID" (allowed: venueId, guestId, principal)`, followed by ` at guest` or ` at blockedDates[0]` for a nested one. Each tool's schema says `additionalProperties: false`. One key never reaches a tool: the MCP SDK drops `__proto__` before the arguments are checked. Version 0.8.0 drops an unknown argument on most tools and answers as if it had not been sent.
+From package version 0.9.0 every tool refuses an argument its schema does not list, before it calls the API, and so does every object inside the arguments: `guest`, and a `{ from, to }` range of `blockedDates` (C142). The error names each unknown argument and the ones that the same object takes, such as `Unknown argument "guestID" (allowed: venueId, guestId, principal)`, followed by ` at guest` or ` at blockedDates[0]` for a nested one. Each tool's schema says `additionalProperties: false`. No error repeats a value. A tool with no arguments, today `venue.list`, takes one unlisted name, `random_string`, and sends nothing of it: Cursor is reported to add it to such a tool, and the agent could not remove it ([ADR-0029](../adr/0029-contract-rules-for-writes.md)). One key never reaches a tool: the MCP SDK drops `__proto__` before the arguments are checked. Version 0.8.0 drops an unknown argument on most tools and answers as if it had not been sent.
 
 ## Retries
 

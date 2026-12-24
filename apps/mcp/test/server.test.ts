@@ -863,6 +863,48 @@ describe("an argument a tool does not list (C142)", () => {
     }
   });
 
+  it("takes random_string, and sends nothing of it, only on a tool with no arguments", async () => {
+    const tools = await listed();
+    const bare = tools.filter((t) => Object.keys(t.schema.properties ?? {}).length === 0).map((t) => t.name);
+    expect(bare).toContain("venue.list");
+    for (const { name, schema } of tools) {
+      const names = Object.keys(schema.properties ?? {});
+      if (!bare.includes(name)) {
+        await refused(name, { ...GOOD_CALLS[name], random_string: "x" }, ["random_string"], names);
+        continue;
+      }
+      sent.length = 0;
+      const res = await client.callTool({ name, arguments: { random_string: "x" } });
+      expect(res.isError, `${name}: ${textOf(res)}`).toBeFalsy();
+      expect(sent.map((r) => r.path), name).toEqual(["/v1/venues"]);
+      expect(bodies.at(-1), name).toEqual({});
+      for (const other of ["Random_string", "random_strings", "zzz"]) {
+        await refused(name, { random_string: "x", [other]: "x" }, [other], []);
+      }
+    }
+    await refused("reservation.create", { ...GOOD_CALLS["reservation.create"], guest: { random_string: "x" } }, ["random_string"], ["name", "contact", "consent"]);
+  });
+
+  it("repeats no value it was sent, only names", async () => {
+    const SECRET = "secret-value@example.com";
+    const NUMBER = 8675309;
+    const values = [SECRET, NUMBER, { [SECRET]: SECRET }, [SECRET]];
+    const silent = async (name: string, args: Record<string, unknown>) => {
+      const res = await client.callTool({ name, arguments: args });
+      const label = `${name} ${JSON.stringify(args)}`;
+      expect(res.isError, label).toBe(true);
+      expect(textOf(res), label).not.toContain(SECRET);
+      expect(textOf(res), label).not.toContain(String(NUMBER));
+    };
+    for (const { name, schema } of await listed()) {
+      for (const value of values) await silent(name, { ...GOOD_CALLS[name], zzz: value });
+      for (const nested of nestedObjects(schema)) {
+        await silent(name, { ...GOOD_CALLS[name], ...(nested.wrap({ zzz: SECRET }) as object) });
+      }
+    }
+    await silent("venue.setConfig", { venueId: "v", blockedDates: [{ from: SECRET, To: NUMBER }] });
+  });
+
   it("names every unknown argument when there are several", async () => {
     for (const { name, schema } of await listed()) {
       await refused(name, { ...GOOD_CALLS[name], zzz: 1, guestID: "g", extra: null }, ["zzz", "guestID", "extra"], Object.keys(schema.properties ?? {}));
