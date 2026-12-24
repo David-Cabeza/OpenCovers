@@ -69,7 +69,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // because at 320 px the button sits 10 px from the screen edge.
       toastOptions={{
         closeButtonAriaLabel: t("common.close"),
-        classNames: { closeButton: "before:absolute before:-inset-[3px] coarse:before:-inset-y-[13px] coarse:before:-left-[11px] coarse:before:-right-[15px] before:content-['']" },
+        classNames: {
+          closeButton: "before:absolute before:-inset-[3px] coarse:before:-inset-y-[13px] coarse:before:-left-[11px] coarse:before:-right-[15px] before:content-['']",
+          // Drawn at 24 px too: 44 px high with a finger.
+          actionButton: "relative coarse:before:absolute coarse:before:-inset-x-1 coarse:before:-inset-y-[10px] coarse:before:content-['']",
+        },
       }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,

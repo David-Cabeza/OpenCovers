@@ -1,4 +1,4 @@
-import { errorMessage, isUnknownOutcome } from "@/lib/error-message";
+import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -41,7 +41,7 @@ export function CreateKeyDialog({
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<KeyFormValues>({ defaultValues: { principal: "", role: "write" } });
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
@@ -52,26 +52,26 @@ export function CreateKeyDialog({
     }
   }, [open, reset]);
 
-  // The route takes no Idempotency-Key: the engine registers a key once by its value, so the value is what repeats.
-  const create = useKeyedWrite(open, t("setup.keys.unsure"), async (values: KeyFormValues, id) => {
-    const key = `oc_${id.replace(/-/g, "")}`;
-    await api.createVenueKey(venueId, { key, principal: values.principal, role: values.role });
-    return key;
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
+  const create = useKeyedWrite<KeyFormValues, string>(open, {
+    // The route takes no Idempotency-Key: the engine registers a key once by its value, so the value is what repeats.
+    send: async ({ principal, role }, id) => {
+      const key = `oc_${id.replace(/-/g, "")}`;
+      await api.createVenueKey(venueId, { key, principal, role });
+      return key;
+    },
+    what: ({ principal }) => principal,
+    warn: (doubt, { principal }) => t(`setup.keys.unsure.${doubt}`, { name: principal }),
+    // The key is shown once, in the dialog that made it.
+    resend: false,
+    onUnknown: refresh,
+    onSaved: (key, { principal }, { shown }) => {
+      refresh();
+      if (shown) setGenerated(key);
+      else toast.error(t("setup.keys.unseen", { name: principal }));
+    },
+    onRefused: (err) => toast.error(errorMessage(err, t("setup.keys.createFailed"))),
   });
-
-  async function onSubmit(values: KeyFormValues) {
-    try {
-      const key = await create(values);
-      void queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
-      setGenerated(key);
-    } catch (err) {
-      if (isUnknownOutcome(err)) {
-        void queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
-        return;
-      }
-      toast.error(errorMessage(err, t("setup.keys.createFailed")));
-    }
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -99,7 +99,7 @@ export function CreateKeyDialog({
             </DialogFooter>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit(create.send)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="key-principal">{t("setup.keys.principal")}</Label>
               <Input
@@ -131,8 +131,8 @@ export function CreateKeyDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 {t("common.cancel")}
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? t("setup.keys.creating") : t("setup.keys.create")}
+              <Button type="submit" disabled={create.sending}>
+                {create.sending ? t("setup.keys.creating") : t("setup.keys.create")}
               </Button>
             </DialogFooter>
           </form>

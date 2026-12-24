@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-The warning that it is not known whether it was saved, the second press, changed details, a double press, closing and opening again, a clear refusal.
+The warning that it is not known whether it was saved, the second press, changed details, a double press, closing and sending again from the message (with and without connection), the same details typed again, an answer that takes long, a late answer with the next guest's dialog open, a clear refusal after a lost answer.
 
 ## How to get to it (user POV)
 
@@ -10,9 +10,9 @@ Sidebar "Agenda", then "Nueva reserva" or "Cliente sin reserva". The connection 
 
 ## Driving it with Playwright
 
-`node .claude/skills/verify-opencovers/scripts/journeys/lost-answer.mjs`. It lets each request reach the real API, cuts the answer, and counts the bookings of each invented guest through the search route. It cancels what it made, so it can run again.
+`node .claude/skills/verify-opencovers/scripts/journeys/lost-answer.mjs`, and again with `VIEWPORT=390x844` for a phone, where messages take the whole width. It lets each request reach the real API, cuts or holds the answer, and counts the bookings of each invented guest through the search route. It cancels what it made, so it can run again.
 
 ## Gotchas
 
-- A walk-in needs a free table now. If a run stopped halfway, its guests ("Prueba ...") still hold theirs: cancel them or run `down` and `up`.
-- Not covered: the waitlist and API key dialogs, which use the same hook, and a request that hangs with no answer.
+- A walk-in needs a free table now. The journey first cancels what a run that stopped halfway left ("Prueba ...").
+- Not covered: the waitlist and API key dialogs, which use the same hook, and what a reload of the page loses: the messages in doubt are not stored.

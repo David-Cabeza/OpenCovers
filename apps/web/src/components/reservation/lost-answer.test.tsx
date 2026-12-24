@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "@/components/ui/sonner";
+import { SLOW_MS } from "@/hooks/use-keyed-write";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks, type RecordedRequest } from "@/test/mock-api";
 import { NewReservationDialog } from "./new-reservation-dialog";
@@ -13,16 +15,27 @@ const TABLES = [
 ];
 
 type Answer = "lost" | "saved" | { status: number; code: string };
+type Held = { answer: Answer; until: Promise<void> };
 
-/** An engine that keeps one booking for each key, as the real one does, and whose answers can get lost on the way. */
-function engine(path: string, answers: Answer[]) {
+/** Holds an answer back until `release`. */
+function held(answer: Answer) {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => (release = resolve));
+  return { answer: { answer, until }, release: () => act(async () => release()) };
+}
+
+/** An engine that keeps one booking for each key, as the real one does, and whose answers can be late or get lost. */
+function engine(path: string, answers: (Answer | Held)[]) {
   const booked = new Map<string, Record<string, unknown>>();
   const agenda: unknown[] = [];
+  let wait: Promise<void> | undefined;
   const api = mockApi({
     "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
     "GET /v1/venues/v1/agenda": () => ({ body: { reservations: agenda } }),
     [`POST ${path}`]: ({ headers, body }: RecordedRequest) => {
-      const answer = answers.shift() ?? "saved";
+      const next = answers.shift() ?? "saved";
+      const answer = typeof next === "object" && "until" in next ? next.answer : next;
+      wait = typeof next === "object" && "until" in next ? next.until : undefined;
       if (typeof answer === "object") return { status: answer.status, body: { code: answer.code } };
       const key = headers["Idempotency-Key"];
       const sent = body as { tables?: string[] };
@@ -33,18 +46,30 @@ function engine(path: string, answers: Answer[]) {
       return { body: booked.get(key) };
     },
   });
+  const answered = globalThis.fetch;
+  vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => {
+    wait = undefined;
+    const result = answered(...args);
+    const until = wait;
+    return until ? result.catch((err) => err).then(async (r) => (await until, r instanceof Error ? Promise.reject(r) : r)) : result;
+  });
   return { api, booked, agenda, keys: () => api.calls("POST", path).map((r) => r.headers["Idempotency-Key"]) };
 }
 
+interface DialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
 const DIALOGS = [
   {
     what: "new reservation",
     path: "/v1/venues/v1/reservations",
     button: "Create reservation",
-    unsure: /We do not know if the reservation was saved.*Look in the agenda/,
+    busy: "Creating…",
+    details: "2 guests · Friday, November 20 at 20:30",
     failed: "Could not create the reservation.",
     done: "Reservation created",
-    Dialog: ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => (
+    Dialog: ({ open, onOpenChange }: DialogProps) => (
       <NewReservationDialog
         venueId="v1"
         dayChangeTime="05:00"
@@ -61,19 +86,48 @@ const DIALOGS = [
     what: "walk-in",
     path: "/v1/venues/v1/reservations/walk-in",
     button: "Seat guest",
-    unsure: /We do not know if the guest was seated.*Look in the agenda/,
+    busy: "Seating…",
+    details: "2 guests",
     failed: "Could not seat the guest.",
     done: "Guest seated",
-    Dialog: ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => (
-      <WalkInDialog venueId="v1" open={open} onOpenChange={onOpenChange} />
-    ),
+    Dialog: ({ open, onOpenChange }: DialogProps) => <WalkInDialog venueId="v1" open={open} onOpenChange={onOpenChange} />,
   },
 ];
 
-describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsure, failed, done, Dialog }) => {
-  afterEach(resetApiMocks);
+const LOST = /We do not know if it was saved: .*again without changing anything: it is not duplicated/;
+const CLOSED = /We do not know if it was saved: .*Press “Send again”/;
+const SLOW = /This is taking long, and we do not know yet if it was saved/;
+const ANY_DOUBT = /we do not know/i;
+/** The messages on the screen that say `text`, without those on their way out, which stay in the page for a moment. */
+const messages = (text: RegExp) =>
+  [...document.querySelectorAll("[data-sonner-toast][data-removed=false]")].filter((m) => text.test(m.textContent!));
+/** Longer than a message takes to start leaving, so that one still there is one that stays. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
 
-  function setup(...answers: Answer[]) {
+const screenIs = (device: "phone" | "tablet") =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: device === "tablet",
+    query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+
+/** Unmounts first, because a dialog that goes away with a booking in doubt leaves its message on the screen. */
+function reset() {
+  cleanup();
+  resetApiMocks();
+}
+
+describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy, details, failed, done, Dialog }) => {
+  afterEach(() => {
+    cleanup();
+    // jsdom draws its animation frames with these timers: one left waiting would stop every message from leaving.
+    if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    reset();
+  });
+
+  function setup(...answers: (Answer | Held)[]) {
     const server = engine(path, answers);
     function Screen() {
       const [open, setOpen] = useState(true);
@@ -84,48 +138,76 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsu
         </>
       );
     }
-    renderWithApp(<Screen />);
-    const user = userEvent.setup();
-    return { ...server, user, press: () => user.click(screen.getByRole("button", { name: button })) };
+    const { queryClient, unmount } = renderWithApp(<Screen />);
+    // Radix turns pointer events off on <body>; the stylesheet that turns them back on for messages is not loaded here.
+    const user = userEvent.setup({ pointerEventsCheck: 0, advanceTimers: (ms) => vi.isFakeTimers() && vi.advanceTimersByTime(ms) });
+    const name = () => screen.getByLabelText("Guest name");
+    return {
+      ...server,
+      user,
+      name,
+      queryClient,
+      unmount,
+      press: () => user.click(screen.getByRole("button", { name: button })),
+      again: () => user.click(screen.getByRole("button", { name: "Send again" })),
+      close: () => user.click(screen.getByRole("button", { name: "Cancel" })),
+      reopen: async (guest?: string) => {
+        await user.click(screen.getByRole("button", { name: "Open" }));
+        if (guest) await user.type(name(), guest);
+      },
+    };
   }
 
   it("sends the same key on the second press, so one booking exists", async () => {
-    const { user, press, keys, booked } = setup("lost");
-    await user.type(screen.getByLabelText("Guest name"), "Jane Doe");
+    const { user, name, press, keys, booked } = setup("lost");
+    await user.type(name(), "Jane");
     await press();
-    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    const warning = await screen.findByText(LOST);
+    expect(warning).toHaveTextContent(`Jane · ${details}. Press “${button}” again`);
+    expect(warning).toHaveTextContent("the agenda");
     expect(screen.queryByText(failed)).not.toBeInTheDocument();
+    // The dialog has the button; a second one here could close it over details that changed.
+    expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
     await press();
 
-    expect(await screen.findByText(done)).toBeInTheDocument();
-    expect(keys()).toHaveLength(2);
-    expect(keys()[1]).toBe(keys()[0]);
+    expect(await screen.findByText("Confirmed. It was saved only once.")).toBeInTheDocument();
+    expect(keys()).toEqual([keys()[0], keys()[0]]);
     expect(booked.size).toBe(1);
-    await waitFor(() => expect(screen.queryByText(unsure)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await settle();
+    expect(messages(ANY_DOUBT)).toEqual([]);
+  });
+
+  it("reads the screens again, because it may be there", async () => {
+    const { press, queryClient } = setup("lost");
+    queryClient.setQueryData(["agenda", "v1", "2020-01-01"], { reservations: [] });
+    await press();
+    await screen.findByText(LOST);
+    expect(queryClient.getQueryState(["agenda", "v1", "2020-01-01"])?.isInvalidated).toBe(true);
   });
 
   it("books what changed under a new key, and what was sent first under its own", async () => {
-    const { user, press, keys, booked } = setup("lost", { status: 409, code: "guest_booking_limit" });
-    const name = screen.getByLabelText("Guest name");
-    await user.type(name, "Jane");
+    const { user, name, press, keys, booked } = setup("lost", { status: 409, code: "guest_booking_limit" });
+    await user.type(name(), "Jane");
     await press();
-    await screen.findByText(unsure);
-    await user.type(name, " Doe");
+    await screen.findByText(LOST);
+    await user.type(name(), " Doe");
     await press();
     await waitFor(() => expect(keys()).toHaveLength(2));
     expect(keys()[1]).not.toBe(keys()[0]);
     // The refusal was of the second booking. The first is still in doubt.
-    expect(screen.getByText(unsure)).toBeInTheDocument();
+    await settle();
+    expect(messages(LOST)).toHaveLength(1);
 
-    await user.clear(name);
-    await user.type(name, "Jane");
+    await user.clear(name());
+    await user.type(name(), "Jane");
     await press();
-    await screen.findByText(done);
+    await screen.findByText(/^Confirmed/);
     expect(keys()[2]).toBe(keys()[0]);
     expect(booked.size).toBe(1);
   });
 
-  it("sends one key for two presses before anything comes back", async () => {
+  it("sends one key for two presses before anything comes back, and says it once", async () => {
     const { keys, booked } = setup();
     const form = screen.getByRole("button", { name: button }).closest("form")!;
     fireEvent.submit(form);
@@ -134,30 +216,227 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsu
     await waitFor(() => expect(keys()).toHaveLength(2));
     expect(keys()[1]).toBe(keys()[0]);
     expect(booked.size).toBe(1);
+    await settle();
+    expect(screen.getAllByText(done)).toHaveLength(1);
   });
 
-  it("starts another booking when the dialog is closed and opened again, with the warning still shown", async () => {
-    const { user, press, keys, booked } = setup("lost");
-    await press();
-    await screen.findByText(unsure);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByText(unsure)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await press();
+  it("says nothing more when another send of the same booking was already answered", async () => {
+    const first = held("lost");
+    const { keys } = setup(first.answer);
+    const form = screen.getByRole("button", { name: button }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(await screen.findByText(done)).toBeInTheDocument();
+    expect(keys()).toHaveLength(2);
+    await first.release();
+    await settle();
+    expect(messages(ANY_DOUBT)).toEqual([]);
+  });
 
+  it("does not call slow a send whose booking was already confirmed by another", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const second = held("saved");
+    setup("saved", second.answer);
+    const form = screen.getByRole("button", { name: button }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
     await screen.findByText(done);
-    expect(keys()[1]).not.toBe(keys()[0]);
-    expect(booked.size).toBe(2);
-    expect(screen.getByText(unsure)).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTime(SLOW_MS + 500));
+    expect(messages(ANY_DOUBT)).toEqual([]);
+    await second.release();
+  });
+
+  it("does not call refused a booking that another send may still save", async () => {
+    const second = held("saved");
+    setup({ status: 409, code: "guest_booking_limit" }, second.answer);
+    const form = screen.getByRole("button", { name: button }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(messages(ANY_DOUBT)).toHaveLength(1));
+    await second.release();
+    expect(await screen.findByText(/^Confirmed/)).toBeInTheDocument();
+  });
+
+  describe("once the dialog is closed", () => {
+    it("sends the booking in doubt again from its message, and leaves one", async () => {
+      const { user, name, press, close, again, keys, booked } = setup("lost", "lost");
+      await user.type(name(), "Jane");
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      const warning = await screen.findByText(CLOSED);
+      expect(warning).toHaveTextContent(`Jane · ${details}.`);
+      expect(warning).toHaveTextContent("If you type it again, another one is made.");
+      await waitFor(() => expect(messages(LOST)).toEqual([]));
+      await again();
+      await waitFor(() => expect(keys()).toHaveLength(2));
+      await screen.findByText(CLOSED);
+      await again();
+
+      expect(await screen.findByText(/^Confirmed/)).toBeInTheDocument();
+      expect(messages(/^Confirmed/)[0]).toHaveTextContent(`Jane · ${details}`);
+      expect(new Set(keys())).toEqual(new Set([keys()[0]]));
+      expect(booked.size).toBe(1);
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+    });
+
+    it("brings the message in doubt in front of a refusal that came after it, on a phone", async () => {
+      screenIs("phone");
+      const { user, name, press, close } = setup("lost", { status: 409, code: "guest_booking_limit" });
+      await press();
+      await screen.findByText(LOST);
+      await user.type(name(), "Berta");
+      await press();
+      const front = () => messages(/./).filter((m) => m.getAttribute("data-front") === "true");
+      await waitFor(() => expect(messages(/./)).toHaveLength(2));
+      expect(front()[0]).not.toHaveTextContent(ANY_DOUBT);
+      await close();
+      await waitFor(() => expect(front()[0]).toHaveTextContent(CLOSED));
+      await settle();
+      expect(messages(ANY_DOUBT)).toHaveLength(1);
+    });
+
+    it.each([
+      [401, "unauthorized", 2],
+      [429, "rate_limited", 2],
+      [503, "venue_busy", 1],
+    ])("offers to send it again after a %s, which says nothing of the first send", async (status, code, shown) => {
+      const { press, close, again, keys, booked } = setup("lost", { status, code });
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await screen.findByText(CLOSED);
+      await again();
+      await waitFor(() => expect(keys()).toHaveLength(2));
+      await settle();
+      expect(messages(CLOSED)).toHaveLength(1);
+      expect(messages(/./)).toHaveLength(shown);
+      await again();
+      await screen.findByText(/^Confirmed/);
+      expect(new Set(keys()).size).toBe(1);
+      expect(booked.size).toBe(1);
+    });
+
+    it("folds the messages again after sending from one of them, so that they do not cover the screen", async () => {
+      const { user, press, close, reopen, again } = setup("lost", "lost");
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await reopen("Berta");
+      await press();
+      await waitFor(() => expect(messages(LOST)).toHaveLength(1));
+      await user.hover(messages(CLOSED)[0]);
+      const unfolded = () => messages(/./).filter((m) => m.getAttribute("data-expanded") === "true");
+      expect(unfolded()).toHaveLength(2);
+      await again();
+      await screen.findByText(/^Confirmed/);
+      expect(unfolded()).toEqual([]);
+    });
+
+    it("makes another booking of the same details typed again, as two equal walk-ins are", async () => {
+      const { press, close, reopen, again, booked } = setup("lost");
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await reopen();
+      await press();
+      await screen.findByText(done);
+      expect(booked.size).toBe(2);
+      await settle();
+      expect(messages(CLOSED)).toHaveLength(1);
+      await again();
+      await screen.findByText(/^Confirmed/);
+      expect(booked.size).toBe(2);
+    });
+
+    it("leaves alone the dialog of the next guest when the first is answered late", async () => {
+      const first = held("saved");
+      const { user, name, press, close, reopen, booked, keys } = setup(first.answer);
+      await user.type(name(), "Ana");
+      await press();
+      await close();
+      expect(await screen.findByText(CLOSED)).toHaveTextContent("Ana");
+      await reopen("Berta");
+      await first.release();
+
+      expect(await screen.findByText(/^Confirmed/)).toBeInTheDocument();
+      expect(messages(/^Confirmed/)[0]).toHaveTextContent(`Ana · ${details}`);
+      await settle();
+      expect(name()).toHaveValue("Berta");
+      await press();
+      await screen.findByText(done);
+      expect(booked.size).toBe(2);
+      expect(keys()[1]).not.toBe(keys()[0]);
+    });
+
+    it("does not free the next guest's dialog while its own booking is being sent", async () => {
+      const first = held("saved");
+      const second = held("saved");
+      const { press, close, reopen } = setup(first.answer, second.answer);
+      await press();
+      await close();
+      await reopen("Berta");
+      await press();
+      await first.release();
+      await settle();
+      expect(screen.getByRole("button", { name: busy })).toBeDisabled();
+      await second.release();
+    });
+
+    it("names the booking that a late refusal is about, and does not show it in the next one", async () => {
+      const first = held({ status: 409, code: "slot_taken" });
+      const { user, name, press, close, reopen } = setup(first.answer);
+      await user.type(name(), "Ana");
+      await press();
+      await close();
+      await reopen("Berta");
+      await first.release();
+      expect(await screen.findByText(new RegExp(`It was not saved: Ana · ${details}\\. .+`))).toBeInTheDocument();
+      expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+    });
+
+    it("keeps the doubt when the screen that sent it goes away", async () => {
+      const { press, unmount } = setup("lost");
+      await press();
+      await screen.findByText(LOST);
+      const shown = vi.spyOn((await import("sonner")).toast, "error");
+      unmount();
+      expect(shown).toHaveBeenCalledWith(expect.stringMatching(CLOSED), expect.objectContaining({ action: expect.anything() }));
+      shown.mockRestore();
+    });
+  });
+
+  it("says that it is taking long, without giving up on it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const first = held("saved");
+    const { press, api } = setup(first.answer);
+    await press();
+    await act(async () => vi.advanceTimersByTime(SLOW_MS - 1500));
+    expect(messages(ANY_DOUBT)).toEqual([]);
+    await act(async () => vi.advanceTimersByTime(1500));
+    expect(await screen.findByText(SLOW)).toHaveTextContent(details);
+    expect(screen.getByRole("button", { name: busy })).toBeDisabled();
+    // What is being sent cannot be changed: its answer would close the dialog over the change.
+    expect(screen.getByLabelText("Guest name")).toBeDisabled();
+    expect(api.calls("POST", path)).toHaveLength(1);
+    await first.release();
+    expect(await screen.findByText(/^Confirmed/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(SLOW)).not.toBeInTheDocument());
   });
 
   it.each([
     ["transient", 500],
     ["error", 502],
+    ["unknown_outcome", 503],
+    ["idempotency_in_flight", 409],
   ])("does not say it failed on a %s answer, which may come after the booking was saved", async (code, status) => {
     const { press } = setup({ status, code });
     await press();
-    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(await screen.findByText(LOST)).toBeInTheDocument();
+    expect(messages(/./)).toHaveLength(1);
   });
 
   it.each([
@@ -168,28 +447,42 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsu
     const { press } = setup({ status, code });
     await press();
     await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toHaveTextContent(text));
-    expect(screen.queryByText(unsure)).not.toBeInTheDocument();
+    expect(messages(ANY_DOUBT)).toEqual([]);
   });
 
-  it("takes the warning away when the same booking is refused, because then it was not saved", async () => {
-    const { press, keys } = setup({ status: 502, code: "error" }, { status: 409, code: "guest_booking_limit" });
+  it.each([
+    [409, "guest_booking_limit"],
+    [400, "outside_hours"],
+  ])("takes the warning away when the same booking is refused with a %s, because then it was not saved", async (status, code) => {
+    const { press, keys } = setup({ status: 502, code: "error" }, { status, code });
     await press();
-    await screen.findByText(unsure);
+    await screen.findByText(LOST);
     await press();
-    expect(await screen.findByText("This guest already has the most bookings allowed on that date.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText(unsure)).not.toBeInTheDocument());
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    await waitFor(() => expect(messages(ANY_DOUBT)).toEqual([]));
+    expect(messages(/./)).toHaveLength(1);
     expect(keys()[1]).toBe(keys()[0]);
   });
 
-  it("keeps the key when the second press is turned away before the engine reads it", async () => {
-    const { press, keys, booked } = setup("lost", { status: 429, code: "rate_limited" });
+  it.each([
+    [401, "unauthorized", 2],
+    [403, "forbidden", 2],
+    [429, "rate_limited", 2],
+    // Its text says "this one was not saved", which would read as if it were about the booking.
+    [503, "venue_busy", 1],
+  ])("stays in doubt, and says why, when the second press is turned away with a %s", async (status, code, shown) => {
+    const { press, keys, booked } = setup("lost", { status, code });
     await press();
-    await screen.findByText(unsure);
+    await screen.findByText(LOST);
     await press();
     await waitFor(() => expect(keys()).toHaveLength(2));
-    expect(screen.getByText(unsure)).toBeInTheDocument();
+    await settle();
+    expect(messages(LOST)).toHaveLength(1);
+    expect(messages(/./)).toHaveLength(shown);
+    expect(screen.queryByText(failed)).not.toBeInTheDocument();
+    expect(screen.queryByText(/so this one was not/)).not.toBeInTheDocument();
     await press();
-    await screen.findByText(done);
+    await screen.findByText(/^Confirmed/);
     expect(new Set(keys()).size).toBe(1);
     expect(booked.size).toBe(1);
   });
@@ -197,19 +490,30 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsu
   it("does not call done a booking that somebody cancelled in between, and books on the next press", async () => {
     const { press, keys, booked } = setup("lost");
     await press();
-    await screen.findByText(unsure);
+    await screen.findByText(LOST);
     booked.get(keys()[0])!.status = "cancelled";
     await press();
-    expect(await screen.findByText(/saved and then cancelled/)).toBeInTheDocument();
-    expect(screen.queryByText(done)).not.toBeInTheDocument();
+    expect(await screen.findByText(/saved and then someone cancelled it/)).toHaveTextContent(details);
+    expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
     await press();
     await screen.findByText(done);
     expect(keys()[2]).not.toBe(keys()[0]);
   });
+
+  it.each([
+    ["at the left on a tablet, clear of the buttons", "tablet", "left"],
+    ["in the corner of every other message on a phone, so that a later refusal shows over it", "phone", "right"],
+  ] as const)("puts the warning %s", async (_, device, side) => {
+    screenIs(device);
+    const { press } = setup("lost");
+    await press();
+    const message = (await screen.findByText(LOST)).closest("[data-sonner-toast]");
+    expect(message).toHaveAttribute("data-x-position", side);
+  });
 });
 
 describe("NewReservationDialog, when the lost booking shows up behind it", () => {
-  afterEach(resetApiMocks);
+  afterEach(reset);
   const path = "/v1/venues/v1/reservations";
   const saved = {
     id: "r1", venueId: "v1", date: "2026-11-20", time: "20:30", service: "dinner", partySize: 2, status: "booked",
@@ -266,23 +570,87 @@ describe("NewReservationDialog, when the lost booking shows up behind it", () =>
     expect(keys()[1]).toBe(keys()[0]);
     expect(api.calls("POST", path)[1].body).toMatchObject({ time: "20:30" });
   });
+
+  it("lets go of a chosen table that somebody else took, as before", async () => {
+    const { agenda } = engine(path, [{ status: 409, code: "slot_taken" }]);
+    const user = userEvent.setup();
+    renderWithApp(
+      <NewReservationDialog
+        venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open
+        onOpenChange={() => {}}
+      />,
+    );
+    await user.click(await screen.findByRole("radio", { name: "Choose table" }));
+    await user.click(screen.getByRole("button", { name: "Table 1 · 2" }));
+    agenda.push(saved);
+    await user.click(screen.getByRole("button", { name: "Create reservation" }));
+    const table = (await screen.findByText("Busy · Jane Doe")).closest("button")!;
+    await waitFor(() => expect(table).toHaveAttribute("aria-pressed", "false"));
+    expect(table).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("lets go of a taken table in the next opening too", async () => {
+    const { agenda } = engine(path, ["lost"]);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    function Screen() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open</button>
+          <NewReservationDialog
+            venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2}
+            open={open} onOpenChange={setOpen}
+          />
+        </>
+      );
+    }
+    const { queryClient } = renderWithApp(<Screen />);
+    await screen.findByRole("radio", { name: "Choose table" });
+    await user.click(screen.getByRole("button", { name: "Create reservation" }));
+    await screen.findByText(LOST);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(await screen.findByRole("radio", { name: "Choose table" }));
+    await user.click(screen.getByRole("button", { name: "Table 1 · 2" }));
+    agenda.push(saved);
+    await act(() => queryClient.invalidateQueries({ queryKey: ["agenda", "v1"] }));
+    const table = (await screen.findByText("Busy · Jane Doe")).closest("button")!;
+    await waitFor(() => expect(table).toHaveAttribute("aria-pressed", "false"));
+  });
 });
 
 describe("a lost answer, in Spanish", () => {
   beforeEach(() => useUiStore.setState({ locale: "es" }));
   afterEach(() => {
-    resetApiMocks();
+    reset();
     useUiStore.setState({ locale: "en" });
   });
 
   it.each([
-    ["/v1/venues/v1/reservations", 0, "Crear reserva", /No sabemos si la reserva se ha guardado.*Mira la agenda/],
-    ["/v1/venues/v1/reservations/walk-in", 1, "Sentar cliente", /No sabemos si el cliente ha quedado sentado.*Mira la agenda/],
-  ])("says it is not known whether %s was saved", async (path, index, button, text) => {
-    engine(path as string, ["lost"]);
-    const { Dialog } = DIALOGS[index as number];
-    renderWithApp(<Dialog open onOpenChange={() => {}} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: button as string }));
-    expect(await screen.findByText(text as RegExp)).toBeInTheDocument();
+    [0, "Crear reserva", "2 comensales · viernes, 20 de noviembre a las 20:30"],
+    [1, "Sentar cliente", "2 comensales"],
+  ])("says what to do with the dialog open, and what once it is closed", async (index, button, what) => {
+    const { Dialog, path } = DIALOGS[index];
+    engine(path, ["lost"]);
+    function Screen() {
+      const [open, setOpen] = useState(true);
+      return <Dialog open={open} onOpenChange={setOpen} />;
+    }
+    renderWithApp(<Screen />);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(
+      await screen.findByText(
+        `No sabemos si se ha guardado: ${what}. Vuelve a pulsar «${button}» sin cambiar nada: no se duplica. Si cierras para mirar la agenda, podrás enviarlo otra vez desde este aviso.`,
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(
+      await screen.findByText(
+        `No sabemos si se ha guardado: ${what}. Pulsa «Enviar otra vez»: si ya estaba guardado, no se duplica. También puedes mirar la agenda. Si lo escribes de nuevo, se crea otro.`,
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enviar otra vez" }));
+    expect(await screen.findByText("Confirmado. Se ha guardado una sola vez.")).toBeInTheDocument();
   });
 });

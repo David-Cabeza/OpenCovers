@@ -1,15 +1,20 @@
 // New reservation and walk-in on a tablet when the API saves and its answer never arrives. The request reaches the real
-// API; only the answer is cut. Every count is read back from the server.
-import { run } from "../harness.mjs";
+// API; only the answer is cut or held. Every count is read back from the server. `VIEWPORT=390x844` runs it on a phone.
+import { run, WEB } from "../harness.mjs";
+
+const [width, height] = (process.env.VIEWPORT ?? "1180x820").split("x").map(Number);
 
 const KINDS = [
-  { what: "new reservation", open: "Nueva reserva", send: "Crear reserva", path: "/reservations", unsure: "No sabemos si la reserva se ha guardado" },
-  { what: "walk-in", open: "Cliente sin reserva", send: "Sentar cliente", path: "/reservations/walk-in", unsure: "No sabemos si el cliente ha quedado sentado" },
+  { what: "new reservation", open: "Nueva reserva", send: "Crear reserva", path: "/reservations" },
+  { what: "walk-in", open: "Cliente sin reserva", send: "Sentar cliente", path: "/reservations/walk-in" },
 ];
 
 await run("lost-answer", async ({ page, step, log }) => {
   const dialog = page.getByRole("dialog");
-  const unsure = (kind) => page.locator("[data-sonner-toast]").filter({ hasText: kind.unsure });
+  const message = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
+  const unsure = message(/no sabemos si se ha guardado/i);
+  const CLOSED = /Pulsa «Enviar otra vez»/;
+  const sendAgain = () => page.getByRole("button", { name: "Enviar otra vez" }).tap();
   const keys = [];
   page.on("request", (r) => r.method() === "POST" && /\/reservations(\/walk-in)?$/.test(r.url()) && keys.push(r.headers()["idempotency-key"]));
 
@@ -18,6 +23,25 @@ await run("lost-answer", async ({ page, step, log }) => {
       await route.fetch();
       await route.abort("connectionreset");
     }, { times: 1 });
+
+  /** Lets the API save and holds its answer until the returned function is called. */
+  const holdNext = async (kind) => {
+    let release, fulfilled;
+    const until = new Promise((resolve) => (release = resolve));
+    const answered = new Promise((resolve) => (fulfilled = resolve));
+    const hold = async (route) => {
+      const response = await route.fetch();
+      await until;
+      await route.fulfill({ response });
+      fulfilled();
+    };
+    await page.route(`**${kind.path}`, hold);
+    return async () => {
+      release();
+      await answered;
+      await page.unroute(`**${kind.path}`, hold, { behavior: "wait" });
+    };
+  };
 
   const saved = (name) =>
     page.evaluate(async (wanted) => {
@@ -51,31 +75,55 @@ await run("lost-answer", async ({ page, step, log }) => {
     await dialog.getByLabel("Nombre del cliente").fill(name);
   };
   const send = (kind) => dialog.getByRole("button", { name: kind.send }).tap();
+  const cancel = () => dialog.getByRole("button", { name: "Cancelar" }).tap();
   const closed = () => dialog.waitFor({ state: "detached" });
+  const confirmed = (name) => message(name).filter({ hasText: "Confirmado. Se ha guardado una sola vez." }).waitFor();
+  const nothingInDoubt = () => unsure.first().waitFor({ state: "detached" });
+  /** A long dialog scrolls, and ends above the message on a phone. */
+  const expectReachable = async (name) => {
+    const button = dialog.getByRole("button", { name });
+    await button.scrollIntoViewIfNeeded();
+    await expectOnTop(button, name);
+  };
+  /** What a person can read without doing anything: inside the screen and on top of everything else. */
+  const expectOnTop = async (locator, what) => {
+    const top = await locator.evaluate((node) => {
+      const r = node.getBoundingClientRect();
+      const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!at && (node.contains(at) || at.contains(node));
+    });
+    if (!top) throw new Error(`${what} is covered`);
+  };
 
   page.setDefaultTimeout(8000);
 
   await step("open the agenda", async () => {
-    await page.getByRole("button", { name: "Agenda" }).or(page.getByRole("link", { name: "Agenda" })).first().tap();
+    await page.goto(`${WEB}/?view=agenda`);
     await page.getByRole("button", { name: "Nueva reserva", exact: true }).waitFor();
   });
 
   for (const kind of KINDS) {
     const guest = (n) => `Prueba ${kind.what} ${n}`;
+    // A run that stopped halfway left its bookings.
+    await cancelAll(...Array.from({ length: 11 }, (_, i) => guest(i + 1)));
 
     await step(`${kind.what}: a lost answer says it is not known`, async () => {
       await open(kind, guest(1));
       await loseNext(kind);
       await send(kind);
-      await unsure(kind).waitFor({ timeout: 5000 });
+      await message(guest(1)).filter({ hasText: `Vuelve a pulsar «${kind.send}»` }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await expectReachable(kind.send);
+      await expectReachable("Cancelar");
       await expectSaved(guest(1), 1);
     });
     await step(`${kind.what}: the second press leaves one booking`, async () => {
       await send(kind);
       await closed();
+      await confirmed(guest(1));
       await expectSaved(guest(1), 1);
       if (keys.at(-1) !== keys.at(-2)) throw new Error("the second press sent another key");
-      await unsure(kind).waitFor({ state: "detached" });
+      await nothingInDoubt();
       await cancelAll(guest(1));
     });
 
@@ -83,12 +131,18 @@ await run("lost-answer", async ({ page, step, log }) => {
       await open(kind, guest(2));
       await loseNext(kind);
       await send(kind);
-      await unsure(kind).first().waitFor();
+      await unsure.first().waitFor();
       await dialog.getByLabel("Nombre del cliente").fill(guest(3));
       await send(kind);
       await closed();
       await expectSaved(guest(2), 1);
       await expectSaved(guest(3), 1);
+      // The first one is still in doubt, and its message can settle it.
+      await message(guest(2)).filter({ hasText: CLOSED }).waitFor();
+      await sendAgain();
+      await confirmed(guest(2));
+      await nothingInDoubt();
+      await expectSaved(guest(2), 1);
       await cancelAll(guest(2), guest(3));
     });
 
@@ -111,31 +165,103 @@ await run("lost-answer", async ({ page, step, log }) => {
       await cancelAll(guest(4));
     });
 
-    await step(`${kind.what}: closed and opened again is another booking`, async () => {
+    await step(`${kind.what}: no connection, closed, and sent again from the message`, async () => {
       await open(kind, guest(5));
-      await loseNext(kind);
+      await page.context().setOffline(true);
       await send(kind);
-      await unsure(kind).first().waitFor();
-      await dialog.getByRole("button", { name: "Cancelar" }).tap();
+      await unsure.waitFor();
+      await cancel();
       await closed();
-      await unsure(kind).first().waitFor();
-      await open(kind, guest(5));
-      await send(kind);
-      await closed();
-      await expectSaved(guest(5), 2);
+      await message(guest(5)).filter({ hasText: CLOSED }).waitFor();
+      await sendAgain();
+      await message(guest(5)).filter({ hasText: CLOSED }).waitFor();
+      await page.waitForTimeout(500);
+    });
+    await step(`${kind.what}: with the connection back it is saved once`, async () => {
+      await page.context().setOffline(false);
+      await sendAgain();
+      await confirmed(guest(5));
+      await nothingInDoubt();
+      await expectSaved(guest(5), 1);
       await cancelAll(guest(5));
     });
 
-    await step(`${kind.what}: a refusal that arrives gives its reason`, async () => {
-      const shown = await unsure(kind).count();
-      await open(kind, guest(6));
+    await step(`${kind.what}: saved without an answer, closed, looked up and sent again`, async () => {
+      await open(kind, guest(7));
+      await loseNext(kind);
+      await send(kind);
+      await unsure.waitFor();
+      await cancel();
+      await closed();
+      await page.getByText(guest(7)).first().waitFor();
+      await sendAgain();
+      await confirmed(guest(7));
+      await nothingInDoubt();
+      await expectSaved(guest(7), 1);
+      await cancelAll(guest(7));
+    });
+
+    await step(`${kind.what}: typed again, the same details are another booking`, async () => {
+      await open(kind, guest(8));
+      await send(kind);
+      await closed();
+      await open(kind, guest(8));
+      await send(kind);
+      await closed();
+      await expectSaved(guest(8), 2);
+      await cancelAll(guest(8));
+    });
+
+    const answer = await holdNext(kind);
+    await step(`${kind.what}: no answer for long says so and keeps waiting`, async () => {
+      await open(kind, guest(9));
+      const before = keys.length;
+      await send(kind);
+      await message(/Está tardando y todavía no sabemos/).waitFor({ timeout: 7000 });
+      await page.waitForTimeout(500);
+      await expectReachable("Cancelar");
+      if (keys.length !== before + 1) throw new Error("it was sent more than once");
+    });
+    await step(`${kind.what}: its late answer leaves the next guest's dialog alone`, async () => {
+      await cancel();
+      await closed();
+      await message(guest(9)).filter({ hasText: CLOSED }).waitFor();
+      await open(kind, guest(10));
+      await answer();
+      await confirmed(guest(9));
+      await nothingInDoubt();
+      if ((await dialog.getByLabel("Nombre del cliente").inputValue()) !== guest(10)) throw new Error("the next guest was lost");
+      await expectSaved(guest(9), 1);
+      await expectSaved(guest(10), 0);
+      await send(kind);
+      await closed();
+      await expectSaved(guest(10), 1);
+      await cancelAll(guest(9), guest(10));
+    });
+
+    await step(`${kind.what}: a refusal after a lost answer can be read`, async () => {
+      await open(kind, guest(11));
+      await page.context().setOffline(true);
+      await send(kind);
+      await unsure.waitFor();
+      await page.context().setOffline(false);
       await dialog.getByLabel("Tamaño del grupo").fill("400");
       await send(kind);
-      await page.getByText(/grupo.*(grande|supera|caben)|No hay (ninguna )?mesa/i).first().waitFor({ timeout: 5000 });
-      if ((await unsure(kind).count()) !== shown) throw new Error("a clear refusal was told as unknown");
-      await expectSaved(guest(6), 0);
-      await dialog.getByRole("button", { name: "Cancelar" }).tap();
+      const reason = page.getByText(/grupo.*(grande|supera|caben)|No hay (ninguna )?mesa/i).first();
+      await reason.waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await expectOnTop(reason, "the refusal");
+      await expectSaved(guest(11), 0);
+    });
+    await step(`${kind.what}: the one in doubt is still there to send`, async () => {
+      await cancel();
       await closed();
+      await message(guest(11)).filter({ hasText: CLOSED }).waitFor();
+      await sendAgain();
+      await confirmed(guest(11));
+      await nothingInDoubt();
+      await expectSaved(guest(11), 1);
+      await cancelAll(guest(11));
     });
   }
-});
+}, { viewport: { width, height } });
