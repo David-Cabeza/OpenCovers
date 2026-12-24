@@ -61,9 +61,9 @@ const OTHER_TIME = `Nothing was written. Ask reservation.availability_explain ab
 const PARTY_TOO_SMALL =
   "Nothing was written: the venue does not take so small a party then. Tell the person. reservation.availability with the same party size shows the times that do. Do not change the party size on your own.";
 
-// The API answers the same code for named tables or a zone with too few seats, so the venue may well take the party.
+// The API answers one code for every limit on the party, so this names none.
 const PARTY_TOO_LARGE =
-  'Nothing was written. It can be your tables or zone and not the venue. If you sent either, or are moving a booking that has a zone, read venue.floor and name tables whose seats add up to the party, or a zone it lists with that many seats, or no table and no zone (zone "" in reservation.modify); ask the person before you give up a table or a zone they asked for. If there was neither, the venue does not take so large a party then: reservation.availability with the same party size shows the times that do, and if it shows none, tell the person. Do not change the party size or split the booking on your own.';
+  'Nothing was written. This error does not say which limit refused the party, so do not tell the person why. Do not make a second booking, and do not change or split the party. Read venue.floor (seats and zone of every table) and reservation.availability for that date and party size (with reservationId and zone "" for a booking that exists), tell the person what can take the party, and do only what they accept. A booking that exists is changed with reservation.modify and its version: tables that add up to the party, zone "" for any zone, or another time. With no booking yet, send reservation.create or reservation.walk_in with tables that add up to the party, or with neither tables nor zone; if the guest was on the waitlist, then remove the entry with waitlist.cancel.';
 
 /**
  * What to do after each code of the API that a tool can get, to reach a correct call without writing twice.

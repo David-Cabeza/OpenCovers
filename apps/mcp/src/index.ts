@@ -381,7 +381,7 @@ export function createServer(): McpServer {
       title: "Create reservation",
       description:
         "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + SLOT_DATE + GUEST_NOTE + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         date: z.string().describe(CALENDAR_DATE),
@@ -437,7 +437,7 @@ export function createServer(): McpServer {
       title: "Walk-in",
       description:
         "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + SLOT_DATE + GUEST_NOTE + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         partySize: z.number().int().positive(),
@@ -488,7 +488,7 @@ export function createServer(): McpServer {
         "Read the reservation with reservation.get first and send its version with date, time, zone, partySize, tables or commentary: without it the call is refused, and if the booking changed meanwhile it fails with reservation_changed and writes nothing. " +
         "Only a booked reservation moves. Check a new slot with reservation.availability_explain and this reservation's id. A change of date, time or party size emails the guest when guest email is on; notifyGuest: false sends nothing. " +
         "lateMinutes records that the guest says they are running late: minutes after the reserved start (not from now), 1 to 30, or null to remove the notice. The notice is stored and returned, nothing more: the room decides, and venue staff acknowledge it in the staff app (there is no tool for that). Read lateAcknowledgedAt before telling a guest the restaurant has seen it. Never promise that the table is held. Do not use commentary or a time move to report a delay." + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
@@ -565,7 +565,7 @@ export function createServer(): McpServer {
     {
       title: "Cancel reservation",
       description: "Cancel a reservation." + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
@@ -592,7 +592,7 @@ export function createServer(): McpServer {
       title: "Set reservation status",
       description:
         "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first." + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
@@ -820,7 +820,7 @@ export function createServer(): McpServer {
     {
       title: "Add to waitlist",
       description: "Add a guest to the same-day waitlist when no table is available now or later today. It takes no date or time, and the entry shows in the current night's queue. Do not use it for a later night: no tool can add a guest to the waitlist of a later night. Guest fields are guestName and guestContact, or the same as a guest object with name and contact." + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         partySize: z.number().int().positive(),
@@ -854,7 +854,7 @@ export function createServer(): McpServer {
       description:
         "Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or the current service night can be seated; another date fails with invalid_transition." +
         RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
@@ -880,7 +880,7 @@ export function createServer(): McpServer {
     {
       title: "Cancel a waitlist entry",
       description: "Remove a guest from the waitlist." + RETRY,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,

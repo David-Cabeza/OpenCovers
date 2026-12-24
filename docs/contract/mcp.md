@@ -32,19 +32,19 @@ Every `venueId` and `id` argument is one path segment. The server encodes it wit
 
 ## Tool hints
 
-Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitly. A client that sees a write tool without `destructiveHint: false` must treat it as destructive, so none is left to the default. `idempotentHint` is true when the same call, key included, has no further effect, however much later it is sent. A write tool generates a fresh key when the caller omits it, so a retry is only idempotent when the caller passes the key back. `venue.setConfig` and `reservation.erasure` take no key and say false, so that a client does not send one again on its own.
+Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitly. A client that sees a write tool without `destructiveHint: false` must treat it as destructive, so none is left to the default. `idempotentHint` speaks for the tool and not for one call, so a write tool says true only if it cannot be called without its `idempotencyKey` and, where it takes one, its `version`. Both are optional or absent in every write tool: a create, walk-in or waitlist add sent again without the key writes twice, and a modify without `version` can overwrite what changed since. So reads say true and every write says false, and a client does not send one again on its own. An agent repeats a keyed write with the same key ([Retries](#retries)).
 
 | Tool id | readOnly | destructive | idempotent | Reason |
 | --- | --- | --- | --- | --- |
 | `reservation.availability`, `reservation.availability_explain`, `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.events`, `waitlist.list`, `venue.getConfig`, `venue.list`, `venue.floor` | true | false | true | Reads. |
-| `reservation.create`, `reservation.walk_in` | false | false | true | Adds a booking and removes nothing. A repeat with the same key returns the same booking. |
-| `reservation.modify` | false | true | true | Overwrites fields, may move the booking and release tables. A repeat with the same key changes nothing more. |
-| `reservation.cancel` | false | true | true | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
-| `reservation.status` | false | false | true | Moves the status forward, and the feed keeps the history. |
+| `reservation.create`, `reservation.walk_in` | false | false | false | Adds a booking and removes nothing. A repeat with the same key returns the same booking; without it, it books again. |
+| `reservation.modify` | false | true | false | Overwrites fields, may move the booking and release tables. A repeat with the same key changes nothing more; without the key and `version`, it can overwrite a later change. |
+| `reservation.cancel` | false | true | false | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
+| `reservation.status` | false | false | false | Moves the status forward, and the feed keeps the history. |
 | `reservation.erasure` | false | true | false | Removes personal data from every read, and no tool brings it back. Under ADR-0045 the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key. A repeat at once erases nothing more; a later repeat by `principal` or contact also erases what was booked since. |
-| `waitlist.add` | false | false | true | Adds an entry. A repeat with the same key adds nothing and returns the list. |
-| `waitlist.seat` | false | false | true | Turns an entry into a booking. A repeat with the same key returns the same booking. |
-| `waitlist.cancel` | false | true | true | Removes an entry. A repeat with the same key changes nothing more. |
+| `waitlist.add` | false | false | false | Adds an entry. A repeat with the same key adds nothing and returns the list; without it, it adds again. |
+| `waitlist.seat` | false | false | false | Turns an entry into a booking. A repeat with the same key returns the same booking. |
+| `waitlist.cancel` | false | true | false | Removes an entry. A repeat with the same key changes nothing more. |
 | `venue.setConfig` | false | true | false | Overwrites the venue configuration. Takes no key. A repeat with the same values sets the same configuration, over whatever was changed since. |
 
 ## Arguments

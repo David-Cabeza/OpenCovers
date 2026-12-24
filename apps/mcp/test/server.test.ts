@@ -173,7 +173,7 @@ describe("opencovers MCP server", () => {
     }
   });
 
-  it("marks only what removes or overwrites as destructive, and as idempotent only what may be sent twice", async () => {
+  it("marks only what removes or overwrites as destructive", async () => {
     const { tools } = await client.listTools();
     const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
     expect(destructive).toEqual([
@@ -183,8 +183,18 @@ describe("opencovers MCP server", () => {
       "venue.setConfig",
       "waitlist.cancel",
     ]);
-    const notIdempotent = tools.filter((t) => !t.annotations?.idempotentHint).map((t) => t.name).sort();
-    expect(notIdempotent).toEqual(["reservation.erasure", "venue.setConfig"]);
+  });
+
+  // The hint is the tool's and not one call's: a client may repeat on its own a call that left the key or version out.
+  it("says idempotentHint only for a read, or a write that cannot be sent without its key and its version", async () => {
+    const { tools } = await client.listTools();
+    for (const { name, annotations, inputSchema } of tools) {
+      const { properties, required = [] } = inputSchema as { properties: Record<string, unknown>; required?: string[] };
+      if (annotations?.readOnlyHint) expect(annotations.idempotentHint, name).toBe(true);
+      else if (!required.includes("idempotencyKey") || ("version" in properties && !required.includes("version"))) {
+        expect(annotations?.idempotentHint, name).toBe(false);
+      }
+    }
   });
 
   it("offers an idempotencyKey on every keyed write and tells the caller to resend it on retry", async () => {
