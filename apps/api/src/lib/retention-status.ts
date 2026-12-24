@@ -1,5 +1,5 @@
 import { loggable } from "./loggable";
-import { runRetention } from "./retention";
+import { RETENTION_BATCH, runRetention } from "./retention";
 import type { Db } from "./venue";
 
 export const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
@@ -17,10 +17,10 @@ export function retentionHealthy(): boolean {
 }
 
 /** The pass the API schedules. It never rejects: the outcome is logged and kept for `retentionHealthy`. */
-export async function runScheduledRetention(db: Db): Promise<void> {
+export async function runScheduledRetention(db: Db, stopping?: AbortSignal): Promise<void> {
   let clean = false;
   try {
-    const { venues, failures } = await runRetention(db);
+    const { venues, failures } = await runRetention(db, new Date(), RETENTION_BATCH, stopping);
     // Each failed step has its own log line; this one says the run left work for the next.
     if (failures.length > 0) console.error(`retention finished with ${failures.length} failed steps over ${venues} venues`);
     clean = failures.length === 0;

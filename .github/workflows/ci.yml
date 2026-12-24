@@ -38,6 +38,8 @@ jobs:
       - run: pnpm check:docs
       # Runs the shipped Caddyfile in Docker: a failed request must leave no guest data in the proxy's log.
       - run: pnpm check:proxy-logs
+      # Runs it again against an API that is away or cuts a connection: no request is lost and no write sent twice.
+      - run: pnpm check:proxy-restart
       - run: pnpm check:status
       - run: pnpm check:publication
       # Report only: knip exits 1 when it lists findings, which does not fail the build yet. Any other exit code (a crash, a bad config) does.

@@ -119,7 +119,10 @@ jobs:
           git fetch --quiet origin main
           git checkout --quiet --force --detach "$sha"
           dc="docker compose --env-file .env.demo -f compose.demo.yaml"
-          $dc up -d --build --wait --remove-orphans
+          # The API first, so Caddy is not stopped while it holds requests for an API not yet started (ADR-0057).
+          $dc build
+          $dc up -d --no-build --wait api
+          $dc up -d --no-build --wait --remove-orphans
           # The API image also migrates at start. This run is idempotent and shows the result in the log.
           $dc exec -T api pnpm db:migrate
           $dc ps
@@ -133,7 +136,7 @@ jobs:
           echo "web"
           curl -fsS "${retry[@]}" -o /dev/null "$DEMO_URL/"
           echo "api"
-          curl -fsS "${retry[@]}" "$DEMO_URL/health"
+          curl -fsS "${retry[@]}" "$DEMO_URL/health/ready"
           echo
           echo "demo mode on (a server without DEMO_MODE=1 answers enabled:false and fails this check)"
           body=$(curl -fsS "${retry[@]}" "$DEMO_URL/api/demo/status")

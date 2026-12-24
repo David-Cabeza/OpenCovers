@@ -456,10 +456,12 @@ El plan gratuito mira cada 5 minutos y avisa por **correo** y por **notificació
 
    | Tipo | Dirección | Qué se exige |
    | --- | --- | --- |
-   | Keyword | `https://app.example.com/health` | avisar si **no** aparece `"ok":true` |
+   | Keyword | `https://app.example.com/health/ready` | avisar si **no** aparece `"ok":true` |
    | Keyword | `https://app.example.com/health/retention` | avisar si **no** aparece `"ok":true` |
    | HTTP(s) | `https://app.example.com/` | responde |
    | HTTP(s) | `https://book.example.com/favicon.ico` | responde |
+
+   Las dos primeras van **sin barra al final**: `/health/ready/` devuelve la propia web con un `200`, y un vigilante que no exija `"ok":true` seguiría en verde con la base de datos caída.
 
 4. En un vigilante, usa **Test notification**.
 
@@ -600,7 +602,7 @@ Si sigue igual, pide ayuda con lo que sale aquí (puede llevar datos de clientes
 
 ```sh
 cd /srv/opencovers
-sudo docker compose -f compose.prod.yaml --env-file .env.prod logs --tail 30 api web
+sudo docker compose -f compose.prod.yaml --env-file .env.prod logs --tail 30 api web db
 ```
 
 **Si te llega un aviso de las copias** (Healthchecks.io): `sudo journalctl -u opencovers-backup -n 20 --no-pager`. Un fallo suelto hacia las 06:00 puede ser una actualización de Docker y arreglarse solo a la hora siguiente.

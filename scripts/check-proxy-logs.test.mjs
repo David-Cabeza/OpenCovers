@@ -3,19 +3,10 @@
 // Needs Docker with Compose. Run with `pnpm check:proxy-logs`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { request } from "node:http";
-import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-
-const root = resolve(import.meta.dirname, "..");
-const dockerfile = readFileSync(resolve(root, "apps/web/Dockerfile"), "utf8");
-const imageName = /^FROM (caddy:\S+)$/m.exec(dockerfile)[1];
-const caddyfilePath = /^COPY apps\/web\/Caddyfile (\S+)$/m.exec(dockerfile)[1];
-
-const STAFF = "staff.test";
-const WIDGET = "book.test";
+import { STACKS, STAFF, WIDGET, docker, image, startProxy } from "./proxy-stack.mjs";
 
 // Invented. The plus sign, the spaces and the non-ASCII letters each have more than one spelling in an address.
 const NAME = "Ximena Quintanilla Ñíguez";
@@ -52,52 +43,6 @@ const HEADERS = {
   "X-Forwarded-Email": EMAIL,
 };
 
-const STACKS = [
-  { file: "compose.prod.yaml", env: { SITE_ADDRESS: `http://${STAFF}`, WIDGET_ADDRESS: `http://${WIDGET}` } },
-  { file: "compose.demo.yaml", env: { SITE_ADDRESS: `http://${STAFF}`, WIDGET_ADDRESS: `http://${WIDGET}` } },
-  // The tunnel stack fixes SITE_ADDRESS and adds http:// to a bare widget host.
-  { file: "compose.tunnel.yaml", env: { WIDGET_ADDRESS: WIDGET } },
-];
-
-const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-
-/** The image the web service is built on. Docker Hub refuses pulls past a quota, so a public mirror stands by. */
-function image() {
-  for (const name of [imageName, `mirror.gcr.io/library/${imageName}`]) {
-    if (spawnSync("docker", ["image", "inspect", name]).status === 0) return name;
-    if (spawnSync("docker", ["pull", "--quiet", name], { stdio: "inherit" }).status === 0) return name;
-  }
-  throw new Error(`cannot pull ${imageName}`);
-}
-
-/** The `web` service as Compose resolves it: its environment, its command and the config files it mounts. */
-function webService({ file, env }) {
-  const out = execFileSync("docker", ["compose", "--env-file", "/dev/null", "-f", file, "config", "--format", "json"], {
-    cwd: root,
-    encoding: "utf8",
-    // Nothing from the caller's shell but what Docker needs, so a stray SITE_ADDRESS cannot change the run.
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}),
-      POSTGRES_PASSWORD: "unused",
-      BETTER_AUTH_SECRET: "unused",
-      BLOCKLIST_KEY: "unused",
-      TUNNEL_TOKEN: "unused",
-      PUBLIC_URL: `https://${STAFF}`,
-      MCP_REMOTE: "experimental",
-      ...env,
-    },
-  });
-  const config = JSON.parse(out);
-  const web = config.services.web;
-  return {
-    command: web.command ?? [],
-    environment: web.environment,
-    mounts: (web.configs ?? []).map(({ source, target }) => [config.configs[source].file, target]),
-  };
-}
-
 function get(port, host, path, headers = {}) {
   return new Promise((done, fail) => {
     const req = request({ host: "127.0.0.1", port, path, headers: { Host: host, ...headers } }, (res) => {
@@ -124,22 +69,14 @@ test.before(() => {
 
 for (const stack of STACKS) {
   test(`${stack.file}: a request that fails leaves no guest data in the log`, async (t) => {
-    const { command, environment, mounts } = webService(stack);
-    // Port 1 refuses the connection, as the API does while it restarts.
-    const upstream = (environment.API_UPSTREAM ?? "api:3000").replace("api:3000", "127.0.0.1:1");
     const name = `oc-proxy-logs-${process.pid}-${stack.file.split(".")[1]}`;
     t.after(() => spawnSync("docker", ["rm", "-f", "-v", name]));
-    docker(
-      "run", "-d", "--name", name, "-p", "127.0.0.1::80",
-      ...Object.entries({ ...environment, API_UPSTREAM: upstream }).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-      ...[[resolve(root, "apps/web/Caddyfile"), caddyfilePath], ...mounts].flatMap(([from, to]) => ["-v", `${from}:${to}:ro`]),
-      used, ...command,
-    );
-    const port = Number(docker("port", name, "80/tcp").trim().split(":").at(-1));
-    const logs = () => {
-      const run = spawnSync("docker", ["logs", name], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-      return run.stdout + run.stderr;
-    };
+    // Port 1 refuses the connection, as the API does while it restarts. The stacks hold such a request for a while
+    // before the 502 (ADR-0057), cut short here: what is logged when the wait ends is what this reads.
+    const { port, logs } = startProxy(used, stack, name, {
+      upstream: "127.0.0.1:1",
+      rewrite: (value) => value.replace(/lb_try_duration \S+/, "lb_try_duration 300ms"),
+    });
 
     for (let attempt = 0; ; attempt += 1) {
       try {

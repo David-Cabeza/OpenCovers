@@ -52,7 +52,7 @@ Disallow: /
 ` 200
 	}
 
-	@health path /health /health/retention
+	@health path /health /health/ready /health/retention
 	handle @health {
 		reverse_proxy {$API_UPSTREAM:api:3000}
 	}
