@@ -4946,8 +4946,10 @@ components:
             booking still succeeds. Omitted when no guest is linked.
         name:
           type: string
+          x-guest-written: true
         contact:
           type: string
+          x-guest-written: true
           description: An email or a phone with its country code.
         principalReference:
           type: string
@@ -4967,12 +4969,15 @@ components:
           type: string
         name:
           type: string
+          x-guest-written: true
         email:
           type: string
+          x-guest-written: true
           nullable: true
           description: The normalized email.
         phone:
           type: string
+          x-guest-written: true
           nullable: true
           description: The normalized phone in E.164.
         lastVisitAt:
@@ -5062,6 +5067,7 @@ components:
 
     Commentary:
       type: string
+      x-guest-written: true
       maxLength: 500
       description: |
         A short note for staff about this booking, up to 500 characters after
@@ -5162,6 +5168,7 @@ components:
           items: { $ref: "#/components/schemas/DietaryDiet" }
         note:
           type: string
+          x-guest-written: true
           description: The trimmed note, or an empty string.
         consentVersion:
           type: string
@@ -5839,8 +5846,8 @@ components:
         venueId: { type: string }
         partySize: { type: integer }
         zone: { type: string }
-        guestName: { type: string }
-        guestContact: { type: string }
+        guestName: { type: string, x-guest-written: true }
+        guestContact: { type: string, x-guest-written: true }
         status: { type: string, enum: [waiting, seated, cancelled] }
         reservationId: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
@@ -6497,6 +6504,7 @@ components:
           description: Only when `occupied`.
         guestName:
           type: string
+          x-guest-written: true
           description: |
             The name on the reservation. Only when `occupied`. It is guest
             data, so the route is for staff and keys that can read the venue.

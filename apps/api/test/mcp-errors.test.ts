@@ -477,18 +477,27 @@ describe("a refused call, and its Next followed (C143)", () => {
     expect((await ok<Booking>(writer, "reservation.create", { ...args, tables: "tables" in asked ? [fits] : undefined })).tables).toEqual(["t2"]);
   });
 
-  it("moves the booking it has out of a zone too small for a larger party", async () => {
+  it.each([
+    ["letting the engine pick", {}, DATE],
+    ["naming a table of another zone", { tables: ["t2"] }, addDays(DATE, 1)],
+  ])("grows the booking out of a zone too small for it, %s", async (_, asked, date) => {
     const venueId = "err-move";
-    const made = await ok<Booking>(writer, "reservation.create", booking(venueId, { zone: "Terraza" }));
+    const made = await ok<Booking>(writer, "reservation.create", booking(venueId, { date, zone: "Terraza", guestContact: `${date}@example.com` }));
+    const grown = { venueId, id: made.id, partySize: 4, version: made.version };
+    const before = await bookedAt(venueId);
 
-    const next = await refused(writer, "reservation.modify", { venueId, id: made.id, partySize: 4, version: made.version }, apiError(400, "party_size_too_large"), UNNAMED_LIMIT);
-    expect(next).toContain('zone "" for any zone');
-    await ok(writer, "venue.floor", { venueId, date: DATE });
-    await ok(writer, "reservation.availability", { venueId, date: DATE, partySize: 4, reservationId: made.id, zone: "" });
-    const moved = await ok<Booking>(writer, "reservation.modify", { venueId, id: made.id, partySize: 4, zone: "", version: made.version });
+    const next = await refused(writer, "reservation.modify", grown, apiError(400, "party_size_too_large"), UNNAMED_LIMIT);
+    expect(next).toContain('tables that add up to the party (with zone "" too if one is outside the zone of the booking), zone "" alone for any zone');
+    await ok(writer, "venue.floor", { venueId, date });
+    await ok(writer, "reservation.availability", { venueId, date, partySize: 4, reservationId: made.id, zone: "" });
+    if ("tables" in asked) {
+      const { failed, text } = await call(writer, "reservation.modify", { ...grown, ...asked });
+      expect([failed, text.split("\n")[0]]).toEqual([true, apiError(400, "invalid_request")]);
+    }
+    const moved = await ok<Booking>(writer, "reservation.modify", { ...grown, ...asked, zone: "" });
 
     expect(moved).toMatchObject({ id: made.id, tables: ["t2"] });
-    expect(await bookedAt(venueId)).toBe(1);
+    expect(await bookedAt(venueId)).toBe(before);
   });
 
   it("seats a waitlist guest whose zone is too small, once and off the list", async () => {
@@ -498,7 +507,7 @@ describe("a refused call, and its Next followed (C143)", () => {
     const id = entries[0]!.id;
 
     const next = await refused(writer, "waitlist.seat", { venueId, id }, apiError(400, "party_size_too_large"), UNNAMED_LIMIT);
-    expect(next).toContain("with neither tables nor zone; if the guest was on the waitlist, then remove the entry with waitlist.cancel");
+    expect(next).toContain("with no zone, and with tables that add up to the party or none; if the guest was on the waitlist, then remove the entry with waitlist.cancel");
     await ok(writer, "venue.floor", { venueId });
     await ok(writer, "reservation.walk_in", { venueId, partySize: 4, guestName: NAME, guestContact: CONTACT });
     await ok(writer, "waitlist.cancel", { venueId, id });
