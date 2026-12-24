@@ -25,6 +25,38 @@ function expectNamed(res: Reply, fields: string[]) {
   expect(JSON.stringify(res.body)).not.toContain(SENT);
 }
 
+describe("a query parameter", () => {
+  const SENT_QUERIES: [string, string, string[]][] = [
+    ["a parameter it does not take", `dryRun=${SENT}`, ["dryRun:unknown"]],
+    ["a parameter with no value", "preview", ["preview:unknown"]],
+    ["two parameters", "a=1&b=2", ["a:unknown", "b:unknown"]],
+    ["a name that is not an identifier", "dry-run=true", ["?:unknown"]],
+    ["a parameter named __proto__", "__proto__=1", ["__proto__:unknown"]],
+  ];
+
+  it.each(SENT_QUERIES)("refuses %s on a good erasure and a good save, and changes nothing", async (_, query, fields) => {
+    const venue = await seed();
+    const res = await venue.post("/reservations", { date: DATE, time: "21:00", partySize: 2, guest: { name: "Ana", contact: CONTACT } });
+    const state = async () => ({
+      config: await getConfig(venue),
+      reservation: (await venue.get(`/reservations/${res.body.id}`)).body,
+      events: (await venue.get("/events")).body,
+    });
+    const before = await state();
+    expectNamed(await venue.asAdmin(`/erasure?${query}`, { method: "POST", body: { guestId: res.body.guest.guestId } }), fields);
+    expectNamed(await venue.asAdmin(`/config?${query}`, { method: "PUT", body: { leadTimeMinutes: 120 } }), fields);
+    expect(await state()).toEqual(before);
+  });
+
+  it("says a name it does not repeat is unrecognized", async () => {
+    const venue = await seed();
+    const inBody = await putConfig(venue, { "retention-days": 90 });
+    expect(inBody.body.message).toBe("Unrecognized field, its name is not repeated here: ?");
+    const res = await venue.asAdmin("/erasure?dry%20run=1", { method: "POST", body: { principal: "nobody" } });
+    expect(res.body.message).toBe("Unrecognized query parameter, its name is not repeated here: ?");
+  });
+});
+
 describe("PUT /config", () => {
   const REFUSED: [string, Record<string, unknown>, string[]][] = [
     ["a name cut short", { slotInterval: SENT }, ["slotInterval:unknown"]],

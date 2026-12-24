@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { useUiStore } from "@/stores/ui-store";
 import type { Role } from "@/lib/api";
-import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
 import { VenueSettings } from "./venue-settings";
 
 const CONFIG = {
@@ -26,13 +26,13 @@ const LABEL = "Years to keep erased data blocked";
 
 function open(
   config: object = {},
-  { role = "admin" as Role, demo = false }: { role?: Role; demo?: boolean } = {},
+  { role = "admin" as Role, demo = false, put }: { role?: Role; demo?: boolean; put?: MockResponse } = {},
 ) {
   const server = { config: { ...CONFIG, ...config } as Record<string, unknown> };
   const api = mockApi({
     "GET /api/demo/status": { body: { enabled: demo } },
     [`GET ${PATH}`]: () => ({ body: server.config }),
-    [`PUT ${PATH}`]: (req) => ({ body: { ...server.config, ...(req.body as object) } }),
+    [`PUT ${PATH}`]: put ?? ((req) => ({ body: { ...server.config, ...(req.body as object) } })),
   });
   renderWithApp(<VenueSettings venueId="v1" role={role} />);
   return { api, user: userEvent.setup() };
@@ -82,6 +82,15 @@ describe("the blocking period", () => {
     await loaded();
     expect(screen.getByText(/shortening the period does not destroy it sooner/)).toBeInTheDocument();
     expect(screen.getByText(/Spain's LOPDGDD art. 32/)).toBeInTheDocument();
+  });
+
+  it("is not blamed for a lead time the server refused", async () => {
+    const body = { code: "invalid_request", details: { fields: [{ path: "leadTimeMinutes", problem: "invalid" }] } };
+    const { user } = open({}, { put: { status: 400, body } });
+    await type(user, "4");
+    await save(user);
+    expect(await screen.findByText(/Lead time must be a whole number of minutes/)).toBeInTheDocument();
+    expect(screen.queryByText(/Check that years to keep erased data blocked/)).not.toBeInTheDocument();
   });
 
   it.each(["0", "7", "2.5", ""])("refuses %j next to the field and sends nothing", async (value) => {

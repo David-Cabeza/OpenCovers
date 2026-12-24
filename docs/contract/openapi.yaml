@@ -1153,8 +1153,10 @@ paths:
         saves none of the fields (C94). A field marked `readOnly` is accepted
         with any value and changes nothing, so a client may send back what it
         read, `warnings` included. Inside `capabilities`, `emailDefault` and
-        `warnings` only the names listed there are accepted. A contract older
-        than `0.16.0` dropped a field it did not know and answered `200`.
+        `warnings` only the names listed there are accepted. It takes no query
+        parameter: one in the address fails the same way, is named in
+        `details.fields` and saves nothing. A contract older than `0.16.0`
+        dropped a field or a parameter it did not know and answered `200`.
 
         Enabling the venue without a notice address fails with
         `notice_address_required`. Clearing the notice address while the
@@ -2244,8 +2246,10 @@ paths:
         The body names exactly one target, `guestId` or `principal`, as a
         string that is not blank. A body with neither, with both, or with any
         other field fails with `invalid_request`, names the fields in
-        `details.fields` and erases nothing (C94). A contract older than
-        `0.16.0` answered `200` to them.
+        `details.fields` and erases nothing (C94). It takes no query
+        parameter: `?dryRun=true` or any other fails the same way and erases
+        nothing. There is no dry run. A contract older than `0.16.0` answered
+        `200` to all of them.
 
         Admin only. Any other role fails with `forbidden`, and nothing is
         erased. No route brings erased data back, so a leaked `write` key

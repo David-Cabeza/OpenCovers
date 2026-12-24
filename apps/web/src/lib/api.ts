@@ -343,6 +343,8 @@ export class ApiError extends Error {
     public status: number,
     /** Which cap of the demo sandbox a `demo_limit_reached` is about. */
     public kind?: string,
+    /** The fields a refused body was refused for, by path. Empty when the answer names none. */
+    public fields: string[] = [],
   ) {
     super(code);
   }
@@ -374,8 +376,12 @@ async function send<T>(path: string, init: RequestInit): Promise<T> { // i18n-ok
   });
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { code?: string; kind?: string } | null;
-    throw new ApiError(body?.code ?? "error", res.status, body?.kind);
+    const body = (await res.json().catch(() => null)) as {
+      code?: string;
+      kind?: string;
+      details?: { fields?: { path: string }[] };
+    } | null;
+    throw new ApiError(body?.code ?? "error", res.status, body?.kind, body?.details?.fields?.map((f) => f.path));
   }
 
   if (res.status === 204) return undefined as T;

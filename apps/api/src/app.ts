@@ -1634,7 +1634,16 @@ app.get("/v1/venues/:venueId/config", async (c) => {
   return c.json(config);
 });
 
-app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
+// An unknown parameter changes what the caller thinks the write does, as `?dryRun=true` on an erasure does (C94).
+// Read from the URL, not from `c.req.queries()`, which drops a parameter named `__proto__`.
+const noQueryParameters: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const sent = Object.fromEntries([...new URL(c.req.url).searchParams.keys()].map((name) => [name, ""]));
+  const query = checkFields(sent, {});
+  if (!query.ok) return c.json(invalidBodyError(query.fields, "query parameter"), ERRORS.invalid_request.status);
+  await next();
+};
+
+app.put("/v1/venues/:venueId/config", adminOnly, noQueryParameters, async (c) => {
   const venueId = c.req.param("venueId");
   const body = checkFields(await c.req.json().catch(() => undefined), CONFIG_FIELDS);
   if (!body.ok) return invalidBody(c, body.fields);
@@ -1842,7 +1851,7 @@ app.delete("/v1/venues/:venueId/webhooks/:webhookId", async (c) => {
   return c.json({ webhooks });
 });
 
-app.post("/v1/venues/:venueId/erasure", adminOnly, async (c) => {
+app.post("/v1/venues/:venueId/erasure", adminOnly, noQueryParameters, async (c) => {
   const venueId = c.req.param("venueId");
   const body = checkErasure(await c.req.json().catch(() => undefined));
   if (!body.ok) return invalidBody(c, body.fields);

@@ -429,6 +429,9 @@ describe("a refused configuration write or erasure", () => {
       ["POST", "/erasure", {}],
       ["POST", "/erasure", { guestId: linked.guestId, dryRun: true }],
       ["POST", "/erasure", { guestId: linked.guestId, principal: "staff" }],
+      // Both bodies are good: only the address is wrong.
+      ["POST", "/erasure?dryRun=true", { guestId: linked.guestId }],
+      ["PUT", "/config?dryRun=true", { leadTimeMinutes: 45 }],
     ];
     for (const [method, path, body] of refused) {
       const res = await app.request(`/v1/venues/${VENUE}${path}`, {

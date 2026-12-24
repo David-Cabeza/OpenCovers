@@ -30,9 +30,10 @@ Built for `PUT /config` and erasure on 2026-12-24 (C94):
 
 - A field the configuration only reads is accepted with any value and ignored, not compared with the current value as this rule first said. The contract already promised so (C97, C112), and a client that sends back what it read would otherwise fail when the value had changed in between. A name the configuration does not read is refused, inside the read-only objects too.
 - An erasure names exactly one of `guestId` and `principal`. With neither it used to answer `200` with zeros, and with both it ignored the `principal`.
+- Both routes also refuse any query parameter, by name. `?dryRun=true` on an erasure used to erase for good.
 - The owner decided to refuse from the first release, although a client that sends extra fields has to be fixed.
 
-Not built: the same rule for `PUT /online-booking`, the public routes, the self-service link reissue, and unknown query parameters on authenticated reads.
+Not built: the same rule for `PUT /online-booking`, the public routes, the self-service link reissue, and unknown query parameters on authenticated reads and other writes.
 
 ### (b) The same idempotency key with another body is an error. Not built
 
