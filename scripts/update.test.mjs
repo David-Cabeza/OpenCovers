@@ -39,6 +39,12 @@ const stubDocker = `#!/usr/bin/env bash
 echo "docker $* | head=$(git -C "$REPO" rev-parse --short HEAD)" >> "$LOG"
 case " $* " in
   *" --wait api "*) [ "\${UPWAIT:-ok}" = fail ] && exit 1 ;;
+  *" exec -T db psql "*)
+    case " $* " in
+      *" -d opencovers "*) echo "public.reservations 3" ;;
+      *) echo "public.reservations \${COPY_ROWS:-3}" ;;
+    esac
+    exit 0 ;;
   *" exec "*)
     [ "\${HEALTH:-ok}" = fail ] && exit 1
     # With ROUTES set, the probe itself runs, against the answers in it.
@@ -54,6 +60,7 @@ function makeRepo() {
   git(repo, "init", "-q", "-b", "main");
   copyFileSync(updateSrc, join(repo, "scripts/update.sh"));
   writeFileSync(join(repo, "scripts/backup.sh"), stubBackup);
+  writeFileSync(join(repo, "scripts/restore.sh"), '#!/usr/bin/env bash\necho "restore $*" >> "$LOG"\n[ "${RESTORE:-ok}" = ok ]\n');
   writeFileSync(join(repo, ".gitignore"), "\n");
   writeFileSync(join(repo, "version.txt"), "1\n");
   git(repo, "add", "-A");
@@ -89,7 +96,9 @@ function makeRepo() {
     });
   const lines = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
   const head = () => git(repo, "rev-parse", "HEAD");
-  return { repo, run, lines, head, backups, dir };
+  const key = join(dir, "key");
+  writeFileSync(key, "AGE-SECRET-KEY-TEST\n");
+  return { repo, run, lines, head, backups, dir, key };
 }
 
 test("update refuses a dirty working tree before anything runs", () => {
@@ -206,3 +215,46 @@ test("update to a release without /health/ready asks its /health", () => {
   const r = probed({ "/health": [up, 200] });
   assert.equal(r.status, 0, r.stderr);
 });
+
+// scripts/instalar.sh moves an instance to a commit of main, not to a release (ADR-0059).
+test("update takes a full commit id that is in origin/main, and refuses one that is not", () => {
+  const t = makeRepo();
+  const v2 = git(t.repo, "rev-parse", "v0.2.0^{commit}");
+  git(t.repo, "update-ref", "refs/remotes/origin/main", v2);
+  git(t.repo, "checkout", "-q", "-b", "side", "v0.2.0");
+  git(t.repo, "commit", "-q", "--allow-empty", "-m", "not in main");
+  const outside = git(t.repo, "rev-parse", "HEAD");
+  git(t.repo, "checkout", "-q", "--detach", "v0.1.0");
+  const refused = t.run([outside]);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /is not in origin\/main/);
+  const short = t.run([v2.slice(0, 12)]);
+  assert.match(short.stderr, /full commit id/);
+  assert.deepEqual(t.lines(), []);
+  const r = t.run([v2]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(t.head(), v2);
+});
+
+test("update -k stops the API, restores the backup it just took, and only then checks out", () => {
+  const t = makeRepo();
+  const r = t.run(["-k", t.key, "v0.2.0"]);
+  assert.equal(r.status, 0, r.stderr);
+  const calls = t.lines().filter((l) => /^(docker|backup|restore)/.test(l));
+  const steps = calls.map((l) => (/^(backup|restore)/.exec(l) ?? /(stop api|psql|build|up -d)/.exec(l))?.[0]);
+  assert.deepEqual(steps.slice(0, 6), ["stop api", "backup", "restore", "psql", "psql", "build"]);
+  assert.match(calls[2], /-i .*opencovers-2026-12-09T0000\.dump\.age -n opencovers_previous/);
+});
+
+for (const [name, env] of [["does not restore", { RESTORE: "fail" }], ["restores with other row counts", { COPY_ROWS: "2" }]]) {
+  test(`update -k changes nothing and starts the API again when the backup ${name}`, () => {
+    const t = makeRepo();
+    const before = t.head();
+    const r = t.run(["-k", t.key, "v0.2.0"], env);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /nothing was changed/);
+    assert.equal(t.head(), before);
+    assert.match(t.lines().filter((l) => l.startsWith("docker")).at(-1), / start api \|/);
+    assert.equal(t.lines().filter((l) => / build \|/.test(l)).length, 0);
+  });
+}
