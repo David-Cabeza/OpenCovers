@@ -164,7 +164,8 @@ describe("the guest data period", () => {
     ["es", "forbidden", 403, /Solo un admin del local que haya iniciado sesión/],
   ] as const)("in %s explains %s on a save that changed it", async (locale, code, status, text) => {
     useUiStore.setState({ locale });
-    const { user } = open({}, { put: { status, body: { code } } });
+    const details = code === "invalid_request" ? { fields: [{ path: "retentionDays", problem: "invalid" }] } : undefined;
+    const { user } = open({}, { put: { status, body: { code, details } } });
     const names = locale === "es"
       ? { slot: "Intervalo entre franjas", days: "Días que se conservan los datos de clientes", save: "Guardar ajustes" }
       : { slot: "Slot interval", days: LABEL, save: "Save settings" };
@@ -173,6 +174,21 @@ describe("the guest data period", () => {
     await user.type(screen.getByLabelText(names.days), "730");
     await user.click(screen.getByRole("button", { name: names.save }));
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Lead time", "leadTimeMinutes"],
+    ["Last seating offset", "lastSeatingOffsetMinutes"],
+  ])("blames %s, not the period sent with it, when that is what the server refused", async (label, path) => {
+    const body = { code: "invalid_request", details: { fields: [{ path, problem: "invalid" }] } };
+    const { user } = open({}, { put: { status: 400, body } });
+    await type(user, "730");
+    await user.clear(screen.getByLabelText(label));
+    await user.type(screen.getByLabelText(label), "-5");
+    await save(user);
+    expect(await screen.findByText(`Nothing was saved. ${label} must be a whole number of minutes, 0 or more.`)).toBeInTheDocument();
+    expect(screen.queryByText(/Check that days to keep guest data/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(label)).toHaveFocus();
   });
 
   it("saves nothing when the stored value cannot be read", async () => {

@@ -15,6 +15,7 @@ import { notifyReservation } from "../src/lib/notifications";
 import { createReservation } from "../src/lib/reservations";
 import { addDays, localDateTime } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
+import { invalidBodyError } from "../src/lib/errors";
 
 const GUEST = "guest@example.invalid";
 const IDENTITY = { controllerName: "Casa Prueba SL", controllerContact: "privacidad@example.invalid", privacyNoticeUrl: "https://example.invalid/privacidad" };
@@ -84,6 +85,7 @@ const setIdentity = (v: Venue, fields: Record<string, unknown>) =>
   call("PUT", `/v1/venues/${v.id}/online-booking`, v.keys.admin, fields);
 
 const refusal = (status: number, code: string) => ({ status, body: { code, message: code, retryable: false } });
+const invalidField = (path: string) => ({ status: 400, body: invalidBodyError([{ path, problem: "invalid" }]) });
 const stored = async (id: string) => (await db.select().from(venues).where(eq(venues.id, id)))[0]!;
 const audit = async (id: string) =>
   (await db.select().from(membershipAudit).where(eq(membershipAudit.venueId, id)).orderBy(membershipAudit.id)).filter(
@@ -118,7 +120,7 @@ describe("the default and its reading (C115)", () => {
         notificationsChoice: "default",
         notificationsEnabled: false,
         mailSender: "none",
-        contractVersion: "0.15.0",
+        contractVersion: "0.16.0",
         capabilities: { defaultsGuestEmail: true },
         emailDefault: {
           ready: false,
@@ -160,7 +162,7 @@ describe("the default and its reading (C115)", () => {
     for (const bad of [null, "yes", "ON", true, false, 1, [], {}, ""]) {
       for (const who of [v.keys.admin, v.staff]) {
         expect(await put(v, who, { notificationsChoice: bad, leadTimeMinutes: 45 }), JSON.stringify(bad)).toEqual(
-          refusal(400, "invalid_request"),
+          invalidField("notificationsChoice"),
         );
       }
     }
