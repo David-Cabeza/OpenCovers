@@ -2002,28 +2002,28 @@ export async function getFloorPlan(
     .from(tables)
     .where(eq(tables.venueId, venueId))
     .orderBy(tables.name);
+  // One read for the whole room, however many tables it has. The exclusion constraint leaves one row per table.
+  // The moment is asked as its index holds the bookings, a range: two comparisons would read all the venue has active.
+  const held = await db
+    .select({
+      tableId: tableAllocations.tableId,
+      reservationId: tableAllocations.reservationId,
+      partySize: reservations.partySize,
+      guestName: reservations.guestName,
+    })
+    .from(tableAllocations)
+    .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
+    .where(
+      and(
+        eq(tableAllocations.venueId, venueId),
+        eq(tableAllocations.active, true),
+        sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') @> ${point.toISOString()}::timestamptz`,
+      ),
+    );
+  const holding = new Map(held.map((row) => [row.tableId, row]));
   const result: FloorTable[] = [];
   for (const t of allTables) {
-    const alloc = (
-      await db
-        .select({
-          reservationId: tableAllocations.reservationId,
-          partySize: reservations.partySize,
-          guestName: reservations.guestName,
-        })
-        .from(tableAllocations)
-        .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
-        .where(
-          and(
-            eq(tableAllocations.venueId, venueId),
-            eq(tableAllocations.tableId, t.id),
-            eq(tableAllocations.active, true),
-            lte(tableAllocations.startsAt, point),
-            gt(tableAllocations.endsAt, point),
-          ),
-        )
-        .limit(1)
-    )[0];
+    const alloc = holding.get(t.id);
     result.push({
       id: t.id,
       name: t.name,
