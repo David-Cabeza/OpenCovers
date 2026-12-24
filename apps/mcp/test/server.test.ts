@@ -4,7 +4,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ApiError, apiPath, request } from "../src/client.js";
-import { fail } from "../src/fail.js";
+import { fail, NEXT } from "../src/fail.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const CONTRACT_TOOLS = [
@@ -90,6 +90,8 @@ let client: Client;
 let api: Server;
 const sent: { path: string; key: string | undefined }[] = [];
 const bodies: Record<string, unknown>[] = [];
+// Set by a test to answer every call with a failure, or with nothing at all.
+let failure: { status: number; body: string; headers?: Record<string, string> } | "lost" | undefined;
 
 beforeAll(async () => {
   api = createHttpServer((req, res) => {
@@ -100,6 +102,8 @@ beforeAll(async () => {
     req.on("end", () => {
       bodies.push(raw ? JSON.parse(raw) : {});
       const url = req.url ?? "";
+      if (failure === "lost") return void req.socket.destroy();
+      if (failure) return void res.writeHead(failure.status, failure.headers).end(failure.body);
       if (url.includes("/reservations/late-bad/")) {
         res.writeHead(400, { "content-type": "application/json" }).end(
           JSON.stringify({
@@ -644,7 +648,7 @@ describe("an agent moves a booking (C141)", () => {
 
   it("says after reservation_changed what to do next", () => {
     expect(fail(new ApiError("reservation_changed", 409, false)).content[0].text).toBe(
-      "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. Otherwise send the change with the new version only if it still makes sense.",
+      "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. If someone else changed what you were changing, ask the person before you send yours. Otherwise send the change with the new version.",
     );
   });
 });
@@ -944,3 +948,43 @@ describe("an argument a tool does not list (C142)", () => {
     expect(bodies.at(-1)).toEqual({ blockedDates: [day, { from: day, to: day }] });
   });
 });
+
+describe("a write without an idempotencyKey (C143)", () => {
+  const coded = (status: number, code: string, retryable: boolean) => ({ status, body: JSON.stringify({ code, retryable }) });
+  const FAILURES = [
+    ...Object.keys(NEXT).flatMap((code) => [coded(409, code, false), coded(503, code, true)]),
+    coded(409, "brand_new_code", false),
+    coded(503, "brand_new_code", true),
+    { status: 200, body: "<html>" },
+    { status: 429, body: "<html>", headers: { "retry-after": "9" } },
+    "lost" as const,
+  ];
+
+  afterAll(() => {
+    failure = undefined;
+  });
+
+  // A new write tool is covered with no change here: GOOD_CALLS has to name it (see "covers every tool").
+  it("is never told to send it again before reading what it wrote", async () => {
+    const { tools } = await client.listTools();
+    const reads = tools.filter((t) => t.annotations?.readOnlyHint && t.name !== "venue.list").map((t) => t.name);
+    const keyless = tools.filter(
+      (t) => !t.annotations?.readOnlyHint && !(t.inputSchema as { properties: Record<string, unknown> }).properties.idempotencyKey,
+    );
+    expect(keyless.map((t) => t.name)).toEqual(expect.arrayContaining(["venue.setConfig", "reservation.erasure"]));
+
+    for (const { name } of keyless) {
+      for (const met of FAILURES) {
+        failure = met;
+        const res = (await client.callTool({ name, arguments: GOOD_CALLS[name] })) as { isError?: boolean; content: { text: string }[] };
+        const label = `${name} ${JSON.stringify(met)}: ${res.content[0]!.text}`;
+        expect(res.isError, label).toBe(true);
+        const next = res.content[0]!.text.split("\nNext: ")[1];
+        expect(next, label).toBeDefined();
+        const again = next!.search(/\b(send|resend|repeat|retry)\b/i);
+        if (again >= 0) expect(reads.some((read) => next!.slice(0, again).includes(read)), label).toBe(true);
+      }
+    }
+  });
+});
+

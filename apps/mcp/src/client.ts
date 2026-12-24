@@ -1,7 +1,11 @@
-/** What a call was, so that its error can say how to repeat it. */
+/** A write the API takes no idempotencyKey for. Each says in fail.ts what to read before it is sent again. */
+export type Keyless = "venue.setConfig" | "reservation.erasure";
+
+/** What a call was, so that its error can say what may be done with it next. */
 export interface Sent {
   write: boolean;
   idempotencyKey?: string;
+  keyless?: Keyless;
 }
 
 export interface Field {
@@ -45,12 +49,15 @@ export function apiPath(strings: TemplateStringsArray, ...values: string[]): str
   return strings.reduce((out, part, i) => out + part + (i < values.length ? encodeURIComponent(values[i]) : ""), "");
 }
 
-export interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+// A write has a key or says it is keyless, so that a new one cannot be added with no advice for a lost answer.
+export type RequestOptions = (
+  | { method?: "GET"; idempotencyKey?: never; keyless?: never }
+  | { method: "POST" | "PUT" | "DELETE"; idempotencyKey: string; keyless?: never }
+  | { method: "POST" | "PUT" | "DELETE"; idempotencyKey?: never; keyless: Keyless }
+) & {
   body?: unknown;
-  idempotencyKey?: string;
   query?: Record<string, string | string[] | number | undefined>;
-}
+};
 
 function buildQuery(query?: RequestOptions["query"]): string {
   if (!query) return "";
@@ -89,23 +96,25 @@ function parseJson(text: string): unknown {
   }
 }
 
-function headersOf(idempotencyKey: string | undefined): Headers {
+function headersOf({ write, idempotencyKey }: Sent): Headers {
   try {
     const headers = new Headers({ "Content-Type": "application/json", apikey: apiKey, "X-OpenCovers-Channel": "mcp" });
     if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
     return headers;
   } catch {
     // The platform's own message repeats the value it refused.
-    throw new Error(
-      "idempotencyKey or OPENCOVERS_API_KEY holds a character an HTTP header cannot carry. Nothing was sent.\nNext: send the call again with a plain idempotencyKey or without one. If it fails again, tell the person the API key is wrong.",
-    );
+    const next =
+      write && idempotencyKey !== undefined
+        ? "send the call again with a plain idempotencyKey or without one. If it fails again, tell the person the API key is wrong."
+        : "tell the person the API key is wrong.";
+    throw new Error(`idempotencyKey or OPENCOVERS_API_KEY holds a character an HTTP header cannot carry. Nothing was sent.\nNext: ${next}`);
   }
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
-  const sent: Sent = { write: method !== "GET", idempotencyKey: options.idempotencyKey };
-  const headers = headersOf(options.idempotencyKey);
+  const sent: Sent = { write: method !== "GET", idempotencyKey: options.idempotencyKey, keyless: options.keyless };
+  const headers = headersOf(sent);
 
   let res: Response;
   let text: string;

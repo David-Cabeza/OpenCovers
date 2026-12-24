@@ -1,4 +1,4 @@
-import { ApiError, type Field, NoAnswer, type Sent } from "./client.js";
+import { ApiError, type Field, type Keyless, NoAnswer, type Sent } from "./client.js";
 
 export type ToolResult = {
   content: Array<{ type: "text"; text: string }>;
@@ -14,6 +14,7 @@ interface Failed {
 // A key that is not one this server or a client generates may hold anything, so it is named and not repeated.
 const PLAIN_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** For a read and for a write with a key, the only calls that may simply be sent again. */
 function repeat({ idempotencyKey }: Sent): string {
   if (idempotencyKey === undefined) return "send the same call again";
   return PLAIN_KEY.test(idempotencyKey)
@@ -21,13 +22,35 @@ function repeat({ idempotencyKey }: Sent): string {
     : "repeat the same call with the same idempotencyKey you sent";
 }
 
-/** The next step when nobody knows whether the call was carried out. */
-function unconfirmed({ sent }: Failed): string {
-  if (!sent.write) return "Wait a few seconds and send the same call again. If it fails again, tell the person.";
-  if (sent.idempotencyKey === undefined) {
-    return "This write takes no idempotencyKey. After venue.setConfig, read venue.getConfig and send the change again only if it is not there. reservation.erasure is safe to send again: it erases nothing twice, and counts 0 for what an earlier call erased.";
-  }
-  return `Wait a few seconds and ${repeat(sent)}. Do not send it as a new call. If it fails again, tell the person the write is unconfirmed.`;
+const pause = ({ retryAfter }: Failed) => (retryAfter === undefined ? "a few seconds" : `${retryAfter} seconds`);
+
+/** The next step when nobody knows whether the call was carried out. A keyless write never gets here. */
+function unconfirmed(failed: Failed): string {
+  const { sent } = failed;
+  if (!sent.write) return `Wait ${pause(failed)} and send the same call again. If it fails again, tell the person.`;
+  return `Wait ${pause(failed)} and ${repeat(sent)}. Do not send it as a new call. If it fails again, tell the person the write is unconfirmed.`;
+}
+
+// Without a key the API cannot tell a repeat from a new write, and the venue may have changed since the first one.
+const READ_FIRST: Record<Keyless, string> = {
+  "venue.setConfig":
+    "Read venue.getConfig before you send it again. If it shows your change, it is done. If it does not, someone may have changed it since: tell the person what it reads now, and send your change only if they still want it.",
+  "reservation.erasure":
+    "Read reservation.search for the days of their bookings before you send it again: a booking with empty guest fields is erased. Send the same call again only if you sent a guest record id and guest.guestId still shows it. Never with a principal or a contact: a second call also erases what was booked since. Otherwise tell the person what the reads show and let them decide.",
+};
+
+/** The codes whose own text sends nothing again, so a keyless write may get them as they are. */
+const KEEPS_KEYLESS = new Set(["unauthorized", "forbidden", "venue_not_found"]);
+
+const NOTICE_ADDRESS =
+  "Nothing was changed. Ask the person for the notice address, to go as noticeAddress with the same change; do not make one up.";
+
+/** What to say of a keyless write that failed with a code, before what to read. */
+function keylessLead(code: string, failed: Failed): string {
+  if (code === "invalid_request") return "Nothing was written. Correct the arguments. ";
+  if (code === "notice_address_required") return `${NOTICE_ADDRESS} `;
+  if (code === "venue_busy" || code === "rate_limited") return `Nothing was written. Wait ${pause(failed)}. `;
+  return "";
 }
 
 // Without it, "book another time" after a refused move reads as a second booking.
@@ -35,8 +58,12 @@ const KEEP_BOOKING = "If the booking already exists, change it with reservation.
 
 const OTHER_TIME = `Nothing was written. Ask reservation.availability_explain about that date, time and party size (with reservationId when you are moving a booking) and offer its nearest times, or tell the person if it has none. Book one only when the person accepts. ${KEEP_BOOKING}`;
 
-const PARTY_SIZE =
-  "Nothing was written: the venue does not take this party size then. Tell the person. reservation.availability with the same party size shows the times that do. Do not change the party size or split the booking on your own.";
+const PARTY_TOO_SMALL =
+  "Nothing was written: the venue does not take so small a party then. Tell the person. reservation.availability with the same party size shows the times that do. Do not change the party size on your own.";
+
+// The API answers the same code for named tables or a zone with too few seats, so the venue may well take the party.
+const PARTY_TOO_LARGE =
+  'Nothing was written. It can be your tables or zone and not the venue. If you sent either, or are moving a booking that has a zone, read venue.floor and name tables whose seats add up to the party, or a zone it lists with that many seats, or no table and no zone (zone "" in reservation.modify); ask the person before you give up a table or a zone they asked for. If there was neither, the venue does not take so large a party then: reservation.availability with the same party size shows the times that do, and if it shows none, tell the person. Do not change the party size or split the booking on your own.';
 
 /**
  * What to do after each code of the API that a tool can get, to reach a correct call without writing twice.
@@ -53,16 +80,16 @@ export const NEXT: Record<string, string | ((failed: Failed) => string)> = {
   reservation_not_found: "Take the id from reservation.agenda or reservation.search. Do not create a booking in its place.",
   waitlist_entry_not_found: "Take the id from waitlist.list. If the guest is not there, check reservation.agenda before you add them again.",
   reservation_changed:
-    "this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. Otherwise send the change with the new version only if it still makes sense.",
+    "this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. If someone else changed what you were changing, ask the person before you send yours. Otherwise send the change with the new version.",
   invalid_transition:
     "Nothing was written: the current status or date does not allow this. Read it with reservation.get, or waitlist.list with the entry's date, and tell the person what it shows. Do not create a booking to get around it.",
   already_cancelled: "Nothing was written: the booking is already cancelled. There is nothing more to do, tell the person.",
   table_required:
-    "Nothing was written: a seated booking needs a table. Take a free one from venue.floor, send it in tables with reservation.modify and the version from reservation.get, and then call reservation.status again if you were seating.",
-  slot_taken: `Nothing was written: the table or the time is taken. For a guest who is here now, take a free table from venue.floor (tables in reservation.walk_in, or in reservation.modify for a booking that exists); waitlist.seat takes no table, so leave the entry waiting and tell the person. For a later time, call reservation.availability (with reservationId when you are moving a booking), offer another time, and take it only when the person accepts. ${KEEP_BOOKING}`,
+    "Nothing was written: a seated booking needs a table. Take from venue.floor free tables whose seats add up to the party, send them in tables with reservation.modify and the version from reservation.get, and then call reservation.status again if you were seating. If the free ones do not seat the party, tell the person.",
+  slot_taken: `Nothing was written: the table or the time is taken. For a guest who is here now, send reservation.walk_in without tables, so the engine picks tables free for the whole visit: venue.floor shows only this minute. For a booking that exists, name free tables that seat the party in reservation.modify, and if that is refused too, tell the person. waitlist.seat takes no table, so leave the entry waiting and tell the person. For a later time, call reservation.availability (with reservationId when you are moving a booking), offer another time, and take it only when the person accepts. ${KEEP_BOOKING}`,
   no_suitable_table: `Nothing was written: no tables fit this party then. Call reservation.availability for the same date and party size (with reservationId when you are changing a booking) and offer another time, or tell the person the guest cannot be seated now. Do not change the party size or split the booking on your own. ${KEEP_BOOKING}`,
-  party_size_too_large: PARTY_SIZE,
-  party_size_too_small: PARTY_SIZE,
+  party_size_too_large: PARTY_TOO_LARGE,
+  party_size_too_small: PARTY_TOO_SMALL,
   outside_hours: OTHER_TIME,
   lead_time_violation: OTHER_TIME,
   beyond_booking_horizon: OTHER_TIME,
@@ -73,13 +100,12 @@ export const NEXT: Record<string, string | ((failed: Failed) => string)> = {
     "Nothing was written. Tell the person the venue cannot take this booking and that the guest should contact it. Do not retry, and do not use another name or contact.",
   venue_not_accepting:
     "Nothing was written: the venue is not taking bookings. Tell the person. Do not retry until they say it is on again.",
-  notice_address_required:
-    "Nothing was changed. Ask the person for the notice address and send it as noticeAddress in the same venue.setConfig call. Do not make one up.",
+  notice_address_required: NOTICE_ADDRESS,
   expired_cursor: "Call reservation.events again without cursor. Older events are gone: reservation.search shows the bookings as they are now.",
   rate_limited: ({ sent, retryAfter }) =>
     `Nothing was written. Wait ${retryAfter === undefined ? "a minute" : `${retryAfter} seconds`} and then ${repeat(sent)}.`,
-  venue_busy: ({ sent }) => `Nothing was written. Wait a few seconds and then ${repeat(sent)}.`,
-  idempotency_in_flight: ({ sent }) => `Wait a few seconds and then ${repeat(sent)}.`,
+  venue_busy: (failed) => `Nothing was written. Wait ${pause(failed)} and then ${repeat(failed.sent)}.`,
+  idempotency_in_flight: (failed) => `Wait ${pause(failed)} and then ${repeat(failed.sent)}.`,
   transient: unconfirmed,
   unknown_outcome: unconfirmed,
   // Outside the contract: only a hosted demo sends it.
@@ -89,10 +115,12 @@ export const NEXT: Record<string, string | ((failed: Failed) => string)> = {
 const NO_ADVICE =
   "This version of the tools has no advice for this code. Do not send the call again with other values. Read the current state and tell the person the code.";
 
-function nextStep(err: ApiError): string {
+function advice(err: ApiError): string {
   const failed: Failed = { ...err.details, sent: err.details.sent ?? { write: false } };
+  const { keyless } = failed.sent;
+  if (keyless && !KEEPS_KEYLESS.has(err.code)) return keylessLead(err.code, failed) + READ_FIRST[keyless];
   const row = Object.hasOwn(NEXT, err.code) ? NEXT[err.code]! : err.retryable || err.status >= 500 ? unconfirmed : NO_ADVICE;
-  return `\nNext: ${typeof row === "string" ? row : row(failed)}`;
+  return typeof row === "string" ? row : row(failed);
 }
 
 function retrySuffix(retryable: boolean | undefined): string {
@@ -112,13 +140,14 @@ function waitSuffix(retryAfter: number | undefined): string {
 function message(err: unknown): string {
   if (err instanceof ApiError) {
     const { fields, retryAfter } = err.details;
-    return `API error ${err.status}: ${err.code}${retrySuffix(err.retryable)}${fieldsSuffix(fields)}${waitSuffix(retryAfter)}${nextStep(err)}`;
+    return `API error ${err.status}: ${err.code}${retrySuffix(err.retryable)}${fieldsSuffix(fields)}${waitSuffix(retryAfter)}\nNext: ${advice(err)}`;
   }
   if (err instanceof NoAnswer) {
     const code = err.sent.write ? "unknown_outcome" : "transient";
     const status = err.status === undefined ? "" : ` (HTTP ${err.status})`;
     const doubt = err.sent.write ? " The write may or may not have happened." : "";
-    return `No usable answer${status}: ${code} (retryable)${waitSuffix(err.retryAfter)}.${doubt}\nNext: ${unconfirmed(err)}`;
+    const next = err.sent.keyless ? READ_FIRST[err.sent.keyless] : unconfirmed(err);
+    return `No usable answer${status}: ${code} (retryable)${waitSuffix(err.retryAfter)}.${doubt}\nNext: ${next}`;
   }
   return err instanceof Error ? err.message : String(err);
 }

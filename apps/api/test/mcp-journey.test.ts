@@ -332,7 +332,7 @@ describe("the allocations the journey left", () => {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 const CHANGED_ELSEWHERE =
-  "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. Otherwise send the change with the new version only if it still makes sense.";
+  "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. If someone else changed what you were changing, ask the person before you send yours. Otherwise send the change with the new version.";
 
 describe("an agent moves a booking through MCP (C141)", () => {
   type Booking = Reservation & { zone: string; commentary: string };

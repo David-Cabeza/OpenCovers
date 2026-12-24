@@ -228,7 +228,7 @@ async function venueIds() {
 }
 
 const VENUES = [
-  "main", "party", "rules", "cap", "closed", "notice", "over", "declined", "wait", "walk", "events", "limited", "busy", "cut",
+  "main", "party", "rules", "cap", "closed", "notice", "declined", "wait", "walk", "soon", "seats", "big", "events", "limited", "busy", "cut",
 ].map((id) => `err-${id}`);
 
 beforeAll(async () => {
@@ -242,10 +242,13 @@ beforeAll(async () => {
   await venue("err-cap", { maxActivePerGuestPerDay: 1 });
   await venue("err-closed", { enabled: false });
   await venue("err-notice", { enabled: false });
-  await venue("err-over", { overbookingCeiling: 10 });
   await venue("err-declined");
   await venue("err-wait", {}, ["00:00", "24:00"]);
   await venue("err-walk", {}, ["00:00", "24:00"]);
+  await venue("err-soon", {}, ["00:00", "24:00"]);
+  await venue("err-seats");
+  await venue("err-big", { overbookingCeiling: 10 });
+  for (const id of ["err-seats", "err-big"]) await db.execute(sql`UPDATE tables SET seats = 4 WHERE venue_id = ${id} AND id = 't2'`);
   await venue("err-events");
   await venue("err-limited");
   await venue("err-busy");
@@ -423,37 +426,71 @@ describe("a refused call, and its Next followed (C143)", () => {
     expect(await bookedAt(venueId)).toBe(before);
   });
 
-  it("gives a walk-in another table of the floor", async () => {
+  it("seats a walk-in without naming a table after the one named is taken", async () => {
     const venueId = "err-walk";
     await ok(writer, "reservation.walk_in", { venueId, partySize: 2, tables: ["t1"] });
     const before = await state(venueId);
 
-    await refused(writer, "reservation.walk_in", { venueId, partySize: 2, tables: ["t1"] }, apiError(409, "slot_taken"), "For a guest who is here now, take a free table from venue.floor");
+    await refused(writer, "reservation.walk_in", { venueId, partySize: 2, tables: ["t1"] }, apiError(409, "slot_taken"), "send reservation.walk_in without tables");
     expect(await state(venueId)).toEqual(before);
-    await ok(writer, "reservation.walk_in", { venueId, partySize: 2, tables: await freeTables(venueId) });
+    expect((await ok<Booking>(writer, "reservation.walk_in", { venueId, partySize: 2 })).tables).toEqual(["t2"]);
     expect(await bookedAt(venueId)).toBe(2);
   });
 
-  it("gives a seated booking without tables one before seating it", async () => {
-    const venueId = "err-over";
-    const first = await ok<Booking>(writer, "reservation.create", booking(venueId, { guestContact: "a@example.com" }));
-    await ok(writer, "reservation.create", booking(venueId, { guestContact: "b@example.com" }));
-    const unseated = await ok<Booking>(writer, "reservation.create", booking(venueId));
-    expect(unseated.tables).toEqual([]);
-    await ok(writer, "reservation.cancel", { venueId, id: first.id });
+  it("stops a walk-in when the tables free now are booked shortly", async () => {
+    // 20:00 in Madrid, and both tables are booked at 21:00: the floor shows them free, and no visit fits.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-03-12T19:00:00Z"));
+    try {
+      const venueId = "err-soon";
+      for (const table of ["t1", "t2"]) {
+        await ok(writer, "reservation.create", booking(venueId, { date: "2027-03-12", time: "21:00", tables: [table], guestContact: `${table}@example.com` }));
+      }
+      const before = await state(venueId);
+      expect(await freeTables(venueId)).toEqual(["t1", "t2"]);
 
-    await refused(writer, "reservation.status", { venueId, id: unseated.id, status: "seated" }, apiError(409, "table_required"), "Take a free one from venue.floor, send it in tables with reservation.modify");
-    const [table] = await freeTables(venueId);
+      await refused(writer, "reservation.walk_in", { venueId, partySize: 2, tables: ["t1"] }, apiError(409, "slot_taken"), "send reservation.walk_in without tables");
+      await refused(writer, "reservation.walk_in", { venueId, partySize: 2 }, apiError(409, "no_suitable_table"), "tell the person the guest cannot be seated now");
+      expect(await state(venueId)).toEqual(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["a named table with too few seats", { tables: ["t1"] }],
+    ["a zone the venue does not have", { zone: "Azotea" }],
+  ])("finds the venue takes the party after %s", async (_, asked) => {
+    const venueId = "err-seats";
+    const date = addDays(TODAY, "tables" in asked ? 7 : 8);
+    const args = booking(venueId, { date, partySize: 4 });
+    await refused(writer, "reservation.create", { ...args, ...asked }, apiError(400, "party_size_too_large"), "It can be your tables or zone and not the venue.");
+    const { tables: floor } = await ok<{ tables: (Table & { seats: number })[] }>(writer, "venue.floor", { venueId, date });
+    const fits = floor.find((t) => !t.occupied && t.seats >= 4)!.id;
+    expect((await ok<Booking>(writer, "reservation.create", { ...args, tables: "tables" in asked ? [fits] : undefined })).tables).toEqual(["t2"]);
+  });
+
+  it("seats a booking without tables at ones that hold the whole party", async () => {
+    const venueId = "err-big";
+    const blockers = [];
+    for (const table of ["t1", "t2"]) {
+      blockers.push(await ok<Booking>(writer, "reservation.create", booking(venueId, { tables: [table], guestContact: `${table}@example.com` })));
+    }
+    const unseated = await ok<Booking>(writer, "reservation.create", booking(venueId, { partySize: 4 }));
+    for (const { id } of blockers) await ok(writer, "reservation.cancel", { venueId, id });
+
+    await refused(writer, "reservation.status", { venueId, id: unseated.id, status: "seated" }, apiError(409, "table_required"), "free tables whose seats add up to the party");
+    const { tables: floor } = await ok<{ tables: (Table & { seats: number })[] }>(writer, "venue.floor", { venueId });
+    const fits = floor.filter((t) => !t.occupied && t.seats >= 4).map((t) => t.id);
     const { version } = await ok<Booking>(writer, "reservation.get", { venueId, id: unseated.id });
-    await ok(writer, "reservation.modify", { venueId, id: unseated.id, tables: [table], version });
-    expect((await ok<Booking>(writer, "reservation.status", { venueId, id: unseated.id, status: "seated" })).status).toBe("seated");
-    expect(await bookedAt(venueId)).toBe(3);
+    await ok(writer, "reservation.modify", { venueId, id: unseated.id, tables: fits, version });
+    expect((await ok<Booking>(writer, "reservation.status", { venueId, id: unseated.id, status: "seated" })).tables).toEqual(["t2"]);
   });
 
   it("does not change a party size the venue does not take", async () => {
     const venueId = "err-party";
     for (const [partySize, code] of [[5, "party_size_too_large"], [1, "party_size_too_small"]] as const) {
-      await refused(writer, "reservation.create", booking(venueId, { partySize }), apiError(400, code), "Tell the person. reservation.availability with the same party size shows the times that do.");
+      await refused(writer, "reservation.create", booking(venueId, { partySize }), apiError(400, code), "reservation.availability with the same party size shows the times that do");
       expect(await freeSlot(venueId, DATE, partySize, "")).toBeUndefined();
     }
     expect(await bookedAt(venueId)).toBe(0);
@@ -495,7 +532,8 @@ describe("a refused call, and its Next followed (C143)", () => {
 
   it("asks for the notice address and sends it in the same setConfig", async () => {
     const venueId = "err-notice";
-    await refused(admin, "venue.setConfig", { venueId, enabled: true }, apiError(409, "notice_address_required"), "send it as noticeAddress in the same venue.setConfig call");
+    await refused(admin, "venue.setConfig", { venueId, enabled: true }, apiError(409, "notice_address_required"), "Ask the person for the notice address, to go as noticeAddress with the same change; do not make one up. Read venue.getConfig before you send it again.");
+    expect((await ok<{ enabled: boolean }>(admin, "venue.getConfig", { venueId })).enabled).toBe(false);
     const config = await ok<{ enabled: boolean }>(admin, "venue.setConfig", { venueId, enabled: true, noticeAddress: "Calle Inventada 1" });
     expect(config.enabled).toBe(true);
   });
@@ -657,27 +695,65 @@ describe("a lost call with no key (C143)", () => {
   it.each([
     ["before", { kind: "drop-before" } as Fault, false],
     ["after", { kind: "drop-after" } as Fault, true],
-  ])("setConfig cut %s the API: the Next reads the config, and sends only a change that is missing", async (_, met, done) => {
+  ])("setConfig cut %s the API: the Next reads the config, and sends only a change the person wants", async (_, met, done) => {
     const venueId = "err-notice";
     await db.update(venues).set({ slotIntervalMinutes: 30 }).where(eq(venues.id, venueId));
     inject(met);
-    await refused(admin, "venue.setConfig", { venueId, slotIntervalMinutes: 45 }, LOST, "read venue.getConfig and send the change again only if it is not there");
+    await refused(admin, "venue.setConfig", { venueId, slotIntervalMinutes: 45 }, LOST, "Read venue.getConfig before you send it again.");
     const { slotIntervalMinutes } = await ok<{ slotIntervalMinutes: number }>(admin, "venue.getConfig", { venueId });
     expect(slotIntervalMinutes).toBe(done ? 45 : 30);
-    if (slotIntervalMinutes !== 45) await ok(admin, "venue.setConfig", { venueId, slotIntervalMinutes: 45 });
+    // The person, told what it reads, still wants the change.
+    if (!done) await ok(admin, "venue.setConfig", { venueId, slotIntervalMinutes: 45 });
+  });
+
+  it("setConfig done and then changed by a person: the read shows it, so nothing is sent over it", async () => {
+    const venueId = "err-notice";
+    await db.update(venues).set({ enabled: false, noticeAddress: "Calle Inventada 1" }).where(eq(venues.id, venueId));
+    inject({ kind: "drop-after" });
+    await refused(admin, "venue.setConfig", { venueId, enabled: true }, LOST, "someone may have changed it since: tell the person what it reads now");
+    await db.update(venues).set({ enabled: false }).where(eq(venues.id, venueId));
+    expect((await ok<{ enabled: boolean }>(admin, "venue.getConfig", { venueId })).enabled).toBe(false);
+  });
+
+  /** The guest ids the bookings of a venue still show, read as the Next says. */
+  async function shownGuests(venueId: string) {
+    const { reservations: rows } = await ok<{ reservations: { guest: { guestId: string | null } }[] }>(writer, "reservation.search", {
+      venueId,
+      dateStart: DATE,
+      dateEnd: addDays(DATE, 1),
+    });
+    return rows.map((r) => r.guest.guestId);
+  }
+
+  it.each([
+    ["before", { kind: "drop-before" } as Fault, true],
+    ["after", { kind: "drop-after" } as Fault, false],
+  ])("erasure by guest id cut %s the API: the Next reads, and sends it again only if the id still shows", async (_, met, stillThere) => {
+    const venueId = await emptied();
+    await ok(writer, "reservation.create", booking(venueId));
+    const [guestId] = await shownGuests(venueId);
+    inject(met);
+    await refused(admin, "reservation.erasure", { venueId, guestId }, LOST, "Send the same call again only if you sent a guest record id and guest.guestId still shows it.");
+    expect((await shownGuests(venueId)).includes(guestId!)).toBe(stillThere);
+    if (stillThere) await ok(admin, "reservation.erasure", { venueId, guestId });
+    expect((await shownGuests(venueId)).includes(guestId!)).toBe(false);
   });
 
   it.each([
-    ["before", { kind: "drop-before" } as Fault, 1],
-    ["after", { kind: "drop-after" } as Fault, 0],
-  ])("erasure cut %s the API: the Next sends it again, and nothing is erased twice", async (_, met, erasedByRetry) => {
+    ["principal", { principal: "errors-writer" }],
+    ["contact", { guestId: CONTACT }],
+  ])("erasure by %s with its answer lost: the Next sends nothing again, so a later booking stays", async (_, who) => {
     const venueId = await emptied();
     await ok(writer, "reservation.create", booking(venueId));
-    const [{ guestId }] = await db.select({ guestId: reservations.guestId }).from(reservations).where(eq(reservations.venueId, venueId));
-    inject(met);
-    await refused(admin, "reservation.erasure", { venueId, guestId }, LOST, "reservation.erasure is safe to send again");
-    const retry = await ok<{ erasedReservations: number }>(admin, "reservation.erasure", { venueId, guestId });
-    expect(retry.erasedReservations).toBe(erasedByRetry);
+    inject({ kind: "drop-after" });
+    await refused(admin, "reservation.erasure", { venueId, ...who }, LOST, "Never with a principal or a contact: a second call also erases what was booked since.");
+    await ok(writer, "reservation.create", booking(venueId, { time: "21:00" }));
+    const names = async () =>
+      (await db.select({ name: reservations.guestName }).from(reservations).where(eq(reservations.venueId, venueId))).map((r) => r.name).sort();
+    expect(await names()).toEqual(["", NAME]);
+    // Why it says never: the same call again takes the new booking too.
+    await ok(admin, "reservation.erasure", { venueId, ...who });
+    expect(await names()).toEqual(["", ""]);
   });
 
   it.each([
