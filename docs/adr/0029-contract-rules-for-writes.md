@@ -23,10 +23,16 @@ The rule behind all four decisions: the engine never answers success to a write 
 - The code stays `invalid_request`. An authenticated route names the fields in `details.fields`. A public route refuses without `details`, so every public refusal looks alike.
 - A route with no fields accepts an empty body and refuses any field.
 - Strict on input, tolerant on output: a client ignores response fields it does not know.
-- A successful answer matches every field sent. Until a modify can move a booking, `date`, `time` and `zone` are accepted only when they equal what a read returns, and a different value is refused by name. The comparison runs under the reservation's row lock.
+- A successful answer matches every field sent, the read-only fields of the configuration apart (below). Until a modify can move a booking, `date`, `time` and `zone` are accepted only when they equal what a read returns, and a different value is refused by name. The comparison runs under the reservation's row lock.
 - The engine refuses at once, with no warning window. The project is before 1.0, and `GOVERNANCE.md` allows it with a changelog entry and a migration note.
 
-Not built: the same rule for `PUT /config` (a read-only field is accepted only when it equals the current value), `PUT /online-booking`, erasure, the public routes, the self-service link reissue, and unknown query parameters on authenticated reads.
+Built for `PUT /config` and erasure on 2026-12-24 (C94):
+
+- A field the configuration only reads is accepted with any value and ignored, not compared with the current value as this rule first said. The contract already promised so (C97, C112), and a client that sends back what it read would otherwise fail when the value had changed in between. A name the configuration does not read is refused, inside the read-only objects too.
+- An erasure names exactly one of `guestId` and `principal`. With neither it used to answer `200` with zeros, and with both it ignored the `principal`.
+- The owner decided to refuse from the first release, although a client that sends extra fields has to be fixed.
+
+Not built: the same rule for `PUT /online-booking`, the public routes, the self-service link reissue, and unknown query parameters on authenticated reads.
 
 ### (b) The same idempotency key with another body is an error. Not built
 
@@ -55,7 +61,7 @@ Not built: the same rule for `PUT /config` (a read-only field is accepted only w
 
 ### Amendment of 2026-12-24: MCP tool arguments
 
-The same rule holds one step before the HTTP API. An MCP tool refuses an argument it does not list, and calls nothing (C142). It covers reads as well as writes, because a filter dropped in silence answers a different question ([ADR-0039](0039-the-mcp-server-explains-a-time.md), point 2). Most tools had dropped such arguments and answered success, so a misspelled `guestID` in an erasure erased nothing. The refusal names what was not listed and what is, so that the agent can correct the call by itself. This says nothing about the HTTP body of erasure or of `PUT /config`, which rule (a) still leaves not built.
+The same rule holds one step before the HTTP API. An MCP tool refuses an argument it does not list, and calls nothing (C142). It covers reads as well as writes, because a filter dropped in silence answers a different question ([ADR-0039](0039-the-mcp-server-explains-a-time.md), point 2). Most tools had dropped such arguments and answered success, so a misspelled `guestID` in an erasure erased nothing. The refusal names what was not listed and what is, so that the agent can correct the call by itself. The HTTP body of erasure and of `PUT /config` follows rule (a).
 
 One name is an exception. A tool with no arguments, today `venue.list`, takes `random_string`, reads nothing from it and sends nothing of it. Public reports say that Cursor shows such a tool a required parameter of that name, which the model then fills, so a refusal would stop the first call a session makes and the agent could not remove the argument. We have not captured such a call from Cursor: the exception is a precaution. It hides nothing, because the tool reads no argument. Any other name is refused there, and `random_string` is refused by every tool that takes arguments.
 
