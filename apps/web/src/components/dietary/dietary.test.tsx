@@ -270,7 +270,7 @@ describe("writing it on a new booking", () => {
     await user.click(screen.getByRole("checkbox", { name: TICK }));
     await user.click(screen.getByRole("button", { name: "Create reservation" }));
 
-    expect(await screen.findByText("Could not create the reservation.")).toBeInTheDocument();
+    expect(await screen.findByText(/We do not know if the reservation was saved/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Eggs" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Other allergy or diet detail")).toHaveValue("no onion");
     expect(screen.getByRole("checkbox", { name: TICK })).toBeChecked();
