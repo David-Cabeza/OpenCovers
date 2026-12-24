@@ -95,6 +95,8 @@ services:
       # Required in practice: without them no magic link is delivered.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+    # The API finishes its requests, mail and webhooks within 20 seconds of a stop, then leaves (ADR-0057).
+    stop_grace_period: 30s
     # Hardening (docs/hardening.md): the image runs as uid 10001. Its only writable path is /tmp (tsx's cache).
     read_only: true
     tmpfs:
@@ -128,6 +130,9 @@ services:
     security_opt:
       - no-new-privileges:true
     command: ["sh", "-c", "while true; do pnpm demo:cleanup || true; sleep 86400; done"]
+    # `sh` as process 1 ignores SIGTERM. A deploy recreates this service with `web` and waits for it to stop before it
+    # starts the new Caddy, so those 10 seconds refused every connection (ADR-0057).
+    init: true
 
   web:
     build:
@@ -143,6 +148,31 @@ services:
       MCP_REMOTE: ${MCP_REMOTE:-off}
       # The demo hosts hold fake data: Caddy sends X-Robots-Tag and answers /robots.txt with Disallow: / on both.
       NOINDEX: "on"
+      # While the API restarts, Caddy holds a request it cannot connect and sends it once the API listens. A GET, and a
+      # keyed write on a route that answers a repeat without writing again, is also sent again when its connection is
+      # cut. The body is kept for that. Any other write is sent once: the paths are the "resent" list of
+      # scripts/write-routes.json. No connection is reused (ADR-0057).
+      API_UPSTREAM: |-
+        api:3000 {
+          lb_try_duration 30s
+          lb_retry_match {
+            method GET
+          }
+          lb_retry_match {
+            method POST
+            header_regexp Idempotency-Key .+
+            path_regexp ^/v1/(venues/[^/]+/(reservations(/walk-in|/[^/]+/(modify|cancel|status|late/acknowledge))?|waitlist(/[^/]+/(seat|cancel))?|guests/[^/]+/merge|floor-items)|public/(self-service/(modify|cancel)|waitlist-entry/leave|[^/]+/(reservations|waitlist)))$$
+          }
+          lb_retry_match {
+            method PUT DELETE
+            header_regexp Idempotency-Key .+
+            path_regexp ^/v1/venues/[^/]+/online-booking/logo$$
+          }
+          request_buffers 1MiB
+          transport http {
+            keepalive off
+          }
+        }
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
       interval: 10s

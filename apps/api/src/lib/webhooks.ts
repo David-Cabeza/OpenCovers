@@ -98,6 +98,8 @@ export type DeliveryDeps = TargetPolicy & {
   batchBudgetMs?: number;
   resolveTimeoutMs?: number;
   lanes?: LanePool;
+  /** Aborted when the process is stopping: each lane finishes the delivery it has started and takes no other. */
+  stopping?: AbortSignal;
 };
 
 type Claim = { endpoint: EndpointState; leaseUntil: Date };
@@ -239,7 +241,7 @@ export async function runWebhookDeliveries(db: Db, deps: DeliveryDeps): Promise<
   };
   const lane = async () => {
     try {
-      while (await visit());
+      while (!deps.stopping?.aborted && (await visit()));
     } finally {
       if (pool) pool.active -= 1;
     }
@@ -314,7 +316,7 @@ async function deliverEndpoint(db: Db, deps: DeliveryDeps, claim: Claim): Promis
     } else {
       const stopAt = deps.now().getTime() + (deps.batchBudgetMs ?? BATCH_BUDGET_MS);
       for (const event of pending) {
-        if (progressed && deps.now().getTime() >= stopAt) break;
+        if (progressed && (deps.stopping?.aborted || deps.now().getTime() >= stopAt)) break;
         outcome = await deliverEvent(endpoint, event, checked.target, deps);
         if (outcome.kind === "failed") break;
         cursor = event.id;

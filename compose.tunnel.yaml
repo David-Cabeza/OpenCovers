@@ -43,8 +43,27 @@ services:
       WIDGET_ADDRESS: http://${WIDGET_ADDRESS:?Set WIDGET_ADDRESS in .env.tunnel to the widget host name, such as book.example.com}
       # The visitor's address per request, for the API's rate limits. Caddy pastes these tokens after each
       # `reverse_proxy` to the API in apps/web/Caddyfile, so each one sends X-Forwarded-For as Caddy decided it.
+      # All but the last line are compose.prod.yaml's options, which this value replaces (ADR-0057).
       API_UPSTREAM: |-
         api:3000 {
+          lb_try_duration 30s
+          lb_retry_match {
+            method GET
+          }
+          lb_retry_match {
+            method POST
+            header_regexp Idempotency-Key .+
+            path_regexp ^/v1/(venues/[^/]+/(reservations(/walk-in|/[^/]+/(modify|cancel|status|late/acknowledge))?|waitlist(/[^/]+/(seat|cancel))?|guests/[^/]+/merge|floor-items)|public/(self-service/(modify|cancel)|waitlist-entry/leave|[^/]+/(reservations|waitlist)))$$
+          }
+          lb_retry_match {
+            method PUT DELETE
+            header_regexp Idempotency-Key .+
+            path_regexp ^/v1/venues/[^/]+/online-booking/logo$$
+          }
+          request_buffers 1MiB
+          transport http {
+            keepalive off
+          }
           header_up X-Forwarded-For {client_ip}
         }
       TUNNEL_HOP: *tunnel_hop

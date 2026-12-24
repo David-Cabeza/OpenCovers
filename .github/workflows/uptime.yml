@@ -39,7 +39,7 @@ jobs:
             echo "::error::$url is down or did not answer $want"
             return 1
           }
-          probe "$DEMO_URL/health" '"ok":true' || fail=1
+          probe "$DEMO_URL/health/ready" '"ok":true' || fail=1
           probe "$DEMO_URL/health/retention" '"ok":true' || fail=1
           probe "$DEMO_URL/api/demo/status" '"enabled":true' || fail=1
           probe "$SITE_URL/" - || fail=1

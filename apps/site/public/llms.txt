@@ -20,7 +20,7 @@ Status by area, checked against the repository on 23 December 2026:
 - Reports. Works today: A pacing view. Not built: Covers, no-shows, source and exports.
 - Several venues. Works today: Venues isolated from each other. A team with invitations, roles and an audit log. Not built: A group dashboard.
 - Privacy. Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file. Not built: A trust center.
-- Operations. Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist. Not built: A restore rehearsed every week, alerts, a rollback.
+- Operations. Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist. Not built: A restore rehearsed every week, alerts, a rollback.
 - Community. Works today: Contributing guide, governance, security policy. Not built: No outside contribution credited yet.
 - Venues in service. Works today: None. Not built: The first one.
 <!-- status:end -->

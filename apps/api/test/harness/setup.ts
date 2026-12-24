@@ -15,6 +15,7 @@ import { startServer, type Server } from "./server";
 const clockFile = join(tmpdir(), `opencovers-clock-${randomUUID()}`);
 process.env.OPENCOVERS_TEST_CLOCK_FILE = clockFile;
 process.env.OPENCOVERS_TEST_ADMIN_KEY = `harness-admin-${randomUUID()}`;
+delete process.env.OPENCOVERS_TEST_URL;
 delete process.env.OPENCOVERS_TEST_EMAIL;
 delete process.env.OPENCOVERS_TEST_PASSWORD;
 

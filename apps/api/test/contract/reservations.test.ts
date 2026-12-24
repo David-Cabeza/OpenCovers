@@ -245,6 +245,15 @@ describe("walk-in", () => {
 });
 
 describe("booking rules", () => {
+  it("leaves the idempotency key free when a first attempt is refused", async () => {
+    const venue = await seedVenue();
+    const attempt = () => venue.post("/reservations", input, { idempotencyKey: "k-refused" });
+    await venue.configure({ blockedDates: [input.date] });
+    refused(await attempt(), 400, "date_blocked");
+    await venue.configure({ blockedDates: [] });
+    expect((await attempt()).status).toBe(200);
+  });
+
   it("rejects a time off the slot grid", async () => {
     const venue = await seedVenue();
     refused(await create(venue, { time: "19:10" }), 400, "outside_hours");

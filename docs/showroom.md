@@ -129,7 +129,9 @@ Nothing redeploys this stack. Do not update it in the 24 hours before a visit. C
    git fetch origin
    git checkout --detach COMMIT
    git diff HEAD@{1} HEAD -- compose.tunnel.yaml compose.tunnel.Caddyfile compose.prod.yaml .env.prod.example docs/deploy.md docs/showroom.md
-   $dc up -d --build --wait
+   $dc build
+   $dc up -d --no-build --wait api   # first, so Caddy is not stopped while it holds requests (ADR-0057)
+   $dc up -d --no-build --wait
    $dc ps
    ```
 
@@ -142,7 +144,7 @@ Nothing redeploys this stack. Do not update it in the 24 hours before a visit. C
    scripts/showroom-reset.sh
    ```
 
-**To go back**, check out the commit you noted, run `$dc up -d --build --wait`, and restore the copy from before the update. Then make it the starting point again:
+**To go back**, check out the commit you noted, run `$dc build`, `$dc up -d --no-build --wait api` and `$dc up -d --no-build --wait`, and restore the copy from before the update. Then make it the starting point again:
 
 ```sh
 SHOWROOM_BACKUP="$HOME/.local/share/opencovers-showroom/before-update.dump" scripts/showroom-reset.sh reset --no-seed

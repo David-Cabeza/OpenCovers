@@ -103,14 +103,4 @@ describe("a create replay ignores the rules and the clock of now", () => {
     expect(await createReservation(db, venueId, input(), "k-1")).toEqual({ ...first, replayed: true });
     expect(await createReservation(db, venueId, input(), "k-2")).toMatchObject({ ok: false, code: "lead_time_violation" });
   });
-
-  it("leaves the key free when a first attempt is refused", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    const venueId = await seedVenue();
-    await db.update(venues).set({ blockedDates: [{ from: DATE, to: DATE }] }).where(eq(venues.id, venueId));
-    expect(await createReservation(db, venueId, input(), "k-1")).toEqual({ ok: false, code: "date_blocked" });
-    await db.update(venues).set({ blockedDates: [] }).where(eq(venues.id, venueId));
-    expect((await createReservation(db, venueId, input(), "k-1")).ok).toBe(true);
-  });
 });
