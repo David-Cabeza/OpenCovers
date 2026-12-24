@@ -200,7 +200,8 @@ describe("one test run at a time", { timeout: 300_000 }, () => {
     "`pnpm test` itself": (all, top) => all.find((p) => p.pid === top),
     "the runner": (all) => all.find((p) => /test-turn\.mjs (?!--hold)/.test(p.command) && p.command.includes("pnpm -r")),
     "the holder of the turn": (all) => all.find((p) => p.command.includes("test-turn.mjs --hold pnpm")),
-    "the inner `pnpm -r`": (all) => all.find((p) => /pnpm(\.c?js)? -r /.test(p.command) && !p.command.includes("test-turn")),
+    // By parentage: what `pnpm` looks like in a process list depends on how it was installed.
+    "the inner `pnpm -r`": (all) => all.find((p) => p.ppid === all.find((h) => h.command.includes("test-turn.mjs --hold pnpm"))?.pid),
   };
   for (const [what, pick] of Object.entries(targets)) {
     it(`frees the turn, with nothing left running, after kill -9 of ${what}`, async (t) => {
