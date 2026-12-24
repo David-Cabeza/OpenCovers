@@ -14,6 +14,7 @@ import {
 import * as schema from "../db/schema";
 import type { CountryCode } from "libphonenumber-js";
 import type { DateRange } from "./booking-policy";
+import type { FieldProblem } from "./body";
 import { consentColumns } from "./consent";
 import { dietaryEnabled, dietaryValuesHidden } from "./dietary";
 import { appendEvents, type NewEvent } from "./events";
@@ -52,10 +53,10 @@ export type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** The `info.version` of docs/contract/openapi.yaml. */
-export const CONTRACT_VERSION = "0.15.0";
+export const CONTRACT_VERSION = "0.16.0";
 
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
-const SUPPORT = {
+export const SUPPORT = {
   contractVersion: CONTRACT_VERSION,
   capabilities: {
     /** `enabled: false` refuses new bookings from keys and guests (C108). */
@@ -132,7 +133,12 @@ export type ConfigWarning =
 
 export type ConfigResult =
   | { ok: true; config: VenueConfig; warnings: ConfigWarning[] }
-  | { ok: false; code: "notice_address_required" | "venue_not_found" | "venue_busy" | "invalid_request" | "forbidden" };
+  | {
+      ok: false;
+      code: "notice_address_required" | "venue_not_found" | "venue_busy" | "invalid_request" | "forbidden";
+      /** With `invalid_request`: the value the stored one made wrong. */
+      fields?: FieldProblem[];
+    };
 
 export type ConfirmResult =
   | { ok: true; config: VenueConfig }
@@ -254,7 +260,7 @@ export async function setConfig(
     let retentionChange: MembershipAuditEntry | null = null;
     if (retentionDays !== venue.retentionDays) {
       if (retentionDays < MIN_RETENTION_DAYS || retentionDays > MAX_RETENTION_DAYS) {
-        return { ok: false, code: "invalid_request" };
+        return { ok: false, code: "invalid_request", fields: [{ path: "retentionDays", problem: "invalid" }] };
       }
       if (staffUserId === null) return { ok: false, code: "forbidden" };
       retentionChange = {
@@ -268,7 +274,7 @@ export async function setConfig(
     const blockingYears = input.blockingYears ?? venue.blockingYears;
     if (blockingYears !== venue.blockingYears) {
       if (blockingYears < MIN_BLOCKING_YEARS || blockingYears > MAX_BLOCKING_YEARS) {
-        return { ok: false, code: "invalid_request" };
+        return { ok: false, code: "invalid_request", fields: [{ path: "blockingYears", problem: "invalid" }] };
       }
       if (staffUserId === null) return { ok: false, code: "forbidden" };
     }

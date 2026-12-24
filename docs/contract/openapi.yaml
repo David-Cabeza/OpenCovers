@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.15.0
+  version: 0.16.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -1146,6 +1146,18 @@ paths:
       operationId: venue.setConfig
       summary: Update the venue configuration
       description: |
+        The body holds only fields of `VenueConfig`, in `turnTimes` and
+        `blockedDates` rows too. A field it does not list, a wrong type,
+        `null` where the schema does not allow it or a value out of range
+        fails with `invalid_request`, names the field in `details.fields` and
+        saves none of the fields (C94). A field marked `readOnly` is accepted
+        with any value and changes nothing, so a client may send back what it
+        read, `warnings` included. Inside `capabilities`, `emailDefault` and
+        `warnings` only the names listed there are accepted. It takes no query
+        parameter: one in the address fails the same way, is named in
+        `details.fields` and saves nothing. A contract older than `0.16.0`
+        dropped a field or a parameter it did not know and answered `200`.
+
         Enabling the venue without a notice address fails with
         `notice_address_required`. Clearing the notice address while the
         venue is enabled fails the same way. A venue already enabled without
@@ -2231,6 +2243,14 @@ paths:
       operationId: reservation.erasure
       summary: Erase personal data by guest id or by principal
       description: |
+        The body names exactly one target, `guestId` or `principal`, as a
+        string that is not blank. A body with neither, with both, or with any
+        other field fails with `invalid_request`, names the fields in
+        `details.fields` and erases nothing (C94). It takes no query
+        parameter: `?dryRun=true` or any other fails the same way and erases
+        nothing. There is no dry run. A contract older than `0.16.0` answered
+        `200` to all of them.
+
         Admin only. Any other role fails with `forbidden`, and nothing is
         erased. No route brings erased data back, so a leaked `write` key
         cannot take guest data out of use. Retention runs inside the engine
@@ -2318,15 +2338,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              minProperties: 1
-              properties:
-                guestId:
-                  type: string
-                  description: The guest record id. A contact is accepted as a deprecated fallback.
-                principal:
-                  type: string
+            schema: { $ref: "#/components/schemas/ErasureRequest" }
       responses:
         "200":
           description: The erasure counts
@@ -6027,6 +6039,34 @@ components:
         noticeAddress:
           type: string
           description: Required to enable the venue and cannot be cleared while enabled.
+        resendApiKey:
+          type: string
+          writeOnly: true
+          description: The venue's own Resend API key. An empty string removes it. No read returns it.
+        resendConfigured:
+          type: boolean
+          readOnly: true
+          description: Whether the venue has stored a `resendApiKey`. A `PUT` ignores it.
+        fromEmail:
+          type: string
+          description: The sender address of the venue's mail. An empty string clears it.
+        leadTimeMinutes:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: How long before its time a booking made ahead has to be made.
+        lastSeatingOffsetMinutes:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: How long before a service closes its last booking may start.
+        warnings:
+          type: array
+          readOnly: true
+          description: |
+            Only in the answer of a `PUT` (see `ConfigWarning`). A `PUT`
+            ignores it.
+          items: { $ref: "#/components/schemas/ConfigWarning" }
         contractVersion:
           type: string
           readOnly: true
@@ -6792,6 +6832,20 @@ components:
           description: The number of rows in each array section, by its key.
           additionalProperties: { type: integer, minimum: 0 }
         complete: { type: boolean, enum: [true] }
+
+    ErasureRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        guestId:
+          type: string
+          pattern: '\S'
+          description: The guest record id. A contact is accepted as a deprecated fallback.
+        principal:
+          type: string
+          pattern: '\S'
 
     ErasureResult:
       type: object
