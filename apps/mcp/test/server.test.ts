@@ -59,6 +59,31 @@ const KEYED_WRITES: [string, Record<string, unknown>][] = [
   ["waitlist.cancel", { venueId: "v", id: "w" }],
 ];
 
+// One accepted call of every tool. A tool added without a row here fails "covers every tool the server lists".
+const GOOD_CALLS: Record<string, Record<string, unknown>> = {
+  "venue.list": {},
+  "venue.floor": { venueId: "v" },
+  "reservation.availability": { venueId: "v", date: "2026-11-12", partySize: 2 },
+  "reservation.availability_explain": { venueId: "v", date: "2026-11-12", time: "17:00", partySize: 2 },
+  "reservation.agenda": { venueId: "v" },
+  "reservation.list": { venueId: "v" },
+  "reservation.search": { venueId: "v" },
+  "reservation.get": { venueId: "v", id: "r" },
+  "reservation.create": { venueId: "v", date: "2026-11-12", time: "21:00", partySize: 2 },
+  "reservation.walk_in": { venueId: "v", partySize: 2 },
+  "reservation.modify": { venueId: "v", id: "r", partySize: 3, version: 1 },
+  "reservation.cancel": { venueId: "v", id: "r" },
+  "reservation.status": { venueId: "v", id: "r", status: "seated" },
+  "reservation.events": { venueId: "v" },
+  "reservation.erasure": { venueId: "v", guestId: "g" },
+  "venue.getConfig": { venueId: "v" },
+  "venue.setConfig": { venueId: "v", slotIntervalMinutes: 30 },
+  "waitlist.list": { venueId: "v" },
+  "waitlist.add": { venueId: "v", partySize: 2 },
+  "waitlist.seat": { venueId: "v", id: "w" },
+  "waitlist.cancel": { venueId: "v", id: "w" },
+};
+
 const pkgDir = path.resolve(import.meta.dirname, "..");
 
 let client: Client;
@@ -725,28 +750,9 @@ describe("notificationsChoice in venue.setConfig (ADR-0041, C115)", () => {
 describe("venueId and id stay one path segment", () => {
   const ESCAPES = ["x/../../keys", "../online-booking", "r1/self-service-link#", "x?y", "x#y", "..%2F..%2Fkeys", "..", ".", "x\\..\\keys", "x y", ""];
   // Every tool that puts venueId, or venueId and id, in the API path, with the other arguments it needs.
-  const PATH_TOOLS: [string, Record<string, unknown>, boolean][] = [
-    ["venue.floor", { venueId: "v" }, false],
-    ["reservation.availability", { venueId: "v", date: "2026-11-12", partySize: 2 }, false],
-    ["reservation.availability_explain", { venueId: "v", date: "2026-11-12", time: "17:00", partySize: 2 }, false],
-    ["reservation.agenda", { venueId: "v" }, false],
-    ["reservation.list", { venueId: "v" }, false],
-    ["reservation.search", { venueId: "v", query: "ana" }, false],
-    ["reservation.get", { venueId: "v", id: "r" }, true],
-    ["reservation.create", { venueId: "v", date: "2026-11-12", time: "21:00", partySize: 2 }, false],
-    ["reservation.walk_in", { venueId: "v", partySize: 2 }, false],
-    ["reservation.modify", { venueId: "v", id: "r", partySize: 3, version: 1 }, true],
-    ["reservation.cancel", { venueId: "v", id: "r" }, true],
-    ["reservation.status", { venueId: "v", id: "r", status: "seated" }, true],
-    ["reservation.events", { venueId: "v" }, false],
-    ["reservation.erasure", { venueId: "v", guestContact: "ana@example.com" }, false],
-    ["venue.getConfig", { venueId: "v" }, false],
-    ["venue.setConfig", { venueId: "v", slotIntervalMinutes: 30 }, false],
-    ["waitlist.list", { venueId: "v" }, false],
-    ["waitlist.add", { venueId: "v", partySize: 2 }, false],
-    ["waitlist.seat", { venueId: "v", id: "w" }, true],
-    ["waitlist.cancel", { venueId: "v", id: "w" }, true],
-  ];
+  const PATH_TOOLS = Object.entries(GOOD_CALLS)
+    .filter(([, args]) => "venueId" in args)
+    .map(([name, args]) => [name, args, "id" in args] as const);
 
   it("encodes every interpolated value as one segment", () => {
     expect(apiPath`/v1/venues/${"v"}/reservations/${"x/../../keys"}`).toBe("/v1/venues/v/reservations/x%2F..%2F..%2Fkeys");
@@ -791,5 +797,147 @@ describe("venueId and id stay one path segment", () => {
       expect(res.isError, id).toBeFalsy();
       expect(sent.map((r) => r.path), id).toEqual([`/v1/venues/${id}/reservations/${id}`]);
     }
+  });
+});
+
+type Schema = { properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[] };
+
+/** Every object a tool's schema declares below its arguments, with a way to put a value in that place. */
+function nestedObjects(schema: Schema, path: string[] = [], wrap = (value: unknown) => value): { path: string; names: string[]; wrap: (value: unknown) => unknown }[] {
+  const here = path.length > 0 && schema.properties ? [{ path: path.join("."), names: Object.keys(schema.properties), wrap }] : [];
+  return [
+    ...here,
+    ...Object.entries(schema.properties ?? {}).flatMap(([name, child]) => nestedObjects(child, [...path, name], (v) => wrap({ [name]: v }))),
+    ...(schema.items ? nestedObjects(schema.items, [...path, "0"], (v) => wrap([v])) : []),
+    ...(schema.anyOf ?? []).flatMap((child) => nestedObjects(child, path, wrap)),
+  ];
+}
+
+describe("an argument a tool does not list (C142)", () => {
+  const listed = async () => (await client.listTools()).tools.map((t) => ({ name: t.name, schema: t.inputSchema as Schema }));
+  const textOf = (res: unknown) => (res as { content: { text: string }[] }).content[0]!.text;
+
+  /** The call is refused before the API, and the error names what was not listed and what is. */
+  async function refused(name: string, args: Record<string, unknown>, unknown: string[], allowed: string[]) {
+    const before = sent.length;
+    const res = await client.callTool({ name, arguments: args });
+    const label = `${name} ${JSON.stringify(args)}`;
+    expect(res.isError, label).toBe(true);
+    expect(sent.length, label).toBe(before);
+    for (const key of unknown) expect(textOf(res), label).toContain(JSON.stringify(key));
+    expect(textOf(res), label).toContain(`(allowed: ${allowed.join(", ") || "none"})`);
+    return textOf(res);
+  }
+
+  it("covers every tool the server lists", async () => {
+    expect((await listed()).map((t) => t.name).sort()).toEqual(Object.keys(GOOD_CALLS).sort());
+  });
+
+  it("still takes each tool's call without it, and makes one API call", async () => {
+    for (const { name } of await listed()) {
+      const before = sent.length;
+      const res = await client.callTool({ name, arguments: GOOD_CALLS[name] });
+      expect(res.isError, `${name}: ${textOf(res)}`).toBeFalsy();
+      expect(sent.length, name).toBe(before + 1);
+    }
+    expect((await client.callTool({ name: "venue.list" })).isError).toBeFalsy();
+  });
+
+  it("refuses zzz next to the good arguments, on every tool", async () => {
+    for (const { name, schema } of await listed()) {
+      await refused(name, { ...GOOD_CALLS[name], zzz: 1 }, ["zzz"], Object.keys(schema.properties ?? {}));
+    }
+  });
+
+  it("refuses a name one letter or one capital away from a listed one, on every tool", async () => {
+    for (const { name, schema } of await listed()) {
+      const names = Object.keys(schema.properties ?? {});
+      for (const real of names) {
+        const capital = real[0]!.toUpperCase() + real.slice(1);
+        for (const near of [capital, real.toLowerCase(), `${real.slice(0, -1)}q`, `${real}s`]) {
+          if (names.includes(near)) continue;
+          const { [real]: value = "x", ...rest } = GOOD_CALLS[name]!;
+          await refused(name, { ...rest, [near]: value }, [near], names);
+        }
+      }
+    }
+  });
+
+  it("takes random_string, and sends nothing of it, only on a tool with no arguments", async () => {
+    const tools = await listed();
+    const bare = tools.filter((t) => Object.keys(t.schema.properties ?? {}).length === 0).map((t) => t.name);
+    expect(bare).toContain("venue.list");
+    for (const { name, schema } of tools) {
+      const names = Object.keys(schema.properties ?? {});
+      if (!bare.includes(name)) {
+        await refused(name, { ...GOOD_CALLS[name], random_string: "x" }, ["random_string"], names);
+        continue;
+      }
+      sent.length = 0;
+      const res = await client.callTool({ name, arguments: { random_string: "x" } });
+      expect(res.isError, `${name}: ${textOf(res)}`).toBeFalsy();
+      expect(sent.map((r) => r.path), name).toEqual(["/v1/venues"]);
+      expect(bodies.at(-1), name).toEqual({});
+      for (const other of ["Random_string", "random_strings", "zzz"]) {
+        await refused(name, { random_string: "x", [other]: "x" }, [other], []);
+      }
+    }
+    await refused("reservation.create", { ...GOOD_CALLS["reservation.create"], guest: { random_string: "x" } }, ["random_string"], ["name", "contact", "consent"]);
+  });
+
+  it("repeats no value it was sent, only names", async () => {
+    const SECRET = "secret-value@example.com";
+    const NUMBER = 8675309;
+    const values = [SECRET, NUMBER, { [SECRET]: SECRET }, [SECRET]];
+    const silent = async (name: string, args: Record<string, unknown>) => {
+      const res = await client.callTool({ name, arguments: args });
+      const label = `${name} ${JSON.stringify(args)}`;
+      expect(res.isError, label).toBe(true);
+      expect(textOf(res), label).not.toContain(SECRET);
+      expect(textOf(res), label).not.toContain(String(NUMBER));
+    };
+    for (const { name, schema } of await listed()) {
+      for (const value of values) await silent(name, { ...GOOD_CALLS[name], zzz: value });
+      for (const nested of nestedObjects(schema)) {
+        await silent(name, { ...GOOD_CALLS[name], ...(nested.wrap({ zzz: SECRET }) as object) });
+      }
+    }
+    await silent("venue.setConfig", { venueId: "v", blockedDates: [{ from: SECRET, To: NUMBER }] });
+  });
+
+  it("names every unknown argument when there are several", async () => {
+    for (const { name, schema } of await listed()) {
+      await refused(name, { ...GOOD_CALLS[name], zzz: 1, guestID: "g", extra: null }, ["zzz", "guestID", "extra"], Object.keys(schema.properties ?? {}));
+    }
+  });
+
+  it("refuses it inside every nested object, and says where", async () => {
+    const found: string[] = [];
+    for (const { name, schema } of await listed()) {
+      for (const nested of nestedObjects(schema)) {
+        found.push(`${name} ${nested.path}`);
+        const args = { ...GOOD_CALLS[name], ...(nested.wrap({ zzz: 1 }) as object) };
+        const text = await refused(name, args, ["zzz"], nested.names);
+        expect(text, `${name} ${nested.path}`).toContain(` at ${nested.path.replace(/\.0\b/g, "[0]")}`);
+      }
+    }
+    expect(found).toEqual(
+      expect.arrayContaining([
+        "reservation.create guest",
+        "reservation.walk_in guest",
+        "reservation.modify guest",
+        "waitlist.add guest",
+        "venue.setConfig blockedDates.0",
+      ]),
+    );
+  });
+
+  it("names a mistyped key of a blocked range, and still takes dates and ranges", async () => {
+    const day = "2026-12-25";
+    await refused("venue.setConfig", { venueId: "v", blockedDates: [day, { from: day, To: day }] }, ["To"], ["from", "to"]);
+    await refused("venue.setConfig", { venueId: "v", blockedDates: [{ from: day, to: day, zzz: 1 }] }, ["zzz"], ["from", "to"]);
+    const res = await client.callTool({ name: "venue.setConfig", arguments: { venueId: "v", blockedDates: [day, { from: day, to: day }] } });
+    expect(res.isError).toBeFalsy();
+    expect(bodies.at(-1)).toEqual({ blockedDates: [day, { from: day, to: day }] });
   });
 });

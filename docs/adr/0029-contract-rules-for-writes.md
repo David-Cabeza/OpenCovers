@@ -53,6 +53,12 @@ Not built: the same rule for `PUT /config` (a read-only field is accepted only w
 - Each value says what the instance supports and the venue has turned on. What a role may do stays `forbidden`.
 - A capability exists only where a client must know before it asks, or where the failure would be silent.
 
+### Amendment of 2026-12-24: MCP tool arguments
+
+The same rule holds one step before the HTTP API. An MCP tool refuses an argument it does not list, and calls nothing (C142). It covers reads as well as writes, because a filter dropped in silence answers a different question ([ADR-0039](0039-the-mcp-server-explains-a-time.md), point 2). Most tools had dropped such arguments and answered success, so a misspelled `guestID` in an erasure erased nothing. The refusal names what was not listed and what is, so that the agent can correct the call by itself. This says nothing about the HTTP body of erasure or of `PUT /config`, which rule (a) still leaves not built.
+
+One name is an exception. A tool with no arguments, today `venue.list`, takes `random_string`, reads nothing from it and sends nothing of it. Public reports say that Cursor shows such a tool a required parameter of that name, which the model then fills, so a refusal would stop the first call a session makes and the agent could not remove the argument. We have not captured such a call from Cursor: the exception is a precaution. It hides nothing, because the tool reads no argument. Any other name is refused there, and `random_string` is refused by every tool that takes arguments.
+
 ## Consequences
 
 - A client that sent extra fields now gets `400` and has to stop sending them. `CHANGELOG.md` lists each case.
