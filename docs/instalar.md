@@ -1,5 +1,31 @@
 # Instalar tu instancia estable, paso a paso
 
+## La vía corta: una sola orden
+
+Instala un servidor nuevo y, más adelante, lo actualiza, sin los pasos 9, 10 y 13 a 16. Pone la última versión de `main` que pasó sus pruebas. Antes hacen falta el servidor (Ubuntu 24.04, 4 GB o más) con tu llave SSH y los dos registros A (paso 3).
+
+En tu ordenador, con Ubuntu:
+
+```sh
+wget -qO instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/scripts/instalar.sh && bash instalar.sh TU-SERVIDOR
+```
+
+En un Mac:
+
+```sh
+curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/scripts/instalar.sh && bash instalar.sh TU-SERVIDOR
+```
+
+**Ten a mano:** la frase de tu llave SSH; las mitades **públicas** de la clave de copias (`age1...`, paso 5) y de la de bloqueo (`MCow...`, paso 6); la clave de Resend y el remitente, si quieres correo (paso 7); y una contraseña de 12 letras o más para `operador`, que te volverá a pedir al actualizar. Las claves no se ven al pegarlas.
+
+**Si se para:** lee «Qué ha pasado» y «Qué hacer», arréglalo y lanza la misma orden. Para ensayar sin tocar el servidor: `bash instalar.sh ensayo`.
+
+**Al acabar:** crea tu cuenta enseguida (paso 17) y sigue con la copia fuera del servidor y la vigilancia (partes 4 a 6, y los pasos 8 y 11).
+
+---
+
+El resto de la guía es el camino paso a paso.
+
 > **Antes de empezar: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.1**. La v0.3.1 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
 
 Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
@@ -607,7 +633,7 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod logs --tail 30 api
 
 **Si te llega un aviso de las copias** (Healthchecks.io): `sudo journalctl -u opencovers-backup -n 20 --no-pager`. Un fallo suelto hacia las 06:00 puede ser una actualización de Docker y arreglarse solo a la hora siguiente.
 
-**Actualizar a una versión nueva.** Hace antes una copia, y se para si no puede.
+**Actualizar a una versión nueva.** Con [la orden de arriba](#la-vía-corta-una-sola-orden). O a mano, a una etiqueta: hace antes una copia, y se para si no puede.
 
 ```sh
 cd /srv/opencovers

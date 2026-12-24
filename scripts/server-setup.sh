@@ -8,6 +8,9 @@
 #   -z ZONE   time zone of the venue, which the reboot time is read in. Default Europe/Madrid
 #   -r HH:MM  when to reboot after an update that needs it. Default 05:00
 #
+# With its standard input piped, the first line is USER's password, so scripts/instalar.sh can set it without a
+# terminal and without putting it in an argument.
+#
 # A setup run keeps the three in /etc/opencovers/server-setup.conf, so later runs and --check need no flag.
 #
 # Root login over SSH is turned off only when this runs through sudo from USER's own session, which is the proof that
@@ -98,6 +101,12 @@ check() {
 
 if [ "$check_only" = 1 ]; then check; exit; fi
 
+password=""
+if [ ! -t 0 ]; then
+  IFS= read -r password || true
+  exec < /dev/null
+fi
+
 # shellcheck source=/dev/null
 . /etc/os-release
 [ "${ID:-} ${VERSION_ID:-}" = "ubuntu 24.04" ] || fail "este script es para Ubuntu 24.04"
@@ -141,7 +150,9 @@ if [ ! -s "$home/.ssh/authorized_keys" ]; then
   install -d -m 700 -o "$user" -g "$user" "$home/.ssh"
   install -m 600 -o "$user" -g "$user" "$caller_keys" "$home/.ssh/authorized_keys"
 fi
-if [ "$(passwd -S "$user" | awk '{ print $2 }')" != P ]; then
+if [ -n "$password" ]; then
+  printf '%s:%s\n' "$user" "$password" | chpasswd || fail "la contraseña no se guardó. Ejecuta el script otra vez"
+elif [ "$(passwd -S "$user" | awk '{ print $2 }')" != P ]; then
   echo "Elige la contraseña de $user (la pide sudo). Genérala en tu gestor de contraseñas. Al escribirla no se ve."
   passwd "$user" || fail "la contraseña no se guardó. Ejecuta el script otra vez"
 fi
