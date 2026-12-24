@@ -46,6 +46,7 @@ import {
   toMinutes,
   toTime,
   toTimestamp,
+  rememberingOffsets,
 } from "./time";
 import { turnMinutes } from "./turn-times";
 
@@ -709,10 +710,16 @@ interface Snapshot {
   unseated: { partySize: number; startsAt: Date; endsAt: Date }[];
   /** `guestNightCount` of the moving reservation's guest, by night. */
   guestNights: Map<string, number>;
+  /** What turns each start into an instant. It dies with the read. */
+  offsets: ReturnType<typeof rememberingOffsets>;
 }
 
-const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], startsAt: Date, endsAt: Date) =>
-  rows.filter((r) => r.startsAt < endsAt && r.endsAt > startsAt);
+// Numbers, because a comparison of two dates converts both on every row of every start.
+const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], startsAt: Date, endsAt: Date) => {
+  const from = startsAt.getTime();
+  const to = endsAt.getTime();
+  return rows.filter((r) => r.startsAt.getTime() < to && r.endsAt.getTime() > from);
+};
 
 async function tableReasons(
   exec: Db | DbTx,
@@ -901,6 +908,7 @@ async function evaluateSlot(
   const request: SlotRequest = moving
     ? moveRequest(moving.current, moving.time, query, moving.tableIds)
     : { ...query, walkIn: false };
+  if (snapshot) request.startsAt = toTimestamp(query.date, query.time, venue.timezone, snapshot.offsets);
   const { startsAt, reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
   const cap = moving && moveCap(venue, moving.current, startsAt);
   let held = cap && snapshot?.guestNights.get(cap.night);
@@ -2188,7 +2196,7 @@ async function readSnapshot(
     );
   const unseated =
     partySize <= venue.overbookingCeiling ? await unseatedBookings(db, venue.id, from, to, exceptId) : [];
-  return { tables: venueTables, allocations, unseated, guestNights: new Map() };
+  return { tables: venueTables, allocations, unseated, guestNights: new Map(), offsets: rememberingOffsets() };
 }
 
 async function gridAvailability(
