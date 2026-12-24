@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { daysAhead, hasAdminKey, hasClock, newVenue, request, resetClock, setClock, type Venue } from "./kit";
+import { daysAhead, needsAdminKey, needsClock, newVenue, request, resetClock, setClock, type Venue } from "./kit";
 
 // A case that only needs its day to be ahead uses DATE and runs against any server. One whose answer depends on the
 // present sets the clock and uses CLOCKED_DATE.
 const DATE = daysAhead(10);
 const CLOCKED_DATE = "2026-11-12";
-const withClock = it.skipIf(!hasClock());
 
 const seedVenue = (config: { leadTimeMinutes?: number; lastSeatingOffsetMinutes?: number } = {}) =>
   newVenue({
@@ -120,7 +119,7 @@ describe("availability explanation reasons", () => {
     expect(body.nearest).toEqual(["22:30", "22:15", "22:00"]);
   });
 
-  withClock("explains a time within the lead time with the earliest bookable time", async () => {
+  it("explains a time within the lead time with the earliest bookable time", needsClock, async () => {
     await setClock("2026-11-12T18:00:00Z");
     const venue = await seedVenue({ leadTimeMinutes: 90 });
     const body = await explain(venue, "19:30", 2, "", CLOCKED_DATE);
@@ -171,7 +170,7 @@ describe("availability explanation reasons", () => {
     expect(body.nearest).toEqual(["19:00", "15:45", "15:30"]);
   });
 
-  withClock("returns every reason in priority order and create reports the first", async () => {
+  it("returns every reason in priority order and create reports the first", needsClock, async () => {
     await setClock("2026-11-12T21:00:00Z");
     const venue = await seedVenue({ leadTimeMinutes: 90, lastSeatingOffsetMinutes: 30 });
     const body = await explain(venue, "22:50", 13, "", CLOCKED_DATE);
@@ -204,7 +203,7 @@ describe("availability explanation reasons", () => {
 });
 
 describe("availability explanation agrees with booking", () => {
-  withClock("matches create and the availability list over a grid of times and party sizes", { timeout: 120000 }, async () => {
+  it("matches create and the availability list over a grid of times and party sizes", { ...needsClock, timeout: 120000 }, async () => {
     await setClock("2026-11-12T11:00:00Z");
     const venue = await seedVenue({ leadTimeMinutes: 60, lastSeatingOffsetMinutes: 30 });
     expect((await book(venue, { time: "20:00", partySize: 6, tables: ["3"] }, CLOCKED_DATE)).status).toBe(200);
@@ -290,7 +289,7 @@ describe("availability explanation access and privacy", () => {
     expect(other.body.code).toBe("venue_not_found");
   });
 
-  it.skipIf(!hasAdminKey())("reports an unknown venue as not found to a key that reaches every venue", async () => {
+  it("reports an unknown venue as not found to a key that reaches every venue", needsAdminKey, async () => {
     const key = randomUUID();
     const added = await request("/v1/auth/keys", {
       key: process.env.OPENCOVERS_TEST_ADMIN_KEY,
@@ -300,6 +299,12 @@ describe("availability explanation access and privacy", () => {
     const unknown = await request(`/v1/venues/${randomUUID()}/availability/explain?date=${DATE}&time=20:00&partySize=2`, { key });
     expect(unknown.status).toBe(404);
     expect(unknown.body.code).toBe("venue_not_found");
+  });
+
+  it("answers a write key too", async () => {
+    const venue = await seedVenue();
+    expect((await venue.get(`/availability?date=${DATE}&partySize=2`, venue.write)).status).toBe(200);
+    expect((await venue.get(`/availability/explain?date=${DATE}&time=20:00&partySize=2`, venue.write)).status).toBe(200);
   });
 
   it("answers a read key and rejects malformed queries", async () => {
