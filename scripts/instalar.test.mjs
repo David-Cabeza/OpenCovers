@@ -39,6 +39,7 @@ while [ $# -gt 0 ]; do
 done
 echo "ssh $quien $*" >> "$EST/argv.log"
 user=\${quien%@*}
+[ -n "\${CORTE:-}" ] && case "$*" in *"$CORTE"*) exit 255 ;; esac
 falla red && { echo "ssh: connect to host x port 22: Connection timed out" >&2; exit 255; }
 falla huella && { echo "REMOTE HOST IDENTIFICATION HAS CHANGED" >&2; exit 255; }
 falla llave && { echo "Permission denied (publickey)." >&2; exit 255; }
@@ -89,15 +90,23 @@ case "$1 $2" in
   "image ls"|"image rm") exit 0 ;;
   "compose version") exit 0 ;;
 esac
+# The closed web container mounts the guard file; an open one mounts nothing.
+if [ "$1" = inspect ]; then [ ! -f "$EST/cerrada" ] || cat "$EST/cerrada"; exit 0; fi
 shift
-proyecto=""
+proyecto="" guardia=""
 while :; do
-  case "$1" in -p) proyecto=$2; shift 2 ;; -f) compose=$2; shift 2 ;; --env-file) shift 2 ;; *) break ;; esac
+  case "$1" in
+    -p) proyecto=$2; shift 2 ;;
+    -f) case "$2" in *compose.prod.yaml) compose=$2 ;; *) guardia=\${2%.yaml}.Caddyfile ;; esac; shift 2 ;;
+    --env-file) shift 2 ;;
+    *) break ;;
+  esac
 done
 base="$EST/db"
 app=\${compose%/compose.prod.yaml}
 esquema() { cat "$app/migraciones.txt"; }
 es_nueva() { [ "$(esquema)" != "$(cat "$EST/esquema_viejo" 2>/dev/null)" ] || grep -q nueva "$app/version.txt"; }
+web() { if [ -n "$guardia" ]; then echo "$guardia" > "$EST/cerrada"; else rm -f "$EST/cerrada"; fi; }
 case "$1" in
   build)
     if [ -n "$proyecto" ]; then falla construir-nueva && exit 1; else falla construir && exit 1; fi ;;
@@ -109,18 +118,21 @@ case "$1" in
         rm -f "$EST/nueva_en_marcha"
         if es_nueva; then
           echo "$(esquema)" > "$base/opencovers/migraciones"
-          if falla reserva-nueva; then echo 99 > "$base/opencovers/eventos"; fi
+          if falla fila-nueva; then echo hecha-por-la-nueva >> "$base/opencovers/filas"; fi
           falla api-nueva && exit 1
           touch "$EST/nueva_en_marcha"
         fi
         mkdir -p "$base/opencovers"
         [ -f "$base/opencovers/migraciones" ] || esquema > "$base/opencovers/migraciones"
-        [ -f "$base/opencovers/eventos" ] || echo 5 > "$base/opencovers/eventos"
+        [ -f "$base/opencovers/filas" ] || echo primera > "$base/opencovers/filas"
         touch "$EST/volumen" "$EST/api" ;;
-      *) falla web && exit 1; touch "$EST/volumen" ;;
+      *) falla web && exit 1
+        [ -n "$guardia" ] && falla cerrar && exit 1
+        web; touch "$EST/volumen" ;;
     esac ;;
   stop) rm -f "$EST/api" ;;
   start) touch "$EST/api" ;;
+  ps) echo web1 ;;
   exec)
     case "$3" in
       api) falla salud && exit 1
@@ -130,13 +142,19 @@ case "$1" in
         d="" q=""
         shift 3
         while [ $# -gt 0 ]; do case "$1" in -d) d=$2; shift 2 ;; -c) q=$2; shift 2 ;; *) shift ;; esac; done
+        falla sin-leer && exit 2
+        if falla sin-leer-una && [ ! -f "$EST/leida" ]; then touch "$EST/leida"; exit 2; fi
         case "$q" in
-          *"LIKE 'opencovers_fallida"*) ls "$base" | grep '^opencovers_fallida_' | head -n 1 ;;
+          *string_agg\\(datname*) ls "$base" | grep '^opencovers_fallida_' | tr '\\n' ' ' ;;
           *"FROM pg_database"*) n=\${q##*datname = \\'}; [ -d "$base/\${n%\\'}" ] && echo 1; exit 0 ;;
-          *"DROP DATABASE"*) n=\${q#*\\"}; n=\${n%%\\"*}; falla borrar || rm -rf "$base/$n" ;;
+          *"DROP DATABASE"*) n=\${q#*\\"}; n=\${n%%\\"*}; falla borrar || rm -rf "\${base:?}/\${n:?}" ;;
           *"RENAME TO"*) a=\${q#*\\"}; a=\${a%%\\"*}; b=\${q##*RENAME TO \\"}; mv "$base/$a" "$base/\${b%\\"}" ;;
           *__drizzle_migrations*) cat "$base/$d/migraciones" ;;
-          *"max(id)"*) cat "$base/$d/eventos" ;;
+          *"FROM pg_tables"*) echo public.reservations ;;
+          *to_regclass*) echo t ;;
+          *'EXISTS (SELECT 1 FROM public.'*) [ -f "$EST/cuentas" ] && echo t || echo f ;;
+          *string_agg\\(quote_ident*) echo id ;;
+          *"SELECT md5"*) cat "$base/$d/filas" ;;
           *query_to_xml*) if falla filas && [ "$d" != opencovers ]; then echo "public.reservations 1"; else echo "public.reservations 3"; fi ;;
         esac ;;
     esac ;;
@@ -156,6 +174,8 @@ fi
   hostname: `${head}echo "10.0.0.2 "\n`,
   ss: `${head}falla puertos && echo "LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:((apache2))"; exit 0\n`,
   flock: `${head}falla ocupado && exit 1; exit 0\n`,
+  "ssh-add": `${head}exit 2\n`,
+  "ssh-agent": `${head}[ "$1" = -k ] && exit 0; echo 'SSH_AGENT_PID=1; export SSH_AGENT_PID;'\n`,
   df: `${head}
 if falla disco; then printf 'h\\nx 1 1 1000 1%% /\\n'; else printf 'h\\nx 1 1 50000000 1%% /\\n'; fi
 `,
@@ -305,7 +325,7 @@ test("installs a new server asking only for names, keys and the yes, and prints 
   assert.deepEqual(readdirSync(join(s.dir, "aqui")), [], "something was written where it was run from");
 });
 
-const nothingChanged = /En el servidor no se ha cambiado nada/;
+const nothingChanged = /Esta orden no ha cambiado nada en el servidor/;
 // [what is broken, step it must stop in, what it must say]
 const beforeTheYes = [
   ["version", 2, /no puedo saber cuál es la última versión/],
@@ -403,7 +423,7 @@ for (const [fail, step, says] of afterTheYes) {
     assert.match(first.stdout, new RegExp(`PARADO en el paso ${step}:`));
     assert.match(first.stdout, says);
     assert.match(first.stdout, /Qué hacer: \S/);
-    assert.match(first.stdout, /Ya hecho en el servidor:|En el servidor no se ha cambiado nada/);
+    assert.match(first.stdout, /Ya hecho en el servidor:|Esta orden no ha cambiado nada en el servidor|Puede haber quedado algo a medias/);
     const secondRun = resume(s);
     assert.equal(secondRun.status, 0, secondRun.out);
     assert.match(secondRun.stdout, /instalado y respondiendo/);
@@ -487,7 +507,7 @@ for (const [fail, step, says] of untouched) {
   });
 }
 
-test("goes back on its own when the new version does not start, with the database from before", () => {
+test("goes back on its own when the new version does not start, with the database from before, and drops the failed one", () => {
   for (const fail of ["api-nueva", "https-nueva"]) {
     const s = installed();
     const old = s.version();
@@ -496,20 +516,129 @@ test("goes back on its own when the new version does not start, with the databas
     assert.equal(r.status, 1, r.out);
     assert.match(r.stdout, /PARADO en el paso 9:/);
     assert.match(r.stdout, /He vuelto a la versión de antes y responde/);
-    assert.match(r.stdout, /intento fallido se guarda aparte, con el nombre opencovers_fallida_/);
+    assert.match(r.stdout, /intento fallido no tenía nada nuevo y está borrada/);
     assert.equal(s.version(), old);
     assert.equal(s.migrations(), "70");
-    assert.deepEqual(s.databases().map((d) => d.replace(/_\d+$/, "")), ["opencovers", "opencovers_fallida"]);
+    assert.deepEqual(s.databases(), ["opencovers"]);
     assert.ok(!existsSync(s.at("etc/opencovers/instalar.estado")));
     assert.ok(!existsSync(s.at("srv/opencovers-nueva")), "the new version's folder was left behind");
+    assert.ok(!existsSync(join(s.est, "cerrada")), "the web was left closed");
     // The next run's failure shows its own errors, not this one's.
     writeFileSync(s.at("var/log/opencovers-instalar.log"), "ERROR: de otra vez\n", { flag: "a" });
     const own = update(s, { fail: "construir-nueva" });
     assert.doesNotMatch(own.stdout, /de otra vez/, own.out);
     const later = update(s);
     assert.equal(later.status, 0, later.out);
-    assert.match(later.stdout, /AVISO: sigue guardada la base de datos de un intento fallido/);
   }
+});
+
+test("keeps a failed database that holds something the good one lacks, and says so on every run", () => {
+  const s = installed();
+  const old = s.version();
+  s.release("71");
+  const r = update(s, { fail: "api-nueva,fila-nueva" });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /Queda apartada la base de datos del intento fallido \(opencovers_fallida_/);
+  assert.deepEqual(s.databases().map((d) => d.replace(/_\d+$/, "")), ["opencovers", "opencovers_fallida"]);
+  const rehearsal = s.run([CLAVE, "sí"], { args: ["ensayo"], env: {} });
+  assert.match(rehearsal.out, /AVISO: en el servidor hay una base de datos apartada|Dirección del servidor/);
+  git(s.repo, "reset", "-q", "--hard", old);
+  const nothing = s.run([CLAVE]);
+  assert.match(nothing.stdout, /Nada que hacer[\s\S]*AVISO: en el servidor hay una base de datos apartada/, nothing.out);
+});
+
+test("closes the web to everybody before the copy, and opens it again", () => {
+  const s = installed();
+  s.release("71");
+  writeFileSync(join(s.est, "argv.log"), "");
+  const r = update(s);
+  assert.equal(r.status, 0, r.out);
+  const calls = s.read(join(s.est, "argv.log")).split("\n");
+  const closed = calls.findIndex((l) => /guardia\.yaml .* up -d --no-build --no-deps web/.test(l));
+  assert.ok(closed >= 0 && closed < calls.findIndex((l) => / stop api/.test(l)), "the API stopped before the web was closed");
+  const opened = calls.findLastIndex((l) => /^docker compose -f \S+compose\.prod\.yaml --env-file \S+ up -d --no-build$/.test(l));
+  assert.ok(opened > closed);
+  assert.ok(!existsSync(join(s.est, "cerrada")), "the web was left closed");
+});
+
+test("does not update when the web cannot be closed", () => {
+  const s = installed();
+  const old = s.version();
+  s.release("71");
+  const r = update(s, { fail: "cerrar" });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /No he podido cerrar la web al público/);
+  assert.equal(s.version(), old);
+  assert.equal(s.migrations(), "70");
+  assert.ok(!existsSync(s.at("etc/opencovers/instalar.estado")));
+});
+
+// An install that stopped at its last check, with the app already in use.
+const halfInstalled = () => {
+  const s = server();
+  const r = install(s, { fail: "https" });
+  assert.match(r.stdout, /PARADO en el paso 12:/, r.out);
+  writeFileSync(join(s.est, "cuentas"), "");
+  return s;
+};
+
+test("treats an unfinished install with accounts as an update: copy first, and never says nothing would be lost", () => {
+  const s = halfInstalled();
+  const old = s.version();
+  s.release("71");
+  const r = s.run([CLAVE, "sí"], { fail: "api-nueva" });
+  assert.match(r.stdout, /ya hay una instalación/, r.out);
+  assert.doesNotMatch(r.stdout, /no se pierde nada|reinstalar/);
+  assert.match(r.stdout, /He vuelto a la versión de antes y responde/);
+  assert.equal(s.version(), old);
+  assert.equal(readdirSync(s.at("var/backups/opencovers")).length, 1);
+  const again = update(s);
+  assert.equal(again.status, 0, again.out);
+  assert.ok(existsSync(s.at("etc/opencovers/instalado")) && !existsSync(s.at("etc/opencovers/instalando")));
+});
+
+test("does not redo an install over accounts it could not see at first, nor over a database it cannot read", () => {
+  for (const [fail, says] of [["sin-leer-una", /no es una instalación, es una actualización/], ["sin-leer", /No puedo leer la base de datos/]]) {
+    const s = halfInstalled();
+    const old = s.version();
+    s.release("71");
+    // The first run could not ask the database, so it takes the server for a new one until it can.
+    const r = s.run([CLAVE, "sí"], { fail });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.stdout, /PARADO en el paso 8:/, r.out);
+    assert.match(r.stdout, says);
+    assert.equal(s.version(), old);
+    assert.equal(s.migrations(), "70");
+  }
+});
+
+test("never goes back over a database the web was open on: the new version stays, and the next run moves forward", () => {
+  const s = installed();
+  const old = s.version();
+  const next = s.release("71");
+  git(s.at("srv/opencovers"), "fetch", "-q", "origin");
+  git(s.at("srv/opencovers"), "checkout", "-q", "--detach", next);
+  spawnSync("cp", ["-R", join(s.est, "db/opencovers"), join(s.est, "db/opencovers_previous")]);
+  writeFileSync(join(s.est, "db/opencovers/migraciones"), "71\n");
+  writeFileSync(s.at("etc/opencovers/instalar.estado"), `anterior=${old}\ndestino=${next}\nmigraciones=70\nfase=actualizando\n`);
+  // No closed web container: somebody may have booked since the copy.
+  const r = update(s, { fail: "api-nueva" });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /No puedo volver atrás/, r.out);
+  assert.match(r.stdout, /Cómo queda: El servidor se queda con la versión nueva/);
+  assert.doesNotMatch(r.stdout, /no se ha cambiado nada/);
+  assert.equal(s.version(), next);
+  assert.equal(s.migrations(), "71");
+  assert.deepEqual(s.databases(), ["opencovers"]);
+  // The version there does not answer: a newer one still goes on, with its copy.
+  writeFileSync(join(s.repo, "version.txt"), "nueva otra vez\n");
+  git(s.repo, "commit", "-q", "-am", "three");
+  rmSync(join(s.est, "api"), { force: true });
+  const forward = update(s);
+  assert.equal(forward.status, 0, forward.out);
+  assert.match(forward.stdout, /la versión actual no responde \(se quedó así/);
+  assert.equal(s.version(), git(s.repo, "rev-parse", "HEAD"));
+  assert.ok(!existsSync(s.at("etc/opencovers/adelante")));
 });
 
 test("goes back without touching the database when the new version changed nothing in it", () => {
@@ -522,22 +651,12 @@ test("goes back without touching the database when the new version changed nothi
   assert.deepEqual(s.databases(), ["opencovers"]);
 });
 
-test("does not go back over bookings made with the new version, and says so", () => {
-  const s = installed();
-  const next = s.release("71");
-  const r = update(s, { fail: "https-nueva,reserva-nueva" });
-  assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /No vuelvo atrás solo: hay reservas/);
-  assert.equal(s.version(), next);
-  assert.deepEqual(s.databases(), ["opencovers", "opencovers_previous"]);
-});
-
 test("says so when the working copy cannot be deleted", () => {
   const s = installed();
   s.release();
   const r = update(s, { fail: "borrar" });
   assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /No he podido borrar la copia de trabajo/);
+  assert.match(r.stdout, /No he podido borrar la copia temporal/);
 });
 
 test("an update cut off by the connection finishes on the server, and the next run agrees", () => {
@@ -547,7 +666,7 @@ test("an update cut off by the connection finishes on the server, and the next r
   assert.equal(r.status, 1, r.out);
   assert.match(r.stdout, /PARADO en el paso 9:/);
   assert.match(r.stdout, /se ha cortado la conexión/);
-  assert.match(r.stdout, /todavía no sé cómo ha quedado/);
+  assert.match(r.stdout, /Todavía no sé cómo ha quedado/);
   assert.doesNotMatch(r.stdout, /no se ha cambiado nada/);
   assert.equal(s.version(), next);
   const again = s.run([CLAVE]);
@@ -582,6 +701,8 @@ test("picks up an update the server stopped half way, keeping the copy from befo
   spawnSync("cp", ["-R", join(s.est, "db/opencovers"), join(s.est, "db/opencovers_previous")]);
   writeFileSync(join(s.est, "db/opencovers/migraciones"), "71\n");
   writeFileSync(s.at("etc/opencovers/instalar.estado"), `anterior=${old}\ndestino=${next}\nmigraciones=70\nfase=actualizando\n`);
+  // The closed web container is still there after the power cut.
+  writeFileSync(join(s.est, "cerrada"), `${s.at("etc/opencovers/guardia.Caddyfile")}\n`);
   const r = update(s, { fail: "api-nueva" });
   assert.match(r.stdout, /He vuelto a la versión de antes/, r.out);
   assert.equal(s.version(), old);
@@ -600,8 +721,34 @@ test("finishes a way back that was cut short", () => {
   writeFileSync(s.at("etc/opencovers/instalar.estado"), `anterior=${old}\ndestino=${next}\nmigraciones=70\nfase=volviendo\n`);
   const r = update(s);
   assert.match(r.stdout, /ya está terminada/, r.out);
+  // The screen before the yes says what is about to happen: a way back, not an update.
+  assert.match(r.stdout, /Se termina de volver a la versión de antes/);
+  assert.match(r.stdout, /Termino primero la vuelta atrás/);
+  assert.doesNotMatch(r.stdout, /Se termina la actualización|pasa de la versión|copia cifrada y se prueba/);
   assert.equal(s.version(), old);
   assert.deepEqual(s.databases(), ["opencovers", "opencovers_fallida_1"]);
+});
+
+test("says the connection dropped, never that the password is wrong or the application is down", () => {
+  const s = installed();
+  s.release();
+  for (const at of ["sudo -n true", "sudo -k -S -p '' true", "-- mirar", "-- comprobar", "-- dns"]) {
+    const r = s.run([CLAVE, "sí"], { env: { CORTE: at } });
+    assert.equal(r.status, 1, `${at}\n${r.out}`);
+    assert.match(r.stdout, /se ha cortado la conexión con el servidor/, `${at}\n${r.out}`);
+    assert.doesNotMatch(r.stdout, /no entra|no es correcta|no responde|Reinicia el servidor|administrador del servidor/, `${at}\n${r.out}`);
+  }
+});
+
+test("never reports an older attempt as the last one", () => {
+  const s = installed();
+  s.release("71");
+  assert.match(update(s, { fail: "api-nueva" }).stdout, /He vuelto a la versión de antes/);
+  // This attempt fails too, and records nothing of its own.
+  assert.equal(update(s, { fail: "cerrar" }).status, 1);
+  const r = update(s);
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.stdout, /AVISO del último intento/);
 });
 
 test("refuses a wrong operator password before looking at the server", () => {

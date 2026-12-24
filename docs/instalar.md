@@ -2,7 +2,7 @@
 
 ## La vía corta: una sola orden
 
-Instala un servidor nuevo y, más adelante, lo actualiza, sin los pasos 9, 10 y 13 a 16. Pone la última versión de `main` que pasó sus pruebas. Antes hacen falta el servidor (Ubuntu 24.04, 4 GB o más) con tu llave SSH y los dos registros A (paso 3).
+Instala un servidor nuevo y, más adelante, lo actualiza. Te ahorra los pasos 9, 10 y 13 a 16. Pone la última versión publicada que ha pasado sus pruebas automáticas. Antes necesitas el servidor (Ubuntu 24.04, 4 GB o más), poder entrar en él con tu llave (paso 2) y los dos nombres de dominio apuntando a él (paso 3).
 
 En tu ordenador, con Ubuntu:
 
@@ -16,17 +16,24 @@ En un Mac:
 curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/scripts/instalar.sh && bash instalar.sh TU-SERVIDOR
 ```
 
-**Ten a mano:** la frase de tu llave SSH; las mitades **públicas** de la clave de copias (`age1...`, paso 5) y de la de bloqueo (`MCow...`, paso 6); la clave de Resend y el remitente, si quieres correo (paso 7); y una contraseña de 12 letras o más para `operador`, que te volverá a pedir al actualizar. Las claves no se ven al pegarlas.
+**Ten a mano:** la frase de tu llave; las dos claves **públicas**, la de las copias (empieza por `age1`, paso 5) y la de bloqueo (empieza por `MCow`, paso 6); la clave de Resend y el remitente, si quieres enviar correo (paso 7); y una contraseña nueva de 12 letras o más para `operador`, el usuario que administra el servidor, que te volverá a pedir al actualizar. Las claves no se ven al pegarlas.
 
-**Si se para:** lee «Qué ha pasado» y «Qué hacer», arréglalo y lanza la misma orden. Para ensayar sin tocar el servidor: `bash instalar.sh ensayo`.
+**Si se para:** lee «Qué ha pasado» y «Qué hacer», arréglalo y lanza la misma orden. Para ensayar sin cambiar nada en el servidor: `bash instalar.sh ensayo`.
 
-**Al acabar:** crea tu cuenta enseguida (paso 17) y sigue con la copia fuera del servidor y la vigilancia (partes 4 a 6, y los pasos 8 y 11).
+**Al actualizar:** durante unos minutos nadie puede reservar ni usar la aplicación. Si algo falla, vuelve sola a como estaba.
+
+**Al acabar de instalar:**
+
+1. Crea tu cuenta enseguida (paso 17): la primera es la del dueño.
+2. Guarda en tu gestor de contraseñas la contraseña de `operador` y la de tu cuenta.
+3. Guarda la configuración del servidor, que lleva claves creadas allí. Entra con `ssh operador@TU-SERVIDOR`, ejecuta `sudo cat /srv/opencovers/.env.prod`, copia **todo** en una nota segura («OpenCovers configuración») y escribe `clear` (es el paso 15).
+4. Sigue con la copia fuera del servidor y la vigilancia (partes 4 a 6, y los pasos 8 y 11).
 
 ---
 
 El resto de la guía es el camino paso a paso.
 
-> **Antes de empezar: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.1**. La v0.3.1 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
+> **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.1**. La v0.3.1 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
 
 Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
 

@@ -4,7 +4,8 @@
 #   scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers v0.3.0
 #
 # The instance's checkout stays at a release tag (vX.Y.Z), or at a commit of main that scripts/instalar.sh chose
-# (ADR-0059). The steps, in this order, and any failure stops the rest:
+# (ADR-0059). This script does NOT check that a commit passed CI: scripts/instalar.sh does before it calls this one.
+# The steps, in this order, and any failure stops the rest:
 #   1. refuse a dirty working tree; a ref that is neither vX.Y.Z nor a full commit id; a tag that does not exist after
 #      `git fetch --tags`; and a commit that is not in origin/main;
 #   2. run scripts/backup.sh and check that it wrote a new, valid encrypted file. No backup, no update. There is no flag
@@ -21,6 +22,8 @@
 # Environment: the variables of backup.sh apply to the backup step. OC_DOCKER is the docker command, default `docker`.
 #   UPDATE_ROOT is the checkout to move, default the one this script is in. UPDATE_BRANCH is where a commit id must be,
 #   default main. UPDATE_COPY_DB is the database -k restores into, default opencovers_previous; it must not exist.
+#   UPDATE_OVERRIDE is one more compose file for every compose command here; scripts/instalar.sh keeps the web closed
+#   to writes with it until it has checked the new version.
 #   UPDATE_HEALTH_TRIES (default 30) and UPDATE_HEALTH_INTERVAL (seconds, default 2) bound the health wait.
 set -euo pipefail
 
@@ -56,7 +59,7 @@ interval=${UPDATE_HEALTH_INTERVAL:-2}
 case "$tries$interval" in ''|*[!0-9]*) fail "UPDATE_HEALTH_TRIES and UPDATE_HEALTH_INTERVAL must be whole numbers" ;; esac
 
 g() { git -C "$root" "$@"; }
-oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
+oc() { "$docker_bin" compose -f "$compose" ${UPDATE_OVERRIDE:+-f "$UPDATE_OVERRIDE"} --env-file "$envfile" "$@"; }
 
 if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then ref="refs/tags/$tag"
 elif [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then ref=$tag
@@ -77,6 +80,7 @@ new_sha=$(g rev-parse "$ref^{commit}")
 if [ "$ref" = "$tag" ]; then
   branch=${UPDATE_BRANCH:-main}
   g merge-base --is-ancestor "$new_sha" "refs/remotes/origin/$branch" 2>/dev/null || fail "$tag is not in origin/$branch"
+  log "note: this script does not check that $tag passed CI; check it before you use it (scripts/instalar.sh does)"
 fi
 [ -z "$keyfile" ] || [ -f "$keyfile" ] || fail "key file not found: $keyfile"
 
