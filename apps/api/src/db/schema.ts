@@ -262,8 +262,8 @@ export const reservations = pgTable(
     index("idx_reservations_venue_starts_at").on(t.venueId, t.startsAt),
     index("idx_reservations_venue_guest").on(t.venueId, t.guestId),
     index("idx_reservations_venue_owner").on(t.venueId, t.ownerPrincipal, t.startsAt),
-    // A read of what still holds a window asks `ends_at > from`, which skips the history without assuming how long a
-    // booking lasts. Not partial on `status`: that would cost every status change its HOT update.
+    // For the bookings without tables, which have no exclusion index. `ends_at > from` skips the history without
+    // assuming how long a booking lasts. Not partial on `status`: that would cost every status change its HOT update.
     index("idx_reservations_venue_ends_at").on(t.venueId, t.endsAt),
     index("idx_reservations_unlinked_retention")
       .on(t.venueId, t.endsAt, t.id)
@@ -286,7 +286,6 @@ export const tableAllocations = pgTable(
   (t) => [
     primaryKey({ columns: [t.reservationId, t.tableId] }),
     index("idx_allocations_venue_table").on(t.venueId, t.tableId),
-    index("idx_allocations_venue_active_end").on(t.venueId, t.endsAt).where(sql`${t.active}`),
   ],
 );
 

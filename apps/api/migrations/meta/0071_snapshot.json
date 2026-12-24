@@ -1,5 +1,5 @@
 {
-  "id": "442ad286-3698-4381-bcac-8052e03e7415",
+  "id": "1f0d80cb-f5b0-4e33-a5ee-1c4f3255523a",
   "prevId": "602083f1-ad7a-4ed1-8e8a-813c93ae2fe3",
   "version": "7",
   "dialect": "postgresql",
@@ -3643,28 +3643,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_allocations_venue_active_end": {
-          "name": "idx_allocations_venue_active_end",
-          "columns": [
-            {
-              "expression": "venue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ends_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"table_allocations\".\"active\"",
           "concurrently": false,
           "method": "btree",
           "with": {}

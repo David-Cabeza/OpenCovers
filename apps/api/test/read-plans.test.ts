@@ -7,7 +7,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { getGuest } from "../src/lib/guests";
 import { getReservationTrace } from "../src/lib/reservation-trace";
-import { createReservation, getAvailability, listByPrincipal } from "../src/lib/reservations";
+import { createReservation, getAvailability, listByPrincipal, modifyReservation } from "../src/lib/reservations";
 
 const VENUE = "history";
 const HISTORY = 2000;
@@ -130,6 +130,17 @@ describe("reads over a long history", () => {
   it("books a coming date", async () => {
     const { answer, read, walked } = await scansOf(() =>
       createReservation(db, VENUE, { date: NEXT, time: "20:00", partySize: 2 }, "new"),
+    );
+    expect(answer).toMatchObject({ ok: true });
+    expect(read).toContain("table_allocations");
+    expect(walked).toEqual([]);
+  });
+
+  it("changes the party size of a booking on the table it holds", async () => {
+    const made = await createReservation(db, VENUE, { date: NEXT, time: "20:00", partySize: 2 }, "to-resize");
+    if (!made.ok) throw new Error(made.code);
+    const { answer, read, walked } = await scansOf(() =>
+      modifyReservation(db, VENUE, made.id, { partySize: 3, version: 1 }, "resize"),
     );
     expect(answer).toMatchObject({ ok: true });
     expect(read).toContain("table_allocations");
