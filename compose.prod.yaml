@@ -114,12 +114,12 @@ services:
           }
           lb_retry_match {
             method POST
-            header Idempotency-Key *
+            header_regexp Idempotency-Key .+
             path_regexp ^/v1/(venues/[^/]+/(reservations(/walk-in|/[^/]+/(modify|cancel|status|late/acknowledge))?|waitlist(/[^/]+/(seat|cancel))?|guests/[^/]+/merge|floor-items)|public/(self-service/(modify|cancel)|waitlist-entry/leave|[^/]+/(reservations|waitlist)))$$
           }
           lb_retry_match {
             method PUT DELETE
-            header Idempotency-Key *
+            header_regexp Idempotency-Key .+
             path_regexp ^/v1/venues/[^/]+/online-booking/logo$$
           }
           request_buffers 1MiB

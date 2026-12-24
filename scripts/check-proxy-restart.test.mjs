@@ -24,7 +24,7 @@ function api() {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      const key = req.headers["idempotency-key"] ?? req.headers["x-case"];
+      const key = req.headers["idempotency-key"] || req.headers["x-case"];
       const first = !seen.some((r) => r.key === key);
       seen.push({ key, body });
       if (first && key.startsWith("cut-")) return req.socket.resetAndDestroy();
@@ -122,6 +122,12 @@ for (const stack of STACKS) {
     // Without a key the API could not tell a repeat from a second write, so it gets the request once.
     upstream.seen.length = 0;
     assert.equal(await send(port, { "X-Case": "cut-without-key" }), 502, "a write without a key that was cut");
+    assert.equal(upstream.seen.length, 1);
+
+    // Nor with an empty one, which the API reads as no key: the waitlist would add the party twice.
+    upstream.seen.length = 0;
+    const empty = { "Idempotency-Key": "", "X-Case": "cut-empty-key" };
+    assert.equal(await send(port, empty, { path: "/v1/venues/VENUE/waitlist" }), 502, "a write with an empty key that was cut");
     assert.equal(upstream.seen.length, 1);
   });
 }
