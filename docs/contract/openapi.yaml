@@ -1194,7 +1194,8 @@ paths:
         `POST /venues/{venueId}/config/email-identity`.
 
         Takes no `Idempotency-Key`. The body replaces the fields it names,
-        so a repeat with the same body sets the same configuration.
+        so a repeat with the same body sets the same configuration, over
+        whatever was saved in between.
 
         A save that changes `overbookingCeiling` waits for the bookings
         that already counted against the old value, so they commit first
@@ -2305,8 +2306,12 @@ paths:
         or the contact it was given. An admin removes an entry with
         `blocklist.remove`, and retention deletes it after its `expiresAt`.
 
-        Takes no `Idempotency-Key`. A repeat erases nothing more and reports
-        0 for what the first call erased.
+        Takes no `Idempotency-Key`. A call erases what matches when it runs
+        and counts only what it erased itself. After an erasure by a guest
+        record id, a repeat erases nothing, whenever it is made: the record
+        is gone. After one by principal, or by contact through the
+        deprecated fallback, a repeat also erases what was written since the
+        first call, so read before sending one again.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
