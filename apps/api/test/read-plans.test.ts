@@ -1,5 +1,7 @@
 // The reads that answer with a few rows must not walk a venue's history to find them. Each case runs the read, explains
 // the statements it sent and counts the rows every scan touched, those it threw away included.
+// The explain runs with sequential scans off. On small or unanalyzed tables the planner prefers them even where an
+// index exists, and the question here is whether an index reaches the rows, not what the planner costs lowest.
 import pg from "pg";
 import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -16,6 +18,8 @@ const NEXT = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
 
 /** Past bookings nobody closed, so each still holds its table, its guest, an event and a key. */
 async function seed() {
+  // Files that ran before in this database leave rows and statistics behind.
+  await db.execute(sql`truncate venues, idempotency_keys cascade`);
   await db.execute(sql`insert into venues (id, name, timezone, enabled, overbooking_ceiling)
     values (${VENUE}, 'History', 'UTC', true, 10)`);
   await db.execute(sql`insert into services (venue_id, name, open_start, open_end) values (${VENUE}, 'dinner', '19:00', '23:00')`);
@@ -82,9 +86,16 @@ async function scansOf<T>(read: () => Promise<T>) {
     if (scan) scans.push({ from, scan, touched: rows * node["Actual Loops"] });
     for (const child of node.Plans ?? []) walk(from, child);
   };
-  for (const { from, text, values } of sent) {
-    const { rows } = await db.$client.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`, values);
-    walk(from, rows[0]["QUERY PLAN"][0].Plan);
+  const client = await db.$client.connect();
+  try {
+    await client.query("set enable_seqscan = off");
+    for (const { from, text, values } of sent) {
+      const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`, values);
+      walk(from, rows[0]["QUERY PLAN"][0].Plan);
+    }
+  } finally {
+    // Closed, not returned: no other statement may run with the setting.
+    client.release(true);
   }
   return {
     answer,

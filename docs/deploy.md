@@ -20,6 +20,8 @@ Any PostgreSQL 16+ works: self-hosted, a container, or a managed service. The no
 pnpm db:migrate
 ```
 
+To upgrade an instance that is already running without Docker, stop the API first, run this, and start the new one. A migration can hold writes back until they fail, or deadlock with them. The Docker Compose paths stop the old API before the new one migrates.
+
 `compose.yaml` starts a local PostgreSQL for development.
 
 ## Quick start with Docker Compose
