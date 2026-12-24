@@ -362,6 +362,13 @@ const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
   no_show: ["booked"],
 };
 
+/**
+ * The allocations whose window overlaps `from` to `to`, asked as the exclusion constraint's index holds them. Written
+ * as two comparisons, `starts_at < to` and `ends_at > from`, the same question reads every booking still active.
+ */
+const holdsDuring = (from: Date, to: Date) =>
+  sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') && tstzrange(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz, '[)')`;
+
 class ReservationError extends Error {
   constructor(
     readonly code: WriteErrorCode,
@@ -758,8 +765,7 @@ async function tableReasons(
           and(
             eq(tableAllocations.venueId, venueId),
             eq(tableAllocations.active, true),
-            lt(tableAllocations.startsAt, endsAt),
-            gt(tableAllocations.endsAt, startsAt),
+            holdsDuring(startsAt, endsAt),
             exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
           ),
         );
@@ -814,8 +820,7 @@ async function stillFit(
             eq(tableAllocations.venueId, venueId),
             inArray(tableAllocations.tableId, tableIds),
             eq(tableAllocations.active, true),
-            lt(tableAllocations.startsAt, endsAt),
-            gt(tableAllocations.endsAt, startsAt),
+            holdsDuring(startsAt, endsAt),
             exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
           ),
         )
@@ -2070,7 +2075,7 @@ async function attendedTimes(db: Db, venueId: string, attended: { id: string; cr
     .where(
       and(
         eq(events.venueId, venueId),
-        // No index on the reservation: no event is older than its booking, which bounds the range read.
+        // Bounds the read by date too. No event is older than its booking, so this drops nothing.
         gte(events.occurredAt, new Date(Math.min(...attended.map((r) => r.createdAt.getTime())))),
         eq(events.type, "attended"),
         inArray(events.reservationId, attended.map((r) => r.id)),
@@ -2189,8 +2194,7 @@ async function readSnapshot(
       and(
         eq(tableAllocations.venueId, venue.id),
         eq(tableAllocations.active, true),
-        lt(tableAllocations.startsAt, to),
-        gt(tableAllocations.endsAt, from),
+        holdsDuring(from, to),
         exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
       ),
     );

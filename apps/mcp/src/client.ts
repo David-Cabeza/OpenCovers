@@ -1,3 +1,5 @@
+import { reveal, revealed } from "./guest-text.js";
+
 /** A write the API takes no idempotencyKey for. Each says in fail.ts what to read before it is sent again. */
 export type Keyless = "venue.setConfig" | "reservation.erasure";
 
@@ -46,7 +48,7 @@ const apiKey = process.env.OPENCOVERS_API_KEY ?? "";
  * so an argument such as "../keys", "x?y" or "x#y" can never select another route.
  */
 export function apiPath(strings: TemplateStringsArray, ...values: string[]): string {
-  return strings.reduce((out, part, i) => out + part + (i < values.length ? encodeURIComponent(values[i]) : ""), "");
+  return strings.reduce((out, part, i) => out + part + (i < values.length ? encodeURIComponent(reveal(values[i])) : ""), "");
 }
 
 // A write has a key or says it is keyless, so that a new one cannot be added with no advice for a lost answer.
@@ -119,11 +121,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let res: Response;
   let text: string;
   try {
-    res = await fetch(`${baseUrl}${path}${buildQuery(options.query)}`, {
+    res = await fetch(`${baseUrl}${path}${buildQuery(revealed(options.query))}`, {
       method,
       headers,
       signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.body !== undefined ? { body: JSON.stringify(revealed(options.body)) } : {}),
     });
     text = await res.text();
   } catch {
