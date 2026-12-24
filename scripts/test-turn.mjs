@@ -17,6 +17,16 @@
 // Not pg_advisory_lock: it is per database server, not per machine, and a restart drops it while the tests go on.
 // Two processes: the runner stays in the caller's process group; the holder has the port and runs the tests in a process
 // group of their own. Each kills that group if the other dies, and a shell inside the group does if both die at once.
+// Copying this file to another repository: keep it in `scripts/`, and mind these.
+//   exec    The `test` line is `exec node scripts/test-turn.mjs "<command>"`. Without `exec`, killing `npm test` leaves
+//           the tests running.
+//   pnpm    Only a chain of pnpm is followed to its top. With npm one level works: killing an npm that started another
+//           goes unnoticed.
+//   Direct  Started with no package manager by whatever adopts orphans (a service, a script that is PID 1, a shell
+//           already gone), it runs nothing and blames a pnpm. OPENCOVERS_TEST_TURN=off runs it.
+// Limits: without `ps` (the `node:22-slim` image), or under a shell that is PID 1, a pnpm killed as the run starts is not
+// noticed. A container or VM with its own network does not see the turn. Every copy shares the OPENCOVERS_TEST_TURN*
+// variables.
 import { spawn, spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { connect, createServer } from "node:net";
@@ -31,8 +41,9 @@ const port = Number(process.env.OPENCOVERS_TEST_TURN_PORT) || 27433;
 const remindEvery = Number(process.env.OPENCOVERS_TEST_TURN_REMIND_MS) || 120_000;
 const say = (text) => console.error(`test turn: ${text}`);
 
-// `$PPID` is the holder. `kill 0` is the run's own group, this watcher with it.
-const GUARDED = `(trap '' INT TERM HUP; while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done; kill -9 0) </dev/null >/dev/null 2>&1 & exec "$@"`;
+// The holder's pid is written in: `$PPID` would name the adopter if the holder died before this shell started. `kill 0`
+// is the run's own group, this watcher with it.
+const GUARDED = `(trap '' INT TERM HUP; while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done; kill -9 0) </dev/null >/dev/null 2>&1 & exec "$@"`;
 
 function killGroup(group, signal = "SIGKILL") {
   try {
@@ -102,8 +113,10 @@ function launchers() {
   const top = above.findLastIndex((entry) => entry.pnpm);
   // No pnpm right above: whoever started the script is gone, if what it hangs from now takes in orphans.
   if (top < 0 && pid === adopter()) return null;
-  // A pnpm under `.tools` was started by another pnpm, to switch version. Highest and taken in, it has lost that one.
-  if (above[top]?.args.includes("/.tools/pnpm/") && above[top].parent === adopter()) return null;
+  // A pnpm kept under `.tools` (10) or `links` (11), from npm or standalone, was started by another to switch version.
+  // Highest and taken in, it has lost that one.
+  const switched = /\/(\.tools|links)\/(pnpm|@\/pnpm|@pnpm[+/]exe)\//;
+  if (switched.test(above[top]?.args) && above[top].parent === adopter()) return null;
   const chain = above.slice(0, top + 1);
   const now = look([parent, ...chain.map((entry) => entry.pid)]);
   if (process.ppid !== parent || chain.some((entry) => hasLeft(now, entry.pid, entry.parent))) return null;

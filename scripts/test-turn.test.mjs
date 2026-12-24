@@ -65,19 +65,36 @@ function makeCopy(name) {
 
 const [a, b, c] = ["copy-a", "copy-b", "copy-c"].map(makeCopy);
 
-// What a global pnpm of another version does to run the pinned one: it starts the copy it keeps under `.tools` as a
-// child and blocks until that one ends. The copy here hands over to the pnpm of this machine.
+// What a global pnpm of another version does to run the pinned one: it starts the copy it keeps (under `.tools` for pnpm
+// 10, `links` for 11) as a child and blocks until that one ends. The copy here hands over to the pnpm of this machine.
 const blocksOn = (command) => `process.exit(require("node:child_process").spawnSync(${command}, { stdio: "inherit" }).status ?? 1);\n`;
-const pinned = join(work, ".tools/pnpm/pinned/bin/pnpm");
-mkdirSync(join(pinned, ".."), { recursive: true });
-writeFileSync(pinned, blocksOn('"pnpm", process.argv.slice(2)'));
-const otherPnpm = join(work, "pnpm.cjs");
-writeFileSync(otherPnpm, blocksOn(`process.execPath, [${JSON.stringify(pinned)}, ...process.argv.slice(2)]`));
+function switching(store, name) {
+  const pinned = join(work, store, "pinned/bin/pnpm");
+  mkdirSync(join(pinned, ".."), { recursive: true });
+  writeFileSync(pinned, blocksOn('"pnpm", process.argv.slice(2)'));
+  const other = join(work, name, "pnpm.cjs");
+  mkdirSync(join(other, ".."), { recursive: true });
+  writeFileSync(other, blocksOn(`process.execPath, [${JSON.stringify(pinned)}, ...process.argv.slice(2)]`));
+  return other;
+}
+const otherPnpm = switching(".tools/pnpm", "global-10");
+const otherPnpm11 = switching("links/@/pnpm", "global-11");
+const otherStandalone = switching("links/@pnpm/exe", "global-standalone");
 
 // A `ps` that takes its time, to widen the gap in which a run is reading who launched it.
 const slowPs = join(work, "slow-ps");
 mkdirSync(slowPs);
 writeFileSync(join(slowPs, "ps"), '#!/bin/sh\nsleep 0.3\nexec /bin/ps "$@"\n', { mode: 0o755 });
+
+// A shell that takes its time to start, to keep a run's own shell from starting while the case kills.
+const slowSh = join(work, "slow-sh");
+mkdirSync(slowSh);
+writeFileSync(join(slowSh, "sh"), '#!/bin/sh\nsleep 1\nexec /bin/sh "$@"\n', { mode: 0o755 });
+
+// A `ps` that cannot see PID 1, as with `hidepid`, and says the top pnpm hangs from it.
+const blindPs = join(work, "blind-ps");
+mkdirSync(blindPs);
+writeFileSync(join(blindPs, "ps"), `#!/bin/sh\n/bin/ps "$@" | awk '/corepack pnpm/ && NF > 2 { $2 = 1 } !(NF > 1 && $1 == 1)'\n`, { mode: 0o755 });
 
 // Holds a run as it starts, before it reads who launched it, so a case can kill that one first: no race with a clock.
 const holdAtStart = join(work, "hold-at-start.mjs");
@@ -285,6 +302,8 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
   const goneAtStart = {
     "the pnpm right above it": { victim: (run, parent) => parent },
     "the pnpm that switched version and started that one": { victim: (run) => run.child.pid, options: launched },
+    "the pnpm 11 that switched version and started that one": { victim: (run) => run.child.pid, options: { command: process.execPath, args: [otherPnpm11, "test"] } },
+    "the standalone pnpm 11 that switched version and started that one": { victim: (run) => run.child.pid, options: { command: process.execPath, args: [otherStandalone, "test"] } },
   };
   for (const [what, { victim, options }] of Object.entries(goneAtStart)) {
     it(`runs nothing and takes no turn when ${what} was gone as it started`, async (t) => {
@@ -302,6 +321,25 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
       await s.passes(s.test(b, { name: "second" }));
     });
   }
+
+  it("leaves nothing running when the runner and the holder die before the run's shell has started", async (t) => {
+    const s = await stand(t);
+    const first = s.test(a, { name: "first", env: { HOLD: "1", PATH: `${slowSh}:${process.env.PATH}` } });
+    const [run, holder, shell] = await s.until("the run's shell", () => {
+      const all = tree(first.child.pid);
+      const holding = all.find(holderOfTheTurn);
+      const child = all.find((p) => p.ppid === holding?.pid);
+      return child && [all.find(runner), holding, child];
+    });
+    for (const target of [run, holder]) process.kill(target.pid, "SIGKILL");
+    await s.dead([shell.pid]);
+    assert.equal(s.find("end", "first"), undefined);
+  });
+
+  it("takes a launcher that `ps` hides and another user owns for alive", { skip: process.getuid() === 0 && "PID 1 is our own" }, async (t) => {
+    const s = await stand(t);
+    await s.passes(s.test(a, { name: "first", command: process.execPath, args: [corepack, "pnpm", "test"], env: { PATH: `${blindPs}:${process.env.PATH}` } }));
+  });
 
   it("does not let a waiter whose outer pnpm was killed take the turn later", async (t) => {
     const s = await twoRuns(t, {}, { ...launched, env: { PATH: `${slowPs}:${process.env.PATH}` } });
@@ -439,6 +477,25 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
     assert.match(run.stderr, /does not answer as a test turn.*To stop waiting: Ctrl-C\. To run without a turn/);
     assert.equal(s.find("start", "first"), undefined);
     leave();
+    await s.passes(run);
+  });
+
+  it("looks at most twice a second at a holder that closes each connection after answering", async (t) => {
+    const s = await stand(t);
+    let looks = 0;
+    const hasty = createServer((socket) => {
+      looks++;
+      socket.end(`${JSON.stringify({ app: "test-turn", folder: "elsewhere", pid: process.pid, since: Date.now() })}\n`);
+    });
+    await new Promise((done) => hasty.listen(s.port, "127.0.0.1", done));
+    t.after(() => hasty.listening && hasty.close());
+    const run = s.test(a, { name: "first" });
+    await s.waiting(run);
+    const [from, before] = [Date.now(), looks];
+    await sleep(1500);
+    const [elapsed, seen] = [Date.now() - from, looks - before];
+    assert.ok(seen <= elapsed / 500 + 1, `${seen} looks in ${elapsed} ms`);
+    hasty.close();
     await s.passes(run);
   });
 
