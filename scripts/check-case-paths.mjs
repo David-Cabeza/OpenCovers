@@ -4,15 +4,16 @@
 // dropped: `import "./Roadmap"` tries roadmap.ts before Roadmap.tsx, so on such a disk it loads the wrong file.
 // It reads the git index, not the disk, which cannot hold both files of a clash. Plain Node, no dependencies.
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 const MODULE_EXTENSION = /\.([cm]?[jt]s|[jt]sx|json)$/i;
 
-/** Returns one group of clashing paths per problem (empty when fine). `files` are the repository's file paths. */
-export function caseClashes(files) {
+// Lower case alone keeps apart names that the macOS disk joins: σ and ς, ß and ss, ſ and s, ﬁ and fi.
+const fold = (name) => name.toLowerCase().toUpperCase().toLowerCase();
+
+function caseClashes(files) {
   const names = new Map();
   const add = (name, path) => {
-    const key = name.toLowerCase();
+    const key = fold(name);
     const spellings = names.get(key) ?? new Map();
     names.set(key, spellings.set(name, path));
   };
@@ -30,15 +31,18 @@ export function caseClashes(files) {
   return groups.filter((group) => !group.every((p) => folders.some((f) => p !== f && p.startsWith(f))));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-    .split("\0")
-    .filter(Boolean);
-  const clashes = caseClashes(files);
-  if (clashes.length) {
-    console.error("check-case-paths: these names differ only in case; rename one of each pair:");
-    console.error(clashes.map((group) => `  ${group.join("  <->  ")}`).join("\n"));
-    process.exit(1);
-  }
-  console.log(`check-case-paths: ok (${files.length} files)`);
+// `:/` with --full-name lists the whole repository from any folder inside it.
+const files = execFileSync("git", ["ls-files", "-z", "--full-name", ":/"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+  .split("\0")
+  .filter(Boolean);
+if (!files.length) {
+  console.error("check-case-paths: git lists no files, so nothing was checked");
+  process.exit(1);
 }
+const clashes = caseClashes(files);
+if (clashes.length) {
+  console.error("check-case-paths: these names differ only in case; rename one of each pair:");
+  console.error(clashes.map((group) => `  ${group.join("  <->  ")}`).join("\n"));
+  process.exit(1);
+}
+console.log(`check-case-paths: ok (${files.length} files)`);
