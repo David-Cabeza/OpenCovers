@@ -1,6 +1,6 @@
 // C99 and C100 (ADR-0031): the venue's day-change time, its warnings, and `serviceDate` on every staff answer.
 import { afterEach, describe, expect, it } from "vitest";
-import { addDays, daysAhead, hasClock, instantAt, newVenue, request, resetClock, setClock, type Venue, weekdayAhead } from "./kit";
+import { addDays, daysAhead, instantAt, needsClock, newVenue, request, resetClock, setClock, type Venue, weekdayAhead } from "./kit";
 
 const D = weekdayAhead(6, 56);
 const NEXT = addDays(D, 1);
@@ -115,8 +115,9 @@ describe("C99: the day-change time of a venue", () => {
     expect(await get(venue, "/config")).not.toHaveProperty("warnings");
   });
 
-  it.skipIf(!hasClock()).each(["Europe/Madrid", "America/New_York", "Pacific/Auckland"])(
+  it.each(["Europe/Madrid", "America/New_York", "Pacific/Auckland"])(
     "counts the upcoming booked and seated reservations whose night moves, in %s",
+    needsClock,
     async (timezone) => {
       const venue = await seedVenue(timezone, [ALL_DAY]);
       const early = await book(venue, NEXT, "04:30", { tables: ["1"] });
@@ -197,7 +198,7 @@ describe("C100: serviceDate on every staff reservation answer", () => {
     expect(night(cancelled)).toEqual([NEXT, "01:00", D]);
   });
 
-  it.skipIf(!hasClock())("carries it on a walk-in and on a waitlist seat after midnight", async () => {
+  it("carries it on a walk-in and on a waitlist seat after midnight", needsClock, async () => {
     const venue = await seedVenue("America/New_York", [ALL_DAY]);
     const date = daysAhead(3, "America/New_York");
     const night = addDays(date, -1);

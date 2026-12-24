@@ -1,7 +1,7 @@
 // C8: what a write of a service time or of the slot interval takes. What a bad value already stored does, and the
 // database's own checks, take writes the API refuses: ../service-config-bounds.test.ts.
 import { describe, expect, it } from "vitest";
-import { newVenue, type Venue } from "./kit";
+import { needsAdminKey, newVenue, request, type Venue } from "./kit";
 
 const seedVenue = (services: { name: string; openStart: string; openEnd: string }[], slotIntervalMinutes = 15) =>
   newVenue({ services, tables: [{ id: "1", name: "T1", seats: 4 }], config: { slotIntervalMinutes } });
@@ -53,4 +53,16 @@ describe("a service time and the slot interval are bounded on write (C8)", () =>
     expect((await put({ overbookingCeiling: 1 })).status).toBe(200);
     expect((await read(venue, "/config")).slotIntervalMinutes).toBe(240);
   });
+});
+
+it("takes configuration and a service from an admin key", needsAdminKey, async () => {
+  const venue = await seedVenue([]);
+  const key = await venue.adminKey();
+  const path = `/v1/venues/${venue.id}`;
+  const config = await request(`${path}/config`, { key, method: "PUT", body: { slotIntervalMinutes: 30 } });
+  expect(config.status).toBe(200);
+  const service = await request(`${path}/services`, { key, body: { name: "lunch", openStart: "13:00", openEnd: "16:00" } });
+  expect(service.status).toBe(200);
+  expect((await read(venue, "/config")).slotIntervalMinutes).toBe(30);
+  expect(await read(venue, "/services")).toMatchObject({ services: [{ name: "lunch", openStart: "13:00", openEnd: "16:00" }] });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, hasAdminKey, newVenue, request, type Venue, weekdayAhead } from "./kit";
+import { addDays, needsAdminKey, newVenue, request, type Venue, weekdayAhead } from "./kit";
 
 // Weekdays of one week that is ahead, so no case needs the clock.
 const MON = weekdayAhead(1, 7);
@@ -211,7 +211,7 @@ describe("service weekdays", () => {
     expect(dinner).toMatchObject({ openStart: "19:00", days: [2] });
   });
 
-  it.skipIf(!hasAdminKey())("lets only an admin write days, and keeps venues apart", async () => {
+  it("lets only an admin write days, and keeps venues apart", async () => {
     const a = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
     const b = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
     const body = { name: "dinner", openStart: "19:00", openEnd: "23:00", days: [1] };
@@ -219,12 +219,19 @@ describe("service weekdays", () => {
       const res = await setService(a, body, key);
       expect(res.status).toBe(403);
     }
-    expect((await setService(a, body, await b.adminKey())).status).toBeGreaterThanOrEqual(400);
     expect((await listServices(a))[0].days).toHaveLength(7);
     expect((await setService(a, body)).status).toBe(200);
     expect((await listServices(a))[0].days).toEqual([1]);
     expect((await listServices(b))[0].days).toHaveLength(7);
     expect((await book(b, THU, "20:00")).status).toBe(200);
+  });
+
+  it("refuses days from the admin key of another venue", needsAdminKey, async () => {
+    const a = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
+    const b = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00" }]);
+    const body = { name: "dinner", openStart: "19:00", openEnd: "23:00", days: [1] };
+    expect((await setService(a, body, await b.adminKey())).status).toBeGreaterThanOrEqual(400);
+    expect((await listServices(a))[0].days).toHaveLength(7);
   });
 
   it("agrees across create, availability and the explanation over a grid", async () => {

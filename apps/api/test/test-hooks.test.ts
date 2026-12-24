@@ -3,9 +3,9 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { migrateDb } from "../src/db/migrate";
 import { startServer } from "./harness/server";
 
@@ -80,6 +80,47 @@ describe("test hooks stay out of production", () => {
       [...text.matchAll(/(?:from\s+|import\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => ({ file, spec: m[1]! })),
     );
     expect(imports.filter(({ spec }) => !allowed.test(spec))).toEqual([]);
+  });
+});
+
+describe("the kit and a server on another machine", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  const loadKit = (url: string, allow = "") => {
+    vi.stubEnv("OPENCOVERS_TEST_URL", url);
+    vi.stubEnv("OPENCOVERS_TEST_ALLOW_REMOTE", allow);
+    vi.resetModules();
+    return import("./contract/kit");
+  };
+
+  it("refuses it as it loads, unless asked by name", async () => {
+    for (const url of ["http://192.0.2.1:3000", "https://bookings.example.com", "http://127.0.0.1.example.com", "http://localhost.example.com"]) {
+      await expect(loadKit(url), url).rejects.toThrow("OPENCOVERS_TEST_ALLOW_REMOTE=1");
+    }
+    await expect(loadKit("https://bookings.example.com", "1")).resolves.toBeDefined();
+  });
+
+  it("takes any address of this machine", async () => {
+    const own = Object.values(networkInterfaces())
+      .flatMap((addresses) => addresses ?? [])
+      .map(({ address, family }) => (family === "IPv4" ? address : address.includes("%") ? "" : `[${address}]`))
+      .filter(Boolean);
+    for (const host of ["localhost", "127.0.0.1", "[::1]", ...own]) {
+      await expect(loadKit(`http://${host}:3000`), host).resolves.toBeDefined();
+    }
+  });
+
+  it("sends nothing when the address changes after it loaded", async () => {
+    const kit = await loadKit("http://localhost:3000");
+    const sent = vi.fn();
+    vi.stubGlobal("fetch", sent);
+    vi.stubEnv("OPENCOVERS_TEST_URL", "http://192.0.2.1:3000");
+    await expect(kit.request("/v1/venues", { body: {} })).rejects.toThrow("not this machine");
+    await expect(kit.newVenue({ services: [], tables: [] })).rejects.toThrow("not this machine");
+    expect(sent).not.toHaveBeenCalled();
   });
 });
 

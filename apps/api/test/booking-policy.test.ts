@@ -17,7 +17,8 @@ beforeAll(async () => {
   await db.execute(
     sql`TRUNCATE TABLE sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`,
   );
-  await db.insert(venues).values({ enabled: true, id: VENUE, timezone: "Europe/Madrid" });
+  // With a horizon, so that a rule which closes gone days only where one is set is caught too.
+  await db.insert(venues).values({ enabled: true, id: VENUE, timezone: "Europe/Madrid", maxAdvanceDays: 4 });
   await db.insert(services).values({ venueId: VENUE, name: "dinner", openStart: "19:00", openEnd: "23:00" });
   await db.insert(tables).values({ id: "1", venueId: VENUE, name: "T1", seats: 4 });
   await addKey(db, `write-${VENUE}`, "writer", [VENUE], "write");

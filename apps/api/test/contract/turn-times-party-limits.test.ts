@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { daysAhead, hasAdminKey, hasClock, instantAt, newVenue, resetClock, setClock, type Venue } from "./kit";
+import { daysAhead, instantAt, needsAdminKey, needsClock, newVenue, resetClock, setClock, type Venue } from "./kit";
 
 // Near enough that the cases which freeze the server on this day keep their staff session.
 const DATE = daysAhead(3);
@@ -254,7 +254,7 @@ describe("party size limits per service", () => {
     expect((await walkIn(venue, "17:00", 2)).body.code).toBe("outside_hours");
   });
 
-  it.skipIf(!hasClock())("orders the service limit after lead time and before capacity", async () => {
+  it("orders the service limit after lead time and before capacity", needsClock, async () => {
     const venue = await seedVenue([2, 4, 6], { leadTimeMinutes: 90, lastSeatingOffsetMinutes: 30 });
     await setClock(instantAt(DATE, "22:00"));
     expect((await setService(venue, { maxPartySize: 6 })).status).toBe(200);
@@ -285,7 +285,7 @@ describe("party size limits per service", () => {
 });
 
 describe("availability, create, and explain agree with turn times and limits", () => {
-  it.skipIf(!hasClock())("matches over a grid of times and party sizes", { timeout: 120000 }, async () => {
+  it("matches over a grid of times and party sizes", { ...needsClock, timeout: 120000 }, async () => {
     const venue = await seedVenue([2, 4, 6], { leadTimeMinutes: 60, lastSeatingOffsetMinutes: 30 });
     await setClock(instantAt(DATE, "12:00"));
     expect((await setConfig(venue, { turnTimes: TURN_TIMES })).status).toBe(200);
@@ -380,7 +380,7 @@ describe("turn time and limit settings", () => {
     expect((await listServices(venue))[1]).toMatchObject({ minPartySize: 2, maxPartySize: 6 });
   });
 
-  it.skipIf(!hasAdminKey())("keeps each venue's settings to itself", async () => {
+  it("keeps each venue's settings to itself", async () => {
     const a = await seedVenue([10]);
     const b = await seedVenue([10]);
     expect((await setConfig(a, { turnTimes: [{ upTo: 10, minutes: 60 }] })).status).toBe(200);
@@ -394,7 +394,11 @@ describe("turn time and limit settings", () => {
     expect(await firstFreeAfter(b, "20:00")).toBe("22:00");
     expect((await book(a, "20:00", 4)).status).toBe(200);
     expect(await firstFreeAfter(a, "20:00")).toBe("21:00");
+  });
 
+  it("does not let the admin key of one venue change another's", needsAdminKey, async () => {
+    const a = await seedVenue([10]);
+    const b = await seedVenue([10]);
     const crossConfig = await setConfig(b, { turnTimes: TURN_TIMES }, await a.adminKey());
     expect(crossConfig.status).toBe(404);
     expect(crossConfig.body.code).toBe("venue_not_found");

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { addDays, daysAhead, hasAdminKey, hasClock, instantAt, newVenue, type Reply, resetClock, setClock, type Venue } from "./kit";
+import { addDays, daysAhead, instantAt, needsAdminKey, needsClock, newVenue, type Reply, resetClock, setClock, type Venue } from "./kit";
 
 // The cases that count from today freeze the server there. The rest only need their days to be ahead.
 const TODAY = daysAhead(3);
@@ -60,7 +60,7 @@ async function listed(venue: Venue, date: string, time: string, partySize = 2) {
 afterEach(resetClock);
 
 describe("defaults", () => {
-  it.skipIf(!hasClock())("leave every rule off and the behavior unchanged", async () => {
+  it("leave every rule off and the behavior unchanged", needsClock, async () => {
     const venue = await seedVenue();
     await setClock(NOON);
     expect(await getConfig(venue)).toMatchObject({
@@ -177,14 +177,18 @@ describe("the config", () => {
     });
   });
 
-  it.skipIf(!hasAdminKey())("needs an admin key and stays in its venue", async () => {
+  it("needs an admin key", async () => {
     const venue = await seedVenue();
-    const other = await seedVenue();
     for (const key of [venue.read, venue.write]) {
       const res = await setConfig(venue, { maxAdvanceDays: 3, blockedDates: [`${YEAR}-12-25`] }, key);
       expect(res.status).toBe(403);
     }
     expect(await getConfig(venue)).toMatchObject({ maxAdvanceDays: null, blockedDates: [] });
+  });
+
+  it("stays in its venue with an admin key", needsAdminKey, async () => {
+    const venue = await seedVenue();
+    const other = await seedVenue();
     const foreign = await setConfig(other, { maxAdvanceDays: 3 }, await venue.adminKey());
     expect(foreign.status).toBe(404);
     expect((await getConfig(other)).maxAdvanceDays).toBeNull();
@@ -192,7 +196,7 @@ describe("the config", () => {
 });
 
 describe("the booking horizon", () => {
-  it.skipIf(!hasClock())("allows exactly maxAdvanceDays ahead and refuses the next day", async () => {
+  it("allows exactly maxAdvanceDays ahead and refuses the next day", needsClock, async () => {
     const venue = await seedVenue({ maxAdvanceDays: 7 });
     await setClock(NOON);
     expect((await book(venue, addDays(TODAY, 7))).status).toBe(200);
@@ -200,14 +204,14 @@ describe("the booking horizon", () => {
     expectRefused(await book(venue, addDays(TODAY, 373)), 400, "beyond_booking_horizon");
   });
 
-  it.skipIf(!hasClock())("allows today at 0 days and nothing later", async () => {
+  it("allows today at 0 days and nothing later", needsClock, async () => {
     const venue = await seedVenue({ maxAdvanceDays: 0 });
     await setClock(NOON);
     expect((await book(venue, TODAY)).status).toBe(200);
     expectRefused(await book(venue, addDays(TODAY, 1)), 400, "beyond_booking_horizon");
   });
 
-  it.skipIf(!hasClock())("counts nights from the current night in the venue time zone, not in UTC", async () => {
+  it("counts nights from the current night in the venue time zone, not in UTC", needsClock, async () => {
     const venue = await seedVenue({ maxAdvanceDays: 1 });
     const [first, second] = [addDays(TODAY, 1), addDays(TODAY, 2)];
     // 05:30 in Madrid, past the day change there and not yet in UTC.
@@ -222,13 +226,13 @@ describe("the booking horizon", () => {
     expectRefused(await book(venue, second), 400, "beyond_booking_horizon");
   });
 
-  it.skipIf(!hasClock())("does not hold a walk-in", async () => {
+  it("does not hold a walk-in", needsClock, async () => {
     const venue = await seedVenue({ maxAdvanceDays: 1 });
     await setClock(NOON);
     expect((await walkIn(venue, { date: addDays(TODAY, 21), time: "21:00" })).status).toBe(200);
   });
 
-  it.skipIf(!hasClock())("shows the days past the horizon as unavailable", async () => {
+  it("shows the days past the horizon as unavailable", needsClock, async () => {
     const venue = await seedVenue({ maxAdvanceDays: 2 });
     await setClock(NOON);
     expect(await listed(venue, addDays(TODAY, 2), "21:00")).toBe(true);
@@ -378,7 +382,7 @@ describe("the per-guest daily cap", () => {
 });
 
 describe("create, availability and the explanation agree", () => {
-  it.skipIf(!hasClock())("over a grid of dates, times and rules", async () => {
+  it("over a grid of dates, times and rules", needsClock, async () => {
     const venue = await seedVenue();
     const blocked = addDays(TODAY, 1);
     const put = await setConfig(venue, {

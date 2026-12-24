@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { addDays, hasClock, instantAt, newVenue, nextClockChange, resetClock, setClock, type Venue, weekdayAhead } from "./kit";
+import { addDays, instantAt, needsClock, newVenue, nextClockChange, resetClock, setClock, type Venue, weekdayAhead } from "./kit";
 
 const D = weekdayAhead(6, 56);
 const PREV = addDays(D, -1);
@@ -135,7 +135,7 @@ describe("C101: the agenda and search by night", () => {
   });
 
   // The October change repeats 02:00 to 03:00. The second 02:10 reads before a 02:30 day change: the night before's.
-  it.skipIf(!hasClock())("lists by serviceDate when the day-change time is a repeated time", async () => {
+  it("lists by serviceDate when the day-change time is a repeated time", needsClock, async () => {
     const change = nextClockChange("october");
     const eve = addDays(change, -1);
     const venue = await seedVenue("Europe/Madrid", [LATE], "02:30");
@@ -207,7 +207,7 @@ describe("C101: the floor by night", () => {
     expect(await occupied(venue, `night=${PREV}&time=00:45`)).toEqual([early.id]);
   });
 
-  it.skipIf(!hasClock()).each(["Europe/Madrid", "America/New_York"])("%s: reads the current time of day when time is left out", async (tz) => {
+  it.each(["Europe/Madrid", "America/New_York"])("%s: reads the current time of day when time is left out", needsClock, async (tz) => {
     const [elsewhere, night] = [weekdayAhead(2, 3), weekdayAhead(6, 14)];
     const venue = await seedVenue(tz);
     const late = await book(venue, addDays(night, 1), "00:30");

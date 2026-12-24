@@ -3,6 +3,8 @@
 //
 //   OPENCOVERS_TEST_URL          the server under test. It has no rate limit on, trusts that address as a browser origin
 //                                and lets the account below create venues.
+//   OPENCOVERS_TEST_ALLOW_REMOTE  `1` to run against an address that is not this machine's. Without it the kit refuses,
+//                                because a run creates accounts, venues and bookings and deletes none.
 //   OPENCOVERS_TEST_EMAIL        a staff account that may create venues, with OPENCOVERS_TEST_PASSWORD. Unset, the kit
 //                                signs up a new one.
 //   OPENCOVERS_TEST_ADMIN_KEY    an `admin` key with the `*` grant. Unset, the cases that need it are skipped.
@@ -11,9 +13,41 @@
 //                                The server has one present, so a run with a clock takes the files one at a time.
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 
 export const hasClock = () => Boolean(process.env.OPENCOVERS_TEST_CLOCK_FILE);
-export const hasAdminKey = () => Boolean(process.env.OPENCOVERS_TEST_ADMIN_KEY);
+
+declare module "vitest" {
+  interface TaskMeta {
+    needs?: string;
+  }
+}
+
+/** Options for a case that cannot run without `variable`: it is skipped, and a URL run says which and why. */
+const needs = (variable: string) => ({ skip: !process.env[variable], meta: { needs: variable } });
+export const needsClock = needs("OPENCOVERS_TEST_CLOCK_FILE");
+export const needsAdminKey = needs("OPENCOVERS_TEST_ADMIN_KEY");
+
+/** The address of the server under test, without a trailing slash. Throws for another machine's unless it was asked for. */
+export function serverUrl(): string {
+  const url = process.env.OPENCOVERS_TEST_URL;
+  if (!url) throw new Error("OPENCOVERS_TEST_URL is not set");
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  const here =
+    host === "localhost" ||
+    host === "::1" ||
+    /^127(\.\d+){3}$/.test(host) ||
+    Object.values(networkInterfaces()).some((addresses) => addresses?.some(({ address }) => address === host));
+  if (!here && process.env.OPENCOVERS_TEST_ALLOW_REMOTE !== "1") {
+    throw new Error(
+      `OPENCOVERS_TEST_URL points at ${host}, which is not this machine. The contract cases create accounts, venues and bookings there and delete none. Set OPENCOVERS_TEST_ALLOW_REMOTE=1 to run them anyway.`,
+    );
+  }
+  return url.replace(/\/$/, "");
+}
+
+// Refuses as it loads, before any case has made anything.
+if (process.env.OPENCOVERS_TEST_URL) serverUrl();
 
 export interface Reply<T = any> {
   status: number;
@@ -30,10 +64,9 @@ export interface RequestOptions {
 
 /** One request to the API. A write gets a fresh Idempotency-Key unless the caller names one. */
 export async function request<T = any>(path: string, options: RequestOptions = {}): Promise<Reply<T>> {
-  const url = process.env.OPENCOVERS_TEST_URL;
-  if (!url) throw new Error("OPENCOVERS_TEST_URL is not set");
+  const url = serverUrl();
   const method = options.method ?? (options.body === undefined ? "GET" : "POST");
-  const res = await fetch(url.replace(/\/$/, "") + path, {
+  const res = await fetch(url + path, {
     method,
     headers: {
       ...(options.key ? { apikey: options.key } : {}),
@@ -60,7 +93,7 @@ async function expectOk(path: string, options: RequestOptions): Promise<any> {
 }
 
 async function signIn(): Promise<Record<string, string>> {
-  const url = process.env.OPENCOVERS_TEST_URL!.replace(/\/$/, "");
+  const url = serverUrl();
   const given = process.env.OPENCOVERS_TEST_EMAIL;
   const account = given
     ? { email: given, password: process.env.OPENCOVERS_TEST_PASSWORD }

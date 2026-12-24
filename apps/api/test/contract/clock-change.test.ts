@@ -1,7 +1,7 @@
 // C8: a booking on the nights the clock changes. The calculation behind it is in ../clock-change.test.ts.
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { addDays, hasClock, newVenue, nextClockChange, resetClock, setClock, type Venue } from "./kit";
+import { addDays, needsClock, newVenue, nextClockChange, resetClock, setClock, type Venue } from "./kit";
 
 const SPRING = nextClockChange("march");
 const AUTUMN = nextClockChange("october");
@@ -53,7 +53,7 @@ describe("bookings on a clock-change night (C8)", () => {
   });
 
   // 01:30Z on the October change is the second 02:30 in Madrid. Its date and time read back as the first one, an hour ago.
-  it.skipIf(!hasClock())("seats a walk-in at the instant it arrives, in the repeated hour too", async () => {
+  it("seats a walk-in at the instant it arrives, in the repeated hour too", needsClock, async () => {
     const venue = await seedVenue();
     await setClock(`${AUTUMN}T01:30:20Z`);
     const seated = await post(venue, "/reservations/walk-in", { partySize: 2, tables: ["d"], guest: guest() });
