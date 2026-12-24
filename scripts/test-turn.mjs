@@ -3,16 +3,22 @@
 // One test run at a time per machine, across every copy of the repository. No dependencies: another program shares the
 // turn by copying this file, or by keeping this agreement.
 //   Turn    Port 27433 of 127.0.0.1. Whoever listens on it has the turn. A waiter connects, waits for the connection to
-//           close and tries to listen, so there is no order of arrival.
-//   Answer  To each connection, one line of JSON, and the connection stays open:
+//           close and tries to listen, so there is no order of arrival. Listen with SO_REUSEADDR (Node does), or a port
+//           just freed can refuse you for a minute.
+//   Answer  To each connection, within 2 s or the waiter takes you for another program, one line of JSON, and the
+//           connection stays open:
 //           {"app":"test-turn","folder":"<where it runs>","pid":<process that runs it>,"since":<ms since 1970>}
 //   Inside  The run has TEST_TURN_HOLDER=<pid of the listening process> in its environment. Whoever finds that pid alive
 //           is already inside: it takes no turn and asks nothing.
-//   Death   The system frees the port when the listener dies, so nothing goes stale. Its run dies with it.
+//   Death   The system frees the port when the listener dies, so nothing goes stale. Its run dies with it. No child may
+//           inherit the listening socket (Node's default), or the port stays taken by a process that answers nobody.
+//   Locks   Whoever already guards the same runs with another lock drops it, or everyone takes the two in the same
+//           order. Otherwise each can hold one and wait for the other for good.
 // Not pg_advisory_lock: it is per database server, not per machine, and a restart drops it while the tests go on.
 // Two processes: the runner stays in the caller's process group; the holder has the port and runs the tests in a process
 // group of their own. Each kills that group if the other dies, and a shell inside the group does if both die at once.
 import { spawn, spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { basename, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -57,19 +63,51 @@ function look(pids) {
   return new Map(rows.filter(Boolean).map(([, pid, ppid, args]) => [Number(pid), { ppid: Number(ppid), args }]));
 }
 
-/** The parent of this script and every pnpm above it, with the shells between them, from the bottom up. */
-function launchers() {
-  const chain = [process.ppid];
-  const shells = [];
-  let seen = look(chain).get(chain[0]);
-  while (seen?.ppid > 1) {
-    const pid = seen.ppid;
-    seen = look([pid]).get(pid);
-    if (/^(\S*\/)?(ba|da|z|a|k)?sh -c /.test(seen?.args)) shells.push(pid);
-    else if (/(^|\/)pnpm(\.[cm]?js)?(\s|$)/.test(seen?.args)) chain.push(...shells.splice(0), pid);
-    else break;
+/** Whether a process no longer hangs from `parent`, or is gone. */
+function hasLeft(now, pid, parent) {
+  if (now.has(pid)) return now.get(pid).ppid !== parent;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
   }
-  return chain;
+}
+
+/** Who takes in an orphan here: pid 1, or a subreaper above this process. Asked of a process left behind on purpose. */
+function adopter() {
+  const { stdout } = spawnSync("sh", ["-c", `sh -c 'sleep 0.1; ps -o ppid= -p "$$"' &`], { encoding: "utf8" });
+  return Number(stdout);
+}
+
+/**
+ * The parent of this script and every pnpm above it, with the shells between them, from the bottom up. Null when one of
+ * them was gone before it could be read: the run is cancelled, and no later look would tell.
+ */
+function launchers() {
+  const parent = process.ppid;
+  const above = [];
+  let pid = parent;
+  while (pid > 0) {
+    const seen = look([pid]).get(pid);
+    if (!seen) {
+      if (hasLeft(new Map(), pid)) return null;
+      break;
+    }
+    const pnpm = /(^|\/)(corepack(\.c?js)? +)?pnpm(\.[cm]?js)?(\s|$)/.test(seen.args);
+    if (!pnpm && !/^(\S*\/)?(ba|da|z|a|k)?sh -c /.test(seen.args)) break;
+    above.push({ pid, parent: seen.ppid, pnpm, args: seen.args });
+    pid = seen.ppid;
+  }
+  const top = above.findLastIndex((entry) => entry.pnpm);
+  // No pnpm right above: whoever started the script is gone, if what it hangs from now takes in orphans.
+  if (top < 0 && pid === adopter()) return null;
+  // A pnpm under `.tools` was started by another pnpm, to switch version. Highest and taken in, it has lost that one.
+  if (above[top]?.args.includes("/.tools/pnpm/") && above[top].parent === adopter()) return null;
+  const chain = above.slice(0, top + 1);
+  const now = look([parent, ...chain.map((entry) => entry.pid)]);
+  if (process.ppid !== parent || chain.some((entry) => hasLeft(now, entry.pid, entry.parent))) return null;
+  return chain.length ? chain.map((entry) => entry.pid) : [parent];
 }
 
 /**
@@ -77,14 +115,13 @@ function launchers() {
  * one sees may be several parents up, and killing it leaves all those below alive. A dead one shows as a new parent of
  * its child, reaped or not.
  */
-function whenALauncherDies(gone) {
-  const chain = launchers();
+function whenALauncherDies(chain, gone) {
   const links = chain.slice(1).map((parent, i) => [chain[i], parent]);
   return setInterval(() => {
     if (process.ppid !== chain[0]) return gone();
     if (!links.length) return;
     const now = look(links.map(([pid]) => pid));
-    if (links.some(([pid, parent]) => (now.has(pid) ? now.get(pid).ppid !== parent : !alive(pid)))) gone();
+    if (links.some(([pid, parent]) => hasLeft(now, pid, parent))) gone();
   }, 250);
 }
 
@@ -156,7 +193,8 @@ async function waitForTurn() {
       silentSince = undefined;
       const { folder, pid, since } = other.holder;
       waitFor(() => `waiting for the run in ${folder} (pid ${pid}), going since ${new Date(since).toTimeString().slice(0, 8)} (${elapsed(since)}). ${out}`);
-      await other.closed;
+      // At most two looks a second, should a holder close each connection after answering.
+      await Promise.all([other.closed, sleep(500)]);
       reason = undefined;
       continue;
     }
@@ -195,11 +233,17 @@ async function hold(command, args) {
 }
 
 function runInTurn(command, args) {
+  // Read before the holder can queue the run: a launcher killed while it is read would go unnoticed.
+  const chain = launchers();
+  if (!chain) {
+    say("the pnpm that started this run is gone, so nothing runs and no turn is taken. If you did not kill it: OPENCOVERS_TEST_TURN=off");
+    process.exit(1);
+  }
   let group;
   const holder = spawn(process.execPath, [self, "--hold", command, ...args], { stdio: ["inherit", "inherit", "inherit", "ipc"], detached: true });
   holder.on("message", (message) => (group = message.group));
   for (const signal of SIGNALS) process.on(signal, () => holder.kill(signal));
-  const watch = whenALauncherDies(() => holder.connected && holder.disconnect());
+  const watch = whenALauncherDies(chain, () => holder.connected && holder.disconnect());
   holder.on("exit", (code, signal) => {
     clearInterval(watch);
     if (group) killGroup(group);
@@ -221,15 +265,39 @@ function insideTheTurn() {
   return holder > 1 && alive(holder);
 }
 
+function kindOf(path) {
+  try {
+    return statSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether the arguments the caller added name a few test files and nothing wider: one to three files that exist, and no
+ * folder or part of a name. An argument after an option without `=` may be that option's value (`--bail 1`,
+ * `--exclude a.test.ts`), so it names nothing by itself. In doubt, take the turn.
+ */
+function namesAFewFiles(added) {
+  let files = 0;
+  let named = false;
+  for (const [i, arg] of added.entries()) {
+    if (arg.startsWith("-")) continue;
+    const kind = kindOf(arg);
+    const mayBeAValue = /^-[^=]*$/.test(added[i - 1] ?? "");
+    if (kind?.isDirectory() || (!kind?.isFile() && !mayBeAValue)) return false;
+    if (kind?.isFile()) files++;
+    named ||= Boolean(kind?.isFile()) && !mayBeAValue;
+  }
+  return named && files <= 3;
+}
+
 if (process.argv[2] === "--hold") {
   await hold(process.argv[3], process.argv.slice(4));
 } else {
   const [command, ...fixed] = process.argv[2].split(" ");
   const added = process.argv.slice(3);
   const ci = !["", "0", "false"].includes((process.env.CI ?? "").toLowerCase());
-  // An argument that is not an option picks test files, and a run of a few files takes no turn. One that follows an
-  // option without `=` may be that option's value (`--bail 1`), so it does not count: in doubt, take the turn.
-  const picksFiles = added.some((arg, i) => !arg.startsWith("-") && !/^-[^=]*$/.test(added[i - 1] ?? ""));
-  const free = ci || process.env.OPENCOVERS_TEST_TURN === "off" || picksFiles || insideTheTurn();
+  const free = ci || process.env.OPENCOVERS_TEST_TURN === "off" || namesAFewFiles(added) || insideTheTurn();
   (free ? runNow : runInTurn)(command, [...fixed, ...added]);
 }

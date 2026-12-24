@@ -2,12 +2,13 @@
 // copies of a workspace whose battery only sleeps. Every case has a port and a log of its own, so they run side by side.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const manifest = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
@@ -57,14 +58,44 @@ function makeCopy(name) {
   const api = manifest("apps/api/package.json").scripts.test.replace("vitest run", "node battery.mjs");
   writeFileSync(join(dir, "apps/api/package.json"), JSON.stringify({ name: "api", scripts: { test: api } }));
   writeFileSync(join(dir, "apps/api/battery.mjs"), BATTERY);
+  mkdirSync(join(dir, "apps/api/sub"));
+  for (const file of ["one", "two", "three", "four"]) writeFileSync(join(dir, `apps/api/${file}.test.ts`), "");
   return dir;
 }
 
 const [a, b, c] = ["copy-a", "copy-b", "copy-c"].map(makeCopy);
 
-// What a global pnpm of another version does to run the pinned one: start it as a child and block until it ends.
+// What a global pnpm of another version does to run the pinned one: it starts the copy it keeps under `.tools` as a
+// child and blocks until that one ends. The copy here hands over to the pnpm of this machine.
+const blocksOn = (command) => `process.exit(require("node:child_process").spawnSync(${command}, { stdio: "inherit" }).status ?? 1);\n`;
+const pinned = join(work, ".tools/pnpm/pinned/bin/pnpm");
+mkdirSync(join(pinned, ".."), { recursive: true });
+writeFileSync(pinned, blocksOn('"pnpm", process.argv.slice(2)'));
 const otherPnpm = join(work, "pnpm.cjs");
-writeFileSync(otherPnpm, 'process.exit(require("node:child_process").spawnSync("pnpm", process.argv.slice(2), { stdio: "inherit" }).status ?? 1);\n');
+writeFileSync(otherPnpm, blocksOn(`process.execPath, [${JSON.stringify(pinned)}, ...process.argv.slice(2)]`));
+
+// A `ps` that takes its time, to widen the gap in which a run is reading who launched it.
+const slowPs = join(work, "slow-ps");
+mkdirSync(slowPs);
+writeFileSync(join(slowPs, "ps"), '#!/bin/sh\nsleep 0.3\nexec /bin/ps "$@"\n', { mode: 0o755 });
+
+// Holds a run as it starts, before it reads who launched it, so a case can kill that one first: no race with a clock.
+const holdAtStart = join(work, "hold-at-start.mjs");
+writeFileSync(
+  holdAtStart,
+  `
+import { existsSync, writeFileSync } from "node:fs";
+const at = process.env.HOLD_AT_START;
+if (at && process.argv[1]?.endsWith("test-turn.mjs") && process.argv[2] !== "--hold") {
+  writeFileSync(at, String(process.ppid));
+  const nap = new Int32Array(new SharedArrayBuffer(4));
+  while (!existsSync(at + ".go")) Atomics.wait(nap, 0, 0, 20);
+}
+`,
+);
+// The same switch under corepack, whose process list shows `corepack pnpm`.
+const corepack = join(work, "corepack");
+writeFileSync(corepack, blocksOn('"pnpm", process.argv.slice(3)'));
 
 const freePort = () =>
   new Promise((done) => {
@@ -151,6 +182,7 @@ async function stand(t) {
   const ended = (run) => until(`${run.name} to end`, () => run.result);
   return {
     port,
+    log,
     find,
     events,
     until,
@@ -199,6 +231,7 @@ const kills = {
   "kill -9 of the inner `pnpm -r`": { pick: (all) => [all.find((p) => p.ppid === all.find(holderOfTheTurn)?.pid)] },
   "kill -9 of the runner and the holder at once (`pkill -9 -f test-turn`)": { pick: (all) => [all.find(runner), all.find(holderOfTheTurn)] },
   "kill -9 of a pnpm that started another and blocks, as a version switch does": { first: launched, pick: (all, top) => [all.find((p) => p.pid === top)] },
+  "kill -9 of a `corepack pnpm` that started another": { first: { command: process.execPath, args: [corepack, "pnpm", "test"] }, pick: (all, top) => [all.find((p) => p.pid === top)] },
   "kill -9 of a pnpm whose script runs `pnpm test`": { first: { args: ["outer"] }, pick: (all, top) => [all.find((p) => p.pid === top)] },
   // The pnpm that runs the script, not the top: a global pnpm that switched version holds a plain `kill` and does nothing.
   "kill of a pnpm whose script runs `pnpm test`": {
@@ -249,8 +282,29 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
     });
   }
 
+  const goneAtStart = {
+    "the pnpm right above it": { victim: (run, parent) => parent },
+    "the pnpm that switched version and started that one": { victim: (run) => run.child.pid, options: launched },
+  };
+  for (const [what, { victim, options }] of Object.entries(goneAtStart)) {
+    it(`runs nothing and takes no turn when ${what} was gone as it started`, async (t) => {
+      const s = await stand(t);
+      const at = `${s.log}.at`;
+      const run = s.test(a, { ...options, name: "first", env: { HOLD_AT_START: at, NODE_OPTIONS: `--import=${pathToFileURL(holdAtStart)}` } });
+      const parent = Number(await s.until("the run to start", () => existsSync(at) && readFileSync(at, "utf8")));
+      const killed = victim(run, parent);
+      process.kill(killed, "SIGKILL");
+      await s.dead([killed]);
+      writeFileSync(`${at}.go`, "");
+      await s.said(run, "test turn: the pnpm that started this run is gone");
+      await s.ended(run);
+      assert.equal(s.find("start", "first"), undefined);
+      await s.passes(s.test(b, { name: "second" }));
+    });
+  }
+
   it("does not let a waiter whose outer pnpm was killed take the turn later", async (t) => {
-    const s = await twoRuns(t, {}, launched);
+    const s = await twoRuns(t, {}, { ...launched, env: { PATH: `${slowPs}:${process.env.PATH}` } });
     const left = tree(s.second.child.pid).map((p) => p.pid);
     process.kill(s.second.child.pid, "SIGKILL");
     await s.dead(left);
@@ -305,23 +359,26 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
     assert.match(results[0].stdout + results[0].stderr, /battery warning/);
   });
 
-  it("does not wait with CI, with the turn off, or when test files are named", async (t) => {
+  it("does not wait with CI, with the turn off, or when a few files that exist are named", async (t) => {
     const s = await stand(t);
     s.test(a, { name: "first", env: { HOLD: "1" } });
     await s.started("first");
+    const three = ["one.test.ts", "two.test.ts", "three.test.ts"];
     const free = {
       "CI=true": { env: { CI: "true" } },
       "OPENCOVERS_TEST_TURN=off": { env: { OPENCOVERS_TEST_TURN: "off" } },
-      "a file at the root": { args: ["test", "one.test.ts"] },
       "a file of one package": { args: ["--filter", "api", "test", "one.test.ts"] },
-      "a file after an option with `=`": { args: ["test", "--reporter=dot", "one.test.ts"] },
+      "three files": { args: ["--filter", "api", "test", ...three] },
+      "a file after an option with `=`": { args: ["--filter", "api", "test", "--reporter=dot", "one.test.ts"] },
+      "a file after an option and its value": { args: ["--filter", "api", "test", "-t", "name", "one.test.ts"] },
     };
     await Promise.all(
       Object.entries(free).map(async ([name, options]) => {
         const run = s.test(b, { ...options, name });
         await s.passes(run);
         assert.ok(!run.stderr.includes("test turn:"), run.stderr);
-        assert.equal(s.find("start", name).args.includes("one.test.ts"), Boolean(options.args), name);
+        const named = options.args?.filter((arg) => arg.endsWith(".test.ts")) ?? [];
+        assert.deepEqual(s.find("start", name).args.filter((arg) => arg.endsWith(".test.ts")), named, name);
       }),
     );
   });
@@ -338,6 +395,16 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
       "--bail 1": { args: ["test", "--bail", "1"] },
       "--shard 1/3": { args: ["test", "--shard", "1/3"] },
       "-t name": { args: ["test", "-t", "name"] },
+      // The package's own run does not find that path from its folder.
+      "a file named from the root": { args: ["test", "apps/api/one.test.ts"] },
+      "a folder": { dir: join(b, "apps/api"), args: ["test", "sub/"] },
+      "this folder": { dir: join(b, "apps/api"), args: ["test", "."] },
+      "part of a name": { dir: join(b, "apps/api"), args: ["test", "one"] },
+      "a file that is not there": { dir: join(b, "apps/api"), args: ["test", "gone.test.ts"] },
+      "a folder beside a file": { dir: join(b, "apps/api"), args: ["test", "one.test.ts", "sub"] },
+      "a folder after an option": { dir: join(b, "apps/api"), args: ["test", "--coverage", "sub", "one.test.ts"] },
+      "four files": { dir: join(b, "apps/api"), args: ["test", "one.test.ts", "two.test.ts", "three.test.ts", "four.test.ts"] },
+      "only a file that an option may own": { dir: join(b, "apps/api"), args: ["test", "--exclude", "one.test.ts"] },
       "a holder long gone": { env: { TEST_TURN_HOLDER: String(gone) } },
       "a package's whole battery": { dir: join(b, "apps/api") },
     };

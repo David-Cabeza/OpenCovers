@@ -74,7 +74,7 @@ pnpm dev
 These take no turn and start at once, even while another run has it:
 
 - the tests of `web`, `widget`, `mcp` or `site` run by themselves (`pnpm --filter @opencovers/widget test`); a root `pnpm test` runs them inside its turn
-- a run that names test files (`pnpm --filter @opencovers/api test lock-order`; after an option without `=`, such as `--coverage lock-order`, it takes the turn)
+- a run that names one to three test files that exist, by their path inside the package (`pnpm --filter @opencovers/api test test/auth.test.ts`); a folder, part of a name, a fourth file, or a lone file after an option without `=` (`--coverage test/auth.test.ts`) takes the turn
 - `vitest` run directly, `test:contract`, `test:exhaustive`, `test:browsers`, `test:scripts` and `bench`
 - CI (`CI` set to anything but `false` or `0`), and `OPENCOVERS_TEST_TURN=off pnpm test` when you mean to load the machine twice
 
