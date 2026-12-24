@@ -4,11 +4,14 @@ import { defineConfig } from "vitest/config";
 import base from "./vitest.config.ts";
 
 const remote = Boolean(process.env.OPENCOVERS_TEST_URL);
+// A server given by URL has one clock for every file, so with a clock file they run one at a time.
+const oneClock = remote && Boolean(process.env.OPENCOVERS_TEST_CLOCK_FILE);
 
 export default defineConfig({
   test: {
     ...base.test,
     include: ["test/contract/**/*.test.ts"],
     ...(remote ? { globalSetup: [], setupFiles: [], env: {} } : {}),
+    ...(oneClock ? { fileParallelism: false } : {}),
   },
 });

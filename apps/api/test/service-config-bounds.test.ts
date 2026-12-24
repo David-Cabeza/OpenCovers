@@ -7,6 +7,7 @@ import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { generateSlots, gridMinutes, normalizeMinute, serviceWindow, toMinutes } from "../src/lib/time";
 
+// What it takes to write past the API. What a write through the API takes is in contract/service-config-bounds.test.ts.
 // 2027-01-15 is a Friday, well ahead of the clock below.
 const DAY = "2027-01-15";
 const NOW = new Date("2027-01-10T12:00:00Z");
@@ -77,10 +78,6 @@ function call(venue: string, path: string, init: { method?: string; body?: unkno
   });
 }
 
-async function storedServices(venueId: string) {
-  return db.select().from(services).where(eq(services.venueId, venueId)).orderBy(services.name);
-}
-
 async function storedInterval(venueId: string) {
   return (await db.select().from(venues).where(eq(venues.id, venueId)))[0].slotIntervalMinutes;
 }
@@ -142,59 +139,6 @@ describe("time helpers on values that are not a time", () => {
     expect(gridMinutes(0, 60, 15)).toEqual([0, 15, 30, 45]);
     expect(gridMinutes(0, 24 * 60, 1)).toHaveLength(24 * 60);
     expect(gridMinutes(-1e9, 1e9, 1)).toHaveLength(24 * 60);
-  });
-});
-
-describe("a service time and the slot interval are bounded on write (C8)", () => {
-  it("refuses a service time that is not HH:MM from 00:00 to 23:59 and stores nothing", async () => {
-    await seedVenue("sb-times", [{ name: "lunch", openStart: "13:00", openEnd: "16:30" }]);
-    const before = await storedServices("sb-times");
-    for (const [openStart, openEnd] of [
-      ["Infinity:00", "23:00"],
-      ["19:00", "Infinity:00"],
-      ["24:00", "23:00"],
-      ["19:00", "24:00"],
-      ["9:00", "12:00"],
-      ["19:00:00", "23:00"],
-      ["19:60", "23:00"],
-      ["", "23:00"],
-      [1900, "23:00"],
-      [null, "23:00"],
-    ]) {
-      for (const name of ["lunch", "dinner"]) {
-        const res = await call("sb-times", "/services", { method: "POST", body: { name, openStart, openEnd } });
-        expect(res.status, `${name} ${openStart}-${openEnd}`).toBe(400);
-        expect(((await res.json()) as { code: string }).code).toBe("invalid_request");
-      }
-    }
-    expect(await storedServices("sb-times")).toEqual(before);
-
-    const ok = await call("sb-times", "/services", { method: "POST", body: { name: "late", openStart: "23:59", openEnd: "00:00" } });
-    expect(ok.status).toBe(200);
-  });
-
-  it("refuses a slot interval outside 5 to 240 and saves none of the fields", async () => {
-    await seedVenue("sb-interval", [], 30);
-    for (const slotIntervalMinutes of [0, -15, 4, 241, 7.5, null, "15", true]) {
-      const res = await call("sb-interval", "/config", {
-        method: "PUT",
-        body: { slotIntervalMinutes, overbookingCeiling: 3 },
-      });
-      expect(res.status, String(slotIntervalMinutes)).toBe(400);
-      expect(((await res.json()) as { code: string }).code).toBe("invalid_request");
-    }
-    const row = (await db.select().from(venues).where(eq(venues.id, "sb-interval")))[0];
-    expect(row.slotIntervalMinutes).toBe(30);
-    expect(row.overbookingCeiling).toBe(0);
-
-    for (const slotIntervalMinutes of [5, 240]) {
-      const res = await call("sb-interval", "/config", { method: "PUT", body: { slotIntervalMinutes } });
-      expect(res.status).toBe(200);
-      expect(await storedInterval("sb-interval")).toBe(slotIntervalMinutes);
-    }
-    const kept = await call("sb-interval", "/config", { method: "PUT", body: { overbookingCeiling: 1 } });
-    expect(kept.status).toBe(200);
-    expect(await storedInterval("sb-interval")).toBe(240);
   });
 });
 

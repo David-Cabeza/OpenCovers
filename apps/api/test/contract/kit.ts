@@ -8,6 +8,7 @@
 //   OPENCOVERS_TEST_ADMIN_KEY    an `admin` key with the `*` grant. Unset, the cases that need it are skipped.
 //   OPENCOVERS_TEST_CLOCK_FILE   a file whose instant the server takes as the present while it holds one. Unset, the
 //                                cases that need a clock are skipped.
+//                                The server has one present, so a run with a clock takes the files one at a time.
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
@@ -92,6 +93,36 @@ export function daysAhead(days: number, timezone = "Europe/Madrid"): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(Date.now() + days * 86_400_000);
 }
 
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The first date at least `days` ahead that falls on `isoWeekday` (1 is Monday, 7 Sunday). */
+export function weekdayAhead(isoWeekday: number, days: number): string {
+  let date = daysAhead(days);
+  while ((new Date(`${date}T00:00:00Z`).getUTCDay() || 7) !== isoWeekday) date = addDays(date, 1);
+  return date;
+}
+
+/** The next Sunday, over a week ahead, on which Europe moves its clocks: the last one of March or of October. */
+export function nextClockChange(month: "march" | "october"): string {
+  const lastSunday = (year: number) => {
+    const end = `${year}-${month === "march" ? "03" : "10"}-31`;
+    return addDays(end, -new Date(`${end}T00:00:00Z`).getUTCDay());
+  };
+  const year = Number(daysAhead(0).slice(0, 4));
+  return lastSunday(year) > daysAhead(7) ? lastSunday(year) : lastSunday(year + 1);
+}
+
+/** `date` and `time` on the wall clock of `timezone`, with its offset, for `setClock`. Not for a skipped or repeated hour. */
+export function instantAt(date: string, time: string, timezone = "Europe/Madrid"): string {
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "longOffset" })
+    .formatToParts(new Date(`${date}T${time}:00Z`))
+    .find((part) => part.type === "timeZoneName")!
+    .value.slice(3);
+  return `${date}T${time}:00${offset || "+00:00"}`;
+}
+
 export interface VenueSpec {
   timezone?: string;
   services: { name: string; openStart: string; openEnd: string }[];
@@ -125,6 +156,15 @@ export async function newVenue(spec: VenueSpec) {
     write,
     configure,
     addKey,
+    /** One request as the venue's admin, on the staff session: nothing is checked, so a case can assert a refusal. */
+    asAdmin: <T = any>(route: string, options: RequestOptions = {}) =>
+      request<T>(path + route, { ...options, headers: { ...headers, ...options.headers } }),
+    /** An `admin` key of this venue. Only the instance's first key can make it, so a case that asks needs `hasAdminKey`. */
+    adminKey: async () => {
+      const key = randomUUID();
+      await expectOk("/v1/auth/keys", { key: process.env.OPENCOVERS_TEST_ADMIN_KEY, body: { key, principal: "boss", role: "admin", venues: [venue.id] } });
+      return key;
+    },
     get: <T = any>(route: string, key = read) => request<T>(path + route, { key }),
     post: <T = any>(route: string, body: unknown, options: RequestOptions = {}) =>
       request<T>(path + route, { key: write, method: "POST", body, ...options }),
