@@ -171,7 +171,7 @@ export default defineMessages({
     "onlinebooking.rotateKey": "Rotate key",
     "onlinebooking.host.label": "Address of the booking page",
     "onlinebooking.host.help":
-      "Defaults to the address you are using now. Replace it with the public address where your OpenCovers installation is served. The page path is {path}.",
+      "This is where your booking page is served. Change it only if you serve the page from another address. The page path is {path}.",
     "onlinebooking.host.invalid": "Enter the address as https://host, with no path.",
     "onlinebooking.followDark.label": "Follow my visitors' dark mode",
     "onlinebooking.followDark.help":
@@ -381,7 +381,7 @@ export default defineMessages({
     "onlinebooking.rotateKey": "Cambiar clave",
     "onlinebooking.host.label": "Dirección de la página de reservas",
     "onlinebooking.host.help":
-      "Por defecto es la dirección que estás usando ahora. Cámbiala por la dirección pública desde la que se sirve tu instalación de OpenCovers. La ruta de la página es {path}.",
+      "Aquí se sirve tu página de reservas. Cámbiala solo si la sirves desde otra dirección. La ruta de la página es {path}.",
     "onlinebooking.host.invalid": "Escribe la dirección como https://host, sin ruta.",
     "onlinebooking.followDark.label": "Seguir el modo oscuro de mis visitantes",
     "onlinebooking.followDark.help":

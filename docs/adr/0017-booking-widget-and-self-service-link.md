@@ -603,3 +603,6 @@ The owner decided on 2026-12-23 to build stage 8. The contract (C43, C44, C50 an
 - **The resend's text was wrong.** It said the earlier links no longer work, but a resend has added a link and revoked none since C51 changed. It now says they keep working, and only the email of a rotation says they stopped.
 - **Text.** Every new or changed text is provisional, under the amendment of 2026-12-06.
 
+## Amendment 2026-12-23: the settings name the widget host
+
+The widget has a host of its own (Q1), and the staff app had no way to read it: it filled the booking page address with its own origin, where `/w/{bookingKey}` answers `404`. `GET /online-booking` now reads `widgetOrigin`, the origin of `WIDGET_ADDRESS` or null without it (C41, contract `0.15.0`). The staff app uses it as the default address and keeps its own origin when it is null, which is the development proxy.

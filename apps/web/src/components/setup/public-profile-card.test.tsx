@@ -52,6 +52,19 @@ describe("PublicProfileCard", () => {
     expect(screen.getByLabelText("Publish the public profile")).not.toBeChecked();
   });
 
+  it("reads the venue config again after a save, because the contact guests are told comes from here", async () => {
+    const user = userEvent.setup();
+    setup();
+    const { queryClient } = renderWithApp(<PublicProfileCard venueId="v1" />);
+    await loaded();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    await user.type(screen.getByLabelText("Website"), "https://example.com");
+    await user.click(screen.getByRole("button", { name: "Save public profile" }));
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["config", "v1"] }));
+  });
+
   it("sends only the changed fields, and null to clear", async () => {
     const user = userEvent.setup();
     const api = setup();

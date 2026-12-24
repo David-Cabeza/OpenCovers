@@ -58,6 +58,7 @@ it("reads uploadAvailable false with no_widget_host, refuses PUT with logo_uploa
   const read = await app.request(`/v1/venues/${VENUE}/online-booking`, { headers: { cookie } });
   const body = (await read.json()) as any;
   expect(body.logoUpload).toMatchObject({ uploadAvailable: false, unavailableReason: "no_widget_host" });
+  expect(body.widgetOrigin).toBeNull();
   expect(body.logo).toMatchObject({ url: null, version: 1 });
   // C120: with no widget host the public address is not served on any host.
   const served = await app.request(`https://any.example.com/w/logo/${"A".repeat(22)}/${"0".repeat(64)}.png`);

@@ -27,6 +27,8 @@ export interface OnlineBooking {
   showServiceNames: boolean;
   /** Whether guests may join the waitlist for a date (ADR-0021). The API refuses true while email is off. */
   waitlistEnabled: boolean;
+  /** The booking host of this instance, or null when it has none of its own (C41). Read only. Absent on an older instance. */
+  widgetOrigin?: string | null;
   /** The uploaded logo, or null when there is none (C117). Read only. Absent on an older instance. */
   logo?: VenueLogo | null;
   /** Whether this instance takes an upload, and its limits (C119). Read only. Absent on an older instance. */
@@ -87,7 +89,7 @@ export interface OnlineBookingSaved extends OnlineBooking {
 }
 
 export type OnlineBookingUpdate = Partial<
-  Omit<OnlineBooking, "bookingKey" | "confirmationMode" | "askConsent" | "theme" | "logo" | "logoUpload">
+  Omit<OnlineBooking, "bookingKey" | "confirmationMode" | "askConsent" | "theme" | "widgetOrigin" | "logo" | "logoUpload">
 > & { theme?: Theme | null };
 
 export const LOCALES = ["es", "en", "ca", "fr", "de", "it", "pt"] as const;

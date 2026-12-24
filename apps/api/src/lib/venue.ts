@@ -52,7 +52,7 @@ export type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** The `info.version` of docs/contract/openapi.yaml. */
-export const CONTRACT_VERSION = "0.14.0";
+export const CONTRACT_VERSION = "0.15.0";
 
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 const SUPPORT = {

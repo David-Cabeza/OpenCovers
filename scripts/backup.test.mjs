@@ -3,8 +3,9 @@
 // The tests make their own source database and age key pair in a temp dir and drop them at the end. No secret is read.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pgHarness } from "./test-pg.mjs";
@@ -112,6 +113,64 @@ test("a failed dump leaves no file behind", { skip: skipRoundTrip }, () => {
   const r = run(backup, args(t), { DB_NAME: "no_such_database_here" });
   assert.notEqual(r.status, 0);
   assert.deepEqual(readdirSync(t), []);
+});
+
+// --- The calls that tell a monitor how a run ended ---------------------------------------------------------------
+
+// The monitor runs in this process, so the script has to run without blocking it.
+async function watched(env, targetDir, recipients = pub, urls = {}) {
+  const calls = [];
+  const server = createServer((req, res) => {
+    let bytes = 0;
+    req.on("data", (d) => (bytes += d.length));
+    req.on("end", () => {
+      calls.push({ method: req.method, url: req.url, bytes });
+      res.end();
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const at = `http://127.0.0.1:${server.address().port}`;
+  const child = spawn("bash", [backup, ...args(targetDir, recipients)], {
+    env: { ...baseEnv, BACKUP_PING_OK_URL: `${at}/secret-ok`, BACKUP_PING_FAIL_URL: `${at}/secret-fail`, ...urls, ...env },
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const status = await new Promise((done) => child.on("close", done));
+  server.close();
+  return { status, output, calls };
+}
+
+// A stand-in for docker compose whose "dump" is a few hundred bytes, so these runs need age and no PostgreSQL.
+function fakeDump() {
+  const fake = join(work, "docker-fake-dump");
+  writeFileSync(fake, "#!/usr/bin/env bash\nhead -c 2000 /dev/zero\n");
+  chmodSync(fake, 0o755);
+  return fake;
+}
+const noAge = spawnSync("age", ["--version"], { stdio: "ignore" }).status !== 0 && "age is not installed";
+
+test("a run that works calls the success address once, with no data and without printing it", { skip: noAge }, async () => {
+  const r = await watched({ OC_DOCKER: fakeDump() }, join(work, "ping-ok"));
+  assert.equal(r.status, 0, r.output);
+  assert.deepEqual(r.calls, [{ method: "GET", url: "/secret-ok", bytes: 0 }]);
+  assert.doesNotMatch(r.output, /secret-|127\.0\.0\.1/);
+});
+
+test("a run that fails calls the failure address, and still fails", async () => {
+  const r = await watched({}, join(work, "ping-fail"), join(work, "missing.txt"));
+  assert.equal(r.status, 1, r.output);
+  assert.deepEqual(r.calls, [{ method: "GET", url: "/secret-fail", bytes: 0 }]);
+  assert.doesNotMatch(r.output, /secret-|127\.0\.0\.1/);
+});
+
+test("an address that cannot be reached does not fail the backup, and is not printed", { skip: noAge }, async () => {
+  const t = join(work, "ping-down");
+  const r = await watched({ OC_DOCKER: fakeDump() }, t, pub, { BACKUP_PING_OK_URL: "http://127.0.0.1:1/secret-ok" });
+  assert.equal(r.status, 0, r.output);
+  assert.equal(readdirSync(t).length, 1);
+  assert.match(r.output, /could not call the success address/);
+  assert.doesNotMatch(r.output, /secret-|127\.0\.0\.1/);
 });
 
 test("in CI the round trip is not skipped", { skip: !process.env.CI }, () => {
