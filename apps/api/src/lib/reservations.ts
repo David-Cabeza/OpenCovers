@@ -46,6 +46,7 @@ import {
   toMinutes,
   toTime,
   toTimestamp,
+  rememberingOffsets,
 } from "./time";
 import { turnMinutes } from "./turn-times";
 
@@ -709,10 +710,16 @@ interface Snapshot {
   unseated: { partySize: number; startsAt: Date; endsAt: Date }[];
   /** `guestNightCount` of the moving reservation's guest, by night. */
   guestNights: Map<string, number>;
+  /** What turns each start into an instant. It dies with the read. */
+  offsets: ReturnType<typeof rememberingOffsets>;
 }
 
-const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], startsAt: Date, endsAt: Date) =>
-  rows.filter((r) => r.startsAt < endsAt && r.endsAt > startsAt);
+// Numbers, because a comparison of two dates converts both on every row of every start.
+const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], startsAt: Date, endsAt: Date) => {
+  const from = startsAt.getTime();
+  const to = endsAt.getTime();
+  return rows.filter((r) => r.startsAt.getTime() < to && r.endsAt.getTime() > from);
+};
 
 async function tableReasons(
   exec: Db | DbTx,
@@ -901,6 +908,7 @@ async function evaluateSlot(
   const request: SlotRequest = moving
     ? moveRequest(moving.current, moving.time, query, moving.tableIds)
     : { ...query, walkIn: false };
+  if (snapshot) request.startsAt = toTimestamp(query.date, query.time, venue.timezone, snapshot.offsets);
   const { startsAt, reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
   const cap = moving && moveCap(venue, moving.current, startsAt);
   let held = cap && snapshot?.guestNights.get(cap.night);
@@ -2002,28 +2010,28 @@ export async function getFloorPlan(
     .from(tables)
     .where(eq(tables.venueId, venueId))
     .orderBy(tables.name);
+  // One read for the whole room, however many tables it has. The exclusion constraint leaves one row per table.
+  // The moment is asked as its index holds the bookings, a range: two comparisons would read all the venue has active.
+  const held = await db
+    .select({
+      tableId: tableAllocations.tableId,
+      reservationId: tableAllocations.reservationId,
+      partySize: reservations.partySize,
+      guestName: reservations.guestName,
+    })
+    .from(tableAllocations)
+    .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
+    .where(
+      and(
+        eq(tableAllocations.venueId, venueId),
+        eq(tableAllocations.active, true),
+        sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') @> ${point.toISOString()}::timestamptz`,
+      ),
+    );
+  const holding = new Map(held.map((row) => [row.tableId, row]));
   const result: FloorTable[] = [];
   for (const t of allTables) {
-    const alloc = (
-      await db
-        .select({
-          reservationId: tableAllocations.reservationId,
-          partySize: reservations.partySize,
-          guestName: reservations.guestName,
-        })
-        .from(tableAllocations)
-        .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
-        .where(
-          and(
-            eq(tableAllocations.venueId, venueId),
-            eq(tableAllocations.tableId, t.id),
-            eq(tableAllocations.active, true),
-            lte(tableAllocations.startsAt, point),
-            gt(tableAllocations.endsAt, point),
-          ),
-        )
-        .limit(1)
-    )[0];
+    const alloc = holding.get(t.id);
     result.push({
       id: t.id,
       name: t.name,
@@ -2188,7 +2196,7 @@ async function readSnapshot(
     );
   const unseated =
     partySize <= venue.overbookingCeiling ? await unseatedBookings(db, venue.id, from, to, exceptId) : [];
-  return { tables: venueTables, allocations, unseated, guestNights: new Map() };
+  return { tables: venueTables, allocations, unseated, guestNights: new Map(), offsets: rememberingOffsets() };
 }
 
 async function gridAvailability(

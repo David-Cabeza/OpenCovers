@@ -4,7 +4,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ApiError, apiPath, request } from "../src/client.js";
-import { fail } from "../src/fail.js";
+import { fail, NEXT } from "../src/fail.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const CONTRACT_TOOLS = [
@@ -90,6 +90,8 @@ let client: Client;
 let api: Server;
 const sent: { path: string; key: string | undefined }[] = [];
 const bodies: Record<string, unknown>[] = [];
+// Set by a test to answer every call with a failure, or with nothing at all.
+let failure: { status: number; body: string; headers?: Record<string, string> } | "lost" | undefined;
 
 beforeAll(async () => {
   api = createHttpServer((req, res) => {
@@ -100,13 +102,15 @@ beforeAll(async () => {
     req.on("end", () => {
       bodies.push(raw ? JSON.parse(raw) : {});
       const url = req.url ?? "";
+      if (failure === "lost") return void req.socket.destroy();
+      if (failure) return void res.writeHead(failure.status, failure.headers).end(failure.body);
       if (url.includes("/reservations/late-bad/")) {
         res.writeHead(400, { "content-type": "application/json" }).end(
           JSON.stringify({
             code: "invalid_request",
             message: "invalid",
             retryable: false,
-            details: { fields: [{ path: "lateMinutes", problem: "out_of_range" }, { path: "guest.contact secret@example.com", problem: "x" }] },
+            details: { fields: [{ path: "lateMinutes", problem: "invalid" }, { path: "rating", problem: "out_of_range" }, { path: "guest.contact secret@example.com", problem: "x" }] },
           }),
         );
         return;
@@ -169,7 +173,7 @@ describe("opencovers MCP server", () => {
     }
   });
 
-  it("marks only what removes or overwrites as destructive, and every tool idempotent for the same key", async () => {
+  it("marks only what removes or overwrites as destructive", async () => {
     const { tools } = await client.listTools();
     const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
     expect(destructive).toEqual([
@@ -179,8 +183,18 @@ describe("opencovers MCP server", () => {
       "venue.setConfig",
       "waitlist.cancel",
     ]);
-    const notIdempotent = tools.filter((t) => !t.annotations?.idempotentHint).map((t) => t.name);
-    expect(notIdempotent).toEqual([]);
+  });
+
+  // The hint is the tool's and not one call's: a client may repeat on its own a call that left the key or version out.
+  it("says idempotentHint only for a read, or a write that cannot be sent without its key and its version", async () => {
+    const { tools } = await client.listTools();
+    for (const { name, annotations, inputSchema } of tools) {
+      const { properties, required = [] } = inputSchema as { properties: Record<string, unknown>; required?: string[] };
+      if (annotations?.readOnlyHint) expect(annotations.idempotentHint, name).toBe(true);
+      else if (!required.includes("idempotencyKey") || ("version" in properties && !required.includes("version"))) {
+        expect(annotations?.idempotentHint, name).toBe(false);
+      }
+    }
   });
 
   it("offers an idempotencyKey on every keyed write and tells the caller to resend it on retry", async () => {
@@ -485,15 +499,17 @@ describe("idempotency key on the wire", () => {
 });
 
 describe("tool error text", () => {
-  it("keeps the prefix and appends the retry hint", () => {
-    expect(fail(new ApiError("slot_taken", 409, false)).content[0].text).toBe(
-      "API error 409: slot_taken (not retryable)",
-    );
-    expect(fail(new ApiError("transient", 500, true)).content[0].text).toBe("API error 500: transient (retryable)");
+  const text = (err: unknown) => fail(err).content[0]!.text;
+  const first = (err: unknown) => text(err).split("\n")[0];
+
+  it("keeps the prefix, appends the retry hint and says what to do next", () => {
+    expect(first(new ApiError("slot_taken", 409, false))).toBe("API error 409: slot_taken (not retryable)");
+    expect(first(new ApiError("transient", 500, true))).toBe("API error 500: transient (retryable)");
+    expect(text(new ApiError("slot_taken", 409, false))).toContain("\nNext: Nothing was written");
   });
 
   it("omits the suffix when the server sent no retryable field", () => {
-    expect(fail(new ApiError("slot_taken", 409)).content[0].text).toBe("API error 409: slot_taken");
+    expect(first(new ApiError("slot_taken", 409))).toBe("API error 409: slot_taken");
   });
 
   it("reads retryable from the HTTP error body and leaves it unknown when absent", async () => {
@@ -642,7 +658,7 @@ describe("an agent moves a booking (C141)", () => {
 
   it("says after reservation_changed what to do next", () => {
     expect(fail(new ApiError("reservation_changed", 409, false)).content[0].text).toBe(
-      "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. Otherwise send the change with the new version only if it still makes sense.",
+      "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. If someone else changed what you were changing, ask the person before you send yours. Otherwise send the change with the new version.",
     );
   });
 });
@@ -690,14 +706,15 @@ describe("guest running late through reservation.modify (C126)", () => {
     const res = await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "late-bad", lateMinutes: 10 } });
     expect(res.isError).toBe(true);
     const text = JSON.stringify(res);
-    expect(text).toContain("API error 400: invalid_request (not retryable) (fields: lateMinutes)");
+    expect(text).toContain("API error 400: invalid_request (not retryable) (fields: lateMinutes invalid, rating)");
     expect(text).not.toContain("secret@example.com");
     expect(text).not.toContain("out_of_range");
   });
 
-  it("fail() lists only the paths", () => {
-    expect(fail(new ApiError("invalid_request", 400, false, ["lateMinutes", "version"])).content[0].text).toBe(
-      "API error 400: invalid_request (not retryable) (fields: lateMinutes, version)",
+  it("fail() says of each field whether it is missing or wrong", () => {
+    const fields = [{ path: "lateMinutes", problem: "invalid" as const }, { path: "version", problem: "missing" as const }];
+    expect(fail(new ApiError("invalid_request", 400, false, { fields })).content[0].text.split("\n")[0]).toBe(
+      "API error 400: invalid_request (not retryable) (fields: lateMinutes invalid, version missing)",
     );
   });
 });
@@ -941,3 +958,45 @@ describe("an argument a tool does not list (C142)", () => {
     expect(bodies.at(-1)).toEqual({ blockedDates: [day, { from: day, to: day }] });
   });
 });
+
+describe("a write without an idempotencyKey (C143)", () => {
+  const coded = (status: number, code: string, retryable: boolean) => ({ status, body: JSON.stringify({ code, retryable }) });
+  const FAILURES = [
+    ...Object.keys(NEXT).flatMap((code) => [coded(409, code, false), coded(503, code, true)]),
+    coded(409, "brand_new_code", false),
+    coded(503, "brand_new_code", true),
+    { status: 200, body: "<html>" },
+    { status: 429, body: "<html>", headers: { "retry-after": "9" } },
+    "lost" as const,
+  ];
+
+  afterAll(() => {
+    failure = undefined;
+  });
+
+  // A new write tool is covered with no change here: GOOD_CALLS has to name it (see "covers every tool").
+  it("is never told, by a hint or by a Next, to send it again before reading what it wrote", async () => {
+    const { tools } = await client.listTools();
+    const reads = tools.filter((t) => t.annotations?.readOnlyHint && t.name !== "venue.list").map((t) => t.name);
+    const keyless = tools.filter(
+      (t) => !t.annotations?.readOnlyHint && !(t.inputSchema as { properties: Record<string, unknown> }).properties.idempotencyKey,
+    );
+    expect(keyless.map((t) => t.name)).toEqual(expect.arrayContaining(["venue.setConfig", "reservation.erasure"]));
+
+    for (const { name, annotations } of keyless) {
+      // A client may repeat a tool marked idempotent on its own, with no Next read at all.
+      expect(annotations?.idempotentHint, name).toBe(false);
+      for (const met of FAILURES) {
+        failure = met;
+        const res = (await client.callTool({ name, arguments: GOOD_CALLS[name] })) as { isError?: boolean; content: { text: string }[] };
+        const label = `${name} ${JSON.stringify(met)}: ${res.content[0]!.text}`;
+        expect(res.isError, label).toBe(true);
+        const next = res.content[0]!.text.split("\nNext: ")[1];
+        expect(next, label).toBeDefined();
+        const again = next!.search(/\b(send|resend|repeat|retry)\b/i);
+        if (again >= 0) expect(reads.some((read) => next!.slice(0, again).includes(read)), label).toBe(true);
+      }
+    }
+  });
+});
+

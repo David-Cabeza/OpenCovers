@@ -43,7 +43,7 @@ A sealed row holds the personal fields of its subject as they were: for a reserv
 
 ### Sealing and destruction
 
-One function seals, inside the transaction that clears. If sealing fails, the transaction rolls back and nothing is cleared: an erasure answers an error, and a retention step is reported and tried again on the next run, as C18 says for any failed step. A repeat of an erasure seals nothing more, as it erases nothing more.
+One function seals, inside the transaction that clears. If sealing fails, the transaction rolls back and nothing is cleared: an erasure answers an error, and a retention step is reported and tried again on the next run, as C18 says for any failed step. A repeat of an erasure seals only what it erases: nothing by guest record id, and by principal or contact what was written since.
 
 The retention job gains a step that deletes each sealed row on its first run after `destroy_after`, per venue, in bounded batches, once, without touching other venues. Rows of a venue that turned blocking off keep their date and are destroyed on it.
 
