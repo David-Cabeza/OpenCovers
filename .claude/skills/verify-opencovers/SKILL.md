@@ -25,7 +25,7 @@ To keep an instance up while you work:
 .claude/skills/verify-opencovers/scripts/verify.sh up
 ```
 
-It creates the database `opencovers_verify_<worktree>_<hash>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. It takes the first free ports from :3100 and :5183, so two worktrees can verify at once. `API_PORT=` and `WEB_PORT=` pick them, and then a taken port is an error. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database.
+It creates the database `opencovers_verify_<worktree>_<hash>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. It takes the first free ports from :3100 and :5183, so two worktrees can verify at once. `API_PORT=` and `WEB_PORT=` pick them, and then a taken port is an error. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C. A kill -9 cannot clean up: the next `up` or `run` in the same worktree removes what it left, and so does `down`.
 
 Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in the source). Every guest is invented.
 
@@ -64,7 +64,7 @@ Each run writes `.audit/verify/<time>-<journey>/` (git-ignored): a numbered scre
 
 Stops only what this worktree started, drops its database and removes its logs. Evidence in `.audit/verify/` stays. It stops the database container only if verify started it and nothing else is using it.
 
-After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C and two folders at once leave nothing behind.
+After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C, a kill -9 and two folders at once leave nothing behind, and, where there is a Docker daemon, that the database container is stopped when it should be.
 
 ## Gotchas
 

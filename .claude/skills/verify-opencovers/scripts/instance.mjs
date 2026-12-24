@@ -27,9 +27,12 @@ export function readState() {
 export const DB_PORT = Number(process.env.VERIFY_DB_PORT ?? 5432);
 export const dbUrl = (database) => `postgres://postgres:postgres@localhost:${DB_PORT}/${database}`;
 
+// Tells our own connections apart when a teardown asks who else uses the server.
+export const APP_NAME = "verify-opencovers";
+
 export async function query(database, sql) {
   const { Client } = createRequire(path.join(ROOT, "apps/api/package.json"))("pg");
-  const client = new Client({ connectionString: dbUrl(database), connectionTimeoutMillis: 3000 });
+  const client = new Client({ connectionString: dbUrl(database), connectionTimeoutMillis: 3000, application_name: APP_NAME });
   await client.connect();
   try {
     return (await client.query(sql)).rows;

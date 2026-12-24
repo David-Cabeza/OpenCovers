@@ -1,16 +1,18 @@
 // up | doctor | down | run. One verification instance per worktree: its own database, ports and processes.
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DB, DB_PORT, dbUrl, listening, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
+import { APP_NAME, DB, DB_PORT, dbUrl, listening, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
 
 const scripts = import.meta.dirname;
 const DB_CONTAINER = process.env.VERIFY_DB_CONTAINER ?? "opencovers-db-1";
 // Written when this script starts the shared database container, so that the last instance to leave stops it again.
 const STARTED = path.join(tmpdir(), `verify-started-${DB_CONTAINER}`);
+const IN_ROOT = ["--dir", `${ROOT}/`];
+const DOWN = ".claude/skills/verify-opencovers/scripts/verify.sh down";
 
 class Failure extends Error {
   constructor(message, log) {
@@ -73,6 +75,7 @@ async function step(args, options) {
   check();
   const child = start(args, options);
   running.add(child.pid);
+  record("step", child.pid);
   const code = await child.done;
   await stopGroup(child.pid);
   running.delete(child.pid);
@@ -100,7 +103,7 @@ async function choosePort(name, first) {
 async function startServer(name, args, ready, options) {
   const log = path.join(STATE, `${name}.log`);
   const child = start(args, { ...options, log });
-  save({ pids: { ...readState().pids, [name]: child.pid } });
+  record(name, child.pid);
   let ended;
   child.done.then((code) => (ended = code));
   for (let i = 0; i < 600; i++) {
@@ -118,89 +121,138 @@ async function startServer(name, args, ready, options) {
 
 const save = (values) => writeFileSync(STATE_FILE, JSON.stringify({ ...readState(), ...values }));
 
-/** The process is one of this worktree's: its command line carries the path, so a recycled pid is never mistaken. */
-function ours(pid, needle = `${ROOT}/`) {
-  if (!pid) return false;
-  try {
-    return execFileSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }).includes(needle);
-  } catch {
-    return false;
-  }
+/** Noted so that a later run can stop it, should this one be killed. */
+const record = (name, pid) => {
+  const state = readState();
+  if (state) save({ pids: { ...state.pids, [name]: pid } });
+};
+
+// For docker and ps, also while cleaning up: in its own group, so a Ctrl-C at the terminal cannot cut it short.
+function capture(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => (out += chunk));
+    child.stderr.on("data", (chunk) => (err += chunk));
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve(out.trim()) : reject(new Error(err.trim() || `${command} exited ${code}`))));
+  });
 }
 
-const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const startedAt = () => docker("inspect", "-f", "{{.State.StartedAt}}", DB_CONTAINER);
+/** The process is one of this worktree's: its command line carries the path, so a recycled pid is never mistaken. */
+async function ours(pid, needle = `${ROOT}/`) {
+  if (!pid) return false;
+  return capture("ps", ["-ww", "-o", "command=", "-p", String(pid)]).then(
+    (command) => command.includes(needle),
+    () => false,
+  );
+}
+
+const docker = (...args) => capture("docker", args);
+const containerState = async () => JSON.parse(await docker("inspect", "-f", "{{json .State}}", DB_CONTAINER));
+const readMark = () => {
+  try {
+    return JSON.parse(readFileSync(STARTED, "utf8"));
+  } catch {
+    return null;
+  }
+};
+
+async function serverAnswers() {
+  for (let i = 0; ; i++) {
+    try {
+      return await query("postgres", "select 1");
+    } catch (e) {
+      if (i === 60) throw new Failure(`no database on :${DB_PORT}: ${e.message}`);
+      await sleep(500);
+    }
+  }
+}
 
 // An interrupt waits for this to end: a server that is still starting cannot be asked who uses it.
 async function ensureDatabaseServer() {
-  let started = false;
   if (!(await listening(DB_PORT))) {
     try {
-      // `docker start`, not `docker compose up`: from a worktree that recreates the container with this worktree's paths.
-      docker("start", DB_CONTAINER);
-    } catch {
-      throw new Failure("no database: run `docker compose up -d` in the main checkout");
-    }
-    started = true;
-    writeFileSync(STARTED, startedAt());
-  }
-  for (let i = 0; ; i++) {
-    try {
-      await query("postgres", "select 1");
-      break;
+      const { Running, StartedAt: before } = await containerState();
+      if (!Running) {
+        // The mark goes down before the start, so that whatever kills this process, a later teardown stops the server.
+        writeFileSync(STARTED, JSON.stringify({ before }));
+        // `docker start`, not `docker compose up`: from a worktree that recreates the container with this worktree's paths.
+        await docker("start", DB_CONTAINER).catch((e) => {
+          rmSync(STARTED, { force: true });
+          throw e;
+        });
+        writeFileSync(STARTED, JSON.stringify({ before, after: (await containerState()).StartedAt }));
+      }
     } catch (e) {
-      if (i < 60) {
-        await sleep(500);
-        continue;
-      }
-      if (started) {
-        docker("stop", DB_CONTAINER);
-        rmSync(STARTED, { force: true });
-      }
-      throw new Failure(`no database on :${DB_PORT}: ${e.message}`);
+      throw new Failure(`no database: run \`docker compose up -d\` in the main checkout (${e.message})`);
     }
   }
+  await serverAnswers();
   check();
 }
 
-async function releaseDatabaseServer() {
-  if (!existsSync(STARTED)) return;
-  // A container started again since by someone else is theirs.
-  if (startedAt() === readFileSync(STARTED, "utf8")) {
-    const [{ users }] = await query(
-      "postgres",
-      `select (select count(*) from pg_database where datname like 'opencovers\\_verify\\_%')
-            + (select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()) as users`,
+async function inUse() {
+  const others = `select (select count(*) from pg_database where datname like 'opencovers\\_verify\\_%')
+    + (select count(*) from pg_stat_activity where backend_type = 'client backend' and application_name <> '${APP_NAME}') as users`;
+  // A server that does not answer serves nobody.
+  return serverAnswers()
+    .then(() => query("postgres", others))
+    .then(
+      ([{ users }]) => Number(users) > 0,
+      () => false,
     );
-    if (Number(users) > 0) return;
-    docker("stop", DB_CONTAINER);
+}
+
+async function releaseDatabaseServer() {
+  const mark = readMark();
+  if (!mark) return;
+  const { Running, StartedAt } = await containerState();
+  // Without `after` the start was cut short: any start but the one seen before it is that one.
+  const startedByVerify = mark.after ? StartedAt === mark.after : StartedAt !== mark.before;
+  if (Running && startedByVerify) {
+    if (await inUse()) return;
+    await docker("stop", DB_CONTAINER);
     console.log(`stopped ${DB_CONTAINER}, which verify had started`);
+  } else if (!Running && !mark.after) {
+    return;
   }
   rmSync(STARTED, { force: true });
 }
 
 async function teardown({ keepLogs = false } = {}) {
   const state = readState();
-  for (const name of ["web", "api"]) {
+  for (const name of ["step", "web", "api"]) {
     const pid = state?.pids[name];
-    if (!ours(pid)) continue;
+    if (!(await ours(pid))) continue;
     await stopGroup(pid);
     console.log(`stopped ${name}`);
   }
+  let problem;
   if (await listening(DB_PORT)) {
-    await query("postgres", `drop database if exists ${DB} with (force)`);
-    console.log(`dropped ${DB}`);
-    await releaseDatabaseServer();
+    try {
+      await serverAnswers();
+      await query("postgres", `drop database if exists ${DB} with (force)`);
+      console.log(`dropped ${DB}`);
+    } catch (e) {
+      problem = e;
+    }
   } else {
     console.log(`no database server on :${DB_PORT}, so ${DB} was not dropped`);
   }
+  await releaseDatabaseServer();
+  if (problem) throw problem;
   rmSync(keepLogs ? STATE_FILE : STATE, { recursive: true, force: true });
 }
 
 async function up() {
   const before = readState();
-  if (before && (ours(before.owner, "verify.mjs") || ours(before.pids.api) || ours(before.pids.web))) {
-    throw new Failure("already up (run down first)");
+  if (before) {
+    if (await ours(before.owner, "verify.mjs")) throw new Failure(`another verify.sh is running in this worktree (pid ${before.owner}). Wait for it, or run: ${DOWN}`);
+    if (before.kept && (await ours(before.pids.api)) && (await ours(before.pids.web))) throw new Failure(`already up. To stop it, run: ${DOWN}`);
+    console.log("cleaning up what an earlier run left");
+    await teardown();
   }
   // A port asked for and taken stops here, before anything is created.
   await choosePort("API_PORT", 3100);
@@ -213,8 +265,10 @@ async function up() {
     check();
   } catch (e) {
     if (e.log) console.error(`==> ${e.log} <==\n${readFileSync(e.log, "utf8").split("\n").slice(-20).join("\n")}`);
-    await teardown({ keepLogs: true });
-    console.error(`nothing left running; logs stay in ${STATE}`);
+    await teardown({ keepLogs: true }).then(
+      () => console.error(`nothing left running; logs stay in ${STATE}`),
+      (problem) => console.error(`cleanup failed: ${problem.message}. Run: ${DOWN}`),
+    );
     throw e;
   }
 }
@@ -224,8 +278,8 @@ async function create() {
   await ensureDatabaseServer();
   await query("postgres", `drop database if exists ${DB} with (force)`);
   await query("postgres", `create database ${DB}`);
-  await mustStep("migrate", ["db:migrate"], { command: "pnpm", env });
-  await mustStep("widget", ["--filter", "@opencovers/widget", "build"], { command: "pnpm", env });
+  await mustStep("migrate", [...IN_ROOT, "db:migrate"], { command: "pnpm", env });
+  await mustStep("widget", [...IN_ROOT, "--filter", "@opencovers/widget", "build"], { command: "pnpm", env });
 
   let apiPort = 3099;
   let webPort = 5182;
@@ -254,11 +308,11 @@ async function create() {
       break;
     } catch (e) {
       if (!(e instanceof PortTaken) || attempt === 5) throw e;
-      for (const pid of Object.values(readState().pids)) await stopGroup(pid);
+      for (const name of ["api", "web"]) await stopGroup(readState().pids[name]);
     }
   }
 
-  await mustStep("seed", ["--filter", "@opencovers/api", "demo:seed"], { command: "pnpm", env: { ...env, ALLDAY: "1", BASE: `http://localhost:${apiPort}` } });
+  await mustStep("seed", [...IN_ROOT, "--filter", "@opencovers/api", "demo:seed"], { command: "pnpm", env: { ...env, ALLDAY: "1", BASE: `http://localhost:${apiPort}` } });
   const widget = readFileSync(path.join(STATE, "seed.log"), "utf8").match(/Booking widget: \S+/)?.[0];
   console.log(widget?.replace("http://localhost:5173", `http://localhost:${webPort}`));
   console.log(`staff app: http://localhost:${webPort}  (demo@opencovers.test / demo-password-123)`);
@@ -303,7 +357,8 @@ async function run() {
   const results = [];
   let failed = true;
   try {
-    for (const file of readdirSync(path.join(scripts, "journeys")).sort()) {
+    const journeys = readdirSync(path.join(scripts, "journeys")).filter((file) => file.endsWith(".mjs") && !file.startsWith("."));
+    for (const file of journeys.sort()) {
       const name = file.replace(/\.mjs$/, "");
       for (const pass of PASSES[name] ?? [null]) {
         const code = await step([path.join(scripts, "journeys", file), ...(pass ? [pass] : [])], {});
@@ -319,8 +374,13 @@ async function run() {
   return failed ? 1 : 0;
 }
 
+// An instance brought up by hand outlives this process. One that `run` brought up belongs to the run.
+const keep = async () => {
+  await up();
+  save({ kept: true });
+};
 const down = () => teardown();
-const commands = { up, doctor, down, run };
+const commands = { up: keep, doctor, down, run };
 const command = commands[process.argv[2]];
 if (!command) {
   console.error("usage: verify.sh up|doctor|down|run");
@@ -329,11 +389,11 @@ if (!command) {
 try {
   process.exitCode = (await command()) ?? 0;
 } catch (e) {
-  if (e instanceof Interrupted) {
-    console.error(`interrupted by ${e.message}`);
-    process.exitCode = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }[e.message];
-  } else {
-    console.error(e instanceof Failure ? e.message : e);
-    process.exitCode = 1;
-  }
+  if (!(e instanceof Interrupted)) console.error(e instanceof Failure ? e.message : e);
+  process.exitCode = 1;
+}
+// Whatever the interrupted step made of it, the exit code says who stopped us.
+if (interrupted) {
+  console.error(`interrupted by ${interrupted}`);
+  process.exitCode = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }[interrupted];
 }
