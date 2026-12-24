@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isUnknownOutcome } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useKeyedWrite } from "@/hooks/use-keyed-write";
 import { api } from "@/lib/api";
 import { CopyButton, McpSetup } from "./mcp-setup";
 
@@ -51,17 +52,23 @@ export function CreateKeyDialog({
     }
   }, [open, reset]);
 
+  // The route takes no Idempotency-Key: the engine registers a key once by its value, so the value is what repeats.
+  const create = useKeyedWrite(open, t("setup.keys.unsure"), async (values: KeyFormValues, id) => {
+    const key = `oc_${id.replace(/-/g, "")}`;
+    await api.createVenueKey(venueId, { key, principal: values.principal, role: values.role });
+    return key;
+  });
+
   async function onSubmit(values: KeyFormValues) {
-    const key = `oc_${crypto.randomUUID().replace(/-/g, "")}`;
     try {
-      await api.createVenueKey(venueId, {
-        key,
-        principal: values.principal,
-        role: values.role,
-      });
-      await queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
+      const key = await create(values);
+      void queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
       setGenerated(key);
     } catch (err) {
+      if (isUnknownOutcome(err)) {
+        void queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
+        return;
+      }
       toast.error(errorMessage(err, t("setup.keys.createFailed")));
     }
   }

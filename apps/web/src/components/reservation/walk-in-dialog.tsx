@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isUnknownOutcome } from "@/lib/error-message";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { ConsentSelect } from "@/components/reservation/consent-select";
 import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fields";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
+import { useKeyedWrite } from "@/hooks/use-keyed-write";
 import { useT } from "@/i18n";
 import { api, type Consent } from "@/lib/api";
 
@@ -53,6 +54,9 @@ export function WalkInDialog({
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
   const resetDietary = dietary.reset;
+  const seat = useKeyedWrite(open, t("reservation.walkIn.unsure"), (body: Parameters<typeof api.walkIn>[1], key) =>
+    api.walkIn(venueId, body, key),
+  );
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
@@ -61,11 +65,18 @@ export function WalkInDialog({
     resetDietary();
   }, [open, reset, resetDietary]);
 
+  // Not waited for: a guest who is seated is done, however long the agenda takes to read again.
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+    void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
+    void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
+  };
+
   async function onSubmit(values: WalkInValues) {
     const recorded = canRecordDietary ? dietary.take() : {};
     if (!recorded) return;
     try {
-      await api.walkIn(venueId, {
+      const saved = await seat({
         partySize: values.partySize,
         tables: tableId ? [tableId] : undefined,
         guest: {
@@ -75,12 +86,18 @@ export function WalkInDialog({
         },
         dietary: recorded.dietary ?? undefined,
       });
-      await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
+      refresh();
+      if (saved.status === "cancelled") {
+        toast.error(t("reservation.cancelledSince"));
+        return;
+      }
       toast.success(t("reservation.walkIn.done"));
       onOpenChange(false);
     } catch (err) {
+      if (isUnknownOutcome(err)) {
+        refresh();
+        return;
+      }
       toast.error(errorMessage(err, t("reservation.walkIn.failed")));
     }
   }

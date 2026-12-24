@@ -171,12 +171,23 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsu
     expect(screen.queryByText(unsure)).not.toBeInTheDocument();
   });
 
+  it("takes the warning away when the same booking is refused, because then it was not saved", async () => {
+    const { press, keys } = setup({ status: 502, code: "error" }, { status: 409, code: "guest_booking_limit" });
+    await press();
+    await screen.findByText(unsure);
+    await press();
+    expect(await screen.findByText("This guest already has the most bookings allowed on that date.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(unsure)).not.toBeInTheDocument());
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
   it("keeps the key when the second press is turned away before the engine reads it", async () => {
     const { press, keys, booked } = setup("lost", { status: 429, code: "rate_limited" });
     await press();
     await screen.findByText(unsure);
     await press();
     await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(screen.getByText(unsure)).toBeInTheDocument();
     await press();
     await screen.findByText(done);
     expect(new Set(keys()).size).toBe(1);
@@ -189,7 +200,7 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, unsu
     await screen.findByText(unsure);
     booked.get(keys()[0])!.status = "cancelled";
     await press();
-    expect(await screen.findByText(/was saved and then cancelled/)).toBeInTheDocument();
+    expect(await screen.findByText(/saved and then cancelled/)).toBeInTheDocument();
     expect(screen.queryByText(done)).not.toBeInTheDocument();
     await press();
     await screen.findByText(done);

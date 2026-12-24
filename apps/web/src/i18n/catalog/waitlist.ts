@@ -40,6 +40,7 @@ export default defineMessages({
     "waitlist.add.adding": "Adding…",
     "waitlist.add.added": "Added to the waitlist",
     "waitlist.add.failed": "Could not add to the waitlist.",
+    "waitlist.add.unsure": "We do not know if the guest was added: no confirmation arrived. Look in the waitlist. If you send it again from the same window with nothing changed, it is not duplicated.",
   },
   es: {
     "waitlist.title": "Lista de espera",
@@ -80,5 +81,6 @@ export default defineMessages({
     "waitlist.add.adding": "Añadiendo…",
     "waitlist.add.added": "Añadido a la lista de espera",
     "waitlist.add.failed": "No se pudo añadir a la lista de espera.",
+    "waitlist.add.unsure": "No sabemos si el cliente se ha añadido: no ha llegado la confirmación. Mira la lista de espera. Si lo envías otra vez desde la misma ventana sin cambiar nada, no se duplica.",
   },
 });

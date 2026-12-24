@@ -165,6 +165,7 @@ export default defineMessages({
     "setup.keys.creating": "Creating…",
     "setup.keys.create": "Create key",
     "setup.keys.createFailed": "Could not create the key.",
+    "setup.keys.unsure": "We do not know if the key was created: no confirmation arrived. Press the button again in the same window, with nothing changed, to see that same key. If you close it, revoke in the list the key you could not copy.",
 
     // Venue settings
     "setup.venue.title": "Venue",
@@ -465,6 +466,7 @@ export default defineMessages({
     "setup.keys.creating": "Creando…",
     "setup.keys.create": "Crear clave",
     "setup.keys.createFailed": "No se pudo crear la clave.",
+    "setup.keys.unsure": "No sabemos si la clave se ha creado: no ha llegado la confirmación. Pulsa otra vez el botón en la misma ventana, sin cambiar nada, para ver esa misma clave. Si la cierras, revoca en la lista la que no pudiste copiar.",
 
     "setup.venue.title": "Local",
     "setup.venue.description": "Reservas, notificaciones y reglas de reserva de este local.",

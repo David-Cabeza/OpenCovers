@@ -696,10 +696,11 @@ export const api = {
       `/v1/venues/${venueId}/availability/explain?date=${date}&time=${time}&partySize=${partySize}${moveQuery(move)}`,
     ),
 
-  createReservation: (venueId: string, body: CreateReservationBody) =>
+  /** The same key and details book once, so a repeat after a lost answer has to bring the key of the first call. */
+  createReservation: (venueId: string, body: CreateReservationBody, idempotencyKey: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(body),
     }),
 
@@ -760,10 +761,11 @@ export const api = {
       guest?: { name?: string; contact?: string; consent?: Consent };
       dietary?: DietaryInput;
     },
+    idempotencyKey: string,
   ) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/walk-in`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(body),
     }),
 
@@ -775,10 +777,11 @@ export const api = {
   addWaitlist: (
     venueId: string,
     body: { partySize: number; zone?: string; guest?: { name?: string; contact?: string } },
+    idempotencyKey: string,
   ) =>
     request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(body),
     }),
 

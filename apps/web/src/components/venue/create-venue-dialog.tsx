@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/error-message";
+import { isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
@@ -61,7 +61,8 @@ export function CreateVenueDialog({ triggerLabel }: { triggerLabel?: string }) {
       setOpen(false);
       toast.success(t("venue.create.created"));
     } catch (err) {
-      toast.error(errorMessage(err, t("venue.create.failed")));
+      if (isUnknownOutcome(err)) void queryClient.invalidateQueries({ queryKey: ["venues"] });
+      toast.error(writeErrorMessage(err, t("venue.create.failed")));
     }
   }
 

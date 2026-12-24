@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isUnknownOutcome } from "@/lib/error-message";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -19,11 +19,13 @@ import { isTooLong, LimitedTextarea } from "@/components/limited-textarea";
 import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fields";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
+import { useKeyedWrite } from "@/hooks/use-keyed-write";
 import { useTables } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
-import { ApiError, api, COMMENTARY_MAX } from "@/lib/api";
+import { ApiError, api, COMMENTARY_MAX, type CreateReservationBody } from "@/lib/api";
 import { longDate, minutesOf, shiftIso } from "@/lib/date";
 import { dateInNight, nightOfDateTime } from "@/lib/night";
+import { cn } from "cn";
 
 /** The API holds a table this long when the venue sets no turn time; it does not expose the venue's own. */
 const HELD_MINUTES = 120;
@@ -101,6 +103,12 @@ export function NewReservationDialog({
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
   const resetDietary = dietary.reset;
+  // From the first send, the details stay as sent: a booking saved without an answer takes its own table and moves the
+  // first free time on, and changed details would book it twice.
+  const [sent, setSent] = useState(false);
+  const create = useKeyedWrite(open, t("reservation.new.unsure"), (body: CreateReservationBody, key) =>
+    api.createReservation(venueId, body, key),
+  );
 
   const {
     register,
@@ -138,8 +146,9 @@ export function NewReservationDialog({
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
+    if (sent) return;
     setSelected((prev) => (prev?.some((id) => busy.has(id)) ? prev.filter((id) => !busy.has(id)) : prev));
-  }, [busy]);
+  }, [busy, sent]);
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
@@ -147,6 +156,7 @@ export function NewReservationDialog({
       reset({ partySize, name: "", contact: "", commentary: "" });
       setSelected(null);
       setTableError(null);
+      setSent(false);
       resetDietary();
     }
   }, [open, partySize, reset, resetDietary]);
@@ -165,12 +175,18 @@ export function NewReservationDialog({
   }
 
   function toggleTable(id: string) {
-    if (busy.has(id)) return;
+    if (busy.has(id) && !selected?.includes(id)) return;
     setTableError(null);
     setSelected((prev) =>
       prev?.includes(id) ? prev.filter((x) => x !== id) : [...(prev ?? []), id],
     );
   }
+
+  // Not waited for: a booking that is saved is done, however long the agenda takes to read again.
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+    void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
+  };
 
   async function onSubmit(values: FormValues) {
     const recorded = canRecordDietary ? dietary.take() : {};
@@ -187,8 +203,10 @@ export function NewReservationDialog({
       setTableError(t("reservation.partyTooLarge"));
       return;
     }
+    typedTime.current = true;
+    setSent(true);
     try {
-      const created = await api.createReservation(venueId, {
+      const created = await create({
         date,
         time,
         partySize: values.partySize,
@@ -201,14 +219,21 @@ export function NewReservationDialog({
         // A new reservation has nothing to delete, so the form never gives `null` here.
         dietary: recorded.dietary ?? undefined,
       });
-      await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
+      refresh();
+      if (created.status === "cancelled") {
+        toast.error(t("reservation.cancelledSince"));
+        return;
+      }
       const assigned = (created.tables ?? []).map((id) => tables.find((tbl) => tbl.id === id)?.name ?? id).join(", ");
       toast.success(t("reservation.new.done"), {
         description: assigned ? `${t("reservation.tables")}: ${assigned}` : t("agenda.unassigned"),
       });
       onOpenChange(false);
     } catch (err) {
+      if (isUnknownOutcome(err)) {
+        refresh();
+        return;
+      }
       if (err instanceof ApiError && ["slot_taken", "no_suitable_table", "party_size_too_large"].includes(err.code)) {
         // With no chosen tables, the API's "those tables do not fit" has nothing to point at.
         setTableError(
@@ -216,6 +241,7 @@ export function NewReservationDialog({
             ? t("reservation.noFreeTable")
             : errorMessage(err, t("reservation.new.failed")),
         );
+        setSent(false);
         void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
         return;
       }
@@ -307,17 +333,21 @@ export function NewReservationDialog({
               >
                 {tables.map((tbl) => {
                   const isBusy = busy.has(tbl.id);
+                  const isChosen = selected.includes(tbl.id);
                   const why = [t("reservation.tableBusy"), busy.get(tbl.id)].filter(Boolean).join(" · ");
                   return (
                     <Button
                       key={tbl.id}
                       type="button"
-                      variant={selected.includes(tbl.id) ? "default" : "outline"}
+                      variant={isChosen ? "default" : "outline"}
                       size="sm"
-                      aria-pressed={selected.includes(tbl.id)}
-                      aria-disabled={isBusy || undefined}
+                      aria-pressed={isChosen}
+                      aria-disabled={(isBusy && !isChosen) || undefined}
                       aria-describedby={isBusy ? `new-reservation-busy-${tbl.id}` : undefined}
-                      className={isBusy ? "h-auto sm:h-auto coarse:h-auto flex-col gap-0 py-1 cursor-not-allowed border-dashed bg-muted text-muted-foreground" : undefined}
+                      className={cn(
+                        isBusy && "h-auto sm:h-auto coarse:h-auto flex-col gap-0 py-1",
+                        isBusy && !isChosen && "cursor-not-allowed border-dashed bg-muted text-muted-foreground",
+                      )}
                       onClick={() => toggleTable(tbl.id)}
                     >
                       {tbl.name} · {tbl.seats}

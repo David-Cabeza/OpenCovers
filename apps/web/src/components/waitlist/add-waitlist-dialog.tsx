@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isUnknownOutcome } from "@/lib/error-message";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useKeyedWrite } from "@/hooks/use-keyed-write";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 
@@ -46,19 +47,27 @@ export function AddWaitlistDialog({
     if (open) reset({ partySize: 2, name: "", contact: "" });
   }, [open, reset]);
 
+  const add = useKeyedWrite(open, t("waitlist.add.unsure"), (body: Parameters<typeof api.addWaitlist>[1], key) =>
+    api.addWaitlist(venueId, body, key),
+  );
+
   async function onSubmit(values: AddWaitlistValues) {
     try {
-      await api.addWaitlist(venueId, {
+      await add({
         partySize: values.partySize,
         guest: {
           name: values.name || undefined,
           contact: values.contact || undefined,
         },
       });
-      await queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
+      void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
       toast.success(t("waitlist.add.added"));
       onOpenChange(false);
     } catch (err) {
+      if (isUnknownOutcome(err)) {
+        void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
+        return;
+      }
       toast.error(errorMessage(err, t("waitlist.add.failed")));
     }
   }
