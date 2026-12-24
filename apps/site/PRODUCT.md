@@ -22,7 +22,7 @@ The site's job in the coming months (confirmed 2026-12-09): get visitors to open
 
 ## Positioning
 
-A reservation engine whose claims anyone can check: open code, a public contract (133 of the 137 conformance cases pass and 4 are partial, with the reasons), a database constraint rather than application code deciding no-overlap, and an agent interface (MCP) as a first-class door. A closed competitor cannot truthfully copy "read it, host it, leave it, and verify it".
+A reservation engine whose claims anyone can check: open code, a public contract (134 of the 138 conformance cases pass and 4 are partial, with the reasons), a database constraint rather than application code deciding no-overlap, and an agent interface (MCP) as a first-class door. A closed competitor cannot truthfully copy "read it, host it, leave it, and verify it".
 
 ## Operating Context
 

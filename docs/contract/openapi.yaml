@@ -387,7 +387,7 @@ paths:
         of the party size, as a create holds them. The answer holds no
         personal data and no table ids. Readable by any key or session that
         can read the venue. The MCP tool `reservation.availability_explain`
-        sends this read without `reservationId` (C113).
+        sends this read with `reservationId` when given (C113).
 
         For a key, while the venue's `enabled` is false and the request names
         no `reservationId`, `available` is false, the first reason is

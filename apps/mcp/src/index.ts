@@ -75,6 +75,10 @@ function mergeGuest(flat: Guest, nested: Guest | undefined): Guest {
   return out;
 }
 
+// The API asks for `version` only with date and time. A tool call without it would also overwrite another
+// person's zone, party, tables or note.
+const NEEDS_VERSION = ["date", "time", "zone", "partySize", "tables", "commentary"] as const;
+
 const GUEST_NOTE = " Guest fields are guestName, guestContact and consent, or the same as a guest object with name, contact and consent.";
 
 const RETRY =
@@ -190,17 +194,32 @@ export function createServer(): McpServer {
       description:
         "List available time slots for a venue on a date for a party size, grouped by service (meal period). A service that runs past midnight is listed under the day it opens, so to book a slot send the slot's date with its time, not the date you asked about.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
-        venueId: venueIdSchema,
-        date: z.string().describe("The day the service opens, as YYYY-MM-DD."),
-        partySize: z.number().int().positive().describe("Number of guests."),
-      }),
+      inputSchema: z
+        .object({
+          venueId: venueIdSchema,
+          date: z.string().describe("The day the service opens, as YYYY-MM-DD."),
+          partySize: z.number().int().positive().describe("Number of guests."),
+          reservationId: pathIdSchema
+            .optional()
+            .describe("Ask about moving this reservation: its own tables count as free."),
+          zone: z
+            .string()
+            .optional()
+            .describe(
+              "Only with reservationId: count only the tables of this zone. Left out, the zone of the reservation. An empty string counts every table.",
+            ),
+        })
+        .strict()
+        .refine((args) => args.zone === undefined || args.reservationId !== undefined, {
+          path: ["zone"],
+          message: "zone works only with reservationId",
+        }),
     },
-    async ({ venueId, date, partySize }) => {
+    async ({ venueId, date, partySize, reservationId, zone }) => {
       try {
         return ok(
           await request(apiPath`/v1/venues/${venueId}/availability`, {
-            query: { date, partySize },
+            query: { date, partySize, reservationId, zone },
           }),
         );
       } catch (err) {
@@ -228,13 +247,16 @@ export function createServer(): McpServer {
           .describe("Time as HH:MM in the venue's time zone."),
         partySize: z.number().int().positive().describe("Number of guests."),
         zone: z.string().optional().describe("Count only the tables of this zone, as a create with zone does."),
+        reservationId: pathIdSchema
+          .optional()
+          .describe("Ask about moving this reservation: its own tables count as free, and with no zone its zone applies."),
       }).strict(),
     },
-    async ({ venueId, date, time, partySize, zone }) => {
+    async ({ venueId, date, time, partySize, zone, reservationId }) => {
       try {
         return ok(
           await request(apiPath`/v1/venues/${venueId}/availability/explain`, {
-            query: { date, time, partySize, zone },
+            query: { date, time, partySize, zone, reservationId },
           }),
         );
       } catch (err) {
@@ -438,14 +460,30 @@ export function createServer(): McpServer {
   server.registerTool(
     "reservation.modify",
     {
-      title: "Modify reservation",
+      title: "Modify or move reservation",
       description:
-        "Modify a reservation's party size, tables, contact consent, rating, booking note, reconfirmation, and/or a guest's late notice. Consent is consent, or guest.consent. " +
-        "lateMinutes records that the guest says they are running late: minutes after the reserved start (not from now), 1 to 30, or null to remove the notice. The notice is stored and returned, nothing more: the room decides, and venue staff acknowledge it in the staff app (there is no tool for that). Read lateAcknowledgedAt before telling a guest the restaurant has seen it. Never promise that the table is held. Do not use commentary or a time move to report a delay. Send version (from a read) to fail with reservation_changed when the booking changed meanwhile." + RETRY,
+        "Modify a reservation, or move a booked one: date, time and zone move it and keep its id, link, guest and history. Also changes party size, tables, contact consent, rating, booking note, reconfirmation, and/or a guest's late notice. Consent is consent, or guest.consent. Never cancel and create to move. " +
+        "Read the reservation with reservation.get first and send its version with date, time, zone, partySize, tables or commentary: without it the call is refused, and if the booking changed meanwhile it fails with reservation_changed and writes nothing. " +
+        "Only a booked reservation moves. Check a new slot with reservation.availability_explain and this reservation's id. A change of date, time or party size emails the guest when guest email is on; notifyGuest: false sends nothing. " +
+        "lateMinutes records that the guest says they are running late: minutes after the reserved start (not from now), 1 to 30, or null to remove the notice. The notice is stored and returned, nothing more: the room decides, and venue staff acknowledge it in the staff app (there is no tool for that). Read lateAcknowledgedAt before telling a guest the restaurant has seen it. Never promise that the table is held. Do not use commentary or a time move to report a delay." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: z.object({
         venueId: venueIdSchema,
         id: pathIdSchema,
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+          .optional()
+          .describe(
+            "New calendar date, as YYYY-MM-DD. For a slot of reservation.availability, that slot's date, so 00:30 on Friday night takes Saturday's date.",
+          ),
+        time: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "time must be HH:MM")
+          .optional()
+          .describe("New time as HH:MM in the venue's time zone."),
+        zone: z.string().optional().describe("Zone to place the booking in, as venue.floor names it. An empty string removes the zone."),
+        notifyGuest: z.boolean().optional().describe("false sends no email for this change. Default true."),
         partySize: z.number().int().positive().optional(),
         tables: z.array(z.string()).min(1).optional(),
         guest: guestObject("consent"),
@@ -466,20 +504,33 @@ export function createServer(): McpServer {
         version: z
           .number()
           .int()
-          .nonnegative()
+          .min(1)
           .optional()
-          .describe("The version read with the reservation. A newer one fails with reservation_changed and writes nothing."),
+          .describe(
+            "The version read with reservation.get. Required with date, time, zone, partySize, tables or commentary. If the reservation is newer, the call fails with reservation_changed and writes nothing.",
+          ),
         idempotencyKey: idempotencyKeySchema,
-      }).strict(),
+      })
+        .strict()
+        .superRefine((args, ctx) => {
+          const sent = NEEDS_VERSION.filter((name) => args[name] !== undefined);
+          if (sent.length > 0 && args.version === undefined) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["version"],
+              message: `version is required with ${sent.join(", ")}: read it with reservation.get`,
+            });
+          }
+        }),
     },
-    async ({ venueId, id, partySize, tables, guest, consent: flatConsent, rating, commentary, reconfirmation, lateMinutes, version, idempotencyKey: key }) => {
+    async ({ venueId, id, date, time, zone, notifyGuest, partySize, tables, guest, consent: flatConsent, rating, commentary, reconfirmation, lateMinutes, version, idempotencyKey: key }) => {
       try {
         const { consent } = mergeGuest({ consent: flatConsent }, guest);
         return ok(
           await request(apiPath`/v1/venues/${venueId}/reservations/${id}/modify`, {
             method: "POST",
             idempotencyKey: idempotencyKey(key),
-            body: { partySize, tables, guest: consent ? { consent } : undefined, rating, commentary, reconfirmation, lateMinutes, version },
+            body: { date, time, zone, partySize, tables, guest: consent ? { consent } : undefined, rating, commentary, reconfirmation, lateMinutes, notifyGuest, version },
           }),
         );
       } catch (err) {

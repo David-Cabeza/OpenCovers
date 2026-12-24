@@ -168,7 +168,7 @@ No new code. A move answers the codes a create and a modify already have: `inval
 
 ### 12. Later phases, not in this contract
 
-- **Staff app and MCP.** A "Move" dialog in the agenda, fed by `availability` with `reservationId`, and a step in the demo template. `reservation.modify` and `reservation.availability` take the new fields in a new MCP release, still 18 tools.
+- **Staff app and MCP.** A "Move" dialog in the agenda, fed by `availability` with `reservationId`, and a step in the demo template. `reservation.modify` and `reservation.availability` take the new fields in a new MCP release, still 18 tools. Built in the MCP tools (C141). The tool also takes no change of date, time, zone, party size, tables or note without `version`.
 - **Guest move through the link.** A per-venue setting, off by default. The cutoff counts from the booking's current start with `selfServiceCutoffMinutes`. No limit on the number of moves at first. A notice to the venue. Texts in the seven widget languages and a legal review come first. Case C93 is kept for it.
 - **Staff exceptions.** An explicit list of rules a staff member may skip, recorded in the trace. Optional.
 - **Idempotency fingerprint.** Rule (b) of ADR-0029, with its own legal review.
