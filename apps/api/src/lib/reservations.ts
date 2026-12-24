@@ -354,6 +354,12 @@ export type CancelResult =
     };
 
 const ACTIVE_STATUSES = ["booked", "seated"];
+const MODIFIABLE_STATUSES = [...ACTIVE_STATUSES, "attended"];
+const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
+  seated: ["booked"],
+  attended: ["seated"],
+  no_show: ["booked"],
+};
 
 /**
  * The allocations whose window overlaps `from` to `to`, asked as the exclusion constraint's index holds them. Written
@@ -361,12 +367,6 @@ const ACTIVE_STATUSES = ["booked", "seated"];
  */
 const holdsDuring = (from: Date, to: Date) =>
   sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') && tstzrange(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz, '[)')`;
-const MODIFIABLE_STATUSES = [...ACTIVE_STATUSES, "attended"];
-const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
-  seated: ["booked"],
-  attended: ["seated"],
-  no_show: ["booked"],
-};
 
 class ReservationError extends Error {
   constructor(
