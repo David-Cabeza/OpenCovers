@@ -11,6 +11,28 @@ function ok(data: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
 }
 
+/**
+ * The arguments of a tool, or an object inside them. Zod drops a key it does not know unless told not to, and a
+ * dropped `guestID` answers success and erases nothing, so every object a tool takes is built here.
+ */
+function closed<S extends z.ZodRawShape>(shape: S) {
+  const allowed = Object.keys(shape).join(", ") || "none";
+  return z.strictObject(shape, {
+    error: (issue) =>
+      issue.code === "unrecognized_keys"
+        ? `Unknown argument ${issue.keys.map((key) => JSON.stringify(key)).join(", ")} (allowed: ${allowed})`
+        : undefined,
+  });
+}
+
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+// A union answers "Invalid input" when no member fits, which would hide the key a range does not list.
+const blockedDateSchema = z.union([daySchema, closed({ from: daySchema, to: daySchema })], {
+  error: (issue) =>
+    issue.code === "invalid_union" ? issue.errors.flat().find((e) => e.code === "unrecognized_keys")?.message : undefined,
+});
+
 const consentSchema = z
   .enum(["unknown", "granted", "denied"])
   .optional()
@@ -52,9 +74,7 @@ const guestObject = (fields: "name+contact+consent" | "name+contact" | "consent"
     shape.contact = z.string().optional();
   }
   if (fields !== "name+contact") shape.consent = consentSchema;
-  return z
-    .object(shape)
-    .strict()
+  return closed(shape)
     .optional()
     .describe("Same as the flat guestName, guestContact and consent fields, in the shape the HTTP API uses. Pass one or the other.");
 };
@@ -141,7 +161,7 @@ export function createServer(): McpServer {
       description:
         "Call this first. Lists the venues this key may act on: id, name, timezone, enabled (whether it takes bookings) and role (the key's role: read, write or admin). Every other tool takes a venueId from this list. Never guess a venueId from a venue's name; if the venue the user names is not here, this key does not reach it.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({}),
+      inputSchema: closed({}),
     },
     async () => {
       try {
@@ -159,7 +179,7 @@ export function createServer(): McpServer {
       description:
         "List every table of a venue (id, name, seats, zone) and whether it is occupied at one moment. occupied: true means a booked or seated reservation holds the table at that moment, from its start until its planned end, and then reservationId and partySize name it; read the guest with reservation.get. occupied: false means free at that moment only. Free is not bookable: a booking needs the table for its whole turn, inside a service's hours and the venue's rules, so ask reservation.availability before offering a time. A party still seated after its planned end shows as free, and a booking without tables makes no table occupied. Send night (the service night, as reservation.agenda takes it) or date, and time; time left out is now in the venue's time zone.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         night: z
           .string()
@@ -194,8 +214,7 @@ export function createServer(): McpServer {
       description:
         "List available time slots for a venue on a date for a party size, grouped by service (meal period). A service that runs past midnight is listed under the day it opens, so to book a slot send the slot's date with its time, not the date you asked about.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z
-        .object({
+      inputSchema: closed({
           venueId: venueIdSchema,
           date: z.string().describe("The day the service opens, as YYYY-MM-DD."),
           partySize: z.number().int().positive().describe("Number of guests."),
@@ -209,7 +228,6 @@ export function createServer(): McpServer {
               "Only with reservationId: count only the tables of this zone. Left out, the zone of the reservation. An empty string counts every table.",
             ),
         })
-        .strict()
         .refine((args) => args.zone === undefined || args.reservationId !== undefined, {
           path: ["zone"],
           message: "zone works only with reservationId",
@@ -235,7 +253,7 @@ export function createServer(): McpServer {
       description:
         "Say why one date, time and party size is or is not bookable. Use it when a time the person asked for is missing or not free, before telling them why. The answer has available, the reasons that block the time, each with a code and details, and up to 3 nearest bookable times of the same date. It is a read: it books nothing and holds nothing, so the time can be taken before you create the reservation. It does not depend on who the guest is, so reservation.create with a guest can still fail; act on the error it returns.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         date: z
           .string()
@@ -250,7 +268,7 @@ export function createServer(): McpServer {
         reservationId: pathIdSchema
           .optional()
           .describe("Ask about moving this reservation: its own tables count as free, and with no zone its zone applies."),
-      }).strict(),
+      }),
     },
     async ({ venueId, date, time, partySize, zone, reservationId }) => {
       try {
@@ -272,7 +290,7 @@ export function createServer(): McpServer {
       description:
         "List the reservations of one day. Send date for a calendar date, or night for a service night: a booking after midnight belongs to the night before. Send one of the two.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         date: z.string().optional().describe("Calendar date as YYYY-MM-DD. Not with night."),
         night: z.string().optional().describe("Service night as YYYY-MM-DD, the serviceDate of the reservations. Not with date."),
@@ -294,7 +312,7 @@ export function createServer(): McpServer {
       description:
         "List only the reservations that belong to this key's principal, not every booking of the venue. For every booking, use reservation.agenda for one day or reservation.search for a range of days.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({ venueId: venueIdSchema }),
+      inputSchema: closed({ venueId: venueIdSchema }),
     },
     async ({ venueId }) => {
       try {
@@ -312,7 +330,7 @@ export function createServer(): McpServer {
       description:
         "Search reservations for a venue within a range of days, optionally filtered by status. Send dateStart and dateEnd for calendar dates, or nightStart and nightEnd for service nights: one pair.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         dateStart: z.string().optional().describe("Inclusive start date as YYYY-MM-DD. With dateEnd."),
         dateEnd: z.string().optional().describe("Exclusive end date as YYYY-MM-DD. With dateStart."),
@@ -342,7 +360,7 @@ export function createServer(): McpServer {
       title: "Get reservation",
       description: "Get a single reservation by id.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({ venueId: venueIdSchema, id: pathIdSchema }),
+      inputSchema: closed({ venueId: venueIdSchema, id: pathIdSchema }),
     },
     async ({ venueId, id }) => {
       try {
@@ -360,7 +378,7 @@ export function createServer(): McpServer {
       description:
         "Create a reservation and return it. Pass table ids to assign them explicitly, or omit tables to let the engine assign tables automatically for the party size." + SLOT_DATE + GUEST_NOTE + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         date: z.string().describe(CALENDAR_DATE),
         time: z.string().describe("Time as HH:MM in the venue timezone."),
@@ -381,7 +399,7 @@ export function createServer(): McpServer {
         commentary: commentarySchema,
         reconfirmation: reconfirmationSchema,
         idempotencyKey: idempotencyKeySchema,
-      }).strict(),
+      }),
     },
     async ({ venueId, date, time, partySize, tables, zone, guestName, guestContact, guest, consent, rating, commentary, reconfirmation, idempotencyKey: key }) => {
       try {
@@ -416,7 +434,7 @@ export function createServer(): McpServer {
       description:
         "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + SLOT_DATE + GUEST_NOTE + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         partySize: z.number().int().positive(),
         date: z.string().optional().describe(CALENDAR_DATE + " Defaults to today."),
@@ -430,7 +448,7 @@ export function createServer(): McpServer {
         rating: ratingSchema,
         commentary: commentarySchema,
         idempotencyKey: idempotencyKeySchema,
-      }).strict(),
+      }),
     },
     async ({ venueId, partySize, date, time, tables, zone, guestName, guestContact, guest, consent, rating, commentary, idempotencyKey: key }) => {
       try {
@@ -467,7 +485,7 @@ export function createServer(): McpServer {
         "Only a booked reservation moves. Check a new slot with reservation.availability_explain and this reservation's id. A change of date, time or party size emails the guest when guest email is on; notifyGuest: false sends nothing. " +
         "lateMinutes records that the guest says they are running late: minutes after the reserved start (not from now), 1 to 30, or null to remove the notice. The notice is stored and returned, nothing more: the room decides, and venue staff acknowledge it in the staff app (there is no tool for that). Read lateAcknowledgedAt before telling a guest the restaurant has seen it. Never promise that the table is held. Do not use commentary or a time move to report a delay." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
         date: z
@@ -511,7 +529,6 @@ export function createServer(): McpServer {
           ),
         idempotencyKey: idempotencyKeySchema,
       })
-        .strict()
         .superRefine((args, ctx) => {
           const sent = NEEDS_VERSION.filter((name) => args[name] !== undefined);
           if (sent.length > 0 && args.version === undefined) {
@@ -545,7 +562,7 @@ export function createServer(): McpServer {
       title: "Cancel reservation",
       description: "Cancel a reservation." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
         idempotencyKey: idempotencyKeySchema,
@@ -572,7 +589,7 @@ export function createServer(): McpServer {
       description:
         "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
         status: z.enum(["seated", "attended", "no_show"]),
@@ -602,7 +619,7 @@ export function createServer(): McpServer {
         "Read the reservation event feed for a venue, from a cursor. Event ids count only this venue's events, " +
         "so a write at another venue never changes them. Pass the nextCursor of the previous answer to read on.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         cursor: z
           .string()
@@ -633,7 +650,7 @@ export function createServer(): McpServer {
       description:
         "Needs an admin key, a write key gets forbidden. Erase guest data for a venue, by guest id or owner principal. A guest id erases the guest record, every reservation linked to it, and the venue's waitlist entries with the same contact. An owner principal erases the reservations it owns and the guest records left with no other visit. A guest id that is not a record is read as a contact, which is deprecated. Returns counts of erased reservations, guest records, and waitlist entries, and blockedUntil: where the law asks for it the engine seals the cleared values, unreadable to any tool, until that date and then destroys them; null when nothing was sealed. Takes no idempotency key. A retry erases nothing more and reports 0 for what the first call erased.",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         guestId: z
           .string()
@@ -663,7 +680,7 @@ export function createServer(): McpServer {
       description:
         "Read whether a venue accepts reservations and its notice address. Also returns the guest email state: notificationsChoice (on, off or default), notificationsEnabled (the effective value), emailDefault (ready, missing, confirmedAt, digest) and capabilities.defaultsGuestEmail.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({ venueId: venueIdSchema }),
+      inputSchema: closed({ venueId: venueIdSchema }),
     },
     async ({ venueId }) => {
       try {
@@ -681,7 +698,7 @@ export function createServer(): McpServer {
       description:
         "Enable or disable reservations and set the notice address. Enabling requires a notice address. notificationsChoice (on, off or default) needs an admin key. No tool confirms the venue's sender and identity: under default, guest email starts only after a venue admin confirms them in the staff app, so ask the person to confirm there. If the integrator sends its own guest email, write notificationsChoice off so the guest does not get two. Takes no idempotency key. A retry with the same values sets the same configuration.",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         enabled: z.boolean().optional(),
         noticeAddress: z.string().optional(),
@@ -732,12 +749,7 @@ export function createServer(): McpServer {
           .optional()
           .describe("The most active bookings one guest, identified by contact, may hold on one night. A time before the venue's day-change time belongs to the night before. Null turns it off."),
         blockedDates: z
-          .array(
-            z.union([
-              z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-              z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict(),
-            ]),
-          )
+          .array(blockedDateSchema)
           .max(366)
           .optional()
           .describe("Dates (YYYY-MM-DD) or { from, to } ranges, inclusive, of nights in the venue time zone on which no bookings are taken. A night runs past midnight until the venue's day-change time. Replaces the list. An empty list clears it."),
@@ -779,7 +791,7 @@ export function createServer(): McpServer {
       description:
         "List the guests waiting for a table, oldest first. Without date: tonight's queue, the entries with no date or the current service night's date (the day before, until the venue's day change time). With date (YYYY-MM-DD): the waiting entries guests made through the public waitlist for that night, plus the same-day queue when it is the current night. Each entry carries date (null for the same-day queue), windowStart, windowEnd and source (staff or widget). waitlist.seat works only for an entry of the current night or with no date; for a later night, book with reservation.create and then remove the entry with waitlist.cancel.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         date: z
           .string()
@@ -803,7 +815,7 @@ export function createServer(): McpServer {
       title: "Add to waitlist",
       description: "Add a guest to the same-day waitlist when no table is available now or later today. It takes no date or time, and the entry shows in the current night's queue. Do not use it for a later night: no tool can add a guest to the waitlist of a later night. Guest fields are guestName and guestContact, or the same as a guest object with name and contact." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         partySize: z.number().int().positive(),
         zone: z.string().optional(),
@@ -811,7 +823,7 @@ export function createServer(): McpServer {
         guestContact: z.string().optional(),
         guest: guestObject("name+contact"),
         idempotencyKey: idempotencyKeySchema,
-      }).strict(),
+      }),
     },
     async ({ venueId, partySize, zone, guestName, guestContact, guest, idempotencyKey: key }) => {
       try {
@@ -837,7 +849,7 @@ export function createServer(): McpServer {
         "Seat a waiting guest now as a walk-in, turning the entry into a reservation. Only an entry whose date is null or the current service night can be seated; another date fails with invalid_transition." +
         RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
         idempotencyKey: idempotencyKeySchema,
@@ -863,7 +875,7 @@ export function createServer(): McpServer {
       title: "Cancel a waitlist entry",
       description: "Remove a guest from the waitlist." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-      inputSchema: z.object({
+      inputSchema: closed({
         venueId: venueIdSchema,
         id: pathIdSchema,
         idempotencyKey: idempotencyKeySchema,
