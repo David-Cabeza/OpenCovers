@@ -2062,7 +2062,7 @@ async function attendedTimes(db: Db, venueId: string, attended: { id: string; cr
     .where(
       and(
         eq(events.venueId, venueId),
-        // No index on the reservation: no event is older than its booking, which bounds the range read.
+        // Bounds the read by date too. No event is older than its booking, so this drops nothing.
         gte(events.occurredAt, new Date(Math.min(...attended.map((r) => r.createdAt.getTime())))),
         eq(events.type, "attended"),
         inArray(events.reservationId, attended.map((r) => r.id)),
