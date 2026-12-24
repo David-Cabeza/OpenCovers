@@ -19,7 +19,7 @@ The rules that bind the answer:
 
 1. **One new MCP tool, 21 in all: `reservation.availability_explain`.** It is the `operationId` of the HTTP route, as every tool id is. It is a read, readable by a `read` key.
 2. **It takes `venueId`, `date`, `time`, `partySize` and an optional `zone`, and returns the API's answer unchanged** (C113). It refuses any other argument before it calls the API, because an argument dropped in silence would answer a different question.
-3. **It takes no `reservationId`.** With it the HTTP route answers about moving a booking, which no tool can do yet. It arrives with the move through MCP.
+3. **It takes no `reservationId`.** With it the HTTP route answers about moving a booking, which no tool can do yet. It arrives with the move through MCP. The move through MCP is built (C141), and the tool takes it.
 4. **The description states the limits.** The answer holds nothing: the time can be taken before the create. The answer does not depend on who the guest is, so a create with a guest can still fail, and its error is the one to act on. The description names no rule that is private to a venue or about a person.
 
 ## Consequences

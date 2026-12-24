@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-`venue.list`, `reservation.availability`, `reservation.create`, `reservation.get`, `reservation.modify` and `reservation.cancel`, a retry with the same `idempotencyKey`, and the refusal of a read key.
+`venue.list`, `reservation.availability`, `reservation.create`, `reservation.get`, `reservation.modify` (party size, and a move to another time with its `version`) and `reservation.cancel`, a retry with the same `idempotencyKey`, and the refusal of a read key.
 
 ## How to get to it (user POV)
 

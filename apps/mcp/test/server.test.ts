@@ -51,7 +51,7 @@ const VENUES = { venues: [{ id: "v-1", name: "La Taberna del Faro", timezone: "E
 const KEYED_WRITES: [string, Record<string, unknown>][] = [
   ["reservation.create", { venueId: "v", date: "2026-11-12", time: "21:00", partySize: 2 }],
   ["reservation.walk_in", { venueId: "v", partySize: 2 }],
-  ["reservation.modify", { venueId: "v", id: "r", partySize: 3 }],
+  ["reservation.modify", { venueId: "v", id: "r", partySize: 3, version: 1 }],
   ["reservation.cancel", { venueId: "v", id: "r" }],
   ["reservation.status", { venueId: "v", id: "r", status: "seated" }],
   ["waitlist.add", { venueId: "v", partySize: 2 }],
@@ -281,7 +281,7 @@ describe("reservation.availability_explain (C113)", () => {
 
   it("refuses an argument it does not list, or a malformed one, and sends nothing", async () => {
     const before = sent.length;
-    for (const extra of [{ reservationId: "r" }, { guestContact: "ana@example.com" }, { date: "12/11/2026" }, { time: "5pm" }, { partySize: 0 }, { partySize: 1.5 }]) {
+    for (const extra of [{ guestContact: "ana@example.com" }, { date: "12/11/2026" }, { time: "5pm" }, { partySize: 0 }, { partySize: 1.5 }]) {
       const res = await client.callTool({ name: NAME, arguments: { ...ASK, ...extra } }).catch((e) => e);
       expect(res instanceof Error || res.isError === true, JSON.stringify(extra)).toBe(true);
     }
@@ -570,6 +570,58 @@ describe("finding the venue and reading the floor (C106, C107)", () => {
   });
 });
 
+describe("an agent moves a booking (C141)", () => {
+  const BOOKING = { venueId: "v", id: "r" };
+  const refused = async (name: string, args: Record<string, unknown>) => {
+    const before = sent.length;
+    const res = await client.callTool({ name, arguments: args });
+    expect(res.isError, JSON.stringify(args)).toBe(true);
+    expect(sent.length, JSON.stringify(args)).toBe(before);
+    return (res.content as { text: string }[])[0]!.text;
+  };
+
+  it("sends the new slot, the zone, notifyGuest and the version unchanged to the HTTP modify", async () => {
+    const move = { date: "2026-11-13", time: "22:00", zone: "", notifyGuest: false, version: 4 };
+    const res = await client.callTool({ name: "reservation.modify", arguments: { ...BOOKING, ...move } });
+    expect(res.isError).toBeFalsy();
+    expect(sent.at(-1)!.path).toBe("/v1/venues/v/reservations/r/modify");
+    expect(bodies.at(-1)).toEqual(move);
+  });
+
+  it("refuses a change of date, time, zone, party size, tables or note without a version, and sends nothing", async () => {
+    const changes = { date: "2026-11-13", time: "22:00", zone: "Terraza", partySize: 3, tables: ["t1"], commentary: "" };
+    for (const [field, value] of Object.entries(changes)) {
+      expect(await refused("reservation.modify", { ...BOOKING, [field]: value }), field).toContain(`version is required with ${field}`);
+    }
+  });
+
+  it("refuses a malformed date or time and a version below 1", async () => {
+    for (const [field, value] of [["date", "13/11/2026"], ["time", "10pm"], ["version", 0]] as const) {
+      expect(await refused("reservation.modify", { ...BOOKING, version: 1, [field]: value })).toContain(field);
+    }
+  });
+
+  it("asks availability and the explanation about moving a reservation", async () => {
+    const ask = { venueId: "v", date: "2026-11-12", partySize: 2, reservationId: "r" };
+    await client.callTool({ name: "reservation.availability", arguments: { ...ask, zone: "Terraza" } });
+    expect(sent.at(-1)!.path).toBe("/v1/venues/v/availability?date=2026-11-12&partySize=2&reservationId=r&zone=Terraza");
+    await client.callTool({ name: "reservation.availability_explain", arguments: { ...ask, time: "17:00" } });
+    expect(sent.at(-1)!.path).toBe("/v1/venues/v/availability/explain?date=2026-11-12&time=17%3A00&partySize=2&reservationId=r");
+  });
+
+  it("refuses a zone without a reservation and an argument availability does not list", async () => {
+    const ask = { venueId: "v", date: "2026-11-12", partySize: 2 };
+    expect(await refused("reservation.availability", { ...ask, zone: "Terraza" })).toContain("zone works only with reservationId");
+    expect(await refused("reservation.availability", { ...ask, resevationId: "r" })).toContain("resevationId");
+  });
+
+  it("says after reservation_changed what to do next", () => {
+    expect(fail(new ApiError("reservation_changed", 409, false)).content[0].text).toBe(
+      "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. Otherwise send the change with the new version only if it still makes sense.",
+    );
+  });
+});
+
 describe("guest running late through reservation.modify (C126)", () => {
   it("sends lateMinutes, null and version unchanged to the HTTP modify", async () => {
     for (const lateMinutes of [1, 30, null]) {
@@ -577,9 +629,8 @@ describe("guest running late through reservation.modify (C126)", () => {
       expect(res.isError).toBeFalsy();
       expect(bodies.at(-1)).toMatchObject({ lateMinutes, version: 4 });
     }
-    await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "r", partySize: 3 } });
-    expect(bodies.at(-1)).not.toHaveProperty("lateMinutes");
-    expect(bodies.at(-1)).not.toHaveProperty("version");
+    await client.callTool({ name: "reservation.modify", arguments: { venueId: "v", id: "r", rating: 5 } });
+    expect(bodies.at(-1)).toEqual({ rating: 5 });
   });
 
   it("refuses a value outside 1 to 30 or a non-integer without calling the API", async () => {
@@ -684,7 +735,7 @@ describe("venueId and id stay one path segment", () => {
     ["reservation.get", { venueId: "v", id: "r" }, true],
     ["reservation.create", { venueId: "v", date: "2026-11-12", time: "21:00", partySize: 2 }, false],
     ["reservation.walk_in", { venueId: "v", partySize: 2 }, false],
-    ["reservation.modify", { venueId: "v", id: "r", partySize: 3 }, true],
+    ["reservation.modify", { venueId: "v", id: "r", partySize: 3, version: 1 }, true],
     ["reservation.cancel", { venueId: "v", id: "r" }, true],
     ["reservation.status", { venueId: "v", id: "r", status: "seated" }, true],
     ["reservation.events", { venueId: "v" }, false],

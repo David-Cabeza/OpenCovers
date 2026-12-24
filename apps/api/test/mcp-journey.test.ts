@@ -5,11 +5,21 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { and, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const mail = vi.hoisted(() => [] as unknown[]);
+
+vi.mock("../src/lib/mailer", async (original) => ({
+  ...(await original<typeof import("../src/lib/mailer")>()),
+  sendEmail: async (...message: unknown[]) => {
+    mail.push(message);
+  },
+}));
+
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { services, tableAllocations, tables, venues } from "../src/db/schema";
+import { reservations, services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { addDays, localDateTime } from "../src/lib/time";
 
@@ -17,12 +27,17 @@ const TIMEZONE = "Europe/Madrid";
 const VENUE = "journey";
 const UNGRANTED = "journey-ungranted";
 const CLOSED = "journey-closed";
+const MOVES = "journey-moves";
 
 const TODAY = localDateTime(new Date(), TIMEZONE).date;
 const JOURNEY_DATE = addDays(TODAY, 7);
 const READ_KEY_DATE = addDays(TODAY, 8);
 const NAMED_RACE_DATE = addDays(TODAY, 9);
 const LAST_TABLE_DATE = addDays(TODAY, 10);
+const MOVE_DATE = addDays(TODAY, 14);
+const FULL_DATE = addDays(TODAY, 15);
+const RACE_DATE = addDays(TODAY, 16);
+const REFUSED_DATE = addDays(TODAY, 17);
 
 type Reservation = { id: string; status: string; version: number; date: string; time: string; tables: string[] };
 type Slot = { date: string; time: string; available: boolean };
@@ -32,6 +47,8 @@ let api: ServerType;
 let writer: Client;
 let reader: Client;
 let closedWriter: Client;
+let mover: Client;
+let colleague: Client;
 
 async function seedVenue(id: string, enabled: boolean) {
   await db.insert(venues).values({ id, name: `Casa ${id}`, timezone: TIMEZONE, enabled });
@@ -103,9 +120,9 @@ async function reservationsOn(venueId: string, date: string) {
   return reservations;
 }
 
-async function eventsOf(venueId: string, reservationId: string) {
+async function eventsOf(venueId: string, reservationId: string, agent = writer) {
   const { events } = await answer<{ events: { type: string; reservationId: string; version: number }[] }>(
-    writer,
+    agent,
     "reservation.events",
     { venueId },
   );
@@ -136,15 +153,37 @@ beforeAll(async () => {
   await addKey(db, readKey, "journey-reader", [VENUE], "read");
   await addKey(db, closedKey, "journey-closed-writer", [CLOSED], "write");
 
+  await db.insert(venues).values({
+    id: MOVES,
+    name: `Casa ${MOVES}`,
+    timezone: TIMEZONE,
+    enabled: true,
+    notificationsEnabled: true,
+    resendApiKey: "re_test",
+    fromEmail: "venue@example.invalid",
+  });
+  await db.insert(services).values({ venueId: MOVES, name: "dinner", openStart: "19:00", openEnd: "23:00" });
+  await db.insert(tables).values([
+    { id: "m1", venueId: MOVES, name: "M1", seats: 2, zone: "Sala" },
+    { id: "m2", venueId: MOVES, name: "M2", seats: 2, zone: "Sala" },
+    { id: "m3", venueId: MOVES, name: "M3", seats: 2, zone: "Terraza" },
+  ]);
+  const moverKey = crypto.randomUUID();
+  const colleagueKey = crypto.randomUUID();
+  await addKey(db, moverKey, "journey-mover", [MOVES], "write");
+  await addKey(db, colleagueKey, "journey-colleague", [MOVES], "write");
+
   const port = await new Promise<number>((resolve) => {
     api = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info: AddressInfo) => resolve(info.port));
   });
   const baseUrl = `http://127.0.0.1:${port}`;
-  [writer, reader, closedWriter] = await Promise.all([writeKey, readKey, closedKey].map((key) => connect(baseUrl, key)));
+  [writer, reader, closedWriter, mover, colleague] = await Promise.all(
+    [writeKey, readKey, closedKey, moverKey, colleagueKey].map((key) => connect(baseUrl, key)),
+  );
 });
 
 afterAll(async () => {
-  await Promise.all([writer, reader, closedWriter].map((client) => client?.close()));
+  await Promise.all([writer, reader, closedWriter, mover, colleague].map((client) => client?.close()));
   api?.close();
 });
 
@@ -283,5 +322,111 @@ describe("the allocations the journey left", () => {
       .where(eq(tableAllocations.active, true));
     expect(overlaps).toEqual([]);
     expect(await db.select().from(tableAllocations).where(eq(tableAllocations.active, true))).toHaveLength(3);
+  });
+});
+
+/** The modify route sends after it answers, so a count is read only once nothing more can arrive. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+const CHANGED_ELSEWHERE =
+  "API error 409: reservation_changed (not retryable)\nNext: this call wrote nothing. Read the reservation again with reservation.get. If it already shows your change, stop. Otherwise send the change with the new version only if it still makes sense.";
+
+describe("an agent moves a booking through MCP (C141)", () => {
+  type Booking = Reservation & { zone: string; commentary: string };
+
+  async function book(date: string, time: string, extra: Record<string, unknown> = {}) {
+    const booked = await answer<Booking>(mover, "reservation.create", { venueId: MOVES, date, time, partySize: 2, ...extra });
+    await settled();
+    return booked;
+  }
+  const read = (id: string) => answer<Booking>(mover, "reservation.get", { venueId: MOVES, id });
+  async function move(id: string, change: Record<string, unknown>) {
+    mail.length = 0;
+    const moved = await answer<Booking>(mover, "reservation.modify", { venueId: MOVES, id, ...change });
+    await settled();
+    return { moved, emails: mail.length };
+  }
+  async function refusedMove(id: string, change: Record<string, unknown>) {
+    const before = await read(id);
+    mail.length = 0;
+    const text = await refusal(mover, "reservation.modify", { venueId: MOVES, id, ...change });
+    await settled();
+    expect(await read(id)).toEqual(before);
+    expect(mail).toEqual([]);
+    return text;
+  }
+
+  it("moves it to another date, time and zone, keeps the id and adds one to the version", async () => {
+    const booking = await book(MOVE_DATE, "20:00", { guestName: "Invented Mover", guestContact: "mover@example.com" });
+    const ask = { venueId: MOVES, date: MOVE_DATE, partySize: 2, reservationId: booking.id };
+    const offered = await answer<{ availability: Record<string, Slot[]> }>(mover, "reservation.availability", ask);
+    expect(Object.values(offered.availability).flat()).toContainEqual(expect.objectContaining({ time: "20:00", available: true }));
+
+    const change = { time: "21:00", version: booking.version, idempotencyKey: "journey-move-time" };
+    const later = await move(booking.id, change);
+    expect(later.moved).toMatchObject({ id: booking.id, date: MOVE_DATE, time: "21:00", version: booking.version + 1 });
+    expect(later.emails).toBe(1);
+
+    const retried = await move(booking.id, change);
+    expect(retried).toEqual({ moved: later.moved, emails: 0 });
+    // Without the key the server cannot tell a retry from a second move, so the old version refuses it.
+    expect(await refusedMove(booking.id, { time: "21:00", version: booking.version })).toBe(CHANGED_ELSEWHERE);
+
+    const quiet = await move(booking.id, { date: FULL_DATE, notifyGuest: false, version: later.moved.version });
+    expect(quiet.moved).toMatchObject({ id: booking.id, date: FULL_DATE, time: "21:00", version: later.moved.version + 1 });
+    expect(quiet.emails).toBe(0);
+
+    const outside = await move(booking.id, { zone: "Terraza", version: quiet.moved.version });
+    expect(outside.moved).toMatchObject({ id: booking.id, zone: "Terraza", tables: ["m3"], version: quiet.moved.version + 1 });
+    expect((await eventsOf(MOVES, booking.id, mover)).map((e) => e.type)).toEqual(["created", "modified", "modified", "modified"]);
+  });
+
+  it("does not overwrite what another person changed, and says how to go on", async () => {
+    const booking = await book(RACE_DATE, "20:00");
+    await answer(colleague, "reservation.modify", {
+      venueId: MOVES,
+      id: booking.id,
+      commentary: "Anniversary",
+      version: booking.version,
+    });
+
+    expect(await refusedMove(booking.id, { time: "21:00", version: booking.version })).toBe(CHANGED_ELSEWHERE);
+    expect(await refusedMove(booking.id, { zone: "Terraza", version: booking.version })).toBe(CHANGED_ELSEWHERE);
+    expect(await refusedMove(booking.id, { commentary: "", version: booking.version })).toBe(CHANGED_ELSEWHERE);
+    expect(await refusedMove(booking.id, { time: "21:00" })).toContain("version is required with time");
+
+    const current = await read(booking.id);
+    const { moved } = await move(booking.id, { time: "21:00", version: current.version });
+    expect(moved).toMatchObject({ id: booking.id, time: "21:00", commentary: "Anniversary", version: current.version + 1 });
+  });
+
+  it("refuses a taken table, a closed hour, a full zone and a cancelled booking, and changes nothing", async () => {
+    const date = REFUSED_DATE;
+    const booking = await book(date, "19:00", { tables: ["m1"] });
+    const taken = await book(date, "22:00", { tables: ["m1"] });
+    await book(date, "22:00", { tables: ["m3"] });
+    const version = booking.version;
+
+    expect(await refusedMove(booking.id, { time: "22:00", tables: ["m1"], version })).toBe("API error 409: slot_taken (not retryable)");
+    expect(await refusedMove(booking.id, { time: "22:00", zone: "Terraza", version })).toBe(
+      "API error 409: no_suitable_table (not retryable)",
+    );
+    expect(await refusedMove(booking.id, { time: "17:00", version })).toBe("API error 400: outside_hours (not retryable)");
+
+    await answer(mover, "reservation.cancel", { venueId: MOVES, id: taken.id });
+    expect(await refusedMove(taken.id, { time: "20:00", version: taken.version + 1 })).toBe(
+      "API error 409: invalid_transition (not retryable)",
+    );
+  });
+
+  it("keeps the wall-clock time when the move crosses a clock change", async () => {
+    const booking = await book("2027-03-27", "20:00");
+    const startsAt = async () =>
+      (await db.select().from(reservations).where(eq(reservations.id, booking.id)))[0].startsAt.toISOString();
+    expect(await startsAt()).toBe("2027-03-27T19:00:00.000Z");
+
+    const { moved } = await move(booking.id, { date: "2027-03-28", version: booking.version });
+    expect(moved).toMatchObject({ date: "2027-03-28", time: "20:00" });
+    expect(await startsAt()).toBe("2027-03-28T18:00:00.000Z");
   });
 });

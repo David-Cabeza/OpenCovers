@@ -95,10 +95,31 @@ await run("mcp", async ({ page, step, log }) => {
   await step("staff see the booking in the agenda", agenda);
 
   await step("modify the party size", async () => {
-    await ok(writer, "reservation.modify", { id, partySize: 3 });
+    const { version } = await ok(writer, "reservation.get", { id });
+    await ok(writer, "reservation.modify", { id, partySize: 3, version });
     expect("party size", (await staff(`/reservations/${id}`)).partySize, 3);
     expect("party size read through the server", (await ok(writer, "reservation.get", { id })).partySize, 3);
   });
+
+  await step("move the booking to another time, same id, one version more", async () => {
+    const before = await ok(writer, "reservation.get", { id });
+    const { availability } = await ok(writer, "reservation.availability", { date: tomorrow, partySize: 3, reservationId: id });
+    const later = Object.values(availability).flat().find((s) => s.available && s.date === tomorrow && s.time > before.time);
+    if (!later) throw new Error("no later slot to move to");
+    await ok(writer, "reservation.modify", { id, time: later.time, version: before.version });
+    const saved = await staff(`/reservations/${id}`);
+    expect("time", saved.time, later.time);
+    expect("version", saved.version, before.version + 1);
+    expect("bookings for the guest", (await ofGuest()).length, 1);
+
+    const stale = await call(writer, "reservation.modify", { id, time: before.time, version: before.version });
+    if (!stale.text.startsWith("API error 409: reservation_changed") || !stale.text.includes("Next:")) {
+      throw new Error(`move with an old version: ${stale.text.slice(0, 200)}`);
+    }
+    expect("time after the refusal", (await staff(`/reservations/${id}`)).time, later.time);
+  });
+
+  await step("staff see the moved booking in the agenda", agenda);
 
   await step("the read key cannot create or cancel", async () => {
     for (const [name, args] of [
