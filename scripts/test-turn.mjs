@@ -26,7 +26,9 @@
 //           already gone), it runs nothing and blames a pnpm. OPENCOVERS_TEST_TURN=off runs it.
 // Limits: without `ps` (the `node:22-slim` image), or under a shell that is PID 1, a pnpm killed as the run starts is not
 // noticed. A container or VM with its own network does not see the turn. Every copy shares the OPENCOVERS_TEST_TURN*
-// variables.
+// variables. A pnpm of another version is recognised by the folder where it keeps its copies (`.tools`, `links`). If pnpm
+// renames it, a pnpm killed as the run starts is not noticed: the cancelled run goes on and the next one waits for it,
+// never two at once.
 import { spawn, spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { connect, createServer } from "node:net";
