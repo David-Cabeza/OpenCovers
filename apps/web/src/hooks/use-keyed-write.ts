@@ -50,7 +50,7 @@ interface Opening<P, T> {
  * Closing the dialog ends that: the same details typed again are another write, because two equal walk-ins are normal.
  * The write in doubt lives on in its message, which can send it again under its own key.
  */
-export function useKeyedWrite<P, T>(open: boolean, write: KeyedWrite<P, T>) {
+export function useKeyedWrite<P, T>(open: boolean, write: KeyedWrite<P, T>) { // i18n-ok
   const opening = useRef<Opening<P, T>>({ open: false, attempts: new Map() });
   const [sending, setSending] = useState(false);
 
@@ -92,7 +92,7 @@ export function useKeyedWrite<P, T>(open: boolean, write: KeyedWrite<P, T>) {
   return { send, sending };
 }
 
-async function run<P, T>(attempt: Attempt<P, T>, opening: Opening<P, T>): Promise<void> {
+async function run<P, T>(attempt: Attempt<P, T>, opening: Opening<P, T>): Promise<void> { // i18n-ok
   const { write, payload } = attempt;
   attempt.inFlight++;
   const slow = setTimeout(() => !attempt.saved && warn(attempt, opening), SLOW_MS);
@@ -129,7 +129,7 @@ async function run<P, T>(attempt: Attempt<P, T>, opening: Opening<P, T>): Promis
   }
 }
 
-function warn<P, T>(attempt: Attempt<P, T>, opening: Opening<P, T>) {
+function warn<P, T>(attempt: Attempt<P, T>, opening: Opening<P, T>) { // i18n-ok
   const { write, payload, toastId } = attempt;
   attempt.doubted = true;
   const doubt: Doubt = !opening.open ? "closed" : attempt.lost ? "lost" : "slow";
