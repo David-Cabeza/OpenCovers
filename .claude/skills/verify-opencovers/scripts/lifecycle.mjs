@@ -1,13 +1,15 @@
 // Proves that verify.sh leaves nothing behind when a port is taken, when it fails, when it is interrupted or killed, and
 // when two folders verify at once. `node lifecycle.mjs [OTHER_CHECKOUT]`: the two folder cases need a second checkout
-// with its dependencies installed. Where there is a Docker daemon it also checks who stops the database container, on a
-// throwaway one of its own. Exit 0 pass, 1 fail.
+// with its dependencies installed. Where there is a Docker daemon it also proves that verify never stops a database
+// container, on a throwaway one of its own. Exit 0 pass, 1 fail.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import * as here from "./instance.mjs";
 
 const SKILL = ".claude/skills/verify-opencovers/scripts";
@@ -58,6 +60,23 @@ const need = (ok, why) => {
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const works = (...args) => spawnSync("docker", args, { stdio: "ignore" }).status === 0;
 
+const temporary = [];
+process.on("exit", () => temporary.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
+const scratch = () => {
+  temporary.push(mkdtempSync(path.join(tmpdir(), "verify-lifecycle-")));
+  return temporary.at(-1);
+};
+
+/** An environment whose `tool` runs `script` in place of the real one, which it has in $REAL. */
+function shim(tool, script) {
+  const dir = scratch();
+  const real = execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
+  writeFileSync(path.join(dir, tool), `#!/bin/sh\nREAL='${real}'\n${script}\n`);
+  chmodSync(path.join(dir, tool), 0o755);
+  return { PATH: `${dir}${path.delimiter}${process.env.PATH}` };
+}
+
 const freePort = () =>
   new Promise((resolve) => {
     const server = createServer().listen(0, () => {
@@ -66,7 +85,7 @@ const freePort = () =>
     });
   });
 
-// Who stops the database container. The server is a throwaway one, so no other work depends on it.
+// verify never stops a database container. The one used here is a throwaway, so no other work depends on it.
 async function databaseContainer() {
   if (!works("info")) {
     // CI has a daemon: there a skip would be the check going missing.
@@ -79,21 +98,19 @@ async function databaseContainer() {
   need(image, "cannot pull postgres:16");
   const name = `verify-lifecycle-${process.pid}`;
   const port = await freePort();
-  // A `docker` that lingers after the real one has done its work, which is when a signal or a kill arrives.
-  const shim = mkdtempSync(path.join(tmpdir(), "verify-shim-"));
-  writeFileSync(path.join(shim, "docker"), `#!/bin/sh
-"$REAL_DOCKER" "$@"
-rc=$?
-if [ -n "$SLOW_DOCKER" ]; then case "$1" in $SLOW_DOCKER) sleep 3 ;; esac; fi
-exit $rc
-`);
-  chmodSync(path.join(shim, "docker"), 0o755);
+  const asked = path.join(scratch(), "docker.log");
+  // Notes what verify asks for, and can linger after the real `docker` has done its work, when a signal arrives.
   const env = {
-    PATH: `${shim}${path.delimiter}${process.env.PATH}`,
-    REAL_DOCKER: execFileSync("sh", ["-c", "command -v docker"], { encoding: "utf8" }).trim(),
+    ...shim("docker", `echo "$1" >> "$DOCKER_LOG"
+"$REAL" "$@"
+rc=$?
+[ "$1" = "$SLOW_DOCKER" ] && sleep 3
+exit $rc`),
+    DOCKER_LOG: asked,
     VERIFY_DB_PORT: String(port),
     VERIFY_DB_CONTAINER: name,
   };
+  const create = () => docker("create", "--name", name, "-e", "POSTGRES_PASSWORD=postgres", "-p", `127.0.0.1:${port}:5432`, image, "-c", "max_connections=30");
   const running = () => docker("inspect", "-f", "{{.State.Running}}", name) === "true";
   const psql = (sql) => docker("exec", name, "psql", "-h", "127.0.0.1", "-U", "postgres", "-Atc", sql);
   const startIt = async () => {
@@ -107,91 +124,167 @@ exit $rc
       }
     }
   };
-  /** Nothing of the launches is left, and the server verify started is stopped again with no database of theirs in it. */
-  const leftStopped = async (...uses) => {
-    for (const used of uses) await stopped(used);
-    need(!running(), "the database container was left running");
+  const stopIt = () => docker("stop", name);
+  const command = async (start, verb, extra = {}) => {
+    const used = start(here, verb, { ...env, ...extra });
+    used.code = await exit(used);
+    return used;
+  };
+  /** A command with the server stopped at first, cut while `docker start` has not returned yet. */
+  const cutWhileStarting = async (start, signal) => {
+    stopIt();
+    const up = start(here, "up", { ...env, SLOW_DOCKER: "start" });
+    await until(up, running, "docker start");
+    process.kill(-up.child.pid, signal);
+    up.code = await exit(up);
+    return up;
+  };
+  /** An instance left up by a kill -9, and then its database container removed, as `docker compose down` does. */
+  const killedAndRemoved = async (start) => {
     await startIt();
+    const up = start(here, "up", env);
+    await until(up, () => here.readState()?.webPort, "the staff app");
+    up.child.kill("SIGKILL");
+    await exit(up);
+    docker("rm", "-f", "-v", name);
+    return up;
+  };
+  const noTrace = (used) => need(!/^\s+at |no such (object|container)/im.test(used.output), "it printed a raw error");
+  const serverLeftAlone = async (...uses) => {
+    for (const used of uses) await stopped(used);
+    need(running(), "the database container was stopped");
     const left = psql("select datname from pg_database where datname like 'opencovers_verify%'");
-    docker("stop", name);
     need(!left, `database left: ${left}`);
   };
+  const said = `started ${name}, which was stopped; verify leaves it running`;
 
-  docker("create", "--name", name, "-e", "POSTGRES_PASSWORD=postgres", "-p", `127.0.0.1:${port}:5432`, image);
-  const remove = () => {
-    spawnSync("docker", ["rm", "-f", "-v", name], { stdio: "ignore", detached: true });
-    rmSync(shim, { recursive: true, force: true });
-  };
-  process.on("exit", remove);
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
+  create();
+  process.on("exit", () => spawnSync("docker", ["rm", "-f", "-v", name], { stdio: "ignore", detached: true }));
   await startIt();
-  docker("stop", name);
 
-  await scenario("the server verify started stops with down", async (start) => {
-    const up = start(here, "up", env);
-    need((await exit(up)) === 0, `exit ${await exit(up)}`);
-    need(running(), "up did not start the server");
-    const down = start(here, "down", env);
-    need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
-    await leftStopped(up, down);
-    return "stopped";
+  await scenario("a stopped server is started and left running", async (start) => {
+    stopIt();
+    const up = await command(start, "up");
+    need(up.code === 0, `exit ${up.code}`);
+    need(up.output.includes(said), "it did not say that it leaves the server running");
+    const down = await command(start, "down");
+    need(down.code === 0, `down: exit ${down.code}`);
+    await serverLeftAlone(up, down);
+    return "running";
   });
 
-  await scenario("the server stops after a failure", async (start) => {
-    const up = start(here, "up", { ...env, PASSWORD: "short" });
-    need((await exit(up)) === 1, `exit ${await exit(up)}`);
-    await leftStopped(up);
-    return "stopped";
+  await scenario("a server already running is used and left running", async (start) => {
+    await startIt();
+    const up = await command(start, "up");
+    need(up.code === 0, `exit ${up.code}`);
+    need(!up.output.includes(said), "it says that it started a running server");
+    const down = await command(start, "down");
+    need(down.code === 0, `down: exit ${down.code}`);
+    await serverLeftAlone(up, down);
+    return "running";
+  });
+
+  await scenario("the server stays after a failure", async (start) => {
+    stopIt();
+    const up = await command(start, "up", { PASSWORD: "short" });
+    need(up.code === 1, `exit ${up.code}`);
+    await serverLeftAlone(up);
+    return "running";
   });
 
   await scenario("Ctrl-C while the server starts", async (start) => {
-    const up = start(here, "up", { ...env, SLOW_DOCKER: "start" });
-    await until(up, running, "docker start");
-    process.kill(-up.child.pid, "SIGINT");
-    need((await exit(up)) === 130, `exit ${await exit(up)}`);
-    need(!up.output.includes("no database"), "it blamed the database for the Ctrl-C");
-    await leftStopped(up);
-    return "exit 130, stopped";
+    const up = await cutWhileStarting(start, "SIGINT");
+    need(up.code === 130, `exit ${up.code}`);
+    need(up.output.includes(said) && !up.output.includes("no database"), "wrong message");
+    await serverLeftAlone(up);
+    return "exit 130, running";
   });
 
-  await scenario("kill -9 while the server starts", async (start) => {
-    const up = start(here, "up", { ...env, SLOW_DOCKER: "start" });
-    await until(up, running, "docker start");
-    process.kill(-up.child.pid, "SIGKILL");
-    await exit(up);
-    const down = start(here, "down", env);
-    need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
-    await leftStopped(up, down);
-    return "the next down stopped it";
-  });
-
-  await scenario("Ctrl-C again and again during the cleanup", async (start) => {
-    // Every docker call lingers, so the later signals arrive while the cleanup is inside one.
-    const up = start(here, "up", { ...env, SLOW_DOCKER: "*" });
-    await until(up, () => here.readState()?.webPort, "the staff app");
-    while (up.child.exitCode === null) {
-      try {
-        process.kill(-up.child.pid, "SIGINT");
-      } catch {
-        break;
-      }
-      await sleep(250);
-    }
-    need((await exit(up)) === 130, `exit ${await exit(up)}`);
-    await leftStopped(up);
-    return "exit 130, stopped";
-  });
-
-  await scenario("a server already running is left running", async (start) => {
+  await scenario("someone restarts the server after a kill -9", async (start) => {
+    const killed = await cutWhileStarting(start, "SIGKILL");
+    stopIt();
     await startIt();
-    const up = start(here, "up", env);
-    need((await exit(up)) === 0, `exit ${await exit(up)}`);
-    const down = start(here, "down", env);
-    need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
-    await stopped(up);
-    need(running(), "it stopped a server it had not started");
-    docker("stop", name);
-    return "still running";
+    const up = await command(start, "up");
+    need(up.code === 0, `exit ${up.code}`);
+    const down = await command(start, "down");
+    need(down.code === 0, `down: exit ${down.code}`);
+    await serverLeftAlone(killed, up, down);
+    return "their server is still running";
+  });
+
+  await scenario("others hold every connection", async (start) => {
+    // verify is the one that starts it.
+    stopIt();
+    const up = await command(start, "up");
+    need(up.code === 0, `exit ${up.code}`);
+    const { Client } = createRequire(path.join(here.ROOT, "apps/api/package.json"))("pg");
+    const clients = [];
+    const connect = async () => {
+      const client = new Client({ connectionString: `postgres://postgres:postgres@localhost:${port}/postgres`, connectionTimeoutMillis: 2000 });
+      client.on("error", () => {});
+      await client.connect().then(
+        () => clients.push(client),
+        () => {},
+      );
+    };
+    // 40 of them for 30 slots, and they take each slot that the servers of verify free.
+    let filling = true;
+    const fill = (async () => {
+      await Promise.all(Array.from({ length: 40 }, connect));
+      while (filling) {
+        await connect();
+        await sleep(10);
+      }
+    })();
+    try {
+      for (let i = 0; i < 100 && clients.length < 15; i++) await sleep(100);
+      need(clients.length >= 15, `only ${clients.length} connections held`);
+      const down = await command(start, "down");
+      need(running(), "the database container was stopped");
+      await Promise.all(clients.map((client) => client.query("select 1")));
+      need(down.code === 1 && down.output.includes("could not drop"), `down: exit ${down.code}`);
+      noTrace(down);
+    } finally {
+      filling = false;
+      await fill;
+      await Promise.all(clients.map((client) => client.end().catch(() => {})));
+    }
+    const down = await command(start, "down");
+    need(down.code === 0, `second down: exit ${down.code}`);
+    await serverLeftAlone(up, down);
+    return "their connections kept, database dropped by the next down";
+  });
+
+  await scenario("down after the container is removed", async (start) => {
+    const killed = await killedAndRemoved(start);
+    try {
+      const down = await command(start, "down");
+      need(down.code === 0 && down.output.includes("no database server on"), `down: exit ${down.code}`);
+      noTrace(down);
+      await stopped(killed);
+      return "it says so and cleans the rest";
+    } finally {
+      create();
+    }
+  });
+
+  await scenario("up after the container is removed", async (start) => {
+    const killed = await killedAndRemoved(start);
+    try {
+      const up = await command(start, "up");
+      need(up.code === 1 && up.output.includes(`no container ${name} to start`), `up: exit ${up.code}`);
+      noTrace(up);
+      await stopped(killed);
+      return "it cleans up, then says what is missing";
+    } finally {
+      create();
+    }
+  });
+
+  await scenario("verify never asks docker to stop anything", async () => {
+    const verbs = [...new Set(readFileSync(asked, "utf8").trim().split("\n"))].sort();
+    need(verbs.join() === "inspect,start", `it asked for: ${verbs.join(", ")}`);
+    return `only ${verbs.join(" and ")}`;
   });
 }
 
@@ -311,6 +404,48 @@ await scenario("journeys that fail", async (start) => {
   } finally {
     if (mine) rmSync(stray);
   }
+});
+
+// Node's own option, so that the real pnpm step hangs: nothing stands in for the command line a later run reads.
+await scenario("killed during a step that does not end", async (start) => {
+  const dir = scratch();
+  const hung = path.join(dir, "pid");
+  writeFileSync(
+    path.join(dir, "hang.mjs"),
+    `import { writeFileSync } from "node:fs";
+if (process.argv[1]?.endsWith("seed-demo-venue.ts")) {
+  writeFileSync(${JSON.stringify(hung)}, String(process.pid));
+  await new Promise((resolve) => setTimeout(resolve, 600_000));
+}
+`,
+  );
+  const up = start(here, "up", { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(path.join(dir, "hang.mjs"))}` });
+  await until(up, () => existsSync(hung), "the seed");
+  // Long enough for the watch to have seen the processes of the step.
+  await sleep(500);
+  up.child.kill("SIGKILL");
+  await exit(up);
+  const down = start(here, "down");
+  need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
+  await leftNothing(up);
+  return "the next down stopped it";
+});
+
+await scenario("Ctrl-C again and again during the cleanup", async (start) => {
+  // `ps` lingers, so that the later signals arrive while the cleanup waits for it.
+  const up = start(here, "up", shim("ps", `"$REAL" "$@"\nrc=$?\nsleep 1\nexit $rc`));
+  await until(up, () => here.readState()?.webPort, "the staff app");
+  while (up.child.exitCode === null) {
+    try {
+      process.kill(-up.child.pid, "SIGINT");
+    } catch {
+      break;
+    }
+    await sleep(100);
+  }
+  need((await exit(up)) === 130, `exit ${await exit(up)}`);
+  await leftNothing(up);
+  return "exit 130";
 });
 
 const other = process.argv[2];

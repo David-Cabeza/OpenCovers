@@ -2,15 +2,12 @@
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { APP_NAME, DB, DB_PORT, dbUrl, listening, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
+import { DB, DB_PORT, dbUrl, listening, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
 
 const scripts = import.meta.dirname;
 const DB_CONTAINER = process.env.VERIFY_DB_CONTAINER ?? "opencovers-db-1";
-// Written when this script starts the shared database container, so that the last instance to leave stops it again.
-const STARTED = path.join(tmpdir(), `verify-started-${DB_CONTAINER}`);
 const IN_ROOT = ["--dir", `${ROOT}/`];
 const DOWN = ".claude/skills/verify-opencovers/scripts/verify.sh down";
 
@@ -150,75 +147,34 @@ async function ours(pid, needle = `${ROOT}/`) {
 }
 
 const docker = (...args) => capture("docker", args);
-const containerState = async () => JSON.parse(await docker("inspect", "-f", "{{json .State}}", DB_CONTAINER));
-const readMark = () => {
-  try {
-    return JSON.parse(readFileSync(STARTED, "utf8"));
-  } catch {
-    return null;
-  }
-};
 
 async function serverAnswers() {
   for (let i = 0; ; i++) {
     try {
       return await query("postgres", "select 1");
     } catch (e) {
-      if (i === 60) throw new Failure(`no database on :${DB_PORT}: ${e.message}`);
+      if (i === 60) throw new Failure(`the database on :${DB_PORT} does not answer: ${e.message}`);
       await sleep(500);
     }
   }
 }
 
-// An interrupt waits for this to end: a server that is still starting cannot be asked who uses it.
+// The database container is never verify's: it starts one that is stopped, and never stops any.
 async function ensureDatabaseServer() {
   if (!(await listening(DB_PORT))) {
-    try {
-      const { Running, StartedAt: before } = await containerState();
-      if (!Running) {
-        // The mark goes down before the start, so that whatever kills this process, a later teardown stops the server.
-        writeFileSync(STARTED, JSON.stringify({ before }));
-        // `docker start`, not `docker compose up`: from a worktree that recreates the container with this worktree's paths.
-        await docker("start", DB_CONTAINER).catch((e) => {
-          rmSync(STARTED, { force: true });
-          throw e;
-        });
-        writeFileSync(STARTED, JSON.stringify({ before, after: (await containerState()).StartedAt }));
-      }
-    } catch (e) {
-      throw new Failure(`no database: run \`docker compose up -d\` in the main checkout (${e.message})`);
+    const running = await docker("inspect", "-f", "{{.State.Running}}", DB_CONTAINER).catch(() => {
+      throw new Failure(`no database: nothing on :${DB_PORT} and no container ${DB_CONTAINER} to start. Run \`docker compose up -d\` in the main checkout`);
+    });
+    if (running !== "true") {
+      // `docker start`, not `docker compose up`: from a worktree that recreates the container with this worktree's paths.
+      await docker("start", DB_CONTAINER).catch((e) => {
+        throw new Failure(`no database: cannot start ${DB_CONTAINER}: ${e.message}`);
+      });
+      console.log(`started ${DB_CONTAINER}, which was stopped; verify leaves it running`);
     }
   }
   await serverAnswers();
   check();
-}
-
-async function inUse() {
-  const others = `select (select count(*) from pg_database where datname like 'opencovers\\_verify\\_%')
-    + (select count(*) from pg_stat_activity where backend_type = 'client backend' and application_name <> '${APP_NAME}') as users`;
-  // A server that does not answer serves nobody.
-  return serverAnswers()
-    .then(() => query("postgres", others))
-    .then(
-      ([{ users }]) => Number(users) > 0,
-      () => false,
-    );
-}
-
-async function releaseDatabaseServer() {
-  const mark = readMark();
-  if (!mark) return;
-  const { Running, StartedAt } = await containerState();
-  // Without `after` the start was cut short: any start but the one seen before it is that one.
-  const startedByVerify = mark.after ? StartedAt === mark.after : StartedAt !== mark.before;
-  if (Running && startedByVerify) {
-    if (await inUse()) return;
-    await docker("stop", DB_CONTAINER);
-    console.log(`stopped ${DB_CONTAINER}, which verify had started`);
-  } else if (!Running && !mark.after) {
-    return;
-  }
-  rmSync(STARTED, { force: true });
 }
 
 async function teardown({ keepLogs = false } = {}) {
@@ -229,20 +185,18 @@ async function teardown({ keepLogs = false } = {}) {
     await stopGroup(pid);
     console.log(`stopped ${name}`);
   }
-  let problem;
   if (await listening(DB_PORT)) {
     try {
       await serverAnswers();
       await query("postgres", `drop database if exists ${DB} with (force)`);
       console.log(`dropped ${DB}`);
     } catch (e) {
-      problem = e;
+      // The state file stays, so `down` can be run again.
+      throw new Failure(`could not drop ${DB}: ${e.message}. Once the server answers, run: ${DOWN}`);
     }
   } else {
-    console.log(`no database server on :${DB_PORT}, so ${DB} was not dropped`);
+    console.log(`no database server on :${DB_PORT}: ${DB}, if it is there, stays until you start the server and run: ${DOWN}`);
   }
-  await releaseDatabaseServer();
-  if (problem) throw problem;
   rmSync(keepLogs ? STATE_FILE : STATE, { recursive: true, force: true });
 }
 

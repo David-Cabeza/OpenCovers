@@ -62,9 +62,11 @@ Each run writes `.audit/verify/<time>-<journey>/` (git-ignored): a numbered scre
 .claude/skills/verify-opencovers/scripts/verify.sh down
 ```
 
-Stops only what this worktree started, drops its database and removes its logs. Evidence in `.audit/verify/` stays. It stops the database container only if verify started it and nothing else is using it.
+Stops only what this worktree started, drops its database and removes its logs. Evidence in `.audit/verify/` stays. The database container stays as it is: verify never stops or removes one. If it is there and stopped, verify starts it, says so in one line and leaves it running.
 
-After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C, a kill -9 and two folders at once leave nothing behind, and, where there is a Docker daemon, that the database container is stopped when it should be.
+With no database server, `down` stops the processes and says which database is left. With a server that does not answer, for example with no free connection, it stops the processes and then fails. In both cases run `down` again once the server is back.
+
+After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C, a kill -9 and two folders at once leave nothing behind and, where there is a Docker daemon, that verify never stops a database container.
 
 ## Gotchas
 
