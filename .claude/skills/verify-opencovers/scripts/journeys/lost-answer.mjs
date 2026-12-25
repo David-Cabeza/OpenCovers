@@ -14,6 +14,7 @@ await run("lost-answer", async ({ page, step, log }) => {
   const message = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
   const unsure = message(/no sabemos si se ha guardado/i);
   const CLOSED = /Pulsa «Enviar otra vez»/;
+  const TWIN = /Ya hay otra guardada que puede ser la misma/;
   const sendAgain = () => page.getByRole("button", { name: "Enviar otra vez" }).tap();
   const keys = [];
   page.on("request", (r) => r.method() === "POST" && /\/reservations(\/walk-in)?$/.test(r.url()) && keys.push(r.headers()["idempotency-key"]));
@@ -78,6 +79,14 @@ await run("lost-answer", async ({ page, step, log }) => {
   const cancel = () => dialog.getByRole("button", { name: "Cancelar" }).tap();
   const closed = () => dialog.waitFor({ state: "detached" });
   const confirmed = (name) => message(name).filter({ hasText: "Confirmado. Se ha guardado una sola vez." }).waitFor();
+  const noButton = async () => {
+    await page.waitForTimeout(500);
+    if (await page.getByRole("button", { name: "Enviar otra vez" }).count()) throw new Error("it still offers to send it again");
+  };
+  const takeAway = async () => {
+    await unsure.first().getByRole("button", { name: "Cerrar" }).tap();
+    await nothingInDoubt();
+  };
   const nothingInDoubt = () => unsure.first().waitFor({ state: "detached" });
   /** A long dialog scrolls, and ends above the message on a phone. */
   const expectReachable = async (name) => {
@@ -105,7 +114,7 @@ await run("lost-answer", async ({ page, step, log }) => {
   for (const kind of KINDS) {
     const guest = (n) => `Prueba ${kind.what} ${n}`;
     // A run that stopped halfway left its bookings.
-    await cancelAll(...Array.from({ length: 11 }, (_, i) => guest(i + 1)));
+    await cancelAll(...Array.from({ length: 13 }, (_, i) => guest(i + 1)));
 
     await step(`${kind.what}: a lost answer says it is not known`, async () => {
       await open(kind, guest(1));
@@ -137,12 +146,10 @@ await run("lost-answer", async ({ page, step, log }) => {
       await closed();
       await expectSaved(guest(2), 1);
       await expectSaved(guest(3), 1);
-      // The first one is still in doubt, and its message can settle it.
-      await message(guest(2)).filter({ hasText: CLOSED }).waitFor();
-      await sendAgain();
-      await confirmed(guest(2));
-      await nothingInDoubt();
-      await expectSaved(guest(2), 1);
+      // Changed in the same window, the second may be the first one corrected, so a person has to look.
+      await message(guest(2)).filter({ hasText: TWIN }).waitFor();
+      await noButton();
+      await takeAway();
       await cancelAll(guest(2), guest(3));
     });
 
@@ -212,6 +219,31 @@ await run("lost-answer", async ({ page, step, log }) => {
       await cancelAll(guest(8));
     });
 
+    await step(`${kind.what}: it never arrived, it is typed again, and the old message no longer offers the button`, async () => {
+      await open(kind, guest(12));
+      await page.context().setOffline(true);
+      await send(kind);
+      await unsure.waitFor();
+      await cancel();
+      await closed();
+      await message(guest(12)).filter({ hasText: CLOSED }).waitFor();
+      await page.context().setOffline(false);
+      await open(kind, guest(12));
+      await send(kind);
+      await closed();
+      await message(guest(12)).filter({ hasText: TWIN }).waitFor();
+      await noButton();
+      await expectSaved(guest(12), 1);
+    });
+    await step(`${kind.what}: a second party that is really the same can still be made`, async () => {
+      await open(kind, guest(12));
+      await send(kind);
+      await closed();
+      await expectSaved(guest(12), 2);
+      await takeAway();
+      await cancelAll(guest(12));
+    });
+
     const answer = await holdNext(kind);
     await step(`${kind.what}: no answer for long says so and keeps waiting`, async () => {
       await open(kind, guest(9));
@@ -262,6 +294,66 @@ await run("lost-answer", async ({ page, step, log }) => {
       await nothingInDoubt();
       await expectSaved(guest(11), 1);
       await cancelAll(guest(11));
+    });
+  }
+
+  const LEFT = "Al cerrarse la sesión quedó una reserva sin confirmar. Mira la agenda cuando entres.";
+  const KIND = KINDS[1];
+  /** Everything a person could read from now on, so that a name shown for a moment counts. */
+  const watchFor = (name) =>
+    page.evaluate((wanted) => {
+      window.__shown = [];
+      const look = () => document.querySelector("#signin-email") && document.body.innerText.includes(wanted) && window.__shown.push(document.body.innerText);
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    }, name);
+  const expectNeverShown = async () => {
+    const shown = await page.evaluate(() => window.__shown);
+    if (shown.length) throw new Error(`the sign-in screen showed the guest: ${shown[0]}`);
+    if ((await page.locator("[data-sonner-toast]").count()) !== 1) throw new Error("the sign-in screen says more than the notice");
+  };
+  const signInAgain = async () => {
+    await page.fill("#signin-email", "demo@opencovers.test");
+    await page.fill("#signin-password", "demo-password-123");
+    await page.locator("button[type=submit]").tap();
+    await page.locator("#signin-email").waitFor({ state: "detached" });
+    await page.goto(`${WEB}/?view=agenda`);
+    await page.getByRole("button", { name: "Nueva reserva", exact: true }).waitFor();
+  };
+  const LEAVE = {
+    "signing out": async () => {
+      await page.locator("header button").last().tap();
+      await page.getByRole("menuitem", { name: "Cerrar sesión" }).tap();
+    },
+    // The session ends by itself, and the app finds out when the tab is looked at again.
+    "the session expiring": async () => {
+      await page.context().clearCookies();
+      await page.waitForTimeout(5500);
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    },
+  };
+  for (const [index, [how, leave]] of Object.entries(LEAVE).entries()) {
+    const guest = `Prueba salida ${index + 1}`;
+    await step(`${how} with a write in flight names nobody`, async () => {
+      await cancelAll(guest);
+      const answer = await holdNext(KIND);
+      await open(KIND, guest);
+      await send(KIND);
+      await cancel();
+      await closed();
+      await message(guest).waitFor();
+      await watchFor(guest);
+      await leave();
+      await page.locator("#signin-email").waitFor();
+      await message(LEFT).waitFor();
+      await answer();
+      await page.waitForTimeout(1500);
+      await expectNeverShown();
+    });
+    await step(`after ${how}, the booking is in the agenda once`, async () => {
+      await signInAgain();
+      await page.getByText(guest).first().waitFor();
+      await expectSaved(guest, 1);
+      await cancelAll(guest);
     });
   }
 }, { viewport: { width, height } });
