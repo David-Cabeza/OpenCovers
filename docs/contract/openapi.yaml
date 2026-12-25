@@ -1627,11 +1627,22 @@ paths:
         `seated` reservation that held it reads back with that table left
         out of `tables`, so one that held only this table reads
         `tables: []` and cannot move to `seated` until staff assign another
-        (`table_required`). An `attended` or `no_show` visit keeps it in
-        `tables` (C145). The hold itself is not released. It stays for its
-        time window, so a table created later with the same `id` is taken for
-        that window and a create on it fails with `slot_taken`. The hold ends
-        when the reservation is cancelled or its window passes.
+        (`table_required`). One that held other tables too keeps them, and
+        can move to `seated` on them even when they no longer seat its party.
+        A party already `seated` that is left without tables cannot grow
+        until staff assign another: a larger `partySize` fails with
+        `no_suitable_table`, unless the same modify names `tables` or
+        `overbookingCeiling` leaves room. An `attended` or `no_show` visit
+        keeps the deleted table in `tables` (C145).
+
+        The delete writes no event and changes no reservation's `version`, so
+        a client that follows the event feed reads its reservations again to
+        see it.
+
+        The hold itself is not released. It stays for its time window, so a
+        table created later with the same `id` is taken for that window and a
+        create on it fails with `slot_taken`. The hold ends when the
+        reservation is cancelled or its window passes.
 
         Admin only. A `read` or `write` key or role fails with `forbidden`.
         Not exposed through MCP.
