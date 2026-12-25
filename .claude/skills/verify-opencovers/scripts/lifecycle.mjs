@@ -460,9 +460,14 @@ await scenario("Ctrl-C again and again during the cleanup", async (start) => {
     }
     await sleep(20);
   }
-  need((await exit(up)) === 130, `exit ${await exit(up)}`);
+  // A signal of the burst can reach Node once it is on its way out, its handlers gone, and end it in place of the 130.
+  // So this case alone takes either, and asks for the last line, which says that verify got to its end.
+  const code = await exit(up);
+  need(code === 130 || code === "SIGINT", `exit ${code}`);
+  need(up.output.trim().endsWith("interrupted by SIGINT"), "it did not get to its last line");
+  for (const port of Object.values(here.PORTS)) need(!(await here.listening(port)), `port ${port} still answers`);
   await leftNothing(up);
-  return "exit 130";
+  return `exit ${code}`;
 });
 
 await scenario("Ctrl-C, SIGTERM and down each stop an up that is ready", async (start) => {
