@@ -68,6 +68,11 @@ describe("every operation of the contract", () => {
     expect(search.query.map(({ name }) => name)).toEqual(["dateStart", "dateEnd", "nightStart", "nightEnd", "status"]);
   });
 
+  it("lists the refusal among its answers", () => {
+    const silent = operations.filter(({ isPage, answers }) => !isPage && !answers.includes("400") && !answers.includes("default"));
+    expect(silent.map(({ method, path }) => `${method} ${path}`)).toEqual([]);
+  });
+
   it.each(operations.filter(({ isPage }) => !isPage).map((o) => [`${o.method} ${o.path}`, o] as const))(
     "%s refuses a parameter or a value it does not take, and names it",
     async (_name, operation) => {
@@ -128,6 +133,21 @@ describe("the refusal", () => {
       expect(await request(path)).toEqual(admin);
       expect((await request(path, { method: "HEAD" })).status).toBe(400);
     }
+  });
+
+  it("names a parameter that carries a NUL", async () => {
+    expectRefused(await staff(`/agenda?date=${date}%00`), [{ path: "date", problem: "invalid" }]);
+    expectRefused(await staff("/agenda?x=%00"), [{ path: "x", problem: "unknown" }]);
+  });
+
+  it("names 20 parameters at most, however many were sent", async () => {
+    const names = Array.from({ length: 1_000 }, (_, i) => `x${i}`);
+    expectRefused(await staff(`/agenda?${names.join("&")}`), names.slice(0, 20).map((path) => ({ path, problem: "unknown" })));
+  });
+
+  it("comes after the origin of a write with a session cookie", async () => {
+    const reply = await staff("/reservations?x=1", { body: {}, headers: { Origin: "https://elsewhere.example" } });
+    expect(reply).toMatchObject({ status: 403, body: { code: "forbidden" } });
   });
 
   it("comes before a write, which writes nothing and leaves its key free", async () => {

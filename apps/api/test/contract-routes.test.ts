@@ -72,6 +72,14 @@ describe("contract route coverage", () => {
     expect(missing, "document these in docs/contract/openapi.yaml (contract first)").toEqual([]);
   });
 
+  // The contract has no operation for every method, and the check of the query takes an ALL route for middleware (C155).
+  it("has no /v1 route for every method, only middleware", () => {
+    const answers = app.routes.filter(
+      ({ method, path: at, handler }) => method === "ALL" && at.startsWith("/v1") && !(at.endsWith("/*") && handler.length === 2),
+    );
+    expect(answers.map((r) => r.path), "register it with its methods, not with app.all").toEqual([]);
+  });
+
   it("lists nothing in the exclusion list that is now documented or no longer served", () => {
     const stale = [...excluded]
       .filter((r) => documented.has(r) || !served.has(r))

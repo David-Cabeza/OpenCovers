@@ -50,8 +50,13 @@ const FIELDS = new Map<string, Fields>(
 /** What is wrong with the query of `url`, for the route `method` and `path` (`/v1/venues/:venueId/agenda`). */
 export function queryProblems({ method, path }: { method: string; path: string }, url: string): FieldProblem[] {
   // Not Hono's own reading, which drops a parameter named `__proto__`.
-  const { searchParams } = new URL(url);
-  const sent = Object.fromEntries([...searchParams.keys()].map((name) => [name, searchParams.getAll(name)]));
-  const checked = checkFields(sent, FIELDS.get(`${method} ${path.replace(/:\w+/g, "{}")}`) ?? {});
+  // One pass: asking for each name in turn would read the whole address again for every one of thousands.
+  const sent = new Map<string, string[]>();
+  for (const [name, value] of new URL(url).searchParams) {
+    const values = sent.get(name);
+    if (values) values.push(value);
+    else sent.set(name, [value]);
+  }
+  const checked = checkFields(Object.fromEntries(sent), FIELDS.get(`${method} ${path.replace(/:\w+/g, "{}")}`) ?? {});
   return checked.ok ? [] : checked.fields;
 }

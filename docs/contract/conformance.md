@@ -954,15 +954,15 @@ Specified in [ADR-0029](../adr/0029-contract-rules-for-writes.md), amendment on 
 Every operation under `/v1`, read or write, takes the query parameters that `openapi.yaml` lists for it and no other. These fail with `400 invalid_request`:
 
 - a name the operation does not list, also one that differs by a letter or by a capital, and also what a link shortener or an advert adds (`utm_source`, `fbclid`);
-- a value the parameter's schema does not take: a word where a number goes, `2zzz`, a date that does not exist, a `status` outside its list, a number out of range, an empty `cursor`, `name` or `contact`;
+- a value the parameter's schema does not take: a word where a number goes, `2zzz`, a date that does not exist, a `status` outside its list, a number out of range or with a leading zero (`050`), an empty `cursor`, `name` or `contact`;
 - a required parameter left out;
 - a parameter sent twice, unless its schema is a list, as `status` of the search is.
 
-These are refused before anything is read or written: no reservation, no event, no email and no idempotency key, so the same key works once the address is right. The answer is the same with credentials and without, and for a venue that does not exist. The limits counted per client address (C28, C52) come first.
+These are refused before anything is read or written: no reservation, no event, no email and no idempotency key, so the same key works once the address is right. The answer is the same with credentials and without, and for a venue that does not exist. Three refusals come first: the limits counted per client address (C28, C52), a body over the size limit, and what a write with a session cookie answers when it comes from an origin the instance does not trust (`403 forbidden`) or its body is not `application/json`.
 
 What no schema says is refused in the same way, once the caller may ask: parameters that do not go together (`date` with `night`), one without the other it needs (`nightStart` without `nightEnd`, `zone` without `reservationId` on availability), a cursor that is not one of the venue, and a party or a zone the venue does not take online.
 
-`details.fields` has one `{ path, problem }` per parameter, with `problem` one of `unknown`, `missing` or `invalid`, on the public routes too. A parameter with a closed list in `openapi.yaml` adds `allowed`, its values, and `message` says them. The answer never holds a sent value, and an unknown name that is not a plain identifier reads `?`, as in C94. A zone the venue does not offer online names `zone` and no zone (C66).
+`details.fields` has one `{ path, problem }` per parameter, with `problem` one of `unknown`, `missing` or `invalid`, on the public routes too. A parameter with a closed list in `openapi.yaml` adds `allowed`, its values, and `message` says them. At most 20 are listed, however many were sent, and the work to refuse a query grows in proportion to its length. The answer never holds a sent value, and an unknown name that is not a plain identifier reads `?`, as in C94. A zone the venue does not offer online names `zone` and no zone (C66).
 
 A free text or an id is not checked against what the venue has: `name=zzz` finds no guest, and an unknown `reservationId` fails with `reservation_not_found`.
 

@@ -1376,6 +1376,11 @@ paths:
               schema: { $ref: "#/components/schemas/RestaurantJsonLd" }
         "304":
           description: Not modified
+        "400":
+          description: A query parameter in the address, which this route takes none of (C155).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: Unknown venue, or the profile is off. Cacheable for 60 seconds.
           content:
