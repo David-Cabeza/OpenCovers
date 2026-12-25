@@ -1,3 +1,22 @@
+# No guest data in what Caddy logs. A guest search carries a name, an e-mail or a phone in the query, and a request
+# that fails is logged with its address and its headers (Referer, or the e-mail an access proxy in front adds), so the
+# query and the headers go. scripts/check-proxy-logs.test.mjs reads the log of every compose stack.
+{
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ?REDACTED
+				request>headers delete
+			}
+		}
+	}
+
+	# Global options of a stack, empty by default. Caddy takes one global block, so compose.tunnel.yaml pastes the
+	# `import` of its own file here.
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
 {$SITE_ADDRESS:http://localhost} {
 	encode gzip
 

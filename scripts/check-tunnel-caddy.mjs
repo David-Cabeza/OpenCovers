@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// compose.tunnel.yaml runs apps/web/Caddyfile unchanged and relies on its shape (ADR-0034): the image keeps the file
-// at /etc/caddy/Caddyfile, the file has no global options of its own, and every reverse_proxy to the API is the line
+// compose.tunnel.yaml runs apps/web/Caddyfile unchanged and relies on its shape (ADR-0034): the file's global block
+// takes the stack's own global options through CADDY_GLOBAL_OPTIONS, and every reverse_proxy to the API is the line
 // `reverse_proxy {$API_UPSTREAM:api:3000}`, which the tunnel's API_UPSTREAM extends with the visitor's address.
 // A route written another way would give every tunnel visitor one shared rate-limit budget again, so this fails.
 // The stack serves two names, the staff host and the guest widget host, from that one file (amendment of ADR-0034,
@@ -20,8 +20,13 @@ const lines = read("apps/web/Caddyfile")
   .map((line, i) => ({ n: i + 1, text: line.trim() }))
   .filter(({ text }) => text && !text.startsWith("#"));
 
-if (lines[0]?.text === "{") {
-  errors.push("apps/web/Caddyfile:1 opens a global options block. Move its options into compose.tunnel.Caddyfile too.");
+// The one block with no address: its braces stand alone at the start of a line.
+const globalBlock = /^\{\n[\s\S]*?\n\}$/m.exec(read("apps/web/Caddyfile"))?.[0] ?? "";
+if (!/^\t\{\$CADDY_GLOBAL_OPTIONS\}$/m.test(globalBlock)) {
+  errors.push("apps/web/Caddyfile has no global block with `{$CADDY_GLOBAL_OPTIONS}`, where the tunnel stack pastes its trusted hop.");
+}
+if (/^\tservers\b/m.test(globalBlock)) {
+  errors.push("apps/web/Caddyfile sets `servers` in its global block, which compose.tunnel.Caddyfile sets too.");
 }
 const proxies = lines.filter(({ text }) => /\breverse_proxy\b/.test(text));
 if (proxies.length === 0) errors.push("apps/web/Caddyfile has no reverse_proxy. The check no longer matches the file.");
@@ -37,10 +42,7 @@ for (const { n, text } of lines) {
 }
 
 if (!/^COPY apps\/web\/Caddyfile \/etc\/caddy\/Caddyfile$/m.test(read("apps/web/Dockerfile"))) {
-  errors.push("apps/web/Dockerfile no longer copies the Caddyfile to /etc/caddy/Caddyfile, the path compose.tunnel.Caddyfile imports.");
-}
-if (!/^import \/etc\/caddy\/Caddyfile$/m.test(read("compose.tunnel.Caddyfile"))) {
-  errors.push("compose.tunnel.Caddyfile no longer imports /etc/caddy/Caddyfile.");
+  errors.push("apps/web/Dockerfile no longer copies the Caddyfile to /etc/caddy/Caddyfile, the path the image's Caddy runs.");
 }
 const compose = read("compose.tunnel.yaml");
 const tunnelCaddy = read("compose.tunnel.Caddyfile");
@@ -78,7 +80,13 @@ for (const needed of [
 }
 if (/^\s+ports:\s*$/m.test(compose)) errors.push("compose.tunnel.yaml publishes a port.");
 if (/widget\.invalid/.test(compose)) errors.push("compose.tunnel.yaml names widget.invalid again. The tunnel stack serves the widget.");
-for (const needed of ["header_up X-Forwarded-For {client_ip}", "--config /etc/caddy/tunnel.Caddyfile", "ipv4_address: *tunnel_hop", "TUNNEL_HOP: *tunnel_hop"]) {
+for (const needed of [
+  "header_up X-Forwarded-For {client_ip}",
+  "CADDY_GLOBAL_OPTIONS: import /etc/caddy/tunnel.Caddyfile",
+  "target: /etc/caddy/tunnel.Caddyfile",
+  "ipv4_address: *tunnel_hop",
+  "TUNNEL_HOP: *tunnel_hop",
+]) {
   if (!compose.includes(needed)) errors.push(`compose.tunnel.yaml no longer has \`${needed}\`.`);
 }
 

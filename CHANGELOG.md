@@ -6,6 +6,8 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+- The shipped Caddyfile no longer writes guest data to its log. A request that failed, such as a `502` while the API restarted, was logged with its whole address, so a guest search left a name, email or phone there. Now the query and the request headers are removed from what Caddy logs, in the production, demo and tunnel stacks; the path, status, error and client address stay. No change to the API, no migration. Rebuild the `web` image (`up -d --build`). `cloudflared` in the tunnel stack and proxies of your own still need care ([Guest searches and proxy logs](docs/deploy.md#guest-searches-and-proxy-logs)).
+
 ## 0.3.1 - engine and apps
 
 Tag `v0.3.1`, 2026-12-11. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.0` of 2026-12-10. The MCP package is not part of this release.

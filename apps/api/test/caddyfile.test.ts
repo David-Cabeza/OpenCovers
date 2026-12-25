@@ -84,8 +84,8 @@ const staff = blocks.get("{$SITE_ADDRESS:http://localhost}")!;
 const widget = blocks.get("{$WIDGET_ADDRESS:http://widget.invalid}")!;
 
 describe("production Caddyfile", () => {
-  it("has the staff site and the widget site, and nothing else", () => {
-    expect([...blocks.keys()]).toEqual(["{$SITE_ADDRESS:http://localhost}", "{$WIDGET_ADDRESS:http://widget.invalid}"]);
+  it("has the global options, the staff site and the widget site, and nothing else", () => {
+    expect([...blocks.keys()]).toEqual(["", "{$SITE_ADDRESS:http://localhost}", "{$WIDGET_ADDRESS:http://widget.invalid}"]);
   });
 
   it("keeps DENY and frame-ancestors 'none' on every staff path, and never proxies /w/* there", () => {
