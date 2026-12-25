@@ -102,7 +102,8 @@ async function open(view = "agenda") {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  vi.setSystemTime(new Date(2026, 10, 27, 19, 10, 0));
+  // 19:10 at the venue, whatever the time zone of the machine.
+  vi.setSystemTime(new Date("2026-11-27T18:10:00Z"));
   useUiStore.setState({ venueId: "v1" });
   window.localStorage.clear();
 });
