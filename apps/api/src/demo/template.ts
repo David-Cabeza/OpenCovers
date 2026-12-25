@@ -99,6 +99,12 @@ export interface DemoTemplate {
    */
   lateTonight: { name: string; local: string; time: string; partySize: number }[];
   /**
+   * Only with one service all day (`ALLDAY=1`): a booking to arrive, one tonight and one tomorrow night, that nobody
+   * seats or closes. At its opening time it is the first of its night on the Service screen, at any hour and also when
+   * the day changes after the build. One table takes it.
+   */
+  allDayArrival: { name: string; local: string; time: string; partySize: number };
+  /**
    * Bookings of the night before the one running that nobody closed, so the agenda shows its notice. Each stays
    * `booked`, or `seated` when `seated` is true.
    */
@@ -231,6 +237,7 @@ export const DEMO_TEMPLATE: DemoTemplate = {
     { name: "Iván Cordero", local: "ivan.cordero", time: "00:15", partySize: 2 },
     { name: "Nuria Esteban", local: "nuria.esteban", time: "00:30", partySize: 3 },
   ],
+  allDayArrival: { name: "Teresa Aranda", local: "teresa.aranda", time: "09:00", partySize: 2 },
   unclosed: [
     { name: "Manuel Rivas", local: "manuel.rivas", time: "20:30", partySize: 2, seated: false },
     { name: "Beatriz Soto", local: "beatriz.soto", time: "21:00", partySize: 4, seated: true },
@@ -272,7 +279,7 @@ export interface PlannedReservation {
 }
 
 /** The bookings that fill the agenda, relative to `now`. Deterministic: the same night gives the same plan. */
-export function planReservations(template: DemoTemplate, now: Date = new Date()): PlannedReservation[] {
+export function planReservations(template: DemoTemplate, now: Date = new Date(), allDay = false): PlannedReservation[] {
   const plan: PlannedReservation[] = [];
   const full = template.fullService;
   const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -330,6 +337,7 @@ export function planReservations(template: DemoTemplate, now: Date = new Date())
     seated,
   });
   for (const late of template.lateTonight) plan.push(named(0, late, true));
+  if (allDay) plan.push(named(0, template.allDayArrival, false), named(1, template.allDayArrival, false));
   for (const u of template.unclosed) plan.push(named(-1, u, u.seated));
   const twin = template.duplicateGuest;
   plan.push({
