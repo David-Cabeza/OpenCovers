@@ -632,6 +632,12 @@ export const api = {
   agenda: (venueId: string, night: string) =>
     request<{ reservations: Reservation[] }>(`/v1/venues/${venueId}/agenda?night=${night}`),
 
+  /** What happened to the venue's bookings after `cursor`, oldest first. Without one, from the start of the feed. */
+  listEvents: (venueId: string, cursor: string | null, limit: number) => {
+    const query = new URLSearchParams({ limit: String(limit), ...(cursor === null ? {} : { cursor }) });
+    return request<{ events: unknown[]; nextCursor: string }>(`/v1/venues/${venueId}/events?${query}`);
+  },
+
   /** The reservations of the nights from `nightStart`, included, to `nightEnd`, excluded (C101). */
   searchReservations: (venueId: string, nightStart: string, nightEnd: string, statuses: string[] = []) => {
     const query = new URLSearchParams({ nightStart, nightEnd });
