@@ -2,11 +2,14 @@
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { readState, ROOT, STATE } from "./instance.mjs";
+import { findOwner, readState, ROOT, STATE } from "./instance.mjs";
 
 export { ROOT };
+// The state can be that of a killed `up`, whose servers still answer: only a live `up` or `run` vouches for its ports.
+const owner = await findOwner();
+owner?.socket.destroy();
 const state = readState();
-if (!state) throw new Error("no instance of this worktree is up: run verify.sh up");
+if (!owner || !state) throw new Error("no up or run of this worktree is ready: run verify.sh up. After a kill -9 it says which port is taken and how to find what holds it");
 export const WEB = `http://localhost:${state.webPort}`;
 export const API = `http://localhost:${state.apiPort}`;
 export const seedLog = () => readFileSync(path.join(STATE, "seed.log"), "utf8");

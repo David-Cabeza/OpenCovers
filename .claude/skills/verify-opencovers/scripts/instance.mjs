@@ -26,6 +26,26 @@ export function readState() {
   }
 }
 
+/** The `up` or `run` of this folder, `{ pid, socket, closed }`, or null when none answers. */
+export function findOwner() {
+  let said = "";
+  const socket = connect(PORTS.owner, "127.0.0.1");
+  socket.on("error", () => {});
+  // A live one answers in milliseconds, also on a loaded machine. Whatever else holds the port gets 5 s in all.
+  const limit = setTimeout(() => socket.destroy(), 5000).unref();
+  return new Promise((resolve) => {
+    const closed = new Promise((ended) => socket.on("close", () => ended(said.slice(said.indexOf("\n") + 1))));
+    closed.then(() => resolve(null));
+    socket.on("data", (data) => {
+      const pid = (said += data).match(`^verify ${FOLDER} (\\d+)\n`)?.[1];
+      if (pid) {
+        clearTimeout(limit);
+        resolve({ pid, socket, closed });
+      } else if (said.length > 100) socket.destroy();
+    });
+  });
+}
+
 export const DB_PORT = Number(process.env.VERIFY_DB_PORT ?? 5432);
 export const dbUrl = (database) => `postgres://postgres:postgres@localhost:${DB_PORT}/${database}`;
 

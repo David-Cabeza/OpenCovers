@@ -2,10 +2,10 @@
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { connect, createServer } from "node:net";
+import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DB, DB_PORT, dbUrl, FOLDER, listening, PORTS, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
+import { DB, DB_PORT, dbUrl, findOwner, FOLDER, listening, PORTS, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
 
 const scripts = import.meta.dirname;
 const DB_CONTAINER = process.env.VERIFY_DB_CONTAINER ?? "opencovers-db-1";
@@ -37,8 +37,11 @@ const signalGroup = (pid, signal) => {
     return false;
   }
 };
+const EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 function interrupt(by) {
   if (interrupted) return;
+  // One that holds no folder has started nothing: it ends at once, also while it waits on whatever holds the port.
+  if (!owner.listening) process.exit(EXIT[by]);
   interrupted = by;
   stopAsked();
   // SIGINT whatever arrived: on it Playwright closes its browser and exits.
@@ -175,24 +178,6 @@ const owner = createServer((socket) => {
 let clean = false;
 let failure = "";
 const look = (...ports) => `lsof -nP ${ports.map((port) => `-iTCP:${port}`).join(" ")} -sTCP:LISTEN`;
-
-/** The `up` or `run` of this folder, `{ pid, socket, closed }`, or null when none answers. */
-function findOwner() {
-  let said = "";
-  const socket = connect(PORTS.owner, "127.0.0.1");
-  socket.on("error", () => {});
-  socket.setTimeout(5000, () => socket.destroy());
-  return new Promise((resolve) => {
-    const closed = new Promise((ended) => socket.on("close", () => ended(said.slice(said.indexOf("\n") + 1))));
-    closed.then(() => resolve(null));
-    socket.on("data", (data) => {
-      const pid = (said += data).match(`^verify ${FOLDER} (\\d+)\n`)?.[1];
-      if (!pid) return;
-      socket.setTimeout(0);
-      resolve({ pid, socket, closed });
-    });
-  });
-}
 
 async function takeFolder() {
   const refused = await new Promise((resolve) => owner.once("error", resolve).listen(PORTS.owner, "127.0.0.1", () => resolve()));
@@ -393,5 +378,5 @@ if (owner.listening) {
 if (interrupted === "down") console.error("stopped by down");
 else if (interrupted) {
   console.error(`interrupted by ${interrupted}`);
-  process.exitCode = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }[interrupted];
+  process.exitCode = EXIT[interrupted];
 }

@@ -388,19 +388,64 @@ await scenario("a port already taken", async (start) => {
 });
 
 await scenario("the worktree's own port held by another program", async (start) => {
-  const holder = createServer((socket) => socket.on("error", () => {}).end("hello\n")).listen(here.PORTS.owner, "127.0.0.1");
-  await once(holder, "listening");
-  const up = start(here, "up");
-  try {
-    need((await exit(up)) === 1 && up.output.includes(`port ${here.PORTS.owner}, which this worktree needs, is taken`), "up did not say so");
-    const used = await down(start);
-    need(used.code === 1 && used.output.includes("cannot know"), `down: exit ${used.code}`);
-    need(holder.listening, "the other program was touched");
-  } finally {
-    holder.close();
+  const cut = async (verb, kind) => {
+    const waiting = start(here, verb);
+    await sleep(2000);
+    const began = Date.now();
+    process.kill(-waiting.child.pid, "SIGINT");
+    need((await exit(waiting)) === 130, `Ctrl-C on ${verb}, ${kind}: exit ${await exit(waiting)}`);
+    need(Date.now() - began < 1500, `Ctrl-C on ${verb}, ${kind}: ended ${Date.now() - began} ms later`);
+  };
+  // What it does with a connection: answers something else, drips for ever, floods, says nothing, or passes for the
+  // owner and never says done.
+  const kinds = {
+    other: (socket) => socket.end("hello\n"),
+    drip: (socket) => socket.on("close", clearInterval.bind(null, setInterval(() => socket.write("x"), 500))),
+    flood: (socket) => {
+      const more = () => {
+        while (!socket.destroyed && socket.write("x".repeat(65536)));
+      };
+      socket.on("drain", more);
+      more();
+    },
+    mute: () => {},
+    greets: (socket) => socket.write(`verify ${here.FOLDER} 1\n`),
+  };
+  for (const [kind, answer] of Object.entries(kinds)) {
+    const held = [];
+    const holder = createServer((socket) => {
+      held.push(socket.on("error", () => {}));
+      answer(socket);
+    }).listen(here.PORTS.owner, "127.0.0.1");
+    await once(holder, "listening");
+    const timed = async (verb) => {
+      const began = Date.now();
+      const used = start(here, verb);
+      used.code = await exit(used);
+      need(Date.now() - began < (kind === "flood" ? 4000 : 9000), `${kind}: ${verb} took ${Date.now() - began} ms`);
+      return used;
+    };
+    let up;
+    try {
+      if (kind === "greets") {
+        // `down` would wait 120 s for it.
+        await cut("down", kind);
+        continue;
+      }
+      up = await timed("up");
+      need(up.code === 1 && up.output.includes(`port ${here.PORTS.owner}, which this worktree needs, is taken`), `${kind}: up did not say so`);
+      const used = await timed("down");
+      need(used.code === 1 && used.output.includes("cannot know"), `${kind}: down: exit ${used.code}`);
+      need((await timed("doctor")).code === 1, `${kind}: doctor passed`);
+      for (const verb of kind === "mute" ? ["up", "down", "doctor"] : []) await cut(verb, kind);
+      need(holder.listening, "the other program was touched");
+    } finally {
+      holder.close();
+      for (const socket of held) socket.destroy();
+    }
+    await leftNothing(up);
   }
-  await leftNothing(up);
-  return "up refuses, down says that it cannot know";
+  return "up, down and doctor end on their own, and at once on Ctrl-C";
 });
 
 // The demo seed signs up with this password, which is too short: it fails with the API and the staff app already up.
@@ -505,6 +550,9 @@ await scenario("an up killed with kill -9", async (start) => {
   const alive = () => table().filter((p) => killed.pids.has(p.pid)).length;
   const orphans = alive();
   need(orphans >= 2, "its servers went with it");
+  // By hand, on the ports the dead one left, where its servers still answer.
+  const journey = spawnSync(process.execPath, [path.join(here.ROOT, SKILL, "journeys/service.mjs")], { encoding: "utf8", timeout: 120_000 });
+  need(journey.status === 1 && journey.stderr.includes("no up or run of this worktree is ready"), `a journey drove the old servers: exit ${journey.status}`);
   const used = await down(start);
   need(used.code === 1 && used.output.includes("cannot know") && used.output.includes(`-iTCP:${here.PORTS.api}`), `down: exit ${used.code}: ${used.output}`);
   const refused = start(here, "up");

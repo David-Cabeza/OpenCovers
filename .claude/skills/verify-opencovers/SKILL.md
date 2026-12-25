@@ -28,9 +28,12 @@ To keep an instance up while you work, give `up` a terminal of its own:
 It does not return: it stays in front of the API and the staff app it started, and stops them on Ctrl-C, on SIGTERM, when `verify.sh down` asks, or when one of them dies. It is ready when it prints a line that starts with `ready.`, under a minute after you start it. An agent runs it in the background, with its output in a file, and waits for that line:
 
 ```sh
-.claude/skills/verify-opencovers/scripts/verify.sh up > /tmp/verify-up.log 2>&1 &
-until grep -q '^ready\.' /tmp/verify-up.log; do kill -0 $! 2>/dev/null || break; sleep 1; done; cat /tmp/verify-up.log
+mkdir -p .audit && : > .audit/verify-up.log
+.claude/skills/verify-opencovers/scripts/verify.sh up > .audit/verify-up.log 2>&1 &
+until grep -q '^ready\.' .audit/verify-up.log; do kill -0 $! 2>/dev/null || break; sleep 1; done; cat .audit/verify-up.log
 ```
+
+The log is inside the worktree, so no other worktree's `ready.` line can stand for yours.
 
 It creates the database `opencovers_verify_<folder number>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. The folder number is the one the disk gives the worktree, so the path can be written in any way. Each worktree has its own ports, worked out from that number (16000–19999 for `up` and `run` themselves, 20000–23999 for the API, 24000–27999 for the staff app), so two worktrees can verify at once. A taken port is an error that names it; `API_PORT=` and `WEB_PORT=` pick others. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C.
 
@@ -53,6 +56,8 @@ Journeys are in `scripts/journeys/`, one per feature. See [features/README.md](f
 ```sh
 node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
 ```
+
+A journey needs the worktree's `up` or `run` to be there and ready, and fails without one.
 
 For a new journey, copy one and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
 
