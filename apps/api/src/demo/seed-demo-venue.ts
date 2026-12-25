@@ -4,7 +4,7 @@
 // team member, the API keys and the printed MCP config are specific to this script.
 //
 //   pnpm demo:seed
-//   ALLDAY=1 pnpm demo:seed      # one service 09:00-23:45, so walk-ins and the waitlist work at any hour
+//   ALLDAY=1 pnpm demo:seed      # one service 09:00-23:45, and a booking to arrive, whatever the hour
 //
 // It also fills the Team screen: a second member "Andrés Roca" (role write, joined by redeeming an
 // invitation at sign-up) and one pending read invitation for sala@example.com, so the audit log has
@@ -159,7 +159,7 @@ const onlineBooking = soft(
 
 const takesDietary = must(await api("GET", `${V}/config`), "read config").dietaryEnabled === true;
 const created: (PlannedReservation & { id: string })[] = [];
-for (const p of planReservations(DEMO_TEMPLATE)) {
+for (const p of planReservations(DEMO_TEMPLATE, new Date(), ALLDAY)) {
   const out = soft(
     await api("POST", `${V}/reservations`, {
       key: true,

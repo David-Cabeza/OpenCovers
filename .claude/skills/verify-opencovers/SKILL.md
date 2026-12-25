@@ -27,7 +27,7 @@ To keep an instance up while you work:
 
 It creates the database `opencovers_verify_<worktree>_<hash>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. It takes the first free ports from :3100 and :5183, so two worktrees can verify at once. `API_PORT=` and `WEB_PORT=` pick them, and then a taken port is an error. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C. A kill -9 cannot clean up: the next `up` or `run` in the same worktree removes what it left, and so does `down`.
 
-One `up` or `run` at a time in a worktree: a second one says in one line that another is running and touches nothing. With the database server stopped and Docker not answering, it says that Docker does not answer.
+One `up` or `run` at a time in a worktree: a second one says in one line that another is running and touches nothing. `down` first stops an `up` or `run` that is still working, waits for it to end, and then removes what is left, so it can be run at any moment. The commands find each other in the process table, by the path of `verify.mjs`: run them through `verify.sh`. With the database server stopped and Docker not answering, it says that Docker does not answer.
 
 Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in the source). Every guest is invented.
 
@@ -74,4 +74,4 @@ After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-op
 
 - Sign in with a tap. A mouse click leaves the pointer over the next screen and hover marks a table, which looks like a bug.
 - Do not run `docker compose up` from a worktree: it recreates the shared database container with that worktree's paths. `verify.sh` uses `docker start`. `VERIFY_DB_PORT=` and `VERIFY_DB_CONTAINER=` point it at another server.
-- The service screen depends on the time of day. The all-day seed has bookings at any hour, but "late" and "due soon" counts change.
+- The service screen depends on the time of day. Late at night every booking of the night is settled but one, so the all-day seed adds a booking of 2 at 09:00 that nobody closes, tonight and tomorrow night. It is the first row of the list at any hour, also when the day changes after the seed. "Late" and "due soon" counts change, and the all-day service itself is open only from 09:00 to 23:45.

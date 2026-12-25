@@ -3,7 +3,7 @@
 // with its dependencies installed. Where there is a Docker daemon it also proves that verify never stops a database
 // container, on a throwaway one of its own. Exit 0 pass, 1 fail.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -255,6 +255,21 @@ exit $rc`),
     return "their connections kept, database dropped by the next down";
   });
 
+  await scenario("the server goes away while up starts", async (start) => {
+    await startIt();
+    rmSync(here.STATE, { recursive: true, force: true });
+    const up = start(here, "up", env);
+    await until(up, () => existsSync(path.join(here.STATE, "api.log")), "the API");
+    stopIt();
+    need((await exit(up)) === 1, `exit ${await exit(up)}`);
+    noTrace(up);
+    await startIt();
+    const down = await command(start, "down");
+    need(down.code === 0, `down: exit ${down.code}`);
+    await serverLeftAlone(up, down);
+    return "no stack lines, the next down drops the database";
+  });
+
   await scenario("down after the container is removed", async (start) => {
     const killed = await killedAndRemoved(start);
     try {
@@ -298,7 +313,7 @@ async function until(used, ready, what) {
 }
 
 async function stopped({ instance, pids, ports }) {
-  const { ROOT, STATE, STATE_FILE, readState, listening } = instance;
+  const { ROOT, STATE_FILE, readState, listening } = instance;
   const mine = [`${ROOT}/apps/`, `${ROOT}/${SKILL}/web.mjs`, `${ROOT}/${SKILL}/journeys/`];
   let alive;
   for (let i = 0; i < 100; i++) {
@@ -309,8 +324,6 @@ async function stopped({ instance, pids, ports }) {
   need(alive.length === 0, `processes left: ${alive.map((p) => `${p.pid} ${p.command.slice(0, 80)}`).join("; ")}`);
   for (const port of ports) need(!(await listening(port)), `port ${port} still answers`);
   need(readState() === null, `${STATE_FILE} left`);
-  const claims = readdirSync(tmpdir()).filter((file) => file.startsWith(`${path.basename(STATE)}.claim.`));
-  need(claims.length === 0, `claims left: ${claims.join(", ")}`);
 }
 
 async function leftNothing(used) {
@@ -342,7 +355,7 @@ async function scenario(name, body) {
         } catch {}
       }
       await used.done;
-      spawnSync("bash", [path.join(used.instance.ROOT, SKILL, "verify.sh"), "down"], { env: { ...process.env, ...used.env }, timeout: 120_000 });
+      spawnSync("bash", [path.join(used.instance.ROOT, SKILL, "verify.sh"), "down"], { env: { ...process.env, ...used.env }, timeout: 120_000, killSignal: "SIGKILL" });
     }
   }
 }
@@ -483,41 +496,19 @@ if (process.argv[1]?.endsWith("verify.mjs")) {
   return { env, reached: () => existsSync(held), release: () => writeFileSync(go, "") };
 }
 
-/** The same with its first `ps`: after it has read what an earlier run left, before it acts on it. */
+/** The same at its second `ps`: after it has read what an earlier run left, before it acts on it. */
 function heldBeforeItCleans() {
   const dir = scratch();
-  const [held, go] = ["held", "go"].map((name) => path.join(dir, name));
-  const env = shim("ps", `: > '${held}'\nwhile [ ! -e '${go}' ]; do sleep 0.05; done\nexec "$REAL" "$@"`);
+  const [first, held, go] = ["first", "held", "go"].map((name) => path.join(dir, name));
+  const env = shim("ps", `if ! mkdir '${first}' 2>/dev/null; then : > '${held}'; while [ ! -e '${go}' ]; do sleep 0.05; done; fi\nexec "$REAL" "$@"`);
   return { env, reached: () => existsSync(held), release: () => writeFileSync(go, "") };
 }
 
-/** An environment whose first look for other claims waits until two processes are there: both see each other. */
+/** An environment whose first `ps` waits for another process like it: two that look only once both are there. */
 function seeingEachOther() {
   const dir = scratch();
-  writeFileSync(
-    path.join(dir, "meet.mjs"),
-    `import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
-if (process.argv[1]?.endsWith("verify.mjs")) {
-  const list = fs.readdirSync;
-  let met = false;
-  fs.readdirSync = (folder, ...rest) => {
-    if (!met && folder === tmpdir()) {
-      met = true;
-      fs.writeFileSync(${JSON.stringify(path.join(dir, "here-"))} + process.pid, "");
-      const nap = new Int32Array(new SharedArrayBuffer(4));
-      // With a limit: a process that is left alone here, such as the cleanup of a failed case, must still end.
-      const until = Date.now() + 20_000;
-      while (Date.now() < until && list(${JSON.stringify(dir)}).filter((file) => file.startsWith("here-")).length < 2) Atomics.wait(nap, 0, 0, 20);
-    }
-    return list(folder, ...rest);
-  };
-  syncBuiltinESMExports();
-}
-`,
-  );
-  return { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(path.join(dir, "meet.mjs"))}` };
+  // With a limit: a process that is left alone here, such as the cleanup of a failed case, must still end.
+  return shim("ps", `if mkdir '${dir}'/met-$PPID 2>/dev/null; then i=0; while [ $(ls -d '${dir}'/met-* | wc -l) -lt 2 ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi\nexec "$REAL" "$@"`);
 }
 
 /** Exactly one of two `up` went on, untouched; the other one said so in one line. */
@@ -577,6 +568,73 @@ await scenario("up with Docker off", async (start) => {
   need(up.output.includes("Docker does not answer") && !up.output.includes("no container"), "it did not say that Docker is off");
   await leftNothing(up);
   return "says that Docker does not answer";
+});
+
+/** `down` at a moment of `up` or `run`: once both have ended, nothing of either is left. */
+async function downDuring(start, moment, { command = "up", env = {} } = {}) {
+  // Logs that an earlier case left would stand for the moment.
+  rmSync(here.STATE, { recursive: true, force: true });
+  const up = start(here, command);
+  await until(up, () => moment(up), "the moment");
+  const down = start(here, "down", env);
+  need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
+  await exit(up);
+  await leftNothing(up);
+}
+
+const logged = (name) => () => existsSync(path.join(here.STATE, `${name}.log`));
+
+// A `ps` that lingers on its second call: `down` then acts on what it read long after it read it.
+await scenario("down while up starts, with a slow ps", async (start) => {
+  const dir = scratch();
+  const [first, second] = ["first", "second"].map((name) => path.join(dir, name));
+  const env = shim("ps", `if ! mkdir '${first}' 2>/dev/null && mkdir '${second}' 2>/dev/null; then sleep 6; fi\nexec "$REAL" "$@"`);
+  await downDuring(start, logged("api"), { env });
+  return "nothing left";
+});
+
+await scenario("down at any moment of an up", async (start) => {
+  const moments = [() => true, logged("migrate"), logged("api"), logged("web"), logged("seed"), (up) => up.output.includes("staff app")];
+  for (const moment of moments) await downDuring(start, moment);
+  return `${moments.length} moments, nothing left`;
+});
+
+await scenario("down during a run", async (start) => {
+  // A journey under way, and the last one reported, which is while the run cleans up.
+  for (const line of ["PASS sign in", "ok   widget"]) await downDuring(start, (run) => run.output.includes(line), { command: "run" });
+  return "in a journey and in its cleanup, nothing left";
+});
+
+await scenario("up stops what it started with its state folder gone", async (start) => {
+  const up = start(here, "up", { PASSWORD: "short" });
+  await until(up, () => here.readState()?.webPort, "the staff app");
+  rmSync(here.STATE, { recursive: true, force: true });
+  need((await exit(up)) === 1, `exit ${await exit(up)}`);
+  await leftNothing(up);
+  return "both servers stopped";
+});
+
+await scenario("down ends an up that is suspended", async (start) => {
+  const up = start(here, "up");
+  await until(up, () => here.readState()?.webPort, "the staff app");
+  up.child.kill("SIGSTOP");
+  const down = start(here, "down");
+  need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
+  await leftNothing(up);
+  return "killed after its time to stop";
+});
+
+// A port that takes one connection and closes: there when verify looks, gone when it asks.
+await scenario("the database goes away right after it is found", async (start) => {
+  const server = createServer((socket) => {
+    socket.destroy();
+    server.close();
+  }).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const up = start(here, "up", { VERIFY_DB_PORT: String(server.address().port) });
+  need((await exit(up)) === 1, `exit ${await exit(up)}`);
+  need(/does not answer: \S/.test(up.output), "it gave no reason");
+  return "says why";
 });
 
 const other = process.argv[2];
