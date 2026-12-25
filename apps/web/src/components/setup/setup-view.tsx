@@ -261,7 +261,11 @@ function TablesSection({ venueId }: { venueId: string }) {
       toast.success(t("setup.tables.removed"));
     },
     onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
-    onSettled: () => setRemoving(null),
+    onSettled: () => {
+      setRemoving(null);
+      // Bookings read before the removal still list the table, and the next one removed would say they keep it.
+      void queryClient.invalidateQueries({ queryKey: ["agenda", venueId], refetchType: "none" });
+    },
   });
 
   return (
@@ -317,7 +321,8 @@ function TablesSection({ venueId }: { venueId: string }) {
       <ConfirmDialog
         open={removing !== null}
         title={removing ? t("setup.tables.confirmTitle", { name: removing.name }) : t("setup.tables.confirmTitleFallback")}
-        description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "tables", id: removing.id }} />}
+        description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "tables", id: removing.id, tables }} />}
+        steady
         confirmLabel={t("setup.tables.confirmLabel")}
         keepLabel={t("setup.tables.keepLabel")}
         pending={remove.isPending}
@@ -408,6 +413,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
         open={removing !== null}
         title={removing ? t("setup.services.confirmTitle", { name: removing.name }) : t("setup.services.confirmTitleFallback")}
         description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "services", name: removing.name }} />}
+        steady
         confirmLabel={t("setup.services.confirmLabel")}
         keepLabel={t("setup.services.keepLabel")}
         pending={remove.isPending}

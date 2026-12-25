@@ -115,6 +115,20 @@ describe("a booking whose table the venue deletes", () => {
     expect(await ok(modify(venue, ana.id, { partySize: 3, version: ana.version }))).toMatchObject({ tables: ["3"] });
   });
 
+  it("keeps only the tables that exist in the search the app counts with before it removes the next one", async () => {
+    const venue = await room(["1", "2"]);
+    const ana = await book(venue, "Ana", { partySize: 8, tables: ["1", "2"] });
+    const counted = async () => {
+      const range = `nightStart=${daysAhead(0)}&nightEnd=${daysAhead(93)}&status=booked&status=seated`;
+      return (await ok(venue.get(`/reservations/search?${range}`))).reservations.map((r: any) => [r.id, r.tables.toSorted()]);
+    };
+    expect(await counted()).toEqual([[ana.id, ["1", "2"]]]);
+    await drop(venue, "2");
+    expect(await counted()).toEqual([[ana.id, ["1"]]]);
+    await drop(venue, "1");
+    expect(await counted()).toEqual([[ana.id, []]]);
+  });
+
   it("may be seated on the table that is left, too small as it is", async () => {
     const venue = await room(["1", "2"]);
     const ana = await book(venue, "Ana", { partySize: 8, tables: ["1", "2"] });

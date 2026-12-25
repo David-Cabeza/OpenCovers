@@ -57,7 +57,8 @@ export default defineMessages({
       one: "{count} is left without a table until you assign another.",
       other: "{count} are left without a table until you assign another.",
     },
-    "setup.tables.impact.shared": { one: "{count} keeps its other tables.", other: "{count} keep their other tables." },
+    "setup.tables.impact.short": { one: "{count} keeps another table, but is seats short.", other: "{count} keep another table, but are seats short." },
+    "setup.tables.impact.shared": { one: "{count} keeps another table.", other: "{count} keep another table." },
     "setup.tables.impact.kept": "No booking is cancelled, and none changes its time.",
 
     // Services
@@ -384,7 +385,8 @@ export default defineMessages({
       one: "{count} se queda sin mesa hasta que le asignes otra.",
       other: "{count} se quedan sin mesa hasta que les asignes otra.",
     },
-    "setup.tables.impact.shared": { one: "{count} conserva sus otras mesas.", other: "{count} conservan sus otras mesas." },
+    "setup.tables.impact.short": { one: "{count} conserva otra mesa, pero le faltan plazas.", other: "{count} conservan otra mesa, pero les faltan plazas." },
+    "setup.tables.impact.shared": { one: "{count} conserva otra mesa.", other: "{count} conservan otra mesa." },
     "setup.tables.impact.kept": "No se cancela ninguna reserva ni cambia de hora.",
 
     "setup.services.title": "Servicios",

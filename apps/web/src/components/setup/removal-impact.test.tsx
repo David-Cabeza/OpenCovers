@@ -1,7 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/stores/ui-store";
+import { rememberReservation } from "@/lib/reservation-cache";
+import type { Reservation } from "@/lib/api";
 import { mockApi, renderWithApp, resetApiMocks, type RecordedRequest } from "@/test/mock-api";
 import { SetupView } from "./setup-view";
 
@@ -30,6 +33,7 @@ const search = (all: Booking[]) => (req: RecordedRequest) => {
 
 const setup = (all: Booking[], routes: Parameters<typeof mockApi>[0] = {}) =>
   mockApi({
+    "GET /v1/venues": { body: { venues: [{ id: "v1", name: "Faro", timezone: "Europe/Madrid", enabled: true, role: "admin" }] } },
     "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
     "GET /v1/venues/v1/services": { body: { services: SERVICES } },
     "DELETE /v1/venues/v1/tables/t1": { body: { tables: [TABLES[1]] } },
@@ -40,10 +44,14 @@ const setup = (all: Booking[], routes: Parameters<typeof mockApi>[0] = {}) =>
 
 async function ask(name: string) {
   const user = userEvent.setup();
-  renderWithApp(<SetupView venueId="v1" role="admin" />);
+  const { queryClient } = renderWithApp(<SetupView venueId="v1" role="admin" />);
   await user.click(await screen.findByRole("button", { name }));
-  return { user, dialog: within(await screen.findByRole("dialog")) };
+  return { user, queryClient, dialog: within(await screen.findByRole("dialog")) };
 }
+
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+/** Leaves the tab and comes back to it. */
+const comeBack = () => act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
 
 describe("What removing a table or a service does to its bookings", () => {
   beforeEach(() => {
@@ -53,6 +61,8 @@ describe("What removing a table or a service does to its bookings", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    focusManager.setFocused(undefined);
+    onlineManager.setOnline(true);
     useUiStore.setState({ locale: "en" });
     window.history.replaceState(null, "", "/");
     resetApiMocks();
@@ -70,7 +80,7 @@ describe("What removing a table or a service does to its bookings", () => {
     const { user, dialog } = await ask("Remove Mesa 1");
     expect(await dialog.findByText("7 active bookings use this table.")).toBeInTheDocument();
     expect(dialog.getByText("7 are left without a table until you assign another.")).toBeInTheDocument();
-    expect(dialog.queryByText(/other tables/)).not.toBeInTheDocument();
+    expect(dialog.queryByText(/another table/)).not.toBeInTheDocument();
     expect(dialog.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Dec 25, 2026 · 13:00 · 2 guests",
       "Dec 26, 2026 · 21:00 · 1 guest",
@@ -79,6 +89,7 @@ describe("What removing a table or a service does to its bookings", () => {
       "Mar 29, 2027 · 21:00 · 2 guests",
     ]);
     expect(dialog.getByText("and 2 more")).toBeInTheDocument();
+    expect(dialog.getByText(/this cannot be undone/)).toBeInTheDocument();
     expect(dialog.getByText("Checked from today to Sep 20, 2029, not beyond.")).toBeInTheDocument();
     expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(0);
     await user.click(dialog.getByRole("button", { name: "Remove table" }));
@@ -99,12 +110,55 @@ describe("What removing a table or a service does to its bookings", () => {
     await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(1));
   });
 
-  it("tells the bookings that keep another table from those left without one", async () => {
-    setup([booking("2026-12-26", { tables: ["t1", "t2"] }), booking("2026-12-27", { tables: ["t2", "t1"] }), booking("2026-12-28")]);
+  it("tells the bookings left without a table, on too few seats, and well seated on another", async () => {
+    setup([
+      booking("2026-12-26", { tables: ["t1", "t2"], partySize: 8 }),
+      booking("2026-12-27", { tables: ["t2", "t1"], partySize: 4 }),
+      booking("2026-12-28", { tables: ["t2", "t1"], partySize: 3 }),
+      booking("2026-12-29", { partySize: 4 }),
+    ]);
     const { dialog } = await ask("Remove Mesa 1");
-    expect(await dialog.findByText("3 active bookings use this table.")).toBeInTheDocument();
+    expect(await dialog.findByText("4 active bookings use this table.")).toBeInTheDocument();
     expect(dialog.getByText("1 is left without a table until you assign another.")).toBeInTheDocument();
-    expect(dialog.getByText("2 keep their other tables.")).toBeInTheDocument();
+    expect(dialog.getByText("1 keeps another table, but is seats short.")).toBeInTheDocument();
+    expect(dialog.getByText("2 keep another table.")).toBeInTheDocument();
+    // The words the agenda marks it with afterwards.
+    expect(dialog.getAllByRole("listitem").map((li) => li.textContent?.includes("4 seats short"))).toEqual([true, false, false, false]);
+  });
+
+  it("does not say a booking keeps the table that was removed a moment before", async () => {
+    const joined = booking("2026-12-26", { tables: ["t1", "t2"], partySize: 8 });
+    let tables = TABLES;
+    setup([joined], {
+      "GET /v1/venues/v1/tables": () => ({ body: { tables } }),
+      "DELETE /v1/venues/v1/tables/t2": () => {
+        tables = [TABLES[0]];
+        joined.tables = ["t1"];
+        return { body: { tables } };
+      },
+    });
+    const first = await ask("Remove Mesa 2");
+    await first.dialog.findByText("1 keeps another table, but is seats short.");
+    await first.user.click(first.dialog.getByRole("button", { name: "Remove table" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await first.user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText("1 is left without a table until you assign another.")).toBeInTheDocument();
+    expect(dialog.queryByText(/another table/)).not.toBeInTheDocument();
+  });
+
+  it("counts once a booking that comes in two reads because it was moved between them", async () => {
+    const moved = booking("2026-12-26");
+    const all = [moved];
+    setup(all, {
+      [`GET ${SEARCH}`]: (req) => {
+        const answer = search(all)(req);
+        if (req.path.includes("nightStart=2026-12-25")) all.push({ ...moved, date: "2029-09-20", serviceDate: "2029-09-20", version: 2 });
+        return answer;
+      },
+    });
+    const { dialog } = await ask("Remove Mesa 1");
+    expect(await dialog.findByText("1 active booking uses this table.")).toBeInTheDocument();
   });
 
   it("counts a service by its name and says its bookings stay", async () => {
@@ -132,11 +186,15 @@ describe("What removing a table or a service does to its bookings", () => {
     expect(api.writes()).toHaveLength(0);
   });
 
-  it("does not know the number while the venue's day is a guess", async () => {
-    const api = setup([booking("2026-12-26")], { "GET /v1/venues/v1/config": { status: 500, body: { code: "transient" } } });
-    const { dialog } = await ask("Remove Mesa 1");
+  it("does not know the number while the venue's day is a guess, and reads the day again when asked", async () => {
+    let config: { status?: number; body: unknown } = { status: 500, body: { code: "transient" } };
+    const api = setup([booking("2026-12-26")], { "GET /v1/venues/v1/config": () => config });
+    const { user, dialog } = await ask("Remove Mesa 1");
     expect(await dialog.findByText(/could not be counted/)).toBeInTheDocument();
     expect(api.calls("GET", SEARCH)).toHaveLength(0);
+    config = { body: { dayChangeTime: "00:00" } };
+    await user.click(dialog.getByRole("button", { name: "Count again" }));
+    expect(await dialog.findByText("1 active booking uses this table.")).toBeInTheDocument();
   });
 
   it("opens while it counts, asks a few reads at a time and stops when the dialog closes", async () => {
@@ -161,18 +219,56 @@ describe("What removing a table or a service does to its bookings", () => {
     expect(api.writes()).toHaveLength(0);
   });
 
-  it("counts again each time it opens", async () => {
-    const all = [booking("2026-12-26")];
-    setup(all);
+  it("uses a count again for a few seconds, for any table, and then counts again", async () => {
+    const all = [booking("2026-12-26"), booking("2026-12-26", { tables: ["t2"] })];
+    const api = setup(all);
     const { user, dialog } = await ask("Remove Mesa 1");
     expect(await dialog.findByText("1 active booking uses this table.")).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const reads = api.calls("GET", SEARCH).length;
+    const reopen = async (name: string) => {
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await user.click(screen.getByRole("button", { name }));
+      return within(await screen.findByRole("dialog"));
+    };
+    expect((await reopen("Remove Mesa 2")).getByText("1 active booking uses this table.")).toBeInTheDocument();
+    expect(api.calls("GET", SEARCH)).toHaveLength(reads);
     all.push(booking("2026-12-27"));
-    await user.keyboard("{Enter}");
-    const again = within(await screen.findByRole("dialog"));
-    expect(await again.findByText("2 active bookings use this table.")).toBeInTheDocument();
+    later(16_000);
+    const again = await reopen("Remove Mesa 1");
     expect(again.queryByText("1 active booking uses this table.")).not.toBeInTheDocument();
+    expect(await again.findByText("2 active bookings use this table.")).toBeInTheDocument();
+  });
+
+  it("leaves out a booking this app has just seen cancelled", async () => {
+    const gone = booking("2026-12-26");
+    setup([gone, booking("2026-12-27")]);
+    const { dialog, queryClient } = await ask("Remove Mesa 1");
+    expect(await dialog.findByText("2 active bookings use this table.")).toBeInTheDocument();
+    act(() => rememberReservation(queryClient, "v1", { ...gone, status: "cancelled", version: 2 } as Reservation));
+    expect(await dialog.findByText("1 active booking uses this table.")).toBeInTheDocument();
+  });
+
+  it("counts again when the tablet comes back to the screen", async () => {
+    const all = [booking("2026-12-26")];
+    setup(all);
+    const { dialog } = await ask("Remove Mesa 1");
+    expect(await dialog.findByText("1 active booking uses this table.")).toBeInTheDocument();
+    all.push(booking("2026-12-27"));
+    later(16_000);
+    comeBack();
+    expect(await dialog.findByText("2 active bookings use this table.")).toBeInTheDocument();
+  });
+
+  it("stops giving the number it had when it cannot count again without a connection", async () => {
+    setup([booking("2026-12-26")]);
+    const { dialog } = await ask("Remove Mesa 1");
+    expect(await dialog.findByText("1 active booking uses this table.")).toBeInTheDocument();
+    later(16_000);
+    act(() => onlineManager.setOnline(false));
+    comeBack();
+    expect(await dialog.findByText(/could not be counted/)).toBeInTheDocument();
+    expect(dialog.queryByText(/active booking/)).not.toBeInTheDocument();
   });
 
   it("says it in Spanish", async () => {
@@ -181,7 +277,7 @@ describe("What removing a table or a service does to its bookings", () => {
     const { dialog } = await ask("Quitar Mesa 1");
     expect(await dialog.findByText("2 reservas activas usan esta mesa.")).toBeInTheDocument();
     expect(dialog.getByText("1 se queda sin mesa hasta que le asignes otra.")).toBeInTheDocument();
-    expect(dialog.getByText("1 conserva sus otras mesas.")).toBeInTheDocument();
+    expect(dialog.getByText("1 conserva otra mesa.")).toBeInTheDocument();
     expect(dialog.getByText("Comprobado desde hoy hasta el 20 sept 2029, no más allá.")).toBeInTheDocument();
   });
 });

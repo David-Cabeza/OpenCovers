@@ -94,6 +94,28 @@ describe("ServiceView with a party its tables do not seat", () => {
     expect(list()).toHaveTextContent("4 seats short");
     expect(within(list()).getByRole("button", { name: "Seat" })).toBeEnabled();
   });
+
+  it("marks a booking with nothing else to show, and not one that has no table at all", async () => {
+    const plain = { partySize: 8, dietary: undefined, lateMinutes: null, commentary: "" };
+    mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [booking({ ...plain, tables: ["t2"] }), booking({ ...plain, id: "r2", guest: { name: "Bo" }, tables: [] })] } },
+      "GET /v1/venues/v1/floor": { body: { tables: [table({ id: "t2", name: "Table 2", seats: 4 })] } },
+      "GET /v1/venues/v1/floor-items": { body: { items: [] } },
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <ServiceView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    await drawn();
+    expect(await within(list()).findByRole("button", { name: /Ana Ruiz/ })).toHaveTextContent("4 seats short");
+    const without = within(list()).getByRole("button", { name: /Bo/ });
+    expect(without).not.toHaveTextContent("short");
+    await user.click(without);
+    expect(list()).toHaveTextContent("No table");
+    expect(list()).not.toHaveTextContent("short");
+  });
 });
 
 describe("ServiceView by finger and mouse", () => {
