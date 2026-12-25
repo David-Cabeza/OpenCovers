@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHandsOff } from "@/hooks/use-hands-off";
 import { EVENTS_MS, followEvents, storedCursor } from "@/lib/event-feed";
+import { HELPER } from "@/lib/query-client";
 import { REFRESH_MS } from "@/lib/refresh";
 
 /**
@@ -20,12 +21,11 @@ export function useEventFeed(venueId: string | null) {
         queryClient.getQueryData<string | null>(queryKey) ?? storedCursor(venueId as string),
       ),
     enabled: venueId !== null,
-    staleTime: 0,
     retry: false,
     // Refused, down or starting over, it goes at the pace of the timer it adds to.
     refetchInterval: ({ state }) => (state.status === "error" || state.data === null ? REFRESH_MS : EVENTS_MS),
     refetchOnWindowFocus: "always",
-    refetchOnReconnect: "always",
+    meta: HELPER,
     // Nothing is drawn from it.
     notifyOnChangeProps: [],
   });

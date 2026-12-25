@@ -71,7 +71,7 @@ export async function followEvents(
       if (page.events.length < PAGE || !focusManager.isFocused()) return cursor;
     }
   } catch (err) {
-    if (cursor === null || !(isApiError(err, "expired_cursor") || isApiError(err, "invalid_request"))) throw err;
+    if (!isApiError(err, "expired_cursor") && !isApiError(err, "invalid_request")) throw err;
     happened = true;
     storeCursor(venueId, null);
     return null;

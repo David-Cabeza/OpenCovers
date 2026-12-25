@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * Answers a function that settles once no finger or button is down and nothing is being dragged, so the screen does not
- * change under a hand. A drop then goes with what the person saw, and the engine refuses it if that is old.
+ * Answers a function that settles once no finger or button is down and nothing is being dragged, so what is read then
+ * does not change the screen under a hand. A drop goes with what the person saw, and the engine refuses it if that is
+ * old.
  */
 export function useHandsOff(): () => Promise<void> {
   const pointers = useRef(new Set<number>());
@@ -43,8 +44,6 @@ export function useHandsOff(): () => Promise<void> {
       window.removeEventListener("pointercancel", up, true);
       window.removeEventListener("dragstart", dragStart, true);
       window.removeEventListener("dragend", dragEnd, true);
-      pointers.current.clear();
-      dragEnd();
     };
   }, []);
 

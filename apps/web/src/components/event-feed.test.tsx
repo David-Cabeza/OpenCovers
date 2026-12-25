@@ -1,8 +1,9 @@
-import { focusManager, onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/query-client";
+import { ThemeProvider } from "@/lib/theme";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
 import { useServerStatus } from "@/stores/server-status";
 import { useUiStore } from "@/stores/ui-store";
@@ -41,6 +42,8 @@ function server(venues = ["v1"]) {
     role: "admin",
     /** Answers the feed in place of the engine. */
     feed: null as ((query: URLSearchParams) => MockResponse | null) | null,
+    /** Answers the agenda in place of the engine. */
+    agenda: null as MockResponse | null,
   };
   const feed = (venue: string) => (req: { path: string }): MockResponse => {
     const query = new URLSearchParams(req.path.split("?")[1]);
@@ -59,7 +62,7 @@ function server(venues = ["v1"]) {
       venues.flatMap((v) => [
         [`GET /v1/venues/${v}/config`, { body: { dayChangeTime: "00:00" } }],
         [`GET /v1/venues/${v}/events`, feed(v)],
-        [`GET /v1/venues/${v}/agenda`, () => ({ body: { reservations: state.reservations } })],
+        [`GET /v1/venues/${v}/agenda`, () => state.agenda ?? { body: { reservations: state.reservations } }],
         [`GET /v1/venues/${v}/reservations/search`, { body: { reservations: [] } }],
         [`GET /v1/venues/${v}/tables`, { body: { tables: [] } }],
         [`GET /v1/venues/${v}/services`, { body: { services: [] } }],
@@ -93,12 +96,45 @@ const user = () => userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTi
 async function open(view = "agenda") {
   window.history.replaceState(null, "", `/?view=${view}`);
   const app = renderWithApp(<Dashboard />, queryClient.getDefaultOptions().queries);
+  await settled(view);
+  return app;
+}
+
+/** With the query client of the app, which is what raises and lowers the bar of a server out of reach. */
+async function openApp() {
+  window.history.replaceState(null, "", "/?view=agenda");
+  queryClient.clear();
+  render(
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <Dashboard />
+      </QueryClientProvider>
+    </ThemeProvider>,
+  );
+  await settled("agenda");
+}
+
+async function settled(view: string) {
   if (view === "agenda") await screen.findByText("Ana");
   if (view === "floor") await screen.findByRole("button", { name: /^Table 1/ });
   // Settled: the first read of the feed is done.
   await wait(100);
-  return app;
 }
+
+/** Holds the answers to the paths that start so until the returned function is called. */
+function holdAnswers(path: string) {
+  const answered = globalThis.fetch;
+  let release = () => {};
+  const until = new Promise<void>((resolve) => (release = resolve));
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const response = await answered(input, init);
+    if (input.startsWith(path)) await until;
+    return response;
+  });
+  return () => release();
+}
+
+const bar = () => screen.queryByText(/Can't reach the server/);
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -144,6 +180,14 @@ describe("a booking made on another device", () => {
     await wait(5_000);
     expect(screen.getAllByText(/Berta/).length).toBeGreaterThan(0);
     expect(reads(FLOOR)).toBe(plan + 1);
+  });
+
+  it("is on the pre-shift within 5 seconds", async () => {
+    const { book } = server();
+    await open("preshift");
+    book("Berta");
+    await wait(5_000);
+    expect(screen.getByText("Berta")).toBeInTheDocument();
   });
 
   it("is not missed by a read that left before it", async () => {
@@ -223,11 +267,20 @@ describe("what it asks for", () => {
     expect(api.calls("GET", EVENTS).slice(before).map((r) => r.path)).toEqual([`${EVENTS}?limit=1000&cursor=v1%3A3000`]);
   });
 
+  it("takes nothing from another tab of the same browser, which keeps its cursor in the same place", async () => {
+    const { state, book } = server();
+    await open();
+    book("Berta");
+    window.localStorage.setItem("oc-events-cursor:v1", `v1:${state.events.v1}`);
+    await wait(5_000);
+    expect(screen.getByText("Berta")).toBeInTheDocument();
+  });
+
   it("asks nothing on a screen without bookings of the night", async () => {
-    const { reads } = server();
+    const { api } = server();
     await open("waitlist");
     await wait(60_000);
-    expect(reads(EVENTS)).toBe(0);
+    expect(api.requests.filter((r) => r.path.includes("/events"))).toEqual([]);
   });
 });
 
@@ -283,6 +336,28 @@ describe("another venue, another role", () => {
     expect(screen.getByText("Berta")).toBeInTheDocument();
     expect(reads(EVENTS)).toBe(left);
     for (const { path } of api.calls("GET", "/v1/venues/v2/events")) expect(path).not.toContain("v1%3A");
+  });
+
+  it("stops reading the history of the venue it left, and reads nothing of the new one for it", async () => {
+    const { state, reads } = server(["v1", "v2"]);
+    await open();
+    state.events.v1 += 5_000;
+    const release = holdAnswers(EVENTS);
+    await wait(5_000);
+    act(() => useUiStore.getState().setVenue("v2"));
+    await wait(100);
+    const [feed, agenda] = [reads(EVENTS), reads("/v1/venues/v2/agenda")];
+    release();
+    await wait(1_000);
+    expect(reads(EVENTS)).toBe(feed);
+    expect(reads("/v1/venues/v2/agenda")).toBe(agenda);
+  });
+
+  it("does not ask for a venue the account is not known to have", async () => {
+    const { api } = server();
+    useUiStore.setState({ venueId: "of-another-account" });
+    await open();
+    expect(api.calls("GET", "/v1/venues/of-another-account/events")).toEqual([]);
   });
 
   it("works for a role that only reads", async () => {
@@ -364,6 +439,16 @@ describe("a server that is slow or down", () => {
     expect(most).toBe(1);
   });
 
+  it("shows what the first page told of when the second fails", async () => {
+    const { state, book } = server();
+    await open();
+    state.events.v1 += 1_500;
+    book("Berta");
+    state.feed = (query) => (query.get("cursor") === "v1:1000" ? refused(502, "error") : null);
+    await wait(5_000);
+    expect(screen.getByText("Berta")).toBeInTheDocument();
+  });
+
   it("asks at the pace of the timer while it is down, and is quick again after", async () => {
     const { state, book, reads } = server();
     await open();
@@ -379,6 +464,61 @@ describe("a server that is slow or down", () => {
     book("Berta");
     await wait(5_000);
     expect(screen.getByText("Berta")).toBeInTheDocument();
+  });
+});
+
+describe("the bar of a server out of reach", () => {
+  /** The network fails for the paths that match: the browser gets no answer at all. */
+  const cut = (paths: RegExp) => {
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (paths.test(input)) throw new TypeError("Failed to fetch");
+      return answered(input, init);
+    });
+    return () => vi.stubGlobal("fetch", answered);
+  };
+
+  it.each([
+    ["a 502", (state: ReturnType<typeof server>["state"]) => void (state.feed = () => refused(502, "error"))],
+    ["no network", () => void cut(/\/events/)],
+  ])("stays away, with the rest of the screen as it was, when only the feed fails with %s", async (_what, fail) => {
+    const { state, book } = server();
+    await openApp();
+    const before = document.body.innerHTML;
+    fail(state);
+    for (let second = 0; second < 20; second++) {
+      await wait(1_000);
+      expect(bar()).not.toBeInTheDocument();
+    }
+    expect(document.body.innerHTML).toBe(before);
+    book("Berta");
+    await wait(15_000);
+    expect(screen.getByText("Berta")).toBeInTheDocument();
+    expect(bar()).not.toBeInTheDocument();
+  });
+
+  it("comes with the usual reads when nothing answers, and goes when they do", async () => {
+    server();
+    await openApp();
+    const mend = cut(/./);
+    // The feed has failed by now, and it says nothing: the timer of the agenda has not come.
+    await wait(20_000);
+    expect(bar()).not.toBeInTheDocument();
+    await wait(12_000);
+    expect(bar()).toBeInTheDocument();
+    mend();
+    await wait(16_000);
+    expect(bar()).not.toBeInTheDocument();
+  });
+
+  it("is not taken away by a feed that answers while the agenda does not", async () => {
+    const { state } = server();
+    await openApp();
+    state.agenda = refused(502, "error");
+    await wait(32_000);
+    expect(bar()).toBeInTheDocument();
+    await wait(11_000);
+    expect(bar()).toBeInTheDocument();
   });
 });
 
@@ -421,5 +561,18 @@ describe("what someone is doing", () => {
     expect(screen.queryByLabelText(/Table 1 Berta/)).not.toBeInTheDocument();
     fireEvent.dragEnd(plan);
     await waitFor(() => expect(screen.getByLabelText(/Table 1 Berta/)).toBeInTheDocument());
+  });
+
+  it("goes on after a press or a drag whose end never came", async () => {
+    const { book } = server();
+    await open();
+    fireEvent.pointerDown(document.body, { pointerId: 1, isPrimary: true });
+    fireEvent.dragStart(document.body);
+    book("Berta");
+    await wait(5_000);
+    expect(screen.queryByText("Berta")).not.toBeInTheDocument();
+    fireEvent.pointerDown(document.body, { pointerId: 2, isPrimary: true });
+    fireEvent.pointerUp(document.body, { pointerId: 2, isPrimary: true });
+    await waitFor(() => expect(screen.getByText("Berta")).toBeInTheDocument());
   });
 });
