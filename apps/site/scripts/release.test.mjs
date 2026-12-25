@@ -9,9 +9,14 @@ const script = path.resolve(import.meta.dirname, "release.sh");
 const [OLD, NEW, HEAD] = ["a", "b", "c"].map((c) => c.repeat(40));
 let dir;
 
-// Answers the two questions release.sh asks GitHub, and runs the script's own --jq on the answer.
+// Answers what release.sh asks GitHub with the script's own --jq, and writes down what it orders.
 const GH = `#!/usr/bin/env bash
-case "$*" in *graphql*) answer=$DEPLOYMENTS ;; */approvals*) answer=$APPROVALS ;; esac
+case "$*" in
+  *"--method POST"*) echo "ORDER $*" >&2; exit 0 ;;
+  *graphql*) answer=$DEPLOYMENTS ;;
+  */approvals*) answer=$APPROVALS ;;
+  *"deploy-site.yml/runs?status=waiting"*) answer=$WAITING ;;
+esac
 while [ "$1" != --jq ]; do shift; done
 jq -r "$2" <<< "$answer"
 `;
@@ -24,7 +29,7 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const deployments = (...nodes) => JSON.stringify({ data: { repository: { deployments: { nodes } } } });
-const deployment = (state, commitOid, environmentUrl) => ({ state, commitOid, latestStatus: { environmentUrl } });
+const deployment = (state, commitOid, environmentUrl, minutes = 0) => ({ state, commitOid, updatedAt: new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+/, ""), latestStatus: { environmentUrl } });
 const live = (sha) => deployments(deployment("ACTIVE", HEAD, `https://opencovers.dev/?commit=${sha}`));
 const approval = (state, name = "github-pages") => JSON.stringify([{ state, environments: [{ name }] }]);
 
@@ -32,7 +37,7 @@ function release(args, env = {}, cwd = dir) {
   const { status, stdout, stderr } = spawnSync("bash", [script, ...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GITHUB_RUN_ID: "1", DEPLOYMENTS: live(OLD), APPROVALS: "[]", ...env },
+    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GITHUB_RUN_ID: "7", DEPLOYMENTS: live(OLD), APPROVALS: "[]", ...env },
   });
   return { status, out: stdout.trim(), err: stderr };
 }
@@ -75,6 +80,28 @@ describe("release.sh gate", () => {
     const { status, err } = release(["gate", OLD], { APPROVALS: approval("approved"), DEPLOYMENTS: live(NEW) });
     expect(status).toBe(1);
     expect(err).toContain(`now serves ${NEW}`);
+  });
+});
+
+describe("two publications at once", () => {
+  const during = (...others) => deployments(deployment("IN_PROGRESS", HEAD, null), ...others, deployment("ACTIVE", HEAD, `https://opencovers.dev/?commit=${OLD}`));
+
+  it("does not deploy over a publication that is under way", () => {
+    const { status, err } = release(["gate", OLD], { APPROVALS: approval("approved"), DEPLOYMENTS: during(deployment("IN_PROGRESS", HEAD, null)) });
+    expect(status).toBe(1);
+    expect(err).toContain("Another publication is under way");
+  });
+
+  it("is not held by one that waits for approval, nor by one that GitHub left half way", () => {
+    const DEPLOYMENTS = during(deployment("WAITING", HEAD, null), deployment("IN_PROGRESS", HEAD, null, 45));
+    expect(release(["gate", OLD], { APPROVALS: approval("approved"), DEPLOYMENTS }).status).toBe(0);
+  });
+
+  it("cancels the earlier runs that wait, and no other", () => {
+    const { status, err } = release(["replace"], { WAITING: JSON.stringify({ workflow_runs: [{ id: 9 }, { id: 7 }, { id: 5 }, { id: 3 }] }) });
+    expect(status).toBe(0);
+    expect(err.match(/runs\/\d+\/cancel/g)).toEqual(["runs/5/cancel", "runs/3/cancel"]);
+    expect(release(["replace"], { WAITING: '{"workflow_runs":[]}' })).toMatchObject({ status: 0, err: "" });
   });
 });
 

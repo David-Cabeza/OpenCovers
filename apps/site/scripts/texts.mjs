@@ -1,121 +1,231 @@
-// Lists what a reader of the site would find changed between two builds of it, in Spanish and as HTML, for the
-// person who decides whether to publish. Usage: node texts.mjs PUBLISHED_DIST CANDIDATE_DIST [PUBLISHED_URL CANDIDATE_URL]
+// Lists everything that changes between two builds of the site, in Spanish and as HTML, for the person who decides
+// whether to publish. Usage: node texts.mjs PUBLISHED_DIST CANDIDATE_DIST [PUBLISHED_URL CANDIDATE_URL]
 // The addresses are where each build's images and videos can be opened.
-// A file that changed without a text this script can read is still named, so nothing changes in silence.
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+//
+// The rule: no file that changes is left out. Every file is cut into pieces that put together give the file back, and
+// the pieces of both builds are compared. A piece that changed is either shown as a text or counted as a change this
+// script cannot explain. Only what it can read well depends on the format; what it notices does not.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
 import { parseAst } from "vite";
 
 const INLINE = new Set("a abbr b bdi bdo cite code data del dfn em i ins kbd mark q s samp small span strong sub sup time u var".split(" "));
-const ATTRIBUTES = ["alt", "title", "aria-label", "aria-description", "placeholder", "data-l", "content", "value"];
 
 const clean = (text) => text.replace(/\s+/g, " ").trim();
 
-function sentences(text, lang = "es") {
-  return [...new Intl.Segmenter(lang, { granularity: "sentence" }).segment(clean(text))].map((s) => s.segment.trim()).filter(Boolean);
+// A piece is { raw, key, text? }. `raw` is its slice of the file and `key` is what gets compared. `text` is what a
+// reader would see: { shown, label, code }. A sentence broken by inline tags has several pieces and one `text`.
+const opaque = (raw) => ({ raw, key: raw });
+const legible = (raw, shown, label = "", code = false) => (shown ? { raw, key: `${label}\0${raw}`, text: { shown, label, code } } : opaque(raw));
+
+/** Cuts into sentences the text of a run of parts: { raw } is text, { gap, piece } is what stands between two texts. */
+function sentencePieces(run, lang, decode, code = false) {
+  const whole = run.map((part) => part.gap ?? part.raw).join("");
+  const texts = [...new Intl.Segmenter(lang, { granularity: "sentence" }).segment(whole)].map(({ segment, index }) => ({
+    start: index,
+    end: index + segment.length,
+    segment,
+    text: { shown: clean(decode(segment)), label: "", code },
+  }));
+  const pieces = [];
+  let at = 0;
+  for (const part of run) {
+    if (part.gap !== undefined) {
+      at += part.gap.length;
+      if (part.piece) pieces.push(part.piece);
+      continue;
+    }
+    const end = at + part.raw.length;
+    for (const s of texts) {
+      const raw = whole.slice(Math.max(at, s.start), Math.min(end, s.end));
+      if (Math.max(at, s.start) >= Math.min(end, s.end)) continue;
+      // The whole sentence is in the key, so a change in one of its slices brings the sentence as it was and as it is.
+      pieces.push(s.text.shown ? { raw, key: `${raw}\0${s.segment}`, text: s.text } : opaque(raw));
+    }
+    at = end;
+  }
+  return pieces;
 }
 
-const leaves = (value) => (value && typeof value === "object" ? Object.values(value).flatMap(leaves) : value === null ? [] : [String(value)]);
+const scratch = new JSDOM("").window.document.createElement("textarea");
+function decodeEntities(raw) {
+  if (!raw.includes("&")) return raw;
+  scratch.innerHTML = raw;
+  return scratch.value;
+}
 
-// Keeps what can be a phrase, a word on a button or a price. Leaves out identifiers, addresses and lone symbols.
-const readable = (text) => /[\p{L}\d]/u.test(text) && (/[^\x21-\x7e]/.test(text) || /^\p{Lu}\p{Ll}+/u.test(text) || /^\W?\d/.test(text));
+const ESCAPES = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v", 0: "\0" };
+const decodeEscapes = (raw) =>
+  raw.replace(/\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2})|(\r\n|[\s\S]))/gi, (_, a, b, c, d) => (d ? (ESCAPES[d] ?? (/[\r\n]/.test(d) ? "" : d)) : String.fromCodePoint(parseInt(a ?? b ?? c, 16))));
 
-function codeTexts(js) {
-  const found = [];
+/** Scripts and JSON: every string, piece of template and number is a text. What is between them is code. */
+function codePieces(source, lang) {
+  const spans = [];
   const walk = (node) => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node || typeof node.type !== "string") return;
-    if (node.type === "Literal" && typeof node.value === "string") found.push(node.value);
-    if (node.type === "TemplateLiteral") found.push(node.quasis.map((q) => q.value.cooked ?? q.value.raw).join("…"));
+    if (node.type === "Literal" && typeof node.value === "string") spans.push([node.start + 1, node.end - 1]);
+    else if (node.type === "Literal" && typeof node.value === "number") spans.push([node.start, node.end]);
+    else if (node.type === "TemplateElement") spans.push([node.start, node.end]);
     for (const key in node) if (typeof node[key] === "object") walk(node[key]);
   };
-  walk(parseAst(js).body);
-  return found.filter(readable).flatMap((text) => sentences(text));
-}
-
-function markupTexts(markup, contentType) {
-  const { document, Node } = new JSDOM(markup, { contentType }).window;
-  const lang = document.documentElement.getAttribute("lang") || "es";
-  const texts = [];
-  let run = "";
-  let attributes = [];
-  let afterElement = false;
-  const flush = () => {
-    texts.push(...sentences(run, lang), ...attributes);
-    run = "";
-    attributes = [];
-    afterElement = false;
-  };
-  const walk = (node) => {
-    if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
-      run += node.data;
-      if (node.data) afterElement = false;
-      return;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return;
-    const tag = node.localName;
-    if (tag === "style") return;
-    if (tag === "script") {
-      flush();
-      const type = node.getAttribute("type") ?? "";
-      if (/json/.test(type)) texts.push(...leaves(JSON.parse(node.textContent)).flatMap((text) => sentences(text, lang)));
-      else texts.push(...codeTexts(node.textContent));
-      return;
-    }
-    const inline = INLINE.has(tag);
-    if (!inline) flush();
-    else if (afterElement) run += " ";
-    for (const name of ATTRIBUTES) if (node.getAttribute(name)?.trim()) attributes.push(clean(node.getAttribute(name)));
-    if (tag === "a" && node.hasAttribute("href")) attributes.push(`enlace a ${node.getAttribute("href")}`);
-    for (const child of (tag === "template" ? node.content : node).childNodes) walk(child);
-    if (inline) afterElement = true;
-    else flush();
-  };
-  walk(document.documentElement);
-  flush();
-  return { lang, texts };
-}
-
-const decode = (bytes) => {
+  // The parentheses make a JSON document a script. They are taken off again below.
+  const json = /^\s*[[{"]/.test(source);
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    walk(parseAst(json ? `(${source})` : source).body);
+  } catch {
+    return linePieces(source);
+  }
+  const pieces = [];
+  let at = 0;
+  for (const [start, end] of spans.map((span) => span.map((n) => n - (json ? 1 : 0))).sort((a, b) => a[0] - b[0])) {
+    if (start < at || end <= start) continue;
+    if (start > at) pieces.push(opaque(source.slice(at, start)));
+    pieces.push(...sentencePieces([{ raw: source.slice(start, end) }], lang, decodeEscapes, true));
+    at = end;
+  }
+  if (at < source.length) pieces.push(opaque(source.slice(at)));
+  return pieces;
+}
+
+const stylePieces = (css) => (css.match(/"[^"\n]*"|'[^'\n]*'|[;{}]|[^"';{}]+|["']/g) ?? []).map((raw) => (/^["'].+["']$/.test(raw) ? legible(raw, clean(raw.slice(1, -1)), "", true) : opaque(raw)));
+
+const linePieces = (text) => (text.match(/[^\n]*\n|[^\n]+$/g) ?? []).map((raw) => legible(raw, clean(raw)));
+
+const COMMENT = /<!--[\s\S]*?-->|<[!?][^>]*>/y;
+const TAG = /<(\/?)([a-zA-Z][^\s/>]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?|\s+|\/(?!>))*)(\/?>)/y;
+const ATTRIBUTE = /(\s+)([^\s=>/]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s>"']+))?|\s+|\//g;
+
+/** HTML, XML and SVG: sentences as they read across inline tags, and the value of every attribute with its name. */
+function markupPieces(source) {
+  const lang = source.match(/<html[^>]*\slang="([a-z-]+)"/i)?.[1] ?? "es";
+  const pieces = [];
+  let run = [];
+  let afterTag = false;
+  const flush = () => {
+    pieces.push(...sentencePieces(run, lang, decodeEntities));
+    run = [];
+    afterTag = false;
+  };
+  const read = (regex, at) => {
+    regex.lastIndex = at;
+    return regex.exec(source);
+  };
+  let at = 0;
+  while (at < source.length) {
+    const comment = read(COMMENT, at);
+    if (comment) {
+      run.push({ gap: "", piece: opaque(comment[0]) });
+      at += comment[0].length;
+      continue;
+    }
+    const tag = read(TAG, at);
+    if (!tag) {
+      const next = source.indexOf("<", at + 1);
+      const raw = source.slice(at, next < 0 ? undefined : next);
+      run.push({ raw });
+      afterTag = false;
+      at += raw.length;
+      continue;
+    }
+    at += tag[0].length;
+    const [, slash, name, attributes, close] = tag;
+    const own = [opaque(`<${slash}${name}`)];
+    for (const [raw, space, attribute, equals, value] of attributes.matchAll(ATTRIBUTE)) {
+      if (value === undefined) own.push(opaque(raw));
+      else own.push(opaque(`${space}${attribute}${equals}`), legible(value, clean(decodeEntities(value.replace(/^(["'])([\s\S]*)\1$/, "$2"))), `${name} ${attribute}`));
+    }
+    own.push(opaque(close));
+    const element = name.toLowerCase();
+    if (INLINE.has(element)) {
+      // Two tags in a row with nothing between them, as in a menu, are two words for the reader.
+      run.push({ gap: afterTag && !slash ? " " : "" }, ...own.map((piece) => ({ gap: "", piece })));
+      if (slash) afterTag = true;
+      continue;
+    }
+    flush();
+    pieces.push(...own);
+    if (slash || close === "/>" || (element !== "script" && element !== "style")) continue;
+    const end = source.toLowerCase().indexOf(`</${element}`, at);
+    const body = source.slice(at, end < 0 ? undefined : end);
+    pieces.push(...(element === "style" ? stylePieces(body) : codePieces(body, lang)));
+    at += body.length;
+  }
+  flush();
+  return pieces;
+}
+
+const READERS = [
+  [/\.(html|xml|svg)$/, markupPieces],
+  [/\.(js|mjs|json)$/, (text) => codePieces(text, "es")],
+  [/\.css$/, stylePieces],
+];
+
+/** The pieces of a file. A reader that would lose a single character of it is not used: its lines are compared. */
+export function cut(name, text) {
+  const pieces = READERS.find(([names]) => names.test(name))?.[1](text);
+  return pieces?.map((piece) => piece.raw).join("") === text ? pieces : linePieces(text);
+}
+
+function decode(bytes) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return null;
   }
-};
-
-// Vite puts a hash of the content in the name of each asset, so a file that did not change still names others that did.
-function hashRemover(names) {
-  const assets = names.filter((name) => name.startsWith("assets/")).map((name) => path.posix.basename(name));
-  return (text) => assets.reduce((out, asset) => out.replaceAll(asset, asset.replace(/-[\w-]{8}(?=\.\w+$)/, "")), text);
 }
 
-/** What each file of a build says. `code` gathers every script, because the build decides which file a phrase lands in. */
+// Vite names every file of assets/ after its content, so a file that did not change still cites others by a new name.
+// Nothing is lost by dropping that hash: the file it names is compared too. Two files that would share a name keep theirs.
+function plainNames(names) {
+  const plain = new Map(names.map((name) => [name, name.replace(/^(assets\/.+)-[\w-]{8}(\.\w+)$/, "$1$2")]));
+  const uses = Map.groupBy(plain.values(), (name) => name);
+  return new Map([...plain].map(([name, short]) => [name, uses.get(short).length === 1 ? short : name]));
+}
+
+/** Every file of a build by its plain name: { bytes, text }, with `text` null when it is not text. */
 export function readSite(dir) {
-  const site = { pages: new Map(), code: [], files: new Map() };
   const names = readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
     .sort();
-  const withoutHashes = hashRemover(names);
-  for (const name of names) {
-    const bytes = readFileSync(path.join(dir, name));
-    const text = decode(bytes);
-    const digest = createHash("sha256").update(text === null ? bytes : withoutHashes(text)).digest("hex");
-    const page = withoutHashes(name);
-    site.files.set(page, { digest, binary: text === null });
-    if (text === null) continue;
-    if (name.endsWith(".js")) site.code.push(...codeTexts(text));
-    else if (name.endsWith(".css")) site.code.push(...[...text.matchAll(/content:\s*(["'])(.*?)\1/g)].map((m) => m[2]).filter(readable));
-    else if (name.endsWith(".html")) site.pages.set(page, markupTexts(text, "text/html"));
-    else if (/\.(xml|svg)$/.test(name)) site.pages.set(page, markupTexts(text, "application/xml"));
-    else if (name.endsWith(".json")) site.pages.set(page, { texts: leaves(JSON.parse(text)).flatMap((leaf) => sentences(leaf)) });
-    else site.pages.set(page, { texts: text.split("\n").map(clean).filter(Boolean) });
+  const plain = plainNames(names);
+  const renamed = [...plain].filter(([name, short]) => name !== short).map((pair) => pair.map((name) => path.posix.basename(name)));
+  return new Map(
+    names.map((name) => {
+      const bytes = readFileSync(path.join(dir, name));
+      const text = decode(bytes);
+      return [plain.get(name), { bytes, text: text === null ? null : renamed.reduce((out, [from, to]) => out.replaceAll(from, to), text) }];
+    }),
+  );
+}
+
+/** The runs of pieces that differ, as [gone, come]. Git aligns them: any alignment is right, and its own is a good one. */
+function hunks(before, after) {
+  const dir = mkdtempSync(path.join(tmpdir(), "texts-"));
+  try {
+    const files = [before, after].map((pieces, i) => {
+      const file = path.join(dir, String(i));
+      writeFileSync(file, pieces.map((piece) => `${JSON.stringify(piece.key)}\n`).join(""));
+      return file;
+    });
+    const args = ["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--text", "--histogram", "-U0", ...files];
+    let out = "";
+    try {
+      out = execFileSync("git", args, { encoding: "utf8", maxBuffer: 2 ** 30, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      if (error.status !== 1) throw error;
+      out = error.stdout;
+    }
+    const range = (pieces, start, count = "1") => pieces.slice(+start - (count === "0" ? 0 : 1)).slice(0, +count);
+    return [...out.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].map(([, a, b, c, d]) => [range(before, a, b), range(after, c, d)]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return site;
 }
 
 const words = (text) => new Set(text.toLowerCase().match(/[\p{L}\d]+/gu) ?? []);
@@ -124,117 +234,130 @@ function likeness(a, b) {
   return (2 * [...x].filter((word) => y.has(word)).length) / (x.size + y.size || 1);
 }
 
-/** The texts that differ, in reading order. `near` is the text just before, to place a short one such as a price. */
-export function diffTexts(before, after) {
-  const [n, m] = [before.length, after.length];
-  const common = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      common[i][j] = before[i] === after[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+/** What changes in one file: the texts, and how many changes there are that no text explains. */
+export function diffPieces(before, after) {
+  const near = new Map();
+  for (const pieces of [before, after]) {
+    let last;
+    let sentence;
+    for (const { text } of pieces) {
+      if (!text || near.has(text)) continue;
+      near.set(text, text.label ? last : sentence);
+      last = text.shown;
+      if (!text.label) sentence = last;
     }
   }
   const changes = [];
-  let [i, j] = [0, 0];
-  while (i < n || j < m) {
-    if (i < n && j < m && before[i] === after[j]) {
-      i++;
-      j++;
-      continue;
+  const push = (kind, { text, old }) =>
+    changes.push({ kind, before: kind === "added" ? undefined : (old ?? text).shown, after: kind === "removed" ? undefined : text.shown, label: text.label, code: text.code, near: near.get(text) });
+  let unknown = 0;
+  // A sentence broken by tags turns up once for each of its pieces. The first pair it makes is the one to tell.
+  const told = new Set();
+  const alone = [];
+  for (const [gone, come] of hunks(before, after)) {
+    const [old, now] = [gone, come].map((pieces) => [...new Set(pieces.map((piece) => piece.text))].filter((text) => text && !told.has(text)));
+    const [was, is] = [gone, come].map((pieces) => pieces.map((piece) => (piece.text ? "" : piece.raw)).join(""));
+    let unexplained = was !== is;
+    const oneToOne = old.length === now.length && old.every((text, i) => text.label === now[i].label);
+    for (const [i, text] of now.entries()) {
+      const free = old.filter((t) => !told.has(t) && t.label === text.label);
+      const best = oneToOne ? old[i] : free.sort((a, b) => likeness(b.shown, text.shown) - likeness(a.shown, text.shown))[0];
+      if (!best || !(oneToOne || best.shown === text.shown || likeness(best.shown, text.shown) >= 0.4)) continue;
+      told.add(best).add(text);
+      if (best.shown === text.shown) unexplained = true;
+      else push("changed", { text, old: best });
     }
-    const gone = [];
-    const come = [];
-    while ((i < n || j < m) && !(i < n && j < m && before[i] === after[j])) {
-      if (j >= m || (i < n && common[i + 1][j] >= common[i][j + 1])) gone.push({ text: before[i], near: before[i++ - 1] });
-      else come.push({ text: after[j], near: after[j++ - 1] });
-    }
-    const oneToOne = gone.length === come.length;
-    for (const [k, item] of come.entries()) {
-      const best = oneToOne ? gone[k] : gone.filter((g) => !g.used).sort((a, b) => likeness(b.text, item.text) - likeness(a.text, item.text))[0];
-      if (best && (oneToOne || likeness(best.text, item.text) >= 0.4)) {
-        best.used = true;
-        changes.push({ kind: "changed", before: best.text, after: item.text, near: item.near });
-      } else changes.push({ kind: "added", after: item.text, near: item.near });
-    }
-    for (const g of gone) if (!g.used) changes.push({ kind: "removed", before: g.text, near: g.near });
+    alone.push(...now.map((text) => ["added", text]), ...old.map((text) => ["removed", text]));
+    if (unexplained) unknown++;
+  }
+  for (const [kind, text] of alone) {
+    if (told.has(text)) continue;
+    told.add(text);
+    push(kind, { text });
   }
   for (const added of changes.filter((c) => c.kind === "added")) {
-    const removed = changes.find((c) => c.kind === "removed" && c.before === added.after);
-    if (!removed) continue;
-    Object.assign(added, { kind: "moved", from: removed.near });
-    changes.splice(changes.indexOf(removed), 1);
+    const removed = changes.findIndex((c) => c.kind === "removed" && c.before === added.after && c.label === added.label);
+    if (removed < 0) continue;
+    Object.assign(added, { kind: "moved", from: changes[removed].near });
+    changes.splice(removed, 1);
   }
-  return changes;
+  return { changes, unknown };
 }
 
+/** `files` has every file that differs. `changes` has each different change once, with every place it happens in. */
 export function compareSites(published, candidate) {
   const changes = new Map();
-  const add = (change, where) => {
-    const key = JSON.stringify([change.kind, change.before, change.after]);
-    if (!changes.has(key)) changes.set(key, { ...change, where: new Set() });
-    changes.get(key).where.add(where);
-  };
-  const files = { media: [], silent: [] };
-  for (const file of [...new Set([...published.files.keys(), ...candidate.files.keys()])].sort()) {
-    const [old, now] = [published.files.get(file), candidate.files.get(file)];
-    if (old?.digest === now?.digest) continue;
+  const files = [];
+  for (const file of [...new Set([...published.keys(), ...candidate.keys()])].sort()) {
+    const [old, now] = [published.get(file), candidate.get(file)];
+    const isText = [old, now].every((side) => !side || side.text !== null);
+    if (old && now && (isText ? old.text === now.text : old.bytes.equals(now.bytes))) continue;
     const state = !old ? "added" : !now ? "removed" : "changed";
-    if ((now ?? old).binary) {
-      files.media.push({ file, state });
+    if (!isText) {
+      files.push({ file, state, texts: 0, unknown: 1, binary: true });
       continue;
     }
-    if (/\.(js|css)$/.test(file)) {
-      files.silent.push({ file, state, code: true });
-      continue;
+    const found = diffPieces(...[old, now].map((side) => (side ? cut(file, side.text) : [])));
+    // An empty file, or a change that left no trace above, is still a change.
+    files.push({ file, state, texts: found.changes.length, unknown: found.changes.length > 0 ? found.unknown : Math.max(found.unknown, 1), binary: false });
+    for (const { near, ...change } of found.changes) {
+      const key = JSON.stringify(change);
+      if (!changes.has(key)) changes.set(key, { ...change, where: new Map() });
+      const { where } = changes.get(key);
+      if (!where.has(file)) where.set(file, []);
+      where.get(file).push(near);
     }
-    const [was, is] = [published.pages.get(file), candidate.pages.get(file)];
-    const found = diffTexts(was?.texts ?? [], is?.texts ?? []);
-    const lang = is?.lang ?? was?.lang;
-    for (const change of found) add(change, `/${file.replace(/(^|\/)index\.html$/, "$1")}${lang ? ` (${lang})` : ""}`);
-    if (found.length === 0) files.silent.push({ file, state });
   }
-  // A page that React draws says the same in its HTML and in its script. Only what no page showed is news.
-  const shown = [...changes.values()];
-  const told = (side, text) => text === undefined || shown.some((change) => change[side]?.includes(text));
-  const inCode = diffTexts(published.code, candidate.code).filter((change) => change.kind !== "moved");
-  for (const change of inCode) {
-    if (!(told("before", change.before) && told("after", change.after))) add(change, "dentro del código: sale al usar la página");
-  }
-  if (inCode.length > 0) files.silent = files.silent.filter((file) => !file.code);
-  return { changes: [...changes.values()], ...files };
+  return { changes: [...changes.values()], files };
 }
 
 // An invisible character could make a text read differently from what this list shows.
 const show = (text) =>
   text
-    .replace(/\p{Cf}/gu, (c) => `[U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}]`)
+    .replace(/[\p{Cf}\p{Cc}]/gu, (c) => `[U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}]`)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
-const HEADINGS = { changed: "Frases cambiadas", added: "Frases añadidas", removed: "Frases quitadas", moved: "Frases que cambian de sitio" };
+const HEADINGS = { changed: "Textos cambiados", added: "Textos añadidos", removed: "Textos quitados", moved: "Textos que cambian de sitio" };
 const STATES = { added: "nuevo", removed: "quitado", changed: "cambiado" };
+const pageOf = (file) => `/${file.replace(/(^|\/)index\.html$/, "$1")}`;
+const quote = (text) => (text === undefined ? "el principio" : `«${show(text)}»`);
+const times = (n) => (n === 1 ? "1 vez" : `${n} veces`);
+
+function row({ kind, before, after, label, code, from, where }) {
+  const text =
+    kind === "changed" ? `Antes: ${show(before)}<br>Ahora: <b>${show(after)}</b>` : `<b>${show(after ?? before)}</b>${kind === "moved" ? `<br>Antes, detrás de ${quote(from)}` : ""}`;
+  // A long text says where it is. A price or a word on a button needs the text before it.
+  const short = kind === "moved" || (after ?? before).length < 30;
+  const places = [...where].map(([file, nears]) => {
+    const count = nears.length > 1 ? `, ${times(nears.length)}` : "";
+    return `${show(pageOf(file))}${count}${short ? `, detrás de ${nears.map(quote).join(", ")}` : ""}`;
+  });
+  const what = label ? `${show(label)} · ` : code ? "en el código · " : "";
+  return `<li>${text}<br><sub>${what}${places.join(" · ")}</sub></li>`;
+}
 
 // One HTML block per section, without blank lines: inside it, Markdown typed in a text is not read as Markdown.
-export function render({ changes, media, silent }, urls = {}) {
+export function render({ changes, files }, urls = {}) {
+  if (files.length === 0) return "<p><b>No cambia nada.</b></p>\n";
   const sections = [];
-  if (changes.length === 0) sections.push("<p><b>No cambia ninguna frase.</b></p>");
+  if (changes.length === 0) sections.push("<p><b>No cambia ningún texto.</b></p>");
+  const rank = (change) => (change.code ? 2 : change.label ? 1 : 0);
   for (const [kind, heading] of Object.entries(HEADINGS)) {
-    const items = changes.filter((change) => change.kind === kind);
+    const items = changes.filter((change) => change.kind === kind).sort((a, b) => rank(a) - rank(b));
     if (items.length === 0) continue;
-    const rows = items.map(({ before, after, near, from, where }) => {
-      const text = kind === "changed" ? `Antes: ${show(before)}<br>Ahora: <b>${show(after)}</b>` : `<b>${show(after ?? before)}</b>`;
-      if (kind === "moved") return `<li><b>${show(after)}</b><br>Antes detrás de «${show(from ?? "el principio")}». Ahora detrás de «${show(near ?? "el principio")}».<br><sub>${show([...where].join(" · "))}</sub></li>`;
-      const place = near && (after ?? before).length < 30 ? `, detrás de «${show(near)}»` : "";
-      return `<li>${text}<br><sub>${show([...where].join(" · "))}${place}</sub></li>`;
-    });
-    sections.push(`<h4>${heading}: ${items.length}</h4>\n<ul>\n${rows.join("\n")}\n</ul>`);
+    const total = items.flatMap((change) => [...change.where.values()]).flat().length;
+    sections.push(`<h4>${heading}: ${items.length}${total > items.length ? `, en ${total} sitios` : ""}</h4>\n<ul>\n${items.map(row).join("\n")}\n</ul>`);
   }
-  const list = (files, links = () => "") => `<ul>\n${files.map((f) => `<li>${show(f.file)} (${STATES[f.state]})${links(f)}</li>`).join("\n")}\n</ul>`;
-  const open = ({ file, state }) =>
-    (urls.published && state !== "added" ? ` <a href="${urls.published}${encodeURI(file)}">antes</a>` : "") +
-    (urls.candidate && state !== "removed" ? ` <a href="${urls.candidate}${encodeURI(file)}">ahora</a>` : "");
-  if (media.length > 0) sections.push(`<h4>Imágenes, vídeos y letras: ${media.length}. Hay que abrirlos para saber qué dicen</h4>\n${list(media, open)}`);
-  if (silent.length > 0) sections.push(`<h4>Archivos que cambian sin cambiar ninguna frase: ${silent.length}</h4>\n${list(silent)}`);
+  const rows = files.map(({ file, state, texts, unknown, binary }) => {
+    const link = (url, word) => (url ? ` <a href="${url}${encodeURI(file)}">${word}</a>` : "");
+    const what = binary
+      ? `cambia y no sé decir qué: hay que abrirlo${state === "added" ? "" : link(urls.published, "antes")}${state === "removed" ? "" : link(urls.candidate, "ahora")}`
+      : [texts > 0 && `${times(texts)} arriba`, unknown > 0 && (texts > 0 ? "cambia algo más y no sé decir qué" : "cambia y no sé decir qué")].filter(Boolean).join("; ");
+    return `<li>${show(file)} (${STATES[state]}): ${what}</li>`;
+  });
+  sections.push(`<h4>Todos los archivos que cambian: ${files.length}</h4>\n<ul>\n${rows.join("\n")}\n</ul>`);
   return `${sections.join("\n\n")}\n`;
 }
 

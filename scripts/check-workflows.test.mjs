@@ -43,5 +43,7 @@ test("only the publish job of deploy-site can publish the site, and only by hand
   assert.doesNotMatch(publish, /^  [\w-]+:$/m, "publish must be the last job, so this test reads only that one");
   assert.match(publish, /^    if: github\.event_name == 'workflow_dispatch'$/m);
   assert.match(publish, /^    environment:\n      name: github-pages$/m);
+  // A job that waits for approval holds its concurrency group, so an unanswered run would block the ones after it.
+  assert.doesNotMatch(publish + before, /^ *concurrency:/m);
   assert.match(publish, /release\.sh gate [\s\S]*uses: actions\/deploy-pages@/);
 });

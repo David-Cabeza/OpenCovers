@@ -78,6 +78,20 @@ jobs:
           # An approval can wait 30 days. The action keeps the build for one.
           retention-days: 30
 
+  # The newest request takes the place of the ones nobody answered. If this fails, they wait and block nothing.
+  replace:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash apps/site/scripts/release.sh replace
+
   publish:
     needs: build
     if: github.event_name == 'workflow_dispatch'
@@ -88,9 +102,8 @@ jobs:
       deployments: read
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
+    # No concurrency group: a job that waits for approval holds it, and would block the next publication and any step back.
+    # `release.sh gate` keeps two deploys apart instead.
     environment:
       name: github-pages
       # `release.sh published` reads the commit back from this address.
