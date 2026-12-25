@@ -19,6 +19,7 @@ import reservation from "./reservation";
 import service from "./service";
 import setup from "./setup";
 import team from "./team";
+import unsure from "./unsure";
 import venue from "./venue";
 import waitlist from "./waitlist";
 
@@ -45,6 +46,7 @@ export const AREAS = {
   service,
   setup,
   team,
+  unsure,
   venue,
   waitlist,
 };
@@ -70,6 +72,7 @@ const en = {
   ...service.en,
   ...setup.en,
   ...team.en,
+  ...unsure.en,
   ...venue.en,
   ...waitlist.en,
 };
@@ -97,6 +100,7 @@ const es: Record<MessageKey, Message> = {
   ...service.es,
   ...setup.es,
   ...team.es,
+  ...unsure.es,
   ...venue.es,
   ...waitlist.es,
 };

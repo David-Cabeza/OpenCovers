@@ -27,6 +27,11 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Same, for a write that is not safe to send again: it does not say it failed when it may have been saved. */
+export function writeErrorMessage(err: unknown, fallback: string): string {
+  return isUnknownOutcome(err) ? t("errors.api.unknown_outcome") : errorMessage(err, fallback);
+}
+
 /** Same, for Better Auth `{ error }` results (`status`, UPPER_SNAKE `code`). */
 export function authErrorMessage(
   error: { status?: number; code?: string; message?: string } | null | undefined,
@@ -39,6 +44,23 @@ export function authErrorMessage(
   // The demo challenge endpoint answers in the API's own vocabulary (`invalid_request`), not Better Auth's.
   if (error?.code && has(apiKey(error.code))) return t(apiKey(error.code));
   return error?.message || fallback;
+}
+
+/**
+ * True when a write that failed may have been saved: no answer came, it came cut, or the server failed after it may
+ * have written (`transient` and a proxy's 502 or 504, docs/contract/errors.md). `venue_busy` wrote nothing.
+ */
+export function isUnknownOutcome(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  return err.code === "idempotency_in_flight" || (err.status >= 500 && err.code !== "venue_busy");
+}
+
+/**
+ * True when the engine read a write and refused it. It looks up the key first, so the same write sent before was not
+ * saved either. An ended session or a rate limit (401, 403, 429) says nothing of that one.
+ */
+export function isRefusal(err: unknown): boolean {
+  return err instanceof ApiError && !isUnknownOutcome(err) && (err.status === 400 || err.status === 409);
 }
 
 export function isApiError(err: unknown, code: string): boolean {

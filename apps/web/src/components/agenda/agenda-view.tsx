@@ -33,6 +33,7 @@ import { CancelReservationDialog } from "@/components/reservation/cancel-reserva
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { MoveReservationDialog } from "@/components/reservation/move-reservation-dialog";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
+import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { Pill } from "@/components/pill";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
@@ -53,6 +54,7 @@ import { useDayParam } from "@/lib/day-param";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { dateInNight, isNextDay } from "@/lib/night";
 import { rememberReservation } from "@/lib/reservation-cache";
+import { bookingSeatsMissing } from "@/lib/seats";
 import { guestInitials } from "@/lib/format";
 
 type RowAction =
@@ -305,6 +307,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     canWrite={canWrite}
                     reservation={r}
                     tableNames={tableNames}
+                    seatsMissing={bookingSeatsMissing(r, tablesData?.tables ?? [])}
                     saving={setStatus.isPending && setStatus.variables.id === r.id}
                     onAssign={() => setAssigning(r)}
                     onCancel={() => setCancelling(r)}
@@ -413,6 +416,7 @@ function ReservationRow({
   canWrite,
   reservation,
   tableNames,
+  seatsMissing,
   saving,
   onAssign,
   onCancel,
@@ -427,6 +431,7 @@ function ReservationRow({
   canWrite: boolean;
   reservation: Reservation;
   tableNames: Map<string, string>;
+  seatsMissing: number;
   /** A status change of this booking is on its way, so its version is about to move. */
   saving: boolean;
   onAssign: () => void;
@@ -451,7 +456,7 @@ function ReservationRow({
     <li
       data-slot="reservation-row"
       className={cn(
-        "grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 md:grid-cols-[4rem_minmax(0,1fr)_3rem_6rem_8rem_2.25rem] md:gap-x-3 xl:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_2.25rem] xl:gap-x-4",
+        "grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/40 md:grid-cols-[4rem_minmax(0,1fr)_3rem_8rem_8rem_2.25rem] md:gap-x-3 xl:grid-cols-[4rem_minmax(0,1fr)_4.5rem_9rem_8rem_2.25rem] xl:gap-x-4",
         finished && "text-muted-foreground",
       )}
     >
@@ -518,7 +523,10 @@ function ReservationRow({
         </span>
         <span className="text-sm">
           {tableIds.length > 0 ? (
-            tableIds.map((id) => tableNames.get(id) ?? id).join(", ")
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {tableIds.map((id) => tableNames.get(id) ?? id).join(", ")}
+              <SeatsMissing count={seatsMissing} />
+            </span>
           ) : canAssign ? (
             <Badge variant="outline" className="border-transparent bg-danger-soft text-destructive">
               {t("agenda.unassigned")}

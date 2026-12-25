@@ -6,6 +6,7 @@ import { DemoBar } from "./demo/demo-bar";
 import { DietaryHiddenBand } from "./dietary/dietary-hidden-band";
 import { ServerBanner } from "@/components/server-banner";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
+import { useEventFeed } from "@/hooks/use-event-feed";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/ui-store";
@@ -29,6 +30,9 @@ import { WaitlistView } from "./waitlist/waitlist-view";
 /** The screens where service decisions are made. */
 const SERVICE_VIEWS: readonly ViewId[] = ["agenda", "service", "preshift", "floor", "waitlist"];
 
+/** The screens that show the agenda or the floor plan of the night. */
+const LIVE_VIEWS: readonly ViewId[] = ["agenda", "service", "preshift", "floor"];
+
 export function Dashboard() {
   const t = useT();
   const { data: session } = authClient.useSession();
@@ -42,6 +46,7 @@ export function Dashboard() {
 
   const venues = data?.venues ?? [];
   const role = venues.find((v) => v.id === venueId)?.role;
+  useEventFeed(role && LIVE_VIEWS.includes(active) ? venueId : null);
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {

@@ -15,6 +15,8 @@ import { StaleNotice } from "@/components/stale-notice";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { Stat } from "@/components/stat";
+import { savedElsewhere } from "@/hooks/use-keyed-write";
+import { useTablesText } from "@/hooks/use-tables";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useDietaryShortcut } from "@/hooks/use-dietary-shortcut";
 import { useStaleMessage } from "@/hooks/use-stale-message";
@@ -120,12 +122,19 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
     invalidate();
   };
 
+  const tablesText = useTablesText(venueId);
   const seat = useMutation({
     mutationFn: ({ id }: WaitlistEntry) => api.seatWaitlist(venueId, id),
     onSuccess: (reservation, entry) => {
       takenHere.current.add(entry.id);
       setSeated({ id: reservation.id, venueId: reservation.venueId, name: entry.guestName });
       toast.success(t("waitlist.seated"));
+      savedElsewhere(
+        { list: "bookings", venueId, size: entry.partySize, name: entry.guestName, contact: entry.guestContact },
+        [entry.guestName, t("common.guests", { count: entry.partySize }), reservation.time, tablesText(reservation.tables)]
+          .filter(Boolean)
+          .join(" · "),
+      );
       invalidate();
     },
     onError: (err, entry) => {

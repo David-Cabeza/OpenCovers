@@ -35,7 +35,7 @@ import { useTables } from "@/hooks/use-tables";
 import { useVenueConfig } from "@/hooks/use-venue-config";
 import { useVenues } from "@/hooks/use-venues";
 import { api } from "@/lib/api";
-import { errorMessage, isApiError } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import {
   COLOR_KEYS,
   FONTS,
@@ -327,10 +327,12 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
     },
     onError: (err) => {
       setConfirmRotate(false);
+      // The old key may be dead already, so the one on screen is read again.
+      if (isUnknownOutcome(err)) void queryClient.invalidateQueries({ queryKey: ["online-booking", venueId] });
       toast.error(
         isApiError(err, "forbidden")
           ? t("onlinebooking.rotateForbidden")
-          : errorMessage(err, t("onlinebooking.rotateFailed")),
+          : writeErrorMessage(err, t("onlinebooking.rotateFailed")),
       );
     },
   });

@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/agenda/status-badge";
 import { BookingTime } from "@/components/booking-time";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { guestsText } from "@/components/floor/guests-text";
+import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
@@ -14,6 +15,7 @@ export function ReservationPanel({
   venueId,
   reservation: r,
   tableNames,
+  seatsMissing,
   canWrite,
   saving,
   onBack,
@@ -24,6 +26,7 @@ export function ReservationPanel({
   venueId: string;
   reservation: Reservation;
   tableNames: Map<string, string>;
+  seatsMissing: number;
   canWrite: boolean;
   saving: boolean;
   onBack: () => void;
@@ -53,6 +56,7 @@ export function ReservationPanel({
           <span className="tabular-nums"><BookingTime reservation={r} /></span>
           <span>{guestsText(r.partySize)}</span>
           <span>{tables || t("service.noTable")}</span>
+          <SeatsMissing count={seatsMissing} />
           <StatusBadge status={r.status} />
         </p>
         {visits > 0 && <p className="mt-1 text-sm">{t("service.visits", { count: visits })}</p>}

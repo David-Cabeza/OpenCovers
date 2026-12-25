@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useKeyedWrite } from "@/hooks/use-keyed-write";
 import { api } from "@/lib/api";
 import { CopyButton, McpSetup } from "./mcp-setup";
 
@@ -40,7 +41,7 @@ export function CreateKeyDialog({
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<KeyFormValues>({ defaultValues: { principal: "", role: "write" } });
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
@@ -51,20 +52,27 @@ export function CreateKeyDialog({
     }
   }, [open, reset]);
 
-  async function onSubmit(values: KeyFormValues) {
-    const key = `oc_${crypto.randomUUID().replace(/-/g, "")}`;
-    try {
-      await api.createVenueKey(venueId, {
-        key,
-        principal: values.principal,
-        role: values.role,
-      });
-      await queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
-      setGenerated(key);
-    } catch (err) {
-      toast.error(errorMessage(err, t("setup.keys.createFailed")));
-    }
-  }
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["keys", venueId] });
+  const create = useKeyedWrite<KeyFormValues, string>(open, {
+    // The route takes no Idempotency-Key: the engine registers a key once by its value, so the value is what repeats.
+    send: async ({ principal, role }, id) => {
+      const key = `oc_${id.replace(/-/g, "")}`;
+      await api.createVenueKey(venueId, { key, principal, role });
+      return key;
+    },
+    what: ({ principal }) => principal,
+    warn: (doubt, name) => t(`setup.keys.unsure.${doubt}`, { name }),
+    where: () => t("setup.keys.title"),
+    left: () => t("setup.keys.unsure.left"),
+    // The key is shown once, in the dialog that made it.
+    party: null,
+    refresh,
+    onSaved: (key, { principal }, { shown }) => {
+      if (shown) setGenerated(key);
+      else toast.error(t("setup.keys.unseen", { name: principal }));
+    },
+    onRefused: (err) => toast.error(errorMessage(err, t("setup.keys.createFailed"))),
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,7 +100,7 @@ export function CreateKeyDialog({
             </DialogFooter>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit(create.send)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="key-principal">{t("setup.keys.principal")}</Label>
               <Input
@@ -124,8 +132,8 @@ export function CreateKeyDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 {t("common.cancel")}
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? t("setup.keys.creating") : t("setup.keys.create")}
+              <Button type="submit" disabled={create.sending}>
+                {create.sending ? t("setup.keys.creating") : t("setup.keys.create")}
               </Button>
             </DialogFooter>
           </form>
