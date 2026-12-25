@@ -65,10 +65,10 @@ describe("the list of public texts that change", () => {
 
   it("names every changed file it finds no sentence in", () => {
     const result = compare(
-      { "a.webp": Buffer.from([0xff, 1]), "index.html": page("<p class='a'>Igual</p>"), "same.html": page('<script src="/assets/x-AAAAAAAA.js"></script>') },
-      { "a.webp": Buffer.from([0xff, 2]), "index.html": page("<p class='b'>Igual</p>"), "same.html": page('<script src="/assets/x-BBBBBBBB.js"></script>') },
+      { "a.webp": Buffer.from([0xff, 1]), "index.html": page("<p class='a'>Igual</p>"), "same.html": page('<script src="/assets/x-AAAAAAAA.js"></script>'), "assets/x-AAAAAAAA.js": 'import"./y-AAAAAAAA.js"', "assets/y-AAAAAAAA.js": "a()" },
+      { "a.webp": Buffer.from([0xff, 2]), "index.html": page("<p class='b'>Igual</p>"), "same.html": page('<script src="/assets/x-BBBBBBBB.js"></script>'), "assets/x-BBBBBBBB.js": 'import"./y-BBBBBBBB.js"', "assets/y-BBBBBBBB.js": "b()" },
     );
-    expect(result).toEqual({ changes: [], media: [{ file: "a.webp", state: "changed" }], silent: [{ file: "index.html", state: "changed" }] });
+    expect(result).toEqual({ changes: [], media: [{ file: "a.webp", state: "changed" }], silent: [{ file: "assets/y.js", state: "changed", code: true }, { file: "index.html", state: "changed" }] });
     const html = render(result, { published: "https://old/", candidate: "https://new/" });
     expect(html).toContain("No cambia ninguna frase");
     expect(html).toContain('<a href="https://old/a.webp">antes</a> <a href="https://new/a.webp">ahora</a>');

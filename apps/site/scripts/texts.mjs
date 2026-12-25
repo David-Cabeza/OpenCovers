@@ -87,8 +87,11 @@ const decode = (bytes) => {
   }
 };
 
-// Vite puts a hash of the content in the name of each asset, so a page that did not change still names other files.
-const withoutHashes = (text) => text.replace(/(\/assets\/|^assets\/)([\w.-]+?)-[\w-]{8}(\.\w+)/g, "$1$2$3");
+// Vite puts a hash of the content in the name of each asset, so a file that did not change still names others that did.
+function hashRemover(names) {
+  const assets = names.filter((name) => name.startsWith("assets/")).map((name) => path.posix.basename(name));
+  return (text) => assets.reduce((out, asset) => out.replaceAll(asset, asset.replace(/-[\w-]{8}(?=\.\w+$)/, "")), text);
+}
 
 /** What each file of a build says. `code` gathers every script, because the build decides which file a phrase lands in. */
 export function readSite(dir) {
@@ -97,6 +100,7 @@ export function readSite(dir) {
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
     .sort();
+  const withoutHashes = hashRemover(names);
   for (const name of names) {
     const bytes = readFileSync(path.join(dir, name));
     const text = decode(bytes);
