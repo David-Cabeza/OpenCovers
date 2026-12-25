@@ -76,7 +76,7 @@ como_queda() {
   puesta=$(git_app rev-parse --short=7 HEAD 2> /dev/null || true)
   se_puede_reservar || r=$?
   case "$r" in
-    0) queda "La aplicación está abierta con la versión $puesta y se puede reservar."; return 0 ;;
+    0) queda "La aplicación está abierta${puesta:+ con la versión $puesta} y se puede reservar."; return 0 ;;
     1) say "@CERRADA|1" ;;
     2) say "@CERRADA|quizas" ;;
   esac
@@ -84,7 +84,7 @@ como_queda() {
     a-medias) queda "La aplicación está cerrada a mitad de la actualización. Los datos de antes están guardados en el servidor." ;;
     dudosa) queda "No sé si la aplicación está usando los datos buenos. Esta orden no ha tocado ninguno." ;;
     "") queda "No puedo leer la base de datos. Esta orden no ha borrado tus datos." ;;
-    *) queda "La aplicación tiene la versión $puesta, pero no se puede reservar: $FALLO." ;;
+    *) queda "La aplicación${puesta:+ tiene la versión $puesta, pero} no deja reservar: $FALLO." ;;
   esac
 }
 al_salir() {
@@ -257,7 +257,7 @@ mirar() {
   if [ -e "$R/run/opencovers-instalar.lock" ] && ! flock -n "$R/run/opencovers-instalar.lock" true; then ocupado; fi
   [ ! -f "$ultimo" ] || say "ultimo=$(head -n 1 "$ultimo")"
   [ ! -d "$app_dir/.git" ] || say "version=$(git_app rev-parse HEAD 2> /dev/null || true)"
-  [ ! -f "$llaves" ] || say "copias=1"
+  ! clave_parece_valer || say "copias=1"
   [ ! -f "$etc/backup.env" ] || say "fuera=1"
   [ ! -f "$R/var/run/reboot-required" ] || say "reinicio=1"
   p=$(ss -tlnpH 2> /dev/null | awk '$4 ~ /:(80|443)$/ && !/docker-proxy/ { print $4 }' | head -n 1 || true)
@@ -302,11 +302,16 @@ dns() {
   done
 }
 
+# Taking the latest for the one in place would end in «nothing to do» on a server that runs an older one.
+sin_version() {
+  motivo "En el servidor falta la carpeta que dice qué versión de OpenCovers está puesta (/srv/opencovers/.git), o está rota" "No la adivino ni actualizo a ciegas. Repetir la orden no lo arregla: pide ayuda."
+}
 # A power cut leaves files of zeros or empty, and git then refuses everything. What can be fetched again is removed.
 # VERSION is the one that has to be in place, when HEAD itself was lost.
 sanar_git() {
   local git=$app_dir/.git f version=${1:-}
   [ -e "$git" ] || [ ! -d "$git_roto" ] || mv "$git_roto" "$git"
+  [ -d "$git" ] || sin_version
   find "$git" -name '*.lock' -type f -delete
   find "$git/objects" -type f -empty -delete
   while IFS= read -r f; do
@@ -316,6 +321,7 @@ sanar_git() {
   [ ! -f "$f" ] || tr -d '\0' < "$f" | cmp -s - "$f" || rm -f "$f"
   if ! grep -qxE '[0-9a-f]{40}|ref: refs/heads/.+' "$git/HEAD" 2> /dev/null; then
     [ -n "$version" ] || version=$(awk '$2 ~ /^[0-9a-f]+$/ { v = $2 } END { print v }' "$git/logs/HEAD" 2> /dev/null || true)
+    [ -n "$version" ] || [ -f "$instalando" ] || sin_version
     printf '%s\n' "${version:-ref: refs/heads/main}" > "$git/HEAD"
   fi
   if ! grep -q '\[core\]' "$git/config" 2> /dev/null; then printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n' > "$git/config"; fi
@@ -413,10 +419,21 @@ cerrar_root() {
   hecho "Al servidor solo se entra ya con el usuario operador y tu llave"
 }
 
+# The backup of an update is also encrypted to a key that dies with it, which would hide that the owner has none: nobody
+# could open that backup afterwards. `age` itself judges the file. What it says is not kept: it can quote a private key.
+clave_vale() { age -R "${1:-$llaves}" < /dev/null > /dev/null 2>&1; }
+# Without `age` nobody can judge the file yet: the update installs it first, and then does.
+clave_parece_valer() { clave_vale || { ! command -v age > /dev/null && grep -qsE '^(age1|ssh-)' "$llaves"; }; }
+# KEY is what was typed, or nothing. The file that did not work is kept aside: it may hold somebody else's key.
 guardar_llave() {
-  [ ! -f "$llaves" ] || return 0
-  [ -n "$1" ] || motivo "Falta la clave pública de copias" "Vuelve a lanzar la misma orden."
-  printf '%s\n' "$1" > "$llaves"
+  ! clave_vale || return 0
+  [ -n "$1" ] || motivo "En el servidor no hay ninguna clave tuya que sirva para cerrar las copias de seguridad" "Sin ella nadie podría abrir la copia que se hace antes de actualizar, así que no sigo. @PONER_CLAVE@"
+  printf '%s\n' "$1" > "$llaves.nueva"
+  clave_vale "$llaves.nueva" || { rm -f "$llaves.nueva"; false; } \
+    || motivo "La clave pública de copias que has pegado no es correcta: le falta, le sobra o le cambia alguna letra" "Cópiala entera de tu gestor de contraseñas y vuelve a lanzar la misma orden. @PONER_CLAVE@"
+  if [ -s "$llaves" ]; then chmod 600 "$llaves" && mv -f "$llaves" "$llaves.no-vale"; fi
+  mv -f "$llaves.nueva" "$llaves"
+  sync
 }
 
 # stdin: staff host, booking host, blocking key, Resend key, sender, backup key. Empty lines when .env.prod exists.
@@ -438,10 +455,11 @@ config() {
 }
 
 # One image at a time: together they need more memory than a small server has.
+sin_cache=""
 construir_imagenes() {
   local servicio
   for servicio in api web; do
-    quiet "$@" build "$servicio" || return 1
+    quiet "$@" build ${sin_cache:+--no-cache} "$servicio" || return 1
   done
 }
 # Image names are moved, never rebuilt, while the application is closed.
@@ -494,19 +512,33 @@ con_age() {
     || motivo "Falta «age» en el servidor, el programa que cierra con llave las copias de seguridad, y no he podido instalarlo" "Vuelve a lanzar la misma orden dentro de una hora: lo intenta otra vez. Si se repite, pide a quien te ayuda que lo instale en el servidor con: sudo apt install age"
 }
 # Builds the new version beside the running one. Nothing that runs changes.
+# stdin: the backup key, when the server has none that works.
 construir() {
-  local sha=$1 rama=$2 repo=$3
+  local sha=$1 rama=$2 repo=$3 copia=""
   solo_uno
   vigila=1 limpia=1
+  IFS= read -r copia || true
   con_age
+  guardar_llave "$copia"
   traer "$sha" "$rama" "$repo"
   solo_adelante "$sha"
   borrar "$nueva"
   mkdir -p "$nueva"
   git_app archive "$sha" | tar -x -C "$nueva" || motivo "No he podido preparar la versión nueva" "$otra_vez"
   say "  Construyendo la versión nueva aparte, sin tocar la que está puesta..."
-  construir_imagenes docker compose -p opencovers-nueva -f "$nueva/compose.prod.yaml" --env-file "$app_dir/.env.prod" \
-    || motivo "La versión nueva no se ha podido construir" "Vuelve a lanzar la misma orden más tarde. Si se repite, pide ayuda."
+  construir_nueva || motivo "La versión nueva no se ha podido construir" "Vuelve a lanzar la misma orden más tarde. Si se repite, pide ayuda."
+  if ! arranca_nueva; then
+    say "  Lo construido está estropeado, quizá por un apagón. Lo construyo otra vez desde cero..."
+    sin_cache=1
+    construir_nueva && arranca_nueva \
+      || motivo "La versión nueva se construye, pero no arranca" "Vuelve a lanzar la misma orden más tarde. Si se repite, pide ayuda."
+  fi
+}
+construir_nueva() { construir_imagenes docker compose -p opencovers-nueva -f "$nueva/compose.prod.yaml" --env-file "$app_dir/.env.prod"; }
+# A power cut can leave Docker's build cache with empty files, and the next build takes them for good. An empty program
+# ends well and does nothing, so it has to answer.
+arranca_nueva() {
+  [ "$(docker run --rm --network none opencovers-nueva-api pnpm exec tsx -e 'console.log("arranca")' 2>> "$log" < /dev/null)" = arranca ]
 }
 
 # --no-recreate: with the new version's files in place, the database must not be replaced by theirs.
@@ -571,7 +603,12 @@ copia_probada() {
   # The database keeps its number when it is renamed: a note from an update that failed would pass for this one's.
   rm -f "$nota"
   FALLO="no se ha podido hacer la copia de seguridad"
-  preparar_llave && { cat "$llaves"; age-keygen -y "$trabajo/llave"; } > "$trabajo/destinatarios" 2>> "$log" || return 1
+  preparar_llave || return 1
+  FALLO="en el servidor no hay ninguna clave tuya que sirva para cerrar la copia de seguridad"
+  clave_vale || return 1
+  FALLO="no se ha podido hacer la copia de seguridad"
+  # The empty line: a file written by hand may lack its last line break, and the two keys would become one.
+  { cat "$llaves"; echo; age-keygen -y "$trabajo/llave"; } > "$trabajo/destinatarios" 2>> "$log" || return 1
   fichero=$(DB_NAME=$antes bash "$guiones/backup.sh" -f "$app_dir/compose.prod.yaml" -e "$app_dir/.env.prod" -r "$trabajo/destinatarios" -d "$copias" \
     2>> "$log" < /dev/null | tee -a "$log" | sed -n 's/.* wrote \(.*\.dump\.age\) (.*/\1/p') || return 1
   FALLO="la copia de seguridad no se ha podido recuperar"
@@ -608,7 +645,12 @@ borrar_antes() {
   rm -f "$nota"
 }
 avisar_guardada() {
-  [ "$guardada" = 0 ] || say "@AVISO|Los datos de antes de la última actualización siguen guardados en el servidor, porque no he podido hacer una copia de seguridad buena de ellos. Pide ayuda antes de volver a actualizar."
+  [ "$guardada" = 1 ] || return 0
+  if clave_parece_valer; then
+    say "@AVISO|Los datos de antes de la última actualización siguen guardados en el servidor, porque no he podido hacer una copia de seguridad buena de ellos. Pide ayuda antes de volver a actualizar."
+  else
+    say "@AVISO|Los datos de antes de la última actualización siguen guardados en el servidor. No los borro sin una copia de seguridad que tú puedas abrir, y no hay ninguna clave tuya que sirva para cerrarla. @PONER_CLAVE@"
+  fi
 }
 # Runs a command of the new version against DATABASE instead of the one in use.
 con_base() {
@@ -653,15 +695,13 @@ asentar() {
   borrar_antes || guardada=1
 }
 
-# stdin: the backup key, when the server has none yet.
 actualizar() {
-  local sha=$1 app=$2 book=$3 copia="" actual fallo
+  local sha=$1 app=$2 book=$3 actual fallo
   solo_uno
   vigila=1 limpia=1
   borrar "$ultimo"
-  IFS= read -r copia || true
-  guardar_llave "$copia"
   con_age
+  guardar_llave ""
   arreglar_datos
   [ "$guardada" = 0 ] || motivo "En el servidor siguen los datos de antes de la última actualización, y no he podido hacer una copia de seguridad buena de ellos" "No los borro ni actualizo encima. Pide ayuda antes de volver a intentarlo."
   # From here on it is an update, whatever became of the install.
@@ -797,7 +837,13 @@ con_clave() { if [ "$sudo_clave" = 1 ] && [ "$login" != root ]; then printf '%s\
 
 # Runs one action on the server. Its standard input is $entrada. Stops with the server's own reason.
 entrada=""
+# The one place that says how to put the backup key by hand.
+poner_clave() {
+  printf 'Para ponerla tú, copia esta línea, cambia age1... por tu clave PÚBLICA de copias entera (está en tu gestor de contraseñas), pulsa Intro y repite la orden:  ssh -t %s "sudo sh -c '"'mkdir -p /etc/opencovers; echo age1... > /etc/opencovers/backup-recipients.txt'"'"  . Si no la tienes, cómo se crea: %s#paso-5-el-par-de-claves-de-las-copias' "$login@$direccion" "$guia"
+}
 remoto() {
+  local como
+  como=$(poner_clave)
   local status linea que="" hacer="" args="" a fin=0 estaba=$cerrada
   for a in "$@"; do args="$args '$a'"; done
   en_marcha=1 cambios=1 queda="" nada=0
@@ -814,11 +860,11 @@ remoto() {
     case "$linea" in
       @HECHO\|*) anota "${linea#@HECHO|}" ;;
       @QUEDA\|*) queda=${linea#@QUEDA|} ;;
-      @AVISO\|*) aviso=${linea#@AVISO|} ;;
+      @AVISO\|*) aviso=${linea#@AVISO|} aviso=${aviso//@PONER_CLAVE@/$como} ;;
       @NADA) nada=1 ;;
       @CERRADA\|*) estaba=${linea#@CERRADA|} ;;
       @FIN) fin=1 ;;
-      @MOTIVO\|*) linea=${linea#@MOTIVO|}; que=${linea%%|*}; hacer=${linea#*|} ;;
+      @MOTIVO\|*) linea=${linea#@MOTIVO|}; que=${linea%%|*}; hacer=${linea#*|} hacer=${hacer//@PONER_CLAVE@/$como} ;;
     esac
   done < "$tmp/salida"
   # A reason from the server, or its success, means the step ended there, so what it did is known.
@@ -864,23 +910,25 @@ mirar_servidor() {
   parar "no puedo revisar el servidor: $(tail -n 1 "$tmp/ssh.err")" "Vuelve a lanzar la misma orden. Si se repite, pide ayuda."
 }
 
-# read -s shows nothing and leaves nothing in the shell history.
+# read -s shows nothing and leaves nothing in the shell history. `falta_algo` and `si_no` say, when nobody answers, what
+# the question was for and what else can be done.
+falta_algo="" si_no=""
 preguntar() {
   local var=$1 texto=$2 oculto=$3 valida=$4 pista=$5 x intentos=0
   while :; do
     printf '  %s: ' "$texto"
     if [ "$oculto" = 1 ]; then
-      IFS= read -r -s x || parar "no has contestado" "Vuelve a lanzar la misma orden y responde a las preguntas."
+      IFS= read -r -s x || parar "${falta_algo}no has contestado" "Vuelve a lanzar la misma orden y responde a las preguntas.$si_no"
       printf '\n'
     else
-      IFS= read -r x || parar "no has contestado" "Vuelve a lanzar la misma orden y responde a las preguntas."
+      IFS= read -r x || parar "${falta_algo}no has contestado" "Vuelve a lanzar la misma orden y responde a las preguntas.$si_no"
     fi
     x=${x%$'\r'}
     x=${x#"${x%%[![:space:]]*}"}
     x=${x%"${x##*[![:space:]]}"}
     if "$valida" "$x"; then break; fi
     intentos=$((intentos + 1))
-    [ "$intentos" -lt 3 ] || parar "lo que has escrito no es lo que hace falta" "$pista Búscalo y vuelve a lanzar la misma orden."
+    [ "$intentos" -lt 3 ] || parar "${falta_algo}lo que has escrito no es lo que hace falta" "$pista Búscalo y vuelve a lanzar la misma orden.$si_no"
     printf '  Eso no es. %s\n' "$pista"
   done
   printf -v "$var" '%s' "$x"
@@ -1021,7 +1069,10 @@ main() {
     subir
     remoto recuperar
     como_esta
-    if [ -n "$cerrada" ]; then
+    if [ "$cerrada" = quizas ]; then
+      queda="No sé si se puede reservar: $(valor_de fallo)."
+      printf '  No sé si ha quedado abierta: %s. Miro si una versión más nueva lo arregla.\n' "$(valor_de fallo)"
+    elif [ -n "$cerrada" ]; then
       queda="No se puede reservar: $(valor_de fallo)."
       printf '  Sigue cerrada: %s. Miro si una versión más nueva lo arregla.\n' "$(valor_de fallo)"
     else
@@ -1056,9 +1107,11 @@ main() {
     [ -z "$cerrada" ] || parar "el servidor ya tiene la última versión, pero $(valor_de fallo)" "Pide ayuda. Cuando haya una versión arreglada, esta misma orden la pone."
     terminado=1
     printf '\nNada que hacer: ya tienes la última versión y se puede reservar.\n'
+    [ -n "$aviso$(valor_de copias)" ] || aviso="en el servidor no hay ninguna clave tuya que sirva para cerrar las copias de seguridad. $(poner_clave)"
     avisar
     return 0
   fi
+  if [ -z "$(valor_de copias)" ]; then aviso=""; fi
   if [ -n "$aviso" ]; then
     aviso=""
     parar "los datos de antes de la última actualización siguen guardados en el servidor, porque no he podido hacer una copia de seguridad buena de ellos" "No actualizo encima. Pide ayuda antes de volver a intentarlo."
@@ -1118,10 +1171,17 @@ main() {
     fi
   fi
   if [ -z "$(valor_de copias)" ]; then
+    if [ "$modo" = actualizar ]; then
+      printf '\n  En el servidor no hay ninguna clave tuya que sirva para cerrar las copias de seguridad: falta, está vacía o no es\n'
+      printf '  correcta. Antes de actualizar se hace una copia, y sin esa clave nadie podría abrirla. Por eso te la pido.\n'
+      falta_algo="en el servidor no hay ninguna clave tuya que sirva para cerrar las copias de seguridad, y " si_no=" $(poner_clave)"
+      [ -n "$queda" ] || queda="La aplicación sigue abierta y se puede reservar. Esta orden no ha cambiado nada."
+    fi
     printf '\n  4) La clave de las copias de seguridad, que se guardan cerradas con ella. Tiene dos partes: pega la PÚBLICA, que\n'
     printf '     empieza por age1. La otra (AGE-SECRET-KEY...) es la única que las abre: guárdala en tu gestor y no la pegues aquí.\n'
     printf '     Cómo se crea: %s#paso-5-el-par-de-claves-de-las-copias\n' "$guia"
     preguntar copia "Clave pública de copias (age1...)" 1 v_copia "Son 62 letras y números que empiezan por age1."
+    falta_algo="" si_no=""
   fi
   bien "tengo todas las claves"
 
@@ -1201,10 +1261,10 @@ main() {
     printf '     Cómo se hace: %s#paso-15-guardar-la-configuración\n' "$guia"
   else
     paso "Construir la versión nueva"
+    entrada="$copia"$'\n'
     remoto construir "$sha" "$rama" "$repo"
 
     paso "Copiar los datos, probar la versión nueva y abrirla"
-    entrada="$copia"$'\n'
     remoto actualizar "$sha" "$app" "$book"
     bien "la aplicación responde y se puede reservar"
 

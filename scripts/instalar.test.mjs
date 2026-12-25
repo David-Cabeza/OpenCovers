@@ -17,6 +17,8 @@ test.after(() => rmSync(work, { recursive: true, force: true }));
 
 const BLOQUEO = generateKeyPairSync("x25519").publicKey.export({ type: "spki", format: "der" }).toString("base64");
 const COPIA = `age1${"q".repeat(58)}`;
+// The right shape, and `age` refuses it: a letter was changed.
+const COPIA_MAL = `age1${"x".repeat(58)}`;
 const RESEND = "re_secreto_de_prueba_123";
 const CLAVE = "una clave larga de operador";
 const APP = "app.ejemplo.test";
@@ -134,6 +136,8 @@ case "$1 $2" in
   "compose version") exit 0 ;;
 esac
 case "$1" in
+  run) [[ "$*" == "run --rm --network none opencovers-nueva-api pnpm exec tsx -e "* ]] || exit 1
+    falla imagen-rota && exit 1; falla cache-rota && [ ! -f "$EST/desde-cero" ] && exit 0; echo arranca; exit 0 ;;
   inspect) cat "$EST/corre-\${4#id-}"; exit 0 ;;
   tag) falla etiquetar && exit 1; [ -f "$EST/img/$2" ] || exit 1; cp "$EST/img/$2" "$EST/img/$3"; exit 0 ;;
 esac
@@ -151,6 +155,7 @@ app=\${compose%/compose.prod.yaml}
 renombra() { [ -d "$base/$1" ] && [ ! -d "$base/$2" ] || exit 1; mv "$base/$1" "$base/$2"; }
 case "$1" in
   build)
+    if [ "$2" = --no-cache ]; then shift; touch "$EST/desde-cero"; fi
     if [ "$proyecto" = opencovers ]; then falla construir && exit 1; else falla construir-nueva && exit 1; fi
     mkdir -p "$EST/img"; paste -d' ' "$app/version.txt" "$app/migraciones.txt" > "$EST/img/$proyecto-$2" ;;
   run)
@@ -205,6 +210,7 @@ case "$1" in
         shift 3
         while [ $# -gt 0 ]; do case "$1" in -d) d=$2; shift 2 ;; -c) q=$2; shift 2 ;; *) shift ;; esac; done
         falla sin-leer && exit 2
+        falla sin-leer-abierta && [ -f "$EST/corre-web" ] && exit 2
         if falla sin-leer-una && [ ! -f "$EST/leida" ]; then touch "$EST/leida"; exit 2; fi
         [ "$d" = postgres ] || [ -d "$base/$d" ] || { echo "FATAL: database $d does not exist" >&2; exit 2; }
         case "$q" in
@@ -245,7 +251,12 @@ esac
 exit 0
 `,
   "apt-get": `${head}falla apt && exit 100; case "$*" in *" install age") touch "$EST/age" ;; esac; exit 0\n`,
-  age: `${head}exit 0\n`,
+  // Like the real one, it refuses a file that is missing, holds no key, or holds one line that is not a key.
+  age: `${head}
+[ "$1" = -R ] && [ -f "$2" ] || { echo "age: error: failed to open recipient file" >&2; exit 1; }
+claves=$(grep -vE '^(#|$)' "$2") || { echo "age: error: no recipients found" >&2; exit 1; }
+! grep -qvE '^age1[0-9a-z]+$' <<< "$claves" && ! grep -q '^age1x*$' <<< "$claves" || { echo "age: error: malformed recipient" >&2; exit 1; }
+`,
   sync: `${head}exit 0\n`,
   dpkg: `${head}exit 0\n`,
   getent: `${head}
@@ -283,7 +294,7 @@ exit 0
 `;
 const backupSh = `${head}
 falla copia && exit 1
-while getopts "f:e:r:d:" o; do [ "$o" = d ] && dir=$OPTARG; done
+while getopts "f:e:r:d:" o; do case "$o" in d) dir=$OPTARG ;; r) cp "$OPTARG" "$EST/destinatarios" ;; esac; done
 f="$dir/opencovers-$RANDOM$RANDOM.dump.age"
 cp "$EST/db/$DB_NAME/filas" "$f"
 echo "2026 backup: wrote $f (400 bytes)"
@@ -539,7 +550,7 @@ test("stops at the clone when the server cannot download, and at the configurati
   const clone = install(s, { env: { OPENCOVERS_REPO: join(s.dir, "no-existe") } });
   assert.match(clone.stdout, /PARADO en el paso 8:[\s\S]*no llega a la página de donde se descarga OpenCovers/);
   const t = server();
-  mkdirSync(t.at("etc/opencovers/backup-recipients.txt"), { recursive: true });
+  mkdirSync(t.at("etc/opencovers/backup-recipients.txt.nueva"), { recursive: true });
   const config = install(t);
   assert.equal(config.status, 1, config.out);
   assert.match(config.stdout, /PARADO en el paso 10:/);
@@ -606,6 +617,7 @@ test("does nothing when the server already has the latest version", () => {
 // [what is broken, step it must stop in, what it must say]. All of them leave the old version running with its data.
 const undone = [
   ["construir-nueva", 8, /versión nueva no se ha podido construir/],
+  ["imagen-rota", 8, /se construye, pero no arranca/],
   ["etiquetar", 9, /guardar la versión de ahora/],
   ["llave-efimera", 9, /preparar la copia de seguridad/],
   ["base", 9, /La base de datos no arranca/],
@@ -838,6 +850,113 @@ for (const [how, damage] of Object.entries(damages)) {
   });
 }
 
+const llaves = (s) => s.at("etc/opencovers/backup-recipients.txt");
+const withoutKey = {
+  missing: (f) => rmSync(f),
+  empty: (f) => writeFileSync(f, ""),
+  "only a comment": (f) => writeFileSync(f, "# la clave de copias\n"),
+};
+const howToPutIt = /ssh -t operador@servidor\.test "sudo sh -c 'mkdir -p \/etc\/opencovers; echo age1\.\.\. > \/etc\/opencovers\/backup-recipients\.txt'"/;
+for (const [how, breaks] of Object.entries(withoutKey)) {
+  test(`asks for the owner's backup key when its file is ${how}, and updates with a good one`, () => {
+    const s = installed();
+    const next = s.release();
+    breaks(llaves(s));
+    const r = s.run([CLAVE, COPIA, "sí"]);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /no hay ninguna clave tuya que sirva para cerrar las copias de seguridad/);
+    assert.equal(s.read(llaves(s)), COPIA);
+    assert.equal(s.version(), next);
+    healthy(s, "nueva");
+  });
+
+  // [what is answered, what it must say]. Nobody answering is the end of the input: there is no screen.
+  for (const [who, answers, says] of [
+    ["the key typed is not one", ["hola", "hola", "hola"], /PARADO en el paso 6:[\s\S]*lo que has escrito no es lo que hace falta/],
+    ["the key typed has a wrong letter", [COPIA_MAL, "sí"], /PARADO en el paso 8:[\s\S]*no es correcta/],
+    ["nobody answers", [], /PARADO en el paso 6:[\s\S]*no hay ninguna clave tuya[^\n]*no has contestado/],
+  ]) {
+    test(`stops before touching anything when the file of the owner's backup key is ${how} and ${who}`, () => {
+      const s = installed();
+      s.release();
+      breaks(llaves(s));
+      const before = [s.version(), s.read(llaves(s)), s.read(join(s.est, "db/opencovers/filas"))];
+      const r = s.run([CLAVE, ...answers]);
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.stdout, says);
+      assert.match(r.stdout, howToPutIt);
+      assert.match(r.stdout, /Cómo queda: La aplicación (sigue|está) abierta/);
+      assert.doesNotMatch(r.stdout, /NADIE|@PONER/);
+      assert.deepEqual([s.version(), s.read(llaves(s)), s.read(join(s.est, "db/opencovers/filas"))], before);
+      assert.ok(!existsSync(s.at("var/backups/opencovers")), "a backup was made that the owner cannot open");
+      assert.doesNotMatch(s.read(join(s.est, "argv.log")), / build .*opencovers-nueva|opencovers-nueva .* build |RENAME/);
+      assert.ok(!existsSync(`${llaves(s)}.nueva`));
+      healthy(s, "1");
+    });
+  }
+
+  test(`deletes nothing without a backup for the owner when the file of their key is ${how}`, () => {
+    const { s, copies, whole } = cutAfterOpening();
+    rmSync(copies()[0]);
+    breaks(llaves(s));
+    const same = s.run([CLAVE]);
+    assert.equal(same.status, 0, same.out);
+    assert.match(same.stdout, /AVISO: Los datos de antes[^\n]*no hay ninguna clave tuya/);
+    assert.match(same.stdout, howToPutIt);
+    assert.equal(copies().length, 0);
+    s.release("72-sin-espera", "otra");
+    assert.equal(s.run([CLAVE]).status, 1);
+    assert.equal(s.read(join(s.est, "db/opencovers_antes/filas")).match(/espera-/g).length, 20);
+    assert.equal(s.running(), "nueva");
+    const r = s.run([CLAVE, COPIA, "sí"]);
+    assert.equal(r.status, 0, r.out);
+    assert.ok(whole().length >= 1);
+    healthy(s, "otra");
+  });
+}
+
+test("keeps aside a key file with a line that is not a key, since another line may be somebody's", () => {
+  const s = installed();
+  s.release();
+  const both = `age1${"p".repeat(58)}\nno es una clave`;
+  writeFileSync(llaves(s), `${both}\n`);
+  const r = s.run([CLAVE, COPIA, "sí"]);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.read(llaves(s)), COPIA);
+  assert.equal(s.read(`${llaves(s)}.no-vale`), both);
+});
+
+test("closes the backup for the owner and for the update when the key file has no last line break", () => {
+  const s = installed();
+  s.release();
+  writeFileSync(llaves(s), COPIA);
+  const r = update(s);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(s.read(join(s.est, "destinatarios")).split("\n").filter(Boolean), [COPIA, "age1efimera"]);
+});
+
+test("builds again from nothing when what it built does not start, before closing anything", () => {
+  const s = installed();
+  s.release();
+  const r = update(s, { fail: "cache-rota" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /Lo construyo otra vez desde cero/);
+  healthy(s, "nueva");
+});
+
+test("does not guess the version in place when the whole download is gone", () => {
+  const s = installed();
+  s.release();
+  rmSync(s.at("srv/opencovers/.git"), { recursive: true });
+  for (const time of ["first", "second"]) {
+    const r = update(s);
+    assert.equal(r.status, 1, `${time}: ${r.out}`);
+    assert.match(r.stdout, /falta la carpeta que dice qué versión/, time);
+    assert.match(r.stdout, /Cómo queda: La aplicación está abierta y se puede reservar/, time);
+    healthy(s, "1");
+  }
+});
+
 test("keeps the one backup when it is whole", () => {
   const { s, copies, whole } = cutAfterOpening();
   const r = s.run([CLAVE]);
@@ -933,6 +1052,16 @@ test("says that perhaps nobody can book when the web answers and the database ca
   const r = update(s, { fail: "sin-leer" });
   assert.match(r.stdout, /\nATENCIÓN: PUEDE QUE AHORA MISMO NADIE PUEDA RESERVAR\.\nPARADO/, r.out);
   assert.doesNotMatch(r.stdout, /AHORA MISMO NADIE PUEDE RESERVAR/);
+});
+
+test("says one thing only when it opened the application and then cannot ask the database", () => {
+  const s = installed();
+  s.release();
+  for (const what of ["api", "web"]) rmSync(join(s.est, `corre-${what}`));
+  const r = update(s, { fail: "sin-leer-abierta,disco" });
+  assert.match(r.stdout, /\nATENCIÓN: PUEDE QUE AHORA MISMO NADIE PUEDA RESERVAR\.\nPARADO/, r.out);
+  assert.match(r.stdout, /Cómo queda: No sé si se puede reservar: no se puede leer la base de datos\./);
+  assert.doesNotMatch(r.stdout, /No se puede reservar|Sigue cerrada/);
 });
 
 test("names the full disk when the server has no room for the script itself", () => {

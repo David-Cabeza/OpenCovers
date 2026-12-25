@@ -164,6 +164,19 @@ test("a run that fails calls the failure address, and still fails", async () => 
   assert.doesNotMatch(r.output, /secret-|127\.0\.0\.1/);
 });
 
+// Unlike an update (ADR-0059), this script adds no key of its own that could hide a missing one.
+for (const [how, body] of [["is empty", ""], ["holds only a comment", "# the backup key\n"], ["holds a key with a wrong letter", `age1${"x".repeat(58)}\n`]]) {
+  test(`writes no backup and calls the failure address when the recipients file ${how}`, { skip: noAge }, async () => {
+    const recipients = join(work, "no-key.txt");
+    writeFileSync(recipients, body);
+    const target = join(work, "no-key");
+    const r = await watched({ OC_DOCKER: fakeDump() }, target, recipients);
+    assert.equal(r.status, 1, r.output);
+    assert.deepEqual(r.calls, [{ method: "GET", url: "/secret-fail", bytes: 0 }]);
+    assert.deepEqual(existsSync(target) ? readdirSync(target) : [], []);
+  });
+}
+
 test("an address that cannot be reached does not fail the backup, and is not printed", { skip: noAge }, async () => {
   const t = join(work, "ping-down");
   const r = await watched({ OC_DOCKER: fakeDump() }, t, pub, { BACKUP_PING_OK_URL: "http://127.0.0.1:1/secret-ok" });

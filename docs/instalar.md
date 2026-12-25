@@ -25,6 +25,8 @@ curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCover
 
 **Si se para**, haz lo que dice «Qué hacer» y lanza la misma orden: sigue desde donde quedó. Vale para cualquier parada, también si se va la luz o cierras la ventana. Si nadie puede reservar, lo dice la primera línea.
 
+**Si te pide la clave pública de copias al actualizar**, es que en el servidor falta, está vacía o no es correcta. Pega la mitad `age1...` de tu gestor (paso 5). Sin ella no actualiza, porque nadie podría abrir la copia que hace antes. La aplicación sigue abierta.
+
 **Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Si la versión nueva falla, se queda la de antes con todos sus datos.
 
 Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar, la pantalla dice qué hacer después.
