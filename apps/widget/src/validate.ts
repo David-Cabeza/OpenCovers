@@ -3,6 +3,12 @@ import type { MessageId } from "./messages";
 // A first check in the browser, so a typo is caught before a challenge is spent. The engine normalizes and
 // decides (REQ-G2); this only refuses what it would certainly refuse.
 
+/** The engine's limits. It counts as `length` does, after trimming, so an emoji is two or more. */
+export const NOTE_MAX = 500;
+export const NAME_MAX = 100;
+
+export const noteTooLong = (note: string) => note.trim().length > NOTE_MAX;
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+?[\d\s().-]+$/;
 
@@ -28,6 +34,12 @@ export function withoutError<E extends object>(errors: E, field: keyof E): E {
   return rest as E;
 }
 
+function nameError(name: string): MessageId | undefined {
+  const { length } = name.trim();
+  if (length > NAME_MAX) return "validate.tooLong";
+  return length < 1 ? "validate.name" : undefined;
+}
+
 export interface DetailErrors {
   name?: MessageId;
   contact?: MessageId;
@@ -35,8 +47,8 @@ export interface DetailErrors {
 
 export function checkDetails(name: string, contact: string): DetailErrors {
   const errors: DetailErrors = {};
-  const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > 100) errors.name = "validate.name";
+  const wrongName = nameError(name);
+  if (wrongName) errors.name = wrongName;
   if (!contactLooksValid(contact)) errors.contact = "validate.contact";
   return errors;
 }
@@ -56,8 +68,8 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
  */
 export function checkWaitlist(name: string, email: string, from: string, to: string): WaitlistErrors {
   const errors: WaitlistErrors = {};
-  const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > 100) errors.name = "validate.name";
+  const wrongName = nameError(name);
+  if (wrongName) errors.name = wrongName;
   if (!emailLooksValid(email)) {
     errors.email = email.trim() !== "" && !email.includes("@") && contactLooksValid(email) ? "waitlist.phoneRefused" : "validate.email";
   }

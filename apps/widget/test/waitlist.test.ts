@@ -123,7 +123,7 @@ describe("waitlist form checks", () => {
 
   it("refuses an empty or long name, a half window, equal ends and a window that crosses midnight", () => {
     expect(checkWaitlist(" ", "a@b.co", "", "").name).toBe("validate.name");
-    expect(checkWaitlist("x".repeat(101), "a@b.co", "", "").name).toBe("validate.name");
+    expect(checkWaitlist("x".repeat(101), "a@b.co", "", "").name).toBe("validate.tooLong");
     expect(checkWaitlist("Ana", "a@b.co", "20:00", "").window).toBe("waitlist.window.pair");
     expect(checkWaitlist("Ana", "a@b.co", "", "20:00").window).toBe("waitlist.window.pair");
     expect(checkWaitlist("Ana", "a@b.co", "20:00", "20:00").window).toBe("waitlist.window.order");

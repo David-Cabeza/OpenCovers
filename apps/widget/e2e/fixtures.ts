@@ -27,6 +27,8 @@ export interface Venue {
   waiting(date: string): Promise<{ guestName: string; guestContact: string; windowStart: string; windowEnd: string }[]>;
   /** A booking made by staff, to fill a day. */
   seat(date: string, time: string, partySize: number): Promise<void>;
+  /** Staff issue a new link for the only booking of a day, which ends the ones its guest had. */
+  reissueLink(date: string): Promise<void>;
 }
 
 export interface VenueOptions {
@@ -85,6 +87,10 @@ async function createVenue(
       (await call("get", `/v1/public/${bookingKey}/days?from=${date}&days=1&partySize=${partySize}`)).days[0].status,
     agenda: async (date) => (await call("get", `${staff}/agenda?date=${date}`)).reservations,
     waiting: async (date) => (await call("get", `${staff}/waitlist?date=${date}`)).entries,
+    reissueLink: async (date) => {
+      const [{ id }] = (await call("get", `${staff}/agenda?date=${date}`)).reservations;
+      await call("post", `${staff}/reservations/${id}/self-service-link`);
+    },
     seat: async (date, time, partySize) => {
       await call("post", `${staff}/reservations`, {
         date,
