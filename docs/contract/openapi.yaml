@@ -3873,7 +3873,8 @@ paths:
         each link carries its own booking's stored locale, each falling
         back to the venue's `locale` and then `es`; the request's own
         language is never used (ADR-0024, C67). A body without one
-        email address fails with `invalid_request`. An unknown or disabled
+        email address, or with a NUL character in it (C61), fails with
+        `invalid_request`. An unknown or disabled
         key, and a venue whose `enabled` is false (C108), give
         `venue_not_found`. Limited by `public_booking` (per
         address) and `public_resend` (per booking key, 100 an hour). A resend
@@ -3932,8 +3933,8 @@ paths:
         challenge, solution, `honeypot` and `captchaToken` of the public
         create. No note, no phone and no marketing field. A contact that is
         a phone or does not normalize, a missing name, a name over 100
-        characters, and any field the body does not list fail with
-        `invalid_request`.
+        characters, a text that holds a NUL character (C61), and any field
+        the body does not list fail with `invalid_request`.
 
         Consent (ADR-0040). `emailConsent` is optional since `0.6.0`. Absent
         or `true`, the join goes ahead. Any other value, `false` and `null`
@@ -7749,7 +7750,8 @@ components:
         `invalid_request`, and so does a `zone` that is not one of the
         config's `zones` (C66). `basis`, `ownerPrincipal`, `bookedVia`,
         `source` and `service` are ignored. There is no allergy, diet or
-        health field.
+        health field. A text that holds a NUL character fails with
+        `invalid_request` (C61).
       properties:
         locale:
           type: string
@@ -7814,7 +7816,8 @@ components:
       minProperties: 2
       description: |
         `date`, `time`, `tables`, `zone`, `rating` and `reconfirmation` fail
-        with `invalid_request`.
+        with `invalid_request`, and so does a `commentary` that holds a NUL
+        character (C61).
       properties:
         version:
           type: integer

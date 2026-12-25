@@ -2,7 +2,7 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { reservations, sentEmails, venues } from "../db/schema";
 import { mailIdentity, mayEmail } from "../demo/limits";
 import { resolveEmailLocale } from "./email-messages";
-import { normalizeContact } from "./contact";
+import { MAX_CONTACT_LENGTH, normalizeContact } from "./contact";
 import { emailController, emailVenue } from "./email-venue";
 import { guestLogo } from "./logo";
 import { buildLinkEmail, sendEmail, type LinkLine } from "./mailer";
@@ -26,7 +26,7 @@ export const RESEND_KIND = "self_service_link_resend";
 export function parseResendEmail(body: unknown): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const { email } = body as Record<string, unknown>;
-  if (typeof email !== "string" || email.length > 254 || !email.includes("@")) return null;
+  if (typeof email !== "string" || email.length > MAX_CONTACT_LENGTH || !email.includes("@")) return null;
   const key = normalizeContact(email, null);
   return key?.kind === "email" ? key.value : null;
 }

@@ -75,6 +75,21 @@ export async function parseBody<F extends Fields>(req: { json(): Promise<unknown
   return parseFields(body, fields);
 }
 
+/**
+ * Reads the JSON body of a guest write (`/v1/public`), for the route's own parser. Null when it is missing or malformed,
+ * and when any text in it holds a NUL, which PostgreSQL cannot store (C61). Every guest write reads its body here.
+ */
+export async function guestBody(req: { text(): Promise<string> }): Promise<unknown> {
+  try {
+    return JSON.parse(await req.text(), (_key, value) => {
+      if (typeof value === "string" && value.includes("\0")) throw new Error("NUL in a guest text");
+      return value;
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** For a write that takes no field: an empty body and `{}` pass. */
 export async function checkNoFields(req: { text(): Promise<string>; json(): Promise<unknown> }): Promise<Checked<unknown>> {
   if ((await req.text()).trim() === "") return { ok: true, value: {} };
