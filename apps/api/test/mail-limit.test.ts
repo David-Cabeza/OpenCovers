@@ -1,5 +1,6 @@
 // The mail provider request has a time limit, and a retry cannot send a second mail (ADR-0056). The provider here is
-// Resend as https://resend.com/docs/dashboard/emails/idempotency-keys describes it.
+// Resend as https://resend.com/docs/dashboard/emails/idempotency-keys describes it, with the refusals that a test against
+// it got (resend-answers.ts).
 import { setTimeout as sleep } from "node:timers/promises";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { sentEmails, services, tables, venues } from "../src/db/schema";
 import { sendEmail } from "../src/lib/mailer";
 import { notifyReservation } from "../src/lib/notifications";
 import { createReservation } from "../src/lib/reservations";
+import { resendRefuses } from "./resend-answers";
 
 type Fault =
   /** The request does not reach the provider and nothing answers. */
@@ -21,7 +23,11 @@ type Fault =
   | "in flight"
   /** An error status whose body never comes. */
   | "body lost"
-  /** A refusal, and the key counts as used, which the documentation does not rule out. */
+  /** A refusal that Resend was seen to give. It does not use up the key. */
+  | "wrongTo"
+  | "wrongFrom"
+  | "wrongKey"
+  /** A refusal for another reason, and the key counts as used, which the documentation does not rule out. */
   | 422
   | 500;
 
@@ -48,10 +54,11 @@ function fakeProvider(...faults: (Fault | undefined)[]) {
       });
       return new Response(stream, { status: 500 });
     }
+    if (fault === "wrongTo" || fault === "wrongFrom" || fault === "wrongKey") return resendRefuses[fault]();
     const known = key === undefined ? undefined : used.get(key);
     if (known) {
       if (!known.taken) return refusal(409, "concurrent_idempotent_requests");
-      if (known.body !== body) return refusal(409, "invalid_idempotent_request");
+      if (known.body !== body) return resendRefuses.keyWithOtherBody();
     } else {
       const entry = { body, taken: false };
       if (key !== undefined) used.set(key, entry);
@@ -205,6 +212,33 @@ describe("one mail for one reservation, kind and version", () => {
     vi.setSystemTime(Date.now() + 60_000);
     await mail.confirm();
 
+    expect(provider.mails).toHaveLength(1);
+    expect(await mail.recorded()).toBe(1);
+  });
+});
+
+describe("a refusal that Resend gives", () => {
+  it.each([
+    ["wrongTo", 422, "Invalid `to` field", 2],
+    ["wrongFrom", 422, "Invalid `from` field", 2],
+    ["wrongKey", 401, "API key is invalid", 1],
+  ] as const)("%s: records nothing, and the same mail leaves once it is corrected", async (fault, status, message, requests) => {
+    const log = quiet();
+    // A 422 is asked again without the calendar file, in case that was the reason.
+    const provider = fakeProvider(...Array.from({ length: requests }, () => fault));
+    const mail = await booking();
+
+    await mail.confirm();
+
+    expect(provider.requests).toHaveLength(requests);
+    expect(provider.mails).toHaveLength(0);
+    expect(await mail.recorded()).toBe(0);
+    const logged = log.mock.calls.flat().map(String).join(" ");
+    expect(logged).toContain(`Resend ${status}`);
+    expect(logged).toContain(message);
+
+    await mail.confirm();
+    expect(provider.requests.at(-1)!.key).toBe(provider.requests[0]!.key);
     expect(provider.mails).toHaveLength(1);
     expect(await mail.recorded()).toBe(1);
   });
