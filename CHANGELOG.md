@@ -6,8 +6,26 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
-- Stricter checks on malformed requests. The API answers `400 invalid_request` to a `Host` header that names no valid host, and to an address over 1,024 characters with percent escapes that are not UTF-8. It ignores a cookie with escapes it never writes. A `GET` under `/api/auth` other than the session read has a limit per address, `RATE_LIMIT_AUTH_READ`, 300 per 15 minutes by default ([ADR-0007](docs/adr/0007-rate-limiting.md), amendment). The compose files keep at most 30 MB of log per container, and what Caddy, PostgreSQL and the API log of an error is shorter and leaves out more values, and a request that its client does not finish is not logged as an error of the API ([size of the logs](docs/deploy.md#size-of-the-logs)). **To update:** rebuild the images. No migration. This update creates every container again, the database's too, with its data kept, so requests wait some seconds more than usual and one in progress can fail. A stack whose logs went to another Docker log driver now uses `json-file`, unless you set `logging` for it.
-- The shipped Caddyfile no longer writes guest data to its log. A request that failed, such as a `502` while the API restarted, was logged with its whole address, so a guest search left a name, email or phone there. Now the query and the request headers are removed from what Caddy logs, in the production, demo and tunnel stacks; the path, status, error and client address stay. No change to the API, no migration. Rebuild the `web` image (`up -d --build`). `cloudflared` in the tunnel stack and proxies of your own still need care ([Guest searches and proxy logs](docs/deploy.md#guest-searches-and-proxy-logs)).
+## 0.3.2 - engine and apps
+
+Tag `v0.3.2`, YYYY-MM-DD. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the two fixes below. The MCP package is not part of this release.
+
+### What is new since 0.3.1
+
+- **Stricter checks on malformed requests.** The API answers `400 invalid_request` to a `Host` header that names no valid host, and to an address over 1,024 characters with percent escapes that are not UTF-8. It ignores a cookie with escapes it never writes. A `GET` under `/api/auth` other than the session read has a limit per address, `RATE_LIMIT_AUTH_READ`, 300 per 15 minutes by default ([ADR-0007](docs/adr/0007-rate-limiting.md), amendment).
+- **Shorter logs with less in them.**
+  - The compose files keep at most 30 MB of log per container ([size of the logs](docs/deploy.md#size-of-the-logs)).
+  - What the API, Caddy and PostgreSQL log of an error is shorter and leaves out more values. A request that its client does not finish is not logged as an error of the API.
+  - Caddy no longer writes guest data to its log. A request that failed, such as a `502` while the API restarted, was logged with its whole address, so a guest search left a name, email or phone there. Now the query and the request headers are removed, in the production, demo and tunnel stacks; the path, status, error and client address stay. `cloudflared` in the tunnel stack and proxies of your own still need care ([Guest searches and proxy logs](docs/deploy.md#guest-searches-and-proxy-logs)).
+- The contract version stays `0.13.0`.
+
+### Upgrading from 0.3.1
+
+No database migration and no new required setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
+
+- This update creates every container again, the database's too, with its data kept. Requests wait some seconds more than usual and one in progress can fail. Docker deletes the logs of the old containers: copy them first if you need them.
+- A stack whose logs went to another Docker log driver now uses `json-file`, unless you set `logging` for it in a compose file of your own.
+- To go back, run `scripts/update.sh` with `v0.3.1`. There is no migration to undo.
 
 ## 0.3.1 - engine and apps
 
