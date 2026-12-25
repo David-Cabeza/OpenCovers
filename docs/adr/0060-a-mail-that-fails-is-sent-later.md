@@ -1,6 +1,6 @@
 # ADR-0060: A mail that fails is sent later
 
-- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). Nothing is built yet
+- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). [Completed on 2026-12-25](#completed-in-the-first-delivery) with the contract, C146 to C154. No code is built yet
 - Date: 2026-12-25
 - Deciders: David Cabeza (owner)
 
@@ -248,6 +248,14 @@ It fills nothing in. Mails lost before it are not sent. Creating the foreign key
 
 **Before anything else, the test against Resend.** It needs the owner's permission to use a key. With Resend's own test address, note the exact answer to a wrong `to`, a wrong `from` and a wrong key, and whether each uses up its idempotency key. Section 4 holds whatever the last answer is. If Resend words a wrong `to` and a wrong `from` alike, both end as `failed` at once. The first delivery writes the results in this record.
 
+**Results of the test against Resend: pending.** The owner runs it and has not run it yet. This table is their place. The third delivery needs them to tell a refused mail from a wrong account.
+
+| What is sent | Exact answer (status, `name`, `message`) | Does it use up the idempotency key? |
+| --- | --- | --- |
+| A wrong `to` | _pending_ | _pending_ |
+| A wrong `from` | _pending_ | _pending_ |
+| A wrong API key | _pending_ | _pending_ |
+
 Then four pull requests. The owner reviews and merges each one. The second and the third touch migrations, erasure and guest mail.
 
 1. **The contract.** New cases as GAP for sections 3 to 7. Amend C4, C49, C61 and C112. `openapi.yaml` gains the two routes of section 6 and the capability `reportsUndeliveredEmail` ([ADR-0029](0029-contract-rules-for-writes.md), rule (d)) as planned entries.
@@ -268,6 +276,30 @@ The third is done when tests show each of these, with the stand-in provider of `
 - A new sandbox and a reset one leave no `pending` row, and the provider gets no request.
 - A refused address leaves `/health/mail` at `200`. With the worker stopped and a row waiting, it answers `503` after 30 minutes. So it does with a mail on hold that nobody takes.
 - The row, the log and `/health/mail` hold no name, address or link.
+
+## Completed in the first delivery
+
+Date: 2026-12-25. The last review of this record left three rules to complete before any code uses them, and the contract needed a fourth. The summary and the five decisions do not change. Where this section and sections 1 to 8 differ, this section holds.
+
+1. **"Hecho" names the mail it closes.** An entry of the list carries the `version` of its row, and `done` takes `{ reservationId, recipient, version }`. It deletes only a `failed` or `uncertain` row with that version. The row is reused, so without the version a tap on an old entry could delete a newer warning that nobody has seen (C153).
+2. **A refused address ends as `failed`.** The prepare step sets `in_doubt` before the request, so section 4 read to the letter would end it as `uncertain`. A `400` or `422` that gives up ends as `failed` when the row was not in doubt before this attempt and every request of the attempt got an answer. Else it ends as `uncertain` (C148).
+3. **A cancel always stops the confirmation that waits.** `cancelReservation` deletes a waiting `confirmation` and a waiting `notice` in its own transaction, whether or not it writes a new mail. With mail off nothing replaces the row, and a confirmation could still leave for a cancelled booking. If the deleted row was `in_doubt`, which includes a request on its way, its mail may have left. The same transaction then writes its `sent_emails` row, as section 3 does for a replaced mail. So the mail is remembered, counts for the guest's limit and is not sent again. A `200` that arrives later finds that row and adds none (C151).
+4. **What `done` answers.** `200` with the list as it is after the write. If no row has that version, it deletes nothing and answers the same. If the row is still `pending`, it fails with `invalid_transition` (`409`). There is no new error code (C153).
+
+**More cases contradict this record than the four it names.** C43 and C47 leave no place for the link of a late confirmation. C90 says that `notifyGuest: false` sends nothing, and section 7 lets a mail that already waited leave. C97 lists the capabilities. The four are amended too. C51 counts up to 4 working links. Its text stays, and C47 holds the exception. Every amendment binds only an instance that says `reportsUndeliveredEmail`, so an implementation that conforms today and does not say it still conforms.
+
+**Tests that the third delivery must have.** A case at a URL (ADR-0054) cannot check these rules. They are about how the work is done, need one part of the server stopped, or wait for a limit of the database's clock. The delivery is not done without a test of each name:
+
+| Test | What it shows |
+| --- | --- |
+| `mail alarm: rings with the sending part stopped` | With no worker, `/health/mail` answers `503` once a row is 30 minutes overdue, on hold or not. It reads the table and not the worker's memory. |
+| `mail row: saved with the booking or not at all` | The row is written in the transaction of the booking, after the idempotency key and before the events. A rollback leaves none. |
+| `mail row: holds no guest data` | No name, address, subject, text, link or key is in the row, and `last_error` never holds Resend's message. |
+| `mail pass: ten rows, two at a time, one pass at once` | A pass starts every 5 seconds unless one is running, and takes no more than that. |
+| `mail claim: one copy holds a row for two minutes` | Another copy skips a taken row, takes it after two minutes, and the first one then neither sends nor records an error. |
+| `mail time: each limit on both sides of its instant` | Each wait, the 30 minutes, the 20 hours and the end of the booking. The clock of the contract kit does not move PostgreSQL's, so the test writes older times in the database. The fourth delivery adds the 30 minutes of the list. |
+| `mail clock: the database judges every limit` | The same limits hold when the server's clock is wrong. |
+| `mail transaction: none is open during a request` | No transaction and no row lock is held while Resend has not answered. |
 
 ## Consequences
 

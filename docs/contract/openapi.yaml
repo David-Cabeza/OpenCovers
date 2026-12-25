@@ -137,6 +137,11 @@ info:
     `POST /venues/{venueId}/export`, the `VenueExport` document, the
     audit action `venue_exported` and the per-venue rule `venue_export`.
     An engine older than that answers the route with `404`.
+    The list of the mails that did not leave (ADR-0060, C146 to C154) is
+    specified and not built: `GET /venues/{venueId}/undelivered-emails`,
+    `POST /venues/{venueId}/undelivered-emails/done`, the schemas they use
+    and `capabilities.reportsUndeliveredEmail`. An engine without it answers
+    both routes with `404`.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -2165,6 +2170,83 @@ paths:
                     type: string
         default:
           $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/undelivered-emails:
+    get:
+      operationId: undeliveredEmail.list
+      summary: List the venue's mails that did not leave
+      description: |
+        Specified, not built (C152, ADR-0060). The mails of the venue's
+        bookings that were given up, and those that still wait 30 minutes or
+        more after they were asked for. It covers the guest's
+        `confirmation` and `cancellation` and the venue's `notice` and
+        `cancellation_notice`, for any date and any status, a cancelled
+        booking included. No other mail is ever in it. The answer is not
+        paged, and its order is not promised.
+
+        Any role reads it, with a key or a session. A caller outside the
+        venue fails with `venue_not_found`. It holds no guest name, contact,
+        address or link: read the reservation for those.
+
+        Read `capabilities.reportsUndeliveredEmail` first. Without it the
+        route answers `404`, and a mail that fails is lost.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: The mails that did not leave. Empty when there are none.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UndeliveredEmails" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C152]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
+
+  /venues/{venueId}/undelivered-emails/done:
+    post:
+      operationId: undeliveredEmail.done
+      summary: Mark an undelivered mail as done
+      description: |
+        Specified, not built (C153, ADR-0060). Takes a `failed` or
+        `uncertain` entry out of the list, for when someone has told the
+        guest another way. It sends no mail, does not touch the reservation
+        or its version, and writes no event.
+
+        The three fields of the body name one mail. If the venue no longer
+        has that mail, because someone marked it first or a newer mail took
+        its place, nothing is deleted and the answer is `200` with the list.
+        An unknown reservation, or one of another venue, answers the same. A
+        mail that still waits, `late` and `on_hold` included, fails with
+        `invalid_transition` (`409`) and changes nothing.
+
+        Needs a `write` or `admin` key or session. A `read` role fails with
+        `forbidden`. A repeat of the `Idempotency-Key` deletes nothing more
+        and answers with the list as it is now.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UndeliveredEmailDone" }
+      responses:
+        "200":
+          description: The mails that did not leave, as the list is after the write
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UndeliveredEmails" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C153]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/webhooks:
     get:
@@ -5912,6 +5994,91 @@ components:
           type: array
           items: { $ref: "#/components/schemas/WaitlistEntry" }
 
+    UndeliveredEmails:
+      type: object
+      description: Specified, not built (C152, ADR-0060).
+      required: [emails]
+      properties:
+        emails:
+          type: array
+          items: { $ref: "#/components/schemas/UndeliveredEmail" }
+      x-planned:
+        cases: [C152, C153]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: Not built. No engine returns it yet.
+
+    UndeliveredEmail:
+      type: object
+      description: |
+        Specified, not built (C152, ADR-0060). One mail of a booking that did
+        not leave. A booking has at most one for the guest and one for the
+        venue.
+      required: [reservationId, date, time, partySize, status, recipient, kind, version, state, since]
+      properties:
+        reservationId: { type: string }
+        date:
+          type: string
+          format: date
+          description: The reservation's date now, as `Reservation.date`.
+        time:
+          type: string
+          description: The reservation's time now, as `Reservation.time`.
+        partySize: { type: integer }
+        status: { $ref: "#/components/schemas/ReservationStatus" }
+        recipient:
+          type: string
+          enum: [guest, venue]
+        kind:
+          type: string
+          enum: [confirmation, cancellation, notice, cancellation_notice]
+          description: |
+            `confirmation` and `cancellation` go to the guest. `notice` and
+            `cancellation_notice` go to the venue's notice address.
+        version:
+          type: integer
+          minimum: 1
+          description: |
+            The reservation version of the write that asked for this mail. It
+            can be lower than the reservation's version now. Send it back to
+            mark this entry and not a newer one.
+        state:
+          type: string
+          enum: [late, on_hold, failed, uncertain]
+          description: |
+            `late`: asked for 30 minutes ago or more and still being tried.
+            `on_hold`: the same, and it waits for the venue's mail settings.
+            `failed`: given up, and it did not leave. `uncertain`: given up,
+            and it may have left.
+        since:
+          type: string
+          format: date-time
+          description: When the mail was asked for.
+      x-planned:
+        cases: [C152]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: Not built. No engine returns it yet.
+
+    UndeliveredEmailDone:
+      type: object
+      description: |
+        Specified, not built (C153, ADR-0060). The entry to mark as done,
+        with the values the list gave.
+      required: [reservationId, recipient, version]
+      additionalProperties: false
+      properties:
+        reservationId: { type: string }
+        recipient:
+          type: string
+          enum: [guest, venue]
+        version:
+          type: integer
+          minimum: 1
+          description: The entry's `version`, not the reservation's.
+      x-planned:
+        cases: [C153]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: Not built. No engine takes it yet, so do not send it.
+
     Invitation:
       type: object
       required: [id, role, email, status, createdAt, expiresAt, redeemedAt, revokedAt]
@@ -6160,6 +6327,21 @@ components:
                 the instance. It does not say that this instance seals: an
                 instance with `BLOCKING=off`, and the hosted demo, answer
                 `blockedUntil` null.
+            reportsUndeliveredEmail:
+              type: boolean
+              description: |
+                A booking's `confirmation`, `cancellation`, `notice` and
+                `cancellation_notice` are tried again when they fail, and the
+                ones that did not leave are in
+                `GET /venues/{venueId}/undelivered-emails` (C146 to C154).
+                The same for every venue of the instance. It does not say
+                that this venue sends mail: read `mailSender` for that. On an
+                engine without it a mail that fails is lost, and nothing says
+                so.
+              x-planned:
+                cases: [C146, C147, C148, C149, C150, C151, C152, C153, C154]
+                adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+                description: Not built. No engine reports it yet.
         notificationsEnabled:
           type: boolean
           description: |
