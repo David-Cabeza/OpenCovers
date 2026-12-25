@@ -28,13 +28,14 @@ function storeCursor(venueId: string, cursor: string | null) {
 }
 
 /**
- * Reads the agenda and the floor plan again. The unclosed bookings of earlier nights, also under `agenda`, and the
- * availability keep their own times: both reads are rate limited by account (C28), which several screens can share.
+ * Reads the agenda and the floor plan again. The unclosed bookings of earlier nights and the count of upcoming ones,
+ * also under `agenda`, and the availability keep their own times: those reads are rate limited by account (C28), which
+ * several screens can share.
  */
 async function reread(queryClient: QueryClient, venueId: string) {
   const filter = {
     predicate: ({ queryKey: [name, venue, third] }: { queryKey: readonly unknown[] }) =>
-      venue === venueId && (name === "floor" || (name === "agenda" && third !== "unclosed")),
+      venue === venueId && (name === "floor" || (name === "agenda" && third !== "unclosed" && third !== "upcoming")),
   };
   // A read already on its way may have left before the event, so it is waited for, never doubled.
   if (queryClient.isFetching(filter) > 0) {

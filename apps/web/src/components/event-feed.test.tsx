@@ -39,6 +39,7 @@ function server(venues = ["v1"]) {
     events: Object.fromEntries(venues.map((v) => [v, 0])),
     reservations: [booking("r1", "Ana")],
     occupied: false,
+    tables: [] as unknown[],
     role: "admin",
     /** Answers the feed in place of the engine. */
     feed: null as ((query: URLSearchParams) => MockResponse | null) | null,
@@ -64,7 +65,7 @@ function server(venues = ["v1"]) {
         [`GET /v1/venues/${v}/events`, feed(v)],
         [`GET /v1/venues/${v}/agenda`, () => state.agenda ?? { body: { reservations: state.reservations } }],
         [`GET /v1/venues/${v}/reservations/search`, { body: { reservations: [] } }],
-        [`GET /v1/venues/${v}/tables`, { body: { tables: [] } }],
+        [`GET /v1/venues/${v}/tables`, () => ({ body: { tables: state.tables } })],
         [`GET /v1/venues/${v}/services`, { body: { services: [] } }],
         [`GET /v1/venues/${v}/waitlist`, { body: { entries: [] } }],
         [`GET /v1/venues/${v}/floor-items`, { body: { items: [] } }],
@@ -242,6 +243,30 @@ describe("what it asks for", () => {
     await wait(5_000);
     expect(screen.getByText("Berta")).toBeInTheDocument();
     expect(reads("/v1/venues/v1/reservations/search")).toBe(unclosed);
+  });
+
+  it("does not count again for the dialog that removes a table, opened while the last read of the feed was on its way", async () => {
+    const { state, book, reads } = server();
+    state.tables = [{ id: "t1", name: "Table 1", seats: 2, zone: "", shape: "round", posX: 0, posY: 0, rotation: 0 }];
+    await open();
+    const answer = globalThis.fetch;
+    let arrive = () => {};
+    const late = new Promise<void>((go) => { arrive = go; });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith(EVENTS)) await late;
+      return answer(input, init);
+    });
+    book("Berta");
+    await wait(5_000);
+    await user().click(screen.getByRole("button", { name: "Settings" }));
+    await user().click(await screen.findByRole("tab", { name: "Dining room" }));
+    await user().click(await screen.findByRole("button", { name: "Remove Table 1" }));
+    expect(await screen.findByText("No active booking uses this table.")).toBeInTheDocument();
+    const [feed, counted] = [reads(EVENTS), reads("/v1/venues/v1/reservations/search")];
+    arrive();
+    await wait(1_000);
+    expect(reads(EVENTS)).toBe(feed + 1);
+    expect(reads("/v1/venues/v1/reservations/search")).toBe(counted);
   });
 
   it("follows several pages in a row and reads the agenda once", async () => {
