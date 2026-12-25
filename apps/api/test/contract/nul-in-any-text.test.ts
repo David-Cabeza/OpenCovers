@@ -54,7 +54,8 @@ describe("a NUL in any text of a request", () => {
       expect(JSON.stringify(reply.body)).not.toMatch(/nuria/i);
     }
     const guest = await request(`/v1/public/${ids.bookingKey}/reservations`, { body });
-    expect(guest).toEqual({ status: 400, body: { code: "invalid_request", message: "invalid_request", retryable: false } });
+    expect(guest.status).toBe(400);
+    expect(guest.body).toEqual({ code: "invalid_request", message: "invalid_request", retryable: false });
   });
 
   it.each(operations.map((o) => [`${o.method} ${o.path}`, o] as const))("%s refuses it", async (_name, operation) => {

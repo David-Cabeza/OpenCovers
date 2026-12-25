@@ -238,7 +238,7 @@ describe("rows without an origin", () => {
   it("stay null, and the events feed does not change shape", async () => {
     await db.transaction((tx) => appendEvents(tx, VENUE, [{ type: "created", reservationId: "legacy", version: 1 }]));
     expect(await trail("legacy")).toEqual([{ type: "created", channel: null, actor: null }]);
-    const feed = await send({ apikey: "origin-admin" }, "GET", "/events?cursor=");
+    const feed = await send({ apikey: "origin-admin" }, "GET", "/events");
     expect(feed.status).toBe(200);
     for (const e of (await feed.json()).events) {
       expect(Object.keys(e)).not.toContain("channel");

@@ -13,7 +13,6 @@ The owner decides these.
 
 ## Behavior gaps
 
-- The events feed reads its cursor with `parseInt`, so `{venueId}:5abc` is accepted instead of answering `invalid_request` (`apps/api/src/app.ts`).
 - The guest list cursor keeps milliseconds and `last_visit_at` can hold microseconds (a future visit is clamped to `now()`), so paging can skip a guest at a page boundary (`lib/guests.ts`). Found by reading, not reproduced.
 - A mail that fails to send, is still in flight 20 seconds after the API was told to stop, or is in flight when the process is killed, is lost: there is no outbox and nothing sends it later. Only a request with no answer, or with its key in flight, is tried again (`lib/mailer.ts`, ADR-0056). [ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md) decides the fix, and nothing of it is built.
 - Nothing limits how long a whole transaction lasts: PostgreSQL 16 has no setting for it. One that keeps sending short statements keeps its locks (ADR-0056).
@@ -45,3 +44,5 @@ The owner decides these.
 
 - A pull request does not have to be up to date with `main` to merge, so two green pull requests can leave `main` red. Check the `ci` run on `main` after a merge.
 - A merge that changes only API or web tests still redeploys the demo.
+- A merge redeploys the demo and does not publish the site. The owner accepts that the demo can be ahead of the privacy page, except when what the demo collects or stores changes: that pull request waits until the page that explains it is published ([ADR-0061](adr/0061-the-owner-publishes-the-site.md#the-demo)). No check enforces it.
+- The approval that publishes the site does not stop an agent that uses the owner's account on purpose ([what the approval stops](deploy.md#what-the-approval-stops)).

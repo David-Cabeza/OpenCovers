@@ -312,18 +312,16 @@ describe("a refused call, and its Next followed (C143)", () => {
     await refused(writer, "reservation.create", booking(venueId), apiError(400, "invalid_request", " (not retryable) (fields: partySize missing)"), instruction);
     inject({ kind: "change", change: (body) => ({ ...body, pax: 2 }) });
     await refused(writer, "reservation.create", booking(venueId), apiError(400, "invalid_request", " (not retryable) (fields: pax unknown)"), instruction);
+    await refused(writer, "reservation.events", { venueId, cursor: "bogus" }, apiError(400, "invalid_request", " (not retryable) (fields: cursor invalid)"), instruction);
     expect(await state(venueId)).toEqual(before);
 
     await ok(writer, "reservation.create", booking(venueId, { date: addDays(TODAY, 20) }));
     expect(await bookedAt(venueId)).toBe(before.bookings.length + 1);
   });
 
-  it("says what to check when no field is named: a bad cursor, then a key used by another write", async () => {
+  it("says what to check when no field is named: a key used by another write", async () => {
     const venueId = "err-main";
     const instruction = "Check every argument against the tool's description. If you chose the idempotencyKey and already used it for another write, send a new one.";
-    await refused(writer, "reservation.events", { venueId, cursor: "bogus" }, apiError(400, "invalid_request"), instruction);
-    await ok(writer, "reservation.events", { venueId });
-
     const made = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: addDays(TODAY, 21), idempotencyKey: "one-key" }));
     await refused(writer, "reservation.cancel", { venueId, id: made.id, idempotencyKey: "one-key" }, apiError(400, "invalid_request"), instruction);
     expect((await ok<Booking>(writer, "reservation.cancel", { venueId, id: made.id, idempotencyKey: "another-key" })).status).toBe("cancelled");

@@ -48,6 +48,17 @@ async function expectRejected(res: Response, code: string, status: number) {
   expect(await res.json()).toEqual({ code, message: expect.any(String), retryable: false });
 }
 
+/** The query is refused by its name, whatever the body, and the secret in it is not repeated (C155). */
+async function expectQueryRefused(res: Response, name: "key" | "hash") {
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({
+    code: "invalid_request",
+    message: `Unknown query parameter: ${name}`,
+    retryable: false,
+    details: { fields: [{ path: name, problem: "unknown" }] },
+  });
+}
+
 const agenda = (venueId: string, key: string) =>
   app.request(`/v1/venues/${venueId}/agenda?date=2026-11-12`, { headers: { apikey: key } });
 
@@ -101,8 +112,8 @@ describe("POST /venues/{venueId}/keys rejects a bad body and writes nothing", ()
 
   it("refuses a key in the query string, with or without a body", async () => {
     const before = await snapshot();
-    await expectRejected(await send("POST", `${keysPath()}?key=${NEW}`), "invalid_request", 400);
-    await expectRejected(await send("POST", `${keysPath()}?key=${NEW}`, json(valid)), "invalid_request", 400);
+    await expectQueryRefused(await send("POST", `${keysPath()}?key=${NEW}`), "key");
+    await expectQueryRefused(await send("POST", `${keysPath()}?key=${NEW}`, json(valid)), "key");
     expect(await snapshot()).toEqual(before);
     expect((await agenda(VENUE, NEW)).status).toBe(401);
   });
@@ -194,8 +205,8 @@ describe("DELETE /venues/{venueId}/keys", () => {
   it("refuses a hash in the query string, with or without a body", async () => {
     const hash = await sha256Hex(AGENT);
     const before = await snapshot();
-    await expectRejected(await send("DELETE", `${keysPath()}?hash=${hash}`), "invalid_request", 400);
-    await expectRejected(await send("DELETE", `${keysPath()}?hash=${hash}`, json({ hash })), "invalid_request", 400);
+    await expectQueryRefused(await send("DELETE", `${keysPath()}?hash=${hash}`), "hash");
+    await expectQueryRefused(await send("DELETE", `${keysPath()}?hash=${hash}`, json({ hash })), "hash");
     expect(await snapshot()).toEqual(before);
     expect((await agenda(VENUE, AGENT)).status).toBe(200);
   });
@@ -239,8 +250,8 @@ describe("POST /auth/keys", () => {
 
   it("refuses a key in the query string, with or without a body", async () => {
     const before = await snapshot();
-    await expectRejected(await call(undefined, `?key=${NEW}`), "invalid_request", 400);
-    await expectRejected(await call(json(valid), `?key=${NEW}`), "invalid_request", 400);
+    await expectQueryRefused(await call(undefined, `?key=${NEW}`), "key");
+    await expectQueryRefused(await call(json(valid), `?key=${NEW}`), "key");
     expect(await snapshot()).toEqual(before);
   });
 
@@ -286,8 +297,8 @@ describe("DELETE /auth/keys", () => {
 
   it("refuses a key in the query string, with or without a body", async () => {
     const before = await snapshot();
-    await expectRejected(await call(undefined, `?key=${AGENT}`), "invalid_request", 400);
-    await expectRejected(await call(json({ key: AGENT }), `?key=${AGENT}`), "invalid_request", 400);
+    await expectQueryRefused(await call(undefined, `?key=${AGENT}`), "key");
+    await expectQueryRefused(await call(json({ key: AGENT }), `?key=${AGENT}`), "key");
     expect(await snapshot()).toEqual(before);
     expect((await agenda(VENUE, AGENT)).status).toBe(200);
   });

@@ -315,7 +315,9 @@ describe("C66 availability", () => {
       expect(res.status, zone).toBe(400);
       bodies.add(await res.text());
     }
-    expect([...bodies]).toEqual([JSON.stringify(INVALID)]);
+    expect([...bodies].map((body) => JSON.parse(body))).toEqual([
+      { ...INVALID, message: "Invalid query parameter: zone", details: { fields: [{ path: "zone", problem: "invalid" }] } },
+    ]);
   });
 
   it("names the service only while showServiceNames is on", async () => {
@@ -456,7 +458,7 @@ describe("C66 public create", () => {
 });
 
 describe("C66 isolation and leaks", () => {
-  it("never shows the zones of one venue to another, and ignores a stray zone on /days", async () => {
+  it("never shows the zones of one venue to another, and refuses a zone on /days", async () => {
     const a = await withZones();
     const b = await makeVenue({ layout: [["q1", "Patio", 4], ["q2", "Jardin", 4]] });
     expect((await configOf(b)).zones).toEqual([]);
@@ -470,10 +472,14 @@ describe("C66 isolation and leaks", () => {
       body: JSON.stringify({ publicZones: ["Sala", "Bar"] }),
     });
     expect(key.status).toBe(400);
-    // /days takes no zone: the same answer with or without it.
-    const days = (q: string) => getPublic(`${a.key}/days?partySize=2&from=${DATE}&days=3${q}`).then((r) => r.text());
-    expect(await days("&zone=Sala")).toBe(await days(""));
-    expect(await days("&zone=Nada")).toBe(await days(""));
+    // /days takes no zone, one of the venue or not (C155).
+    const days = async (q: string) => {
+      const res = await getPublic(`${a.key}/days?partySize=2&from=${DATE}&days=3${q}`);
+      return { status: res.status, body: await res.text() };
+    };
+    expect((await days("")).status).toBe(200);
+    expect(await days("&zone=Sala")).toMatchObject({ status: 400, body: expect.stringContaining("Unknown query parameter: zone") });
+    expect(await days("&zone=Nada")).toEqual(await days("&zone=Sala"));
   });
 
   it("holds no table id, count, or zone name beyond the effective ones in any public answer", async () => {

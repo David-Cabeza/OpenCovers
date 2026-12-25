@@ -29,6 +29,8 @@
     "POST /api/demo/reset",
     "POST /v1/public/:bookingKey/self-service/resend",
     "ALL /v1/venues/:venueId/*",
+    "ALL /v1/venues/:venueId/public.jsonld",
+    "ALL /v1/venues/:venueId/reservations/:id/self-service-link",
     "POST /v1/account/transfer-creator",
     "POST /v1/venues",
     "POST /v1/venues/:venueId/invitations",

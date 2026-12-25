@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.16.0
+  version: 0.17.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -12,6 +12,18 @@ info:
     reservation in its current state (C2), and a modify that changed nothing
     stores its key too, so its retry answers as the first call did (C4).
     See docs/contract/errors.md for the error vocabulary.
+
+    Every operation under `/v1` takes the query parameters it lists here
+    and no other (C155). One it does not list, a value its schema does
+    not take, a required one left out, and one sent twice (a list apart)
+    fail with 400 and the code `invalid_request`, before anything is
+    read or written and whoever asks, with credentials or without.
+    `details.fields` names the parameter, and its values when they are a
+    closed list. A query over 4096 characters, `?` included, or that is
+    not UTF-8, is refused in the same way and names none. A contract
+    older than `0.17.0` answered as if the parameter had not been sent.
+    The widget's pages, outside `/v1`, take whatever a link carries,
+    such as `utm_source`, and ignore it.
 
     `enabled` in the venue configuration is whether the venue takes new
     bookings from outside (C108). While it is false a key books nothing, with
@@ -142,6 +154,11 @@ info:
     `POST /venues/{venueId}/export`, the `VenueExport` document, the
     audit action `venue_exported` and the per-venue rule `venue_export`.
     An engine older than that answers the route with `404`.
+    The list of the mails that did not leave (ADR-0060, C146 to C154) is
+    specified and not built: `GET /venues/{venueId}/undelivered-emails`,
+    `POST /venues/{venueId}/undelivered-emails/done`, the schemas they use
+    and `capabilities.reportsUndeliveredEmail`. An engine without it answers
+    both routes with `404`.
 
     From `0.10.0` a venue numbers its own events (ADR-0044, C128). An
     event's `id`, the number in the events cursor, the webhook body `id`
@@ -317,11 +334,6 @@ paths:
           in: query
           required: true
           schema: { type: integer, minimum: 1 }
-        - name: service
-          in: query
-          required: false
-          description: Filter to one service. When omitted, the response is grouped by service.
-          schema: { type: string }
         - name: reservationId
           in: query
           required: false
@@ -343,11 +355,12 @@ paths:
           in: query
           required: false
           description: |
-            Read only with `reservationId`, and ignored without it. It means
-            what it means on `/venues/{venueId}/availability/explain`: leaving
-            it out means the reservation's zone, an empty value means no zone,
-            as `zone: ""` does on a modify, and a name means only tables in
-            that zone count (C92).
+            Only with `reservationId`: without it the read fails with
+            `invalid_request` (C92). It means what it means on
+            `/venues/{venueId}/availability/explain`: leaving it out means
+            the reservation's zone, an empty value means no zone, as
+            `zone: ""` does on a modify, and a name means only tables in that
+            zone count.
           schema: { type: string }
       responses:
         "429": { $ref: "#/components/responses/RateLimited" }
@@ -488,11 +501,6 @@ paths:
           required: false
           description: A night, `YYYY-MM-DD` (C100). Not with `date`.
           schema: { type: string, format: date }
-        - name: service
-          in: query
-          required: false
-          description: Not applied today. The answer holds every service.
-          schema: { type: string }
       responses:
         "200":
           description: The day's reservations
@@ -1360,7 +1368,8 @@ paths:
         `bookingUrl` is set. It never holds `noticeAddress`, an email, a key
         or guest data. It carries `ETag` and `Cache-Control: public,
         max-age=300`, and `If-None-Match` gets `304`.
-        `Access-Control-Allow-Origin` is `*`. Not exposed through MCP.
+        `Access-Control-Allow-Origin` is `*` on every answer, a refusal
+        included. Not exposed through MCP.
         See docs/adr/0012-public-profile-jsonld.md.
       security: []
       parameters:
@@ -1380,6 +1389,11 @@ paths:
               schema: { $ref: "#/components/schemas/RestaurantJsonLd" }
         "304":
           description: Not modified
+        "400":
+          description: A query parameter in the address, which this route takes none of (C155).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: Unknown venue, or the profile is off. Cacheable for 60 seconds.
           content:
@@ -2146,7 +2160,7 @@ paths:
             one, fails with `invalid_request`. The position it holds counts
             only this venue's events (C128), and a cursor issued before
             `0.10.0` keeps working.
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -2170,6 +2184,83 @@ paths:
                     type: string
         default:
           $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/undelivered-emails:
+    get:
+      operationId: undeliveredEmail.list
+      summary: List the venue's mails that did not leave
+      description: |
+        Specified, not built (C152, ADR-0060). The mails of the venue's
+        bookings that were given up, and those that still wait 30 minutes or
+        more after they were asked for. It covers the guest's
+        `confirmation` and `cancellation` and the venue's `notice` and
+        `cancellation_notice`, for any date and any status, a cancelled
+        booking included. No other mail is ever in it. The answer is not
+        paged, and its order is not promised.
+
+        Any role reads it, with a key or a session. A caller outside the
+        venue fails with `venue_not_found`. It holds no guest name, contact,
+        address or link: read the reservation for those.
+
+        Read `capabilities.reportsUndeliveredEmail` first. Without it the
+        route answers `404`, and a mail that fails is lost.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+      responses:
+        "200":
+          description: The mails that did not leave. Empty when there are none.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UndeliveredEmails" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C152]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
+
+  /venues/{venueId}/undelivered-emails/done:
+    post:
+      operationId: undeliveredEmail.done
+      summary: Mark an undelivered mail as done
+      description: |
+        Specified, not built (C153, ADR-0060). Takes a `failed` or
+        `uncertain` entry out of the list, for when someone has told the
+        guest another way. It sends no mail, does not touch the reservation
+        or its version, and writes no event.
+
+        The three fields of the body name one mail. If the venue no longer
+        has that mail, because someone marked it first or a newer mail took
+        its place, nothing is deleted and the answer is `200` with the list.
+        An unknown reservation, or one of another venue, answers the same. A
+        mail that still waits, `late` and `on_hold` included, fails with
+        `invalid_transition` (`409`) and changes nothing.
+
+        Needs a `write` or `admin` key or session. A `read` role fails with
+        `forbidden`. A repeat of the `Idempotency-Key` deletes nothing more
+        and answers with the list as it is now.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UndeliveredEmailDone" }
+      responses:
+        "200":
+          description: The mails that did not leave, as the list is after the write
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UndeliveredEmails" }
+        default:
+          $ref: "#/components/responses/Error"
+      x-planned:
+        cases: [C153]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: |
+          Not built. No engine serves this route yet, so do not call it.
 
   /venues/{venueId}/webhooks:
     get:
@@ -2384,15 +2475,15 @@ paths:
         - name: contact
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: name
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: cursor
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -2868,7 +2959,7 @@ paths:
             one, fails with `invalid_request`. The position it holds counts
             only this venue's audit entries (C32, C128), and a cursor issued
             before `0.11.0` keeps working.
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -2992,7 +3083,7 @@ paths:
         - name: cursor
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -5918,6 +6009,91 @@ components:
           type: array
           items: { $ref: "#/components/schemas/WaitlistEntry" }
 
+    UndeliveredEmails:
+      type: object
+      description: Specified, not built (C152, ADR-0060).
+      required: [emails]
+      properties:
+        emails:
+          type: array
+          items: { $ref: "#/components/schemas/UndeliveredEmail" }
+      x-planned:
+        cases: [C152, C153]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: Not built. No engine returns it yet.
+
+    UndeliveredEmail:
+      type: object
+      description: |
+        Specified, not built (C152, ADR-0060). One mail of a booking that did
+        not leave. A booking has at most one for the guest and one for the
+        venue.
+      required: [reservationId, date, time, partySize, status, recipient, kind, version, state, since]
+      properties:
+        reservationId: { type: string }
+        date:
+          type: string
+          format: date
+          description: The reservation's date now, as `Reservation.date`.
+        time:
+          type: string
+          description: The reservation's time now, as `Reservation.time`.
+        partySize: { type: integer }
+        status: { $ref: "#/components/schemas/ReservationStatus" }
+        recipient:
+          type: string
+          enum: [guest, venue]
+        kind:
+          type: string
+          enum: [confirmation, cancellation, notice, cancellation_notice]
+          description: |
+            `confirmation` and `cancellation` go to the guest. `notice` and
+            `cancellation_notice` go to the venue's notice address.
+        version:
+          type: integer
+          minimum: 1
+          description: |
+            The reservation version of the write that asked for this mail. It
+            can be lower than the reservation's version now. Send it back to
+            mark this entry and not a newer one.
+        state:
+          type: string
+          enum: [late, on_hold, failed, uncertain]
+          description: |
+            `late`: asked for 30 minutes ago or more and still being tried.
+            `on_hold`: the same, and it waits for the venue's mail settings.
+            `failed`: given up, and it did not leave. `uncertain`: given up,
+            and it may have left.
+        since:
+          type: string
+          format: date-time
+          description: When the mail was asked for.
+      x-planned:
+        cases: [C152]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: Not built. No engine returns it yet.
+
+    UndeliveredEmailDone:
+      type: object
+      description: |
+        Specified, not built (C153, ADR-0060). The entry to mark as done,
+        with the values the list gave.
+      required: [reservationId, recipient, version]
+      additionalProperties: false
+      properties:
+        reservationId: { type: string }
+        recipient:
+          type: string
+          enum: [guest, venue]
+        version:
+          type: integer
+          minimum: 1
+          description: The entry's `version`, not the reservation's.
+      x-planned:
+        cases: [C153]
+        adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+        description: Not built. No engine takes it yet, so do not send it.
+
     Invitation:
       type: object
       required: [id, role, email, status, createdAt, expiresAt, redeemedAt, revokedAt]
@@ -6166,6 +6342,23 @@ components:
                 the instance. It does not say that this instance seals: an
                 instance with `BLOCKING=off`, and the hosted demo, answer
                 `blockedUntil` null.
+            reportsUndeliveredEmail:
+              type: boolean
+              description: |
+                A booking's `confirmation`, `cancellation`, `notice` and
+                `cancellation_notice` are tried again when they fail, unless
+                the provider refused the mail itself, and the ones that did
+                not leave are in `GET /venues/{venueId}/undelivered-emails`
+                (C146 to C154). The `confirmation` of a change, the guest's
+                own included, can then carry a link (C43, C49).
+                The same for every venue of the instance. It does not say
+                that this venue sends mail: read `mailSender` for that. On an
+                engine without it a mail that fails is lost, and nothing says
+                so.
+              x-planned:
+                cases: [C146, C147, C148, C149, C150, C151, C152, C153, C154]
+                adr: docs/adr/0060-a-mail-that-fails-is-sent-later.md
+                description: Not built. No engine reports it yet.
         notificationsEnabled:
           type: boolean
           description: |
@@ -8054,13 +8247,15 @@ components:
         details:
           type: object
           description: |
-            Present on an `invalid_request` of a staff reservation or
-            waitlist write that is about named fields (C94). It holds field
-            names and never a sent value.
+            Present on an `invalid_request` about named fields of a body
+            (C94) or named query parameters (C155). It holds their names and
+            never a sent value. It names 20 at most, and `message` says when
+            there are more.
           required: [fields]
           properties:
             fields:
               type: array
+              maxItems: 20
               items:
                 type: object
                 required: [path, problem]
@@ -8068,17 +8263,24 @@ components:
                   path:
                     type: string
                     description: |
-                      The field, with a dot for a nested one, such as
-                      `guest.contact`. An unknown name that is not a plain
-                      identifier reads `?`.
+                      The query parameter, or the field, with a dot for a
+                      nested one, such as `guest.contact`. An unknown name
+                      that is not a plain identifier reads `?`.
                   problem:
                     type: string
                     description: |
-                      `unknown` is a field the write does not take, `missing`
-                      a required field left out, `invalid` a wrong type or a
-                      value out of range, and `unchangeable` a field a write
-                      does not change. No route answers it today.
+                      `unknown` is a name the operation does not take,
+                      `missing` a required one left out, `invalid` a wrong
+                      type, a value out of range or a query parameter sent
+                      twice, and `unchangeable` a field a write does not
+                      change. No route answers it today.
                     enum: [unknown, missing, invalid, unchangeable]
+                  allowed:
+                    type: array
+                    description: |
+                      The values a query parameter takes, when they are a
+                      closed list, such as those of `status` (C155).
+                    items: { type: string }
 
     ErrorCode:
       type: string

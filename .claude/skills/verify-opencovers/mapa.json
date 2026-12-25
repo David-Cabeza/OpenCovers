@@ -1,0 +1,254 @@
+{
+  "funciones": {
+    "navigation": [
+      "apps/web/src/{App,main}.tsx",
+      "apps/web/src/index.css",
+      "apps/web/index.html",
+      "apps/web/public/**",
+      "apps/web/src/components/dashboard.tsx",
+      "apps/web/src/components/{layout,brand,ui}/**",
+      "apps/web/src/components/auth/{auth-screen,sign-in-form,server-unreachable}.tsx",
+      "apps/web/src/components/{not-found,empty-state,load-error,stale-notice,server-banner,confirm-dialog,pill,stat,day-nav,night-gate,day-change-unknown,booking-time}.tsx",
+      "apps/web/src/hooks/{use-venues,use-venue-clock,use-venue-config,use-day-label,use-stale-message,use-account-messages,use-hands-off,use-opens-before-day-change}.ts",
+      "apps/web/src/lib/{api,auth-client,query-client,date,day-param,view-param,settings-section,night,format,error-message,sign-out,account-toasts,load-page,refresh,server-status,venue-config,weekdays}.ts",
+      "apps/web/src/lib/theme.tsx",
+      "apps/web/src/stores/**",
+      "apps/web/src/i18n/{boundary.tsx,index.ts,define.ts,locales.ts}",
+      "apps/web/src/i18n/catalog/{index,common,dates,errors,elements,layout,auth,venue}.ts",
+      "apps/api/src/lib/{auth,memberships,staff-origin}.ts",
+      "apps/web/{vite.config.ts,package.json,tsconfig.json}",
+      "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
+    ],
+    "service-screen": [
+      "apps/web/src/components/service/**",
+      "apps/web/src/lib/service.ts",
+      "apps/web/src/i18n/catalog/service.ts"
+    ],
+    "new-reservation": [
+      "apps/web/src/components/reservation/{new-reservation-dialog,walk-in-dialog,consent-select}.tsx",
+      "apps/web/src/hooks/{use-keyed-write,use-availability}.ts",
+      "apps/web/src/i18n/catalog/{reservation,unsure}.ts",
+      "apps/web/src/components/limited-textarea.tsx"
+    ],
+    "agenda": [
+      "apps/web/src/components/agenda/{agenda-view,status-badge}.tsx",
+      "apps/web/src/components/reservation/{edit-reservation-dialog,cancel-reservation-dialog,move-reservation-dialog,assign-tables-dialog,reservation-trace-dialog,seats-missing,conflict-notice,consent-select}.tsx",
+      "apps/web/src/hooks/{use-agenda,use-reservation-conflict,use-reservation-trace,use-tables,use-availability}.ts",
+      "apps/web/src/lib/{reservation-cache,reservation-trace,seats}.ts",
+      "apps/web/src/i18n/catalog/{agenda,reservation}.ts",
+      "apps/api/src/lib/{reservations,reservation-trace}.ts",
+      "apps/web/src/components/limited-textarea.tsx",
+      "apps/api/src/db/{schema,stored-types}.ts"
+    ],
+    "late-notice": [
+      "apps/web/src/components/agenda/late-notice.tsx",
+      "apps/api/src/lib/late.ts"
+    ],
+    "unclosed-reservations": [
+      "apps/web/src/components/agenda/unclosed-reservations.tsx",
+      "apps/web/src/hooks/use-unclosed-reservations.ts"
+    ],
+    "dietary": [
+      "apps/web/src/components/dietary/**",
+      "apps/web/src/hooks/{use-can-record-dietary,use-dietary-shortcut}.ts",
+      "apps/web/src/lib/dietary.ts",
+      "apps/web/src/i18n/catalog/dietary.ts",
+      "apps/api/src/lib/dietary.ts",
+      "apps/api/src/db/stored-types.ts"
+    ],
+    "live-agenda": [
+      "apps/web/src/hooks/use-event-feed.ts",
+      "apps/web/src/lib/event-feed.ts",
+      "apps/api/src/lib/events.ts",
+      "apps/web/src/components/limited-textarea.tsx"
+    ],
+    "waitlist": [
+      "apps/web/src/components/waitlist/**",
+      "apps/web/src/hooks/use-waitlist.ts",
+      "apps/web/src/i18n/catalog/waitlist.ts",
+      "apps/api/src/lib/waitlist.ts"
+    ],
+    "floor-plan": [
+      "apps/web/src/components/floor/**",
+      "apps/web/src/hooks/{use-floor,use-floor-items}.ts",
+      "apps/web/src/lib/{floor-item-types,zone-param}.ts",
+      "apps/web/src/i18n/catalog/floor.ts"
+    ],
+    "availability": [
+      "apps/web/src/components/availability/**",
+      "apps/web/src/i18n/catalog/availability.ts"
+    ],
+    "pre-shift": [
+      "apps/web/src/components/preshift/**",
+      "apps/web/src/hooks/use-upcoming-reservations.ts",
+      "apps/web/src/lib/pre-shift.ts",
+      "apps/web/src/i18n/catalog/preshift.ts"
+    ],
+    "pacing": [
+      "apps/web/src/components/pacing/**",
+      "apps/web/src/hooks/use-pacing.ts",
+      "apps/web/src/lib/pacing.ts",
+      "apps/web/src/i18n/catalog/pacing.ts"
+    ],
+    "guests": [
+      "apps/web/src/components/guests/**",
+      "apps/web/src/hooks/use-guests.ts",
+      "apps/web/src/lib/guest-search.ts",
+      "apps/web/src/i18n/catalog/guests.ts",
+      "apps/api/src/lib/{guests,blocking}.ts"
+    ],
+    "removing-a-table": [
+      "apps/web/src/components/setup/removal-impact.tsx",
+      "apps/api/src/lib/catalog.ts"
+    ],
+    "venue-export": [
+      "apps/web/src/components/setup/export-card.tsx",
+      "apps/api/src/lib/export.ts"
+    ],
+    "room-setup": [
+      "apps/web/src/components/setup/{setup-view,floor-editor,zone-plan,table-form-dialog,service-form-dialog,form-parts}.tsx",
+      "apps/web/src/hooks/use-services.ts",
+      "apps/web/src/i18n/catalog/setup.ts",
+      "apps/api/src/lib/floor-items.ts"
+    ],
+    "venue-settings": [
+      "apps/web/src/components/setup/{setup-view,venue-settings,booking-policy-card,online-booking-card,public-profile-card,venue-logo,email-default,mail-account,retention,blocking,form-parts}.tsx",
+      "apps/web/src/hooks/{use-online-booking,use-public-profile}.ts",
+      "apps/web/src/lib/{booking-policy,online-booking,public-profile,timezones}.ts",
+      "apps/web/src/i18n/catalog/{onlinebooking,publicprofile,setup}.ts",
+      "apps/api/src/lib/{admin-writes,contrast,logo,logo-image,public-profile,retention,retention-status,zone-countries}.ts"
+    ],
+    "developers": [
+      "apps/web/src/components/setup/{api-keys-card,create-key-dialog,mcp-setup}.tsx",
+      "apps/web/src/hooks/use-venue-keys.ts"
+    ],
+    "team": [
+      "apps/web/src/components/team/**",
+      "apps/web/src/i18n/catalog/team.ts",
+      "apps/api/src/lib/{members,membership-audit,invitations}.ts"
+    ],
+    "accounts": [
+      "apps/web/src/components/auth/{sign-up-form,invite-screen}.tsx",
+      "apps/web/src/components/venue/**",
+      "apps/web/src/lib/invite-link.ts",
+      "apps/api/src/lib/{signup,invitations}.ts"
+    ],
+    "demo-sandbox": [
+      "apps/web/src/components/demo/**",
+      "apps/web/src/components/auth/demo-sign-in.tsx",
+      "apps/web/src/lib/{demo,demo-reset,demo-pow,demo-pow.worker}.ts",
+      "apps/web/src/i18n/catalog/demo.ts",
+      "apps/api/src/demo/**",
+      "compose.demo.yaml"
+    ],
+    "widget-booking": [
+      "apps/widget/src/{App,DayStrip,NoteField,PrivacyLayer}.tsx",
+      "apps/widget/src/{api,clipboard,dates,errors,height,messages,pow,pow.worker,slots,strip,submit,theme,validate,zones}.ts",
+      "apps/widget/src/{main,ui}.tsx",
+      "apps/widget/src/styles.css",
+      "apps/api/src/lib/{public-booking,public-challenge,online-booking,widget-page}.ts",
+      "apps/widget/{vite.config.ts,package.json,tsconfig.json}",
+      "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
+    ],
+    "guest-link": [
+      "apps/widget/src/{Manage,NoteField,main,ui}.tsx",
+      "apps/widget/src/{api,dates,errors,messages,submit,theme}.ts",
+      "apps/widget/src/styles.css",
+      "apps/api/src/lib/{self-service,ics}.ts",
+      "apps/widget/{vite.config.ts,package.json,tsconfig.json}"
+    ],
+    "widget-embed": [
+      "apps/widget/public/embed.js"
+    ],
+    "public-waitlist": [
+      "apps/widget/src/{WaitlistPage,WaitlistJoin}.tsx",
+      "apps/api/src/lib/public-waitlist.ts"
+    ],
+    "lost-link": [
+      "apps/widget/src/LostLink.tsx",
+      "apps/api/src/lib/link-resend.ts"
+    ],
+    "guest-emails": [
+      "apps/api/src/lib/{guest-email,email-layout,email-messages,email-venue,mailer,notifications,resend-key}.ts"
+    ],
+    "http-api": [
+      "apps/api/src/{app,index}.ts",
+      "apps/api/src/lib/{reservations,idempotency,body,query,contract-queries,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable}.ts",
+      "apps/api/{package.json,tsconfig.json}",
+      "apps/api/migrations/**",
+      "apps/api/src/db/{schema,stored-types}.ts",
+      "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
+    ],
+    "mcp": [
+      "apps/mcp/src/**",
+      "apps/mcp/{package.json,server.json,tsconfig.json,tsconfig.build.json}",
+      "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
+    ],
+    "mcp-remote": [
+      "apps/api/src/lib/mcp-remote.ts"
+    ],
+    "webhooks": [
+      "apps/api/src/lib/{webhooks,webhook-target}.ts"
+    ],
+    "blocklist": [
+      "apps/api/src/lib/blocklist.ts"
+    ],
+    "reconfirmation": [
+      "apps/api/src/lib/reconfirmation.ts"
+    ],
+    "rate-limits": [
+      "apps/api/src/lib/rate-limit.ts"
+    ],
+    "server-start": [
+      "apps/api/src/lib/{readiness,shutdown,startup-secrets}.ts",
+      "apps/api/src/db/{client,migrate,run-migrate}.ts",
+      "apps/api/Dockerfile"
+    ],
+    "operator-commands": [
+      "apps/api/src/lib/blocked-export.ts",
+      "apps/api/src/db/{blocked-export,logo-remove,seed-demo,venue-export}.ts",
+      "scripts/{backup,backup-setup,env-prod-init,lib-storagebox,restore,server-setup,update}.sh"
+    ],
+    "site": [
+      "apps/site/{index.html,vite.config.ts,status.json,features.json,demo.json}",
+      "apps/site/*/index.html",
+      "apps/site/{src,public}/**",
+      "apps/site/scripts/{shell,story-html,pages,prerender,inject-legal,legal}.mjs",
+      "apps/site/{package.json,tsconfig.json}",
+      "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
+    ],
+    "production-pages": [
+      "apps/web/{Caddyfile,Dockerfile}",
+      "compose.{prod,tunnel}.yaml",
+      "compose.tunnel.Caddyfile"
+    ]
+  },
+  "no_se_ve": [
+    "**/*.test.{ts,tsx,mjs}",
+    "apps/{api,mcp,widget}/test/**",
+    "apps/web/src/test/**",
+    "apps/widget/e2e/**",
+    "apps/{site,web}/src/{test-setup,test-site}.ts",
+    "apps/{site,web}/src/vite-env.d.ts",
+    "*.md",
+    "apps/mcp/README.md",
+    "apps/site/{FEATURES,PRODUCT}.md",
+    "apps/web/src/i18n/README.md",
+    "{LICENSE,LICENSE-APACHE,NOTICE,.dockerignore,.editorconfig,.gitattributes,.gitignore,.nvmrc,biome.json,knip.json,package.json,compose.yaml}",
+    ".env.{example,demo.example,prod.example,tunnel.example}",
+    ".claude/**",
+    ".cursor/**",
+    ".github/**",
+    ".vscode/**",
+    "db/**",
+    "docs/**",
+    "scripts/**",
+    "tools/**",
+    "apps/*/{LICENSE,NOTICE,components.json,.gitignore}",
+    "apps/api/{drizzle.config.ts,vitest.config.ts,vitest.*.config.ts}",
+    "apps/widget/playwright.config.ts",
+    "apps/{api,web}/scripts/**",
+    "apps/api/.env*",
+    "apps/site/scripts/{record/**,features.mjs,release.sh,status.mjs,texts.mjs}"
+  ]
+}

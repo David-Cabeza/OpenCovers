@@ -1,11 +1,15 @@
-// Guest booking on a phone: day, time, details, confirmation, then the booking as the staff see it.
+// Guest booking on a phone: the first screen in English, then in Spanish day, time, details, confirmation, then the booking as the staff see it.
 import { run, seedLog, WEB } from "../harness.mjs";
 
 const key = seedLog().match(/Booking widget: \S+\/w\/(\S+)/)[1];
 const guest = `Verify ${Date.now() % 100000}`;
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 
-await run("widget", async ({ page, step }) => {
+await run("widget", async ({ page, step, read }) => {
+  await step("open the widget in English", async () => {
+    await page.goto(`${WEB}/w/${key}?lang=en`);
+    await page.getByRole("heading", { name: "Choose a day, party size and time" }).waitFor();
+  });
   await step("open the widget", async () => {
     await page.goto(`${WEB}/w/${key}`);
     await page.getByRole("heading", { name: "Elige día, personas y hora" }).waitFor();
@@ -29,9 +33,11 @@ await run("widget", async ({ page, step }) => {
     await page.locator("button[type=submit]").tap();
     // On a phone the sidebar is closed, so wait for the screen itself.
     await page.getByRole("heading", { name: "Servicio" }).waitFor();
-    const venues = await (await page.request.get(`${WEB}/v1/venues`)).json();
+  });
+  await step("the server has the booking", async () => {
+    const venues = await read("/v1/venues");
     const venue = (venues.venues ?? venues)[0].id;
-    const found = await (await page.request.get(`${WEB}/v1/venues/${venue}/reservations/search?${new URLSearchParams({ dateStart: day(0), dateEnd: day(90) })}`)).text();
-    if (!found.includes(guest)) throw new Error(`search does not return ${guest}: ${found.slice(0, 200)}`);
+    const found = await read(`/v1/venues/${venue}/reservations/search?${new URLSearchParams({ dateStart: day(0), dateEnd: day(90) })}`);
+    if (!JSON.stringify(found).includes(guest)) throw new Error(`search does not return ${guest}`);
   });
 }, { viewport: { width: 390, height: 844 }, signIn: false });

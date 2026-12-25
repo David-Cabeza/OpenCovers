@@ -310,11 +310,13 @@ describe("C92 the grid takes the zone of the move", () => {
     expect([...(await grid(SUN, 2, r.id, "roof")).values()]).not.toContain(true);
   });
 
-  it("changes nothing without a reservationId", async () => {
-    await booked({ tables: ["t"] });
-    const plain = await grid(SAT, 2);
-    expect(plain.get("20:00")).toBe(true);
-    for (const zone of ["", "terrace", "roof"]) expect(await grid(SAT, 2, undefined, zone)).toEqual(plain);
+  it("is refused without a reservationId (C155)", async () => {
+    for (const zone of ["", "terrace", "roof"]) {
+      expect(await get(`/availability?date=${SAT}&partySize=2&zone=${zone}`)).toMatchObject({
+        status: 400,
+        body: { details: { fields: [{ path: "zone", problem: "invalid" }, { path: "reservationId", problem: "missing" }] } },
+      });
+    }
   });
 
   // The terrace's one table is taken at 13:00 and 20:00, and indoors all is taken at 13:00: each zone refuses its own times.
@@ -526,7 +528,7 @@ describe("C92 who and what can be asked about", () => {
     }
   });
 
-  it("is ignored by the public availability", async () => {
+  it("is refused by the public availability", async () => {
     const r = await booked({ tables: ["a", "b", "c", "t"], partySize: 8 });
     const enabled = await app.request(`/v1/venues/${VENUE}/online-booking`, {
       method: "PUT",
@@ -540,6 +542,6 @@ describe("C92 who and what can be asked about", () => {
     const plain = (await ask("")) as { times: string[] };
     expect(plain.times).not.toContain("20:00");
     expect(plain.times.length).toBeGreaterThan(0);
-    expect(await ask(`&reservationId=${r.id}`)).toEqual(plain);
+    expect(await ask(`&reservationId=${r.id}`)).toMatchObject({ code: "invalid_request", details: { fields: [{ path: "reservationId", problem: "unknown" }] } });
   });
 });

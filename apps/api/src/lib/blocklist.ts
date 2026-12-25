@@ -22,7 +22,6 @@ export { BLOCKLIST_REASONS, type BlocklistReason };
 
 export const BLOCKLIST_MAX_ENTRIES = 10_000;
 export const BLOCKLIST_DEFAULT_LIMIT = 50;
-export const BLOCKLIST_MAX_LIMIT = 200;
 
 export interface BlocklistKeyring {
   current: BlocklistKey;

@@ -506,7 +506,7 @@ $dc up -d --build --wait
 
 `down -v` removes only this project's volumes.
 
-**9. Take the demo down.** Set `url` in `apps/site/demo.json` back to `""` and merge, so the site stops linking to it. Then on the server `$dc down` stops it and keeps the data, and `$dc down -v` deletes the data too. To stop automatic deploys, remove `DEMO_SSH_HOST` from the `demo` environment.
+**9. Take the demo down.** Set `url` in `apps/site/demo.json` back to `""` and merge, then [publish the site](#public-site) so it stops linking to the demo. Then on the server `$dc down` stops it and keeps the data, and `$dc down -v` deletes the data too. To stop automatic deploys, remove `DEMO_SSH_HOST` from the `demo` environment.
 
 **Backups.** The stack does not back up the database. A demo can be rebuilt and sandboxes expire in 14 days. A `pg_dump` cron on the host is the next step if you want more.
 
@@ -530,7 +530,7 @@ Run through these steps before you publish your demo. The project's own status i
 6. Check that `https://<your-demo-host>/health` answers, and that a new visitor reaches a sandbox whose `/w/{bookingKey}` page opens on your widget host.
 7. Set the caps (`DEMO_MAX_SANDBOXES`, `DEMO_MAX_NEW_PER_DAY`) to fit the server and your email plan.
 8. Set the `DEMO_SSH_*` secrets on the `demo` environment, and run `deploy-demo` once by hand until it is green.
-9. Last, set `url` in `apps/site/demo.json` to your demo's address, so the site links to it from the Spanish hero, the English page and `llms.txt`. Leave it empty until the demo is live.
+9. Last, set `url` in `apps/site/demo.json` to your demo's address, so the site links to it from the Spanish hero, the English page and `llms.txt`, and [publish the site](#public-site). Leave it empty until the demo is live.
 
 ### Monitoring
 
@@ -624,7 +624,64 @@ Day to day, with `dc` as above:
 
 ## Public site
 
-The project's site is built by `.github/workflows/deploy-site.yml` and published to GitHub Pages at **opencovers.dev**. The `CNAME` file in `apps/site/public/` pins the custom domain. A fork has no need for this workflow. Build with `pnpm --filter @opencovers/site build` and serve `apps/site/dist` wherever you like.
+The project's site is built by `.github/workflows/deploy-site.yml` and served by GitHub Pages at **opencovers.dev**. A merge does not publish it. The owner publishes one commit of `main` at a time ([ADR-0061](adr/0061-the-owner-publishes-the-site.md)). The `CNAME` file in `apps/site/public/` pins the custom domain. A fork has no need for this workflow. Build with `pnpm --filter @opencovers/site build` and serve `apps/site/dist` wherever you like.
+
+### Publish the site
+
+Each push to `main` runs `deploy-site`, which builds the site and writes in the run's summary, in Spanish, everything that would change compared with what is published. It compares the two builds file by file:
+
+- Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
+- Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
+
+The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. The legal details appear as `{{LEGAL_NAME}}` and the like, so a new value in the repository secrets does not show.
+
+1. Start a run on the commit to publish. Actions, `deploy-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run deploy-site.yml -f commit=SHA`. Anyone with write access can do this step. It publishes nothing.
+2. Open the run. When `build` ends, read the list in its summary.
+3. **Review deployments**, tick `github-pages`, then **Approve and deploy**, or **Reject**. This is the act that publishes. A run nobody answers expires after 30 days.
+
+| Case | What happens |
+| --- | --- |
+| Several merges since the last publication | One run on the newest commit publishes them all, and its list covers them all. |
+| A commit that is no longer the newest | Give its SHA. The list and the site stop at that commit. |
+| A run waits and a new one starts | The new one cancels it and takes its place. A run that is already publishing is not touched. |
+| An old run still waits, because the cancellation failed | It blocks nothing. Open it, **Review deployments**, `github-pages`, **Reject**. |
+| A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
+| Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
+| The build fails | There is nothing to approve. The published site stays as it was. |
+| Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
+
+To see the list on your machine, without publishing:
+
+```sh
+dir=$(mktemp -d)
+bash apps/site/scripts/release.sh prepare "$(bash apps/site/scripts/release.sh published)" "$(git rev-parse HEAD)" "$dir"
+cat "$dir/summary.md"
+```
+
+### Turn publishing on
+
+Once, by the owner, in this order:
+
+1. **The setting, first.** In the repository settings, Environments, `github-pages`:
+   - Tick **Required reviewers** and add `David-Cabeza`.
+   - Leave **Prevent self-review** unticked. Agents start runs with the owner's account, so with it ticked nobody could approve them.
+   - Untick **Allow administrators to bypass configured protection rules**.
+   - Leave **Deployment branches and tags** as it is, `main` only.
+   - Press **Save protection rules**, reload the page and check that all of it is still there.
+2. **Then merge the pull request that brings this workflow.** A merge between the two steps leaves a run of the old workflow waiting. It publishes nothing.
+3. **Reject any run that waits from before.** In Actions, `deploy-site`, open each one that says "Waiting" and reject it. Those runs have no list.
+
+The setting goes first because of the runs that already exist. GitHub lets anyone with write access run one again for 30 days, with the workflow of its day, and the old workflow asks nobody. Without the setting, running one of those again publishes its commit without approval, even after the merge. With the setting it waits like the rest: reject it. The runs of the new workflow do not depend on the order, because they refuse to publish without an approval.
+
+### What the approval stops
+
+With the setting on, it stops a merge, a started run, an old run started again, a run on another branch and an old list from reaching the site. If the reviewer rule is removed later, the new workflow stops publishing too.
+
+It does not stop an agent that sets out to publish. Agents use the owner's account, so GitHub cannot tell them apart. With that account's token an agent can approve a waiting run through the API, change the environment's rules, or push a workflow of its own that publishes under another environment name, which the [deploy action](https://github.com/actions/deploy-pages#security-considerations) allows (we have not tried it). For those three the only barrier is the rule in [Rules for AI agents](collaboration-security.md#hard-rules). A real barrier needs agents to work from their own GitHub account, without the administrator role and with no access to the owner's session or tokens. That closes the first two. The third would still depend on the review of changes to `.github/`.
+
+Three public texts do not pass through here: the demo (sign-in page, notices, booking widget and emails), which still deploys on each merge (the owner accepted it, [with a condition](adr/0061-the-owner-publishes-the-site.md#the-demo)), this repository's own files, some of which the site links to on `main`, such as the documents in `docs/legal`, and the package pages on npm and the MCP registry.
+
+### Domain
 
 DNS for the project's apex domain, for reference:
 

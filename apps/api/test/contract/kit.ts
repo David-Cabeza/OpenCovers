@@ -52,6 +52,8 @@ if (process.env.OPENCOVERS_TEST_URL) serverUrl();
 export interface Reply<T = any> {
   status: number;
   body: T;
+  /** Not every header: `Date` would make two equal replies differ. */
+  headers: { allowOrigin: string | null; cacheControl: string | null };
 }
 
 export interface RequestOptions {
@@ -85,7 +87,8 @@ export async function request<T = any>(path: string, options: RequestOptions = {
   } catch {
     // Not JSON: the case that reads it will say what came.
   }
-  return { status: res.status, body: body as T };
+  const headers = { allowOrigin: res.headers.get("access-control-allow-origin"), cacheControl: res.headers.get("cache-control") };
+  return { status: res.status, body: body as T, headers };
 }
 
 async function expectOk(path: string, options: RequestOptions): Promise<any> {

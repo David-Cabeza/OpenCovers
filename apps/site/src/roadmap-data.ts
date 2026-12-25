@@ -378,7 +378,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
 
 export const today: Today[] = status.areas.map((a) => a.es);
 
-export const todayLegend = "138 de los 142 casos de conformidad pasan y 4 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto, el reparto de responsabilidades y el plazo de conservación.";
+export const todayLegend = "139 de los 143 casos de conformidad pasan y 4 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto, el reparto de responsabilidades y el plazo de conservación.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",

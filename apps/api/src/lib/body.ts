@@ -6,11 +6,13 @@ export const INVALID: unique symbol = Symbol("invalid");
 
 /**
  * Parses one field. `undefined` is a field left out. Returns the value to use, or INVALID. `fields` is set on a nested
- * object and `inside` on a check that names what it refuses below the field, so a failure there can be named.
+ * object and `inside` on a check that names what it refuses below the field, so a failure there can be named. `allowed` is
+ * set on a closed list whose values the refusal says.
  */
 export type Check<T> = ((value: unknown) => T | typeof INVALID) & {
   fields?: Fields;
   inside?: (value: unknown) => FieldProblem[];
+  allowed?: readonly string[];
 };
 
 export type Fields = { [name: string]: Check<unknown> };
@@ -23,14 +25,20 @@ export type Problem = "unknown" | "missing" | "invalid" | "unchangeable";
 export interface FieldProblem {
   path: string;
   problem: Problem;
+  /** The values that are taken, when they are a closed list. */
+  allowed?: readonly string[];
 }
 
-/** `fields` is empty when the body is not a JSON object, so there is no field to name. */
+/**
+ * `fields` is empty when the body is not a JSON object, so there is no field to name. It holds one more than `MAX_REPORTED`
+ * when there are more, so the refusal can say so.
+ */
 export type Checked<T> = { ok: true; value: T } | { ok: false; fields: FieldProblem[] };
 
 // An unknown name that is not a plain identifier reads "?", so text sent as a key (a contact, a note) never comes back.
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
-const MAX_REPORTED = 20;
+/** How many problems a refusal names. */
+export const MAX_REPORTED = 20;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -57,9 +65,9 @@ export function checkFields<F extends Fields>(body: unknown, fields: F): Checked
     const inner = check.fields && isObject(raw) ? checkFields(raw, check.fields) : undefined;
     const below = inner && !inner.ok ? inner.fields : (check.inside?.(raw) ?? []);
     if (below.length > 0) problems.push(...below.map((f) => ({ ...f, path: `${key}.${f.path}` })));
-    else problems.push({ path: key, problem: present ? "invalid" : "missing" });
+    else problems.push({ path: key, problem: present ? "invalid" : "missing", ...(check.allowed && { allowed: check.allowed }) });
   }
-  if (problems.length > 0) return { ok: false, fields: problems.slice(0, MAX_REPORTED) };
+  if (problems.length > 0) return { ok: false, fields: problems.slice(0, MAX_REPORTED + 1) };
   return { ok: true, value: out as Parsed<F> };
 }
 

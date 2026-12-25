@@ -72,6 +72,23 @@ describe("contract route coverage", () => {
     expect(missing, "document these in docs/contract/openapi.yaml (contract first)").toEqual([]);
   });
 
+  // The check of the query takes an ALL route for middleware, so one that answers would skip it (C155).
+  it("has no /v1 route for every method, only this middleware", () => {
+    const all = app.routes.filter(({ method, path: at }) => method === "ALL" && /^\/(v1|\*)/.test(at)).map((r) => r.path);
+    expect(all, "a route is registered with its methods, not with app.all; list a new middleware here").toEqual([
+      "/v1/public/*", // headers
+      "/v1/venues/:venueId/public.jsonld", // headers
+      "/v1/venues/:venueId/reservations/:id/self-service-link", // headers
+      "/*", // rate limits
+      "/v1/public/*", // body size
+      "/*", // body size
+      "/v1/*", // origin
+      "/v1/*", // query
+      "/v1/*", // NUL
+      "/v1/venues/:venueId/*", // credentials
+    ]);
+  });
+
   it("lists nothing in the exclusion list that is now documented or no longer served", () => {
     const stale = [...excluded]
       .filter((r) => documented.has(r) || !served.has(r))

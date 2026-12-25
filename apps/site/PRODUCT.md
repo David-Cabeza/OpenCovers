@@ -22,11 +22,11 @@ The site's job in the coming months (confirmed 2026-12-09): get visitors to open
 
 ## Positioning
 
-A reservation engine whose claims anyone can check: open code, a public contract (138 of the 142 conformance cases pass and 4 are partial, with the reasons), a database constraint rather than application code deciding no-overlap, and an agent interface (MCP) as a first-class door. A closed competitor cannot truthfully copy "read it, host it, leave it, and verify it".
+A reservation engine whose claims anyone can check: open code, a public contract (139 of the 143 conformance cases pass and 4 are partial, with the reasons), a database constraint rather than application code deciding no-overlap, and an agent interface (MCP) as a first-class door. A closed competitor cannot truthfully copy "read it, host it, leave it, and verify it".
 
 ## Operating Context
 
-Static site (Vite, React, Tailwind), prerendered, deployed to GitHub Pages on every push to `main`. Spanish copy, except `/en/` and `llms.txt`. Status data lives in `apps/site/status.json` and feeds the roadmap, `/en/` and `llms.txt`; `pnpm check:status` and `pnpm check:docs` keep them true. Legal pages take their identifiers from build secrets and never from the repository.
+Static site (Vite, React, Tailwind), prerendered, served by GitHub Pages. A push to `main` only builds it; the owner publishes one commit at a time ([how](../../docs/deploy.md#public-site)). Spanish copy, except `/en/` and `llms.txt`. Status data lives in `apps/site/status.json` and feeds the roadmap, `/en/` and `llms.txt`; `pnpm check:status` and `pnpm check:docs` keep them true. Legal pages take their identifiers from build secrets and never from the repository.
 
 ## Capabilities and Constraints
 
