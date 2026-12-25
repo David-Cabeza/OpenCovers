@@ -75,7 +75,7 @@ Trust comes from the environment, not from this file: a rule that a check can en
 
 ## External services
 - GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against the runner's PostgreSQL 16, `scripts/ci-postgres.sh`) and the site deploy.
-- GitHub Pages serves `apps/site` at opencovers.dev (`.github/workflows/deploy-site.yml`, runs on every push to `main`). `apps/site/public/CNAME` must stay `opencovers.dev`. The privacy page and the terms carry `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens that the deploy fills from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`); never write the real values in the repository.
+- GitHub Pages serves `apps/site` at opencovers.dev (`.github/workflows/deploy-site.yml`). A push to `main` builds the site and lists the texts that would change; publishing is a separate run on one commit that waits for the owner's approval (ADR-0061, `docs/deploy.md#public-site`). Agents never approve it. `apps/site/public/CNAME` must stay `opencovers.dev`. The privacy page and the terms carry `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens that the deploy fills from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`); never write the real values in the repository.
 - Resend sends confirmation emails (optional; off until `RESEND_API_KEY` is set).
 
 ## Do not touch / be careful

@@ -26,7 +26,7 @@ A reservation engine whose claims anyone can check: open code, a public contract
 
 ## Operating Context
 
-Static site (Vite, React, Tailwind), prerendered, deployed to GitHub Pages on every push to `main`. Spanish copy, except `/en/` and `llms.txt`. Status data lives in `apps/site/status.json` and feeds the roadmap, `/en/` and `llms.txt`; `pnpm check:status` and `pnpm check:docs` keep them true. Legal pages take their identifiers from build secrets and never from the repository.
+Static site (Vite, React, Tailwind), prerendered, served by GitHub Pages. A push to `main` only builds it; the owner publishes one commit at a time ([how](../../docs/deploy.md#public-site)). Spanish copy, except `/en/` and `llms.txt`. Status data lives in `apps/site/status.json` and feeds the roadmap, `/en/` and `llms.txt`; `pnpm check:status` and `pnpm check:docs` keep them true. Legal pages take their identifiers from build secrets and never from the repository.
 
 ## Capabilities and Constraints
 
