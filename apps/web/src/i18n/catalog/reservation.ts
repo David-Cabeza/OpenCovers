@@ -4,6 +4,7 @@ export default defineMessages({
   en: {
     "reservation.selectTable": "Select at least one table.",
     "reservation.partyTooLarge": "The party is larger than the selected tables.",
+    "reservation.seatsMissing": { one: "{count} seat short", other: "{count} seats short" },
     "reservation.tables": "Tables",
     "reservation.tableBusy": "Busy",
     "reservation.tablesAuto": "Automatic",
@@ -132,6 +133,7 @@ export default defineMessages({
   es: {
     "reservation.selectTable": "Selecciona al menos una mesa.",
     "reservation.partyTooLarge": "El grupo es mayor que las mesas seleccionadas.",
+    "reservation.seatsMissing": { one: "Falta {count} plaza", other: "Faltan {count} plazas" },
     "reservation.tables": "Mesas",
     "reservation.tableBusy": "Ocupada",
     "reservation.tablesAuto": "Automática",

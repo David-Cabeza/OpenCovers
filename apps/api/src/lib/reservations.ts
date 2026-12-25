@@ -1,4 +1,4 @@
-import { and, count, eq, gt, gte, inArray, lt, lte, max, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, lt, lte, max, ne, sql } from "drizzle-orm";
 import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
@@ -368,6 +368,9 @@ const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
  */
 const holdsDuring = (from: Date, to: Date) =>
   sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') && tstzrange(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz, '[)')`;
+
+/** The table an allocation names, when the venue still has it. A table id is unique inside its venue only. */
+const heldTable = and(eq(tables.venueId, tableAllocations.venueId), eq(tables.id, tableAllocations.tableId));
 
 class ReservationError extends Error {
   constructor(
@@ -976,7 +979,7 @@ async function hasOverbookRoom(
   return used + covers <= ceiling;
 }
 
-/** The active bookings that hold no table and overlap the window. */
+/** The active bookings that hold no table of the venue and overlap the window. One it deleted is not one (C145). */
 function unseatedBookings(exec: Db | DbTx, venueId: string, startsAt: Date, endsAt: Date, exceptId?: string) {
   return exec
     .select({ partySize: reservations.partySize, startsAt: reservations.startsAt, endsAt: reservations.endsAt })
@@ -987,12 +990,12 @@ function unseatedBookings(exec: Db | DbTx, venueId: string, startsAt: Date, ends
         inArray(reservations.status, ACTIVE_STATUSES),
         lt(reservations.startsAt, endsAt),
         gt(reservations.endsAt, startsAt),
-        notExists(
-          exec
-            .select({ one: tableAllocations.reservationId })
-            .from(tableAllocations)
-            .where(eq(tableAllocations.reservationId, reservations.id)),
-        ),
+        // Counted, not asked with `not exists`: PostgreSQL turns that into a join that reads every allocation there is.
+        sql`(${exec
+          .select({ held: count() })
+          .from(tableAllocations)
+          .innerJoin(tables, heldTable)
+          .where(eq(tableAllocations.reservationId, reservations.id))}) = 0`,
         exceptId ? ne(reservations.id, exceptId) : undefined,
       ),
     );
@@ -1056,23 +1059,34 @@ function toReservation(
   };
 }
 
+/**
+ * The ids of the tables each reservation holds, sorted (C145). A table the venue has deleted is left out while the
+ * reservation is `booked` or `seated`, though its allocation stays. A finished visit keeps it.
+ */
+async function tablesHeld(exec: Db | DbTx, venueId: string, rows: Pick<ReservationRow, "id" | "status">[]) {
+  const held = new Map<string, string[]>(rows.map((r) => [r.id, []]));
+  if (rows.length === 0) return held;
+  const allocations = await exec
+    .select({ reservationId: tableAllocations.reservationId, tableId: tableAllocations.tableId, existing: tables.id })
+    .from(tableAllocations)
+    // By the venue's id, not the allocation's, so the read stays on the allocations' primary key.
+    .leftJoin(tables, and(eq(tables.venueId, venueId), eq(tables.id, tableAllocations.tableId)))
+    .where(anyOf(tableAllocations.reservationId, rows.map((r) => r.id)));
+  const active = new Set(rows.filter((r) => ACTIVE_STATUSES.includes(r.status)).map((r) => r.id));
+  for (const a of allocations) {
+    if (a.existing !== null || !active.has(a.reservationId)) held.get(a.reservationId)!.push(a.tableId);
+  }
+  for (const ids of held.values()) ids.sort();
+  return held;
+}
+
 async function withTables(
   db: Db,
   rows: (typeof reservations.$inferSelect)[],
   venue: VenueRow,
 ): Promise<Reservation[]> {
-  if (rows.length === 0) return [];
-  const allocations = await db
-    .select({ reservationId: tableAllocations.reservationId, tableId: tableAllocations.tableId })
-    .from(tableAllocations)
-    .where(anyOf(tableAllocations.reservationId, rows.map((r) => r.id)));
-  const byReservation = new Map<string, string[]>();
-  for (const a of allocations) {
-    const held = byReservation.get(a.reservationId) ?? [];
-    held.push(a.tableId);
-    byReservation.set(a.reservationId, held);
-  }
-  return rows.map((r) => toReservation(r, venue, (byReservation.get(r.id) ?? []).sort()));
+  const held = await tablesHeld(db, venue.id, rows);
+  return rows.map((r) => toReservation(r, venue, held.get(r.id)!));
 }
 
 // An erased booking answers a public replay like a malformed body: nothing of it comes back (C53).
@@ -1353,8 +1367,7 @@ async function guestTables(tx: DbTx, venueId: string, current: ReservationRow, p
   const held = await tx
     .select({ seats: tables.seats })
     .from(tableAllocations)
-    // A table id is unique inside its venue only.
-    .innerJoin(tables, and(eq(tables.venueId, tableAllocations.venueId), eq(tables.id, tableAllocations.tableId)))
+    .innerJoin(tables, heldTable)
     .where(eq(tableAllocations.reservationId, current.id));
   if (held.length > 0 && held.reduce((sum, t) => sum + t.seats, 0) >= partySize) return undefined;
   await lockPlanner(tx, venueId);
@@ -1503,14 +1516,7 @@ export async function modifyReservation(
         input.partySize !== undefined && input.partySize !== current.partySize;
       const tableIds =
         guest && partyChanged ? await guestTables(tx, venueId, current, input.partySize!, guest.rules) : input.tableIds;
-      const currentIds = (
-        await tx
-          .select({ tableId: tableAllocations.tableId })
-          .from(tableAllocations)
-          .where(eq(tableAllocations.reservationId, id))
-      )
-        .map((t) => t.tableId)
-        .sort();
+      const currentIds = (await tablesHeld(tx, venueId, [current])).get(id)!;
       const differs = (ids: string[]) => {
         const sorted = [...ids].sort();
         return currentIds.length !== sorted.length || currentIds.some((v, i) => v !== sorted[i]);
@@ -1723,13 +1729,7 @@ export async function acknowledgeLate(
         .returning();
       await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "modify", version: nextVersion });
       const venue = (await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
-      const tableIds = (
-        await tx
-          .select({ tableId: tableAllocations.tableId })
-          .from(tableAllocations)
-          .where(eq(tableAllocations.reservationId, id))
-      ).map((t) => t.tableId);
-      const place = placementOf(updated, venue, tableIds);
+      const place = placementOf(updated, venue, (await tablesHeld(tx, venueId, [updated])).get(id)!);
       await appendEvents(tx, venueId, [
         { type: "modified", reservationId: id, version: nextVersion, placement: { from: place, to: place }, origin },
       ]);
@@ -1831,6 +1831,7 @@ export async function setStatus(
         const held = await tx
           .select({ tableId: tableAllocations.tableId })
           .from(tableAllocations)
+          .innerJoin(tables, heldTable)
           .where(and(eq(tableAllocations.reservationId, id), eq(tableAllocations.active, true)))
           .limit(1);
         if (held.length === 0) throw new ReservationError("table_required");
@@ -2275,11 +2276,8 @@ async function movingReservation(db: Db, venue: VenueRow, id: string): Promise<M
     .limit(1);
   if (!current) return "reservation_not_found";
   if (current.status !== "booked") return "invalid_transition";
-  const held = await db
-    .select({ tableId: tableAllocations.tableId })
-    .from(tableAllocations)
-    .where(eq(tableAllocations.reservationId, id));
-  return { current, time: formatTime(current.startsAt, venue.timezone), tableIds: held.map((t) => t.tableId) };
+  const held = await tablesHeld(db, venue.id, [current]);
+  return { current, time: formatTime(current.startsAt, venue.timezone), tableIds: held.get(id)! };
 }
 
 /** The zone a read asks about: left out it is the reservation's own, and an empty one is none, as on a modify. */

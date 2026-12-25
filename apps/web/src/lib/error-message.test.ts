@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { CATALOG } from "@/i18n/catalog";
 import { t } from "@/i18n";
 import { useUiStore } from "@/stores/ui-store";
-import { authErrorMessage, errorMessage } from "./error-message";
+import { authErrorMessage, errorMessage, isRefusal, isUnknownOutcome } from "./error-message";
 
 // The documented vocabulary lives in docs/contract/errors.md as "- `code`: ..." bullets.
 const errorsDoc = readFileSync(resolve(__dirname, "../../../../docs/contract/errors.md"), "utf8");
@@ -42,6 +42,25 @@ describe("errorMessage", () => {
     expect(errorMessage(new ApiError("__proto__", 500), "Could not save.")).toBe("Could not save.");
     expect(errorMessage(new TypeError("Failed to fetch"), "Could not save.")).toBe("Could not save.");
     expect(errorMessage("boom", "Could not save.")).toBe("Could not save.");
+  });
+});
+
+describe("what a failed write says about whether it was saved", () => {
+  it.each([
+    [new TypeError("Failed to fetch"), "unknown"],
+    [new ApiError("idempotency_in_flight", 409), "unknown"],
+    [new ApiError("unknown_outcome", 503), "unknown"],
+    [new ApiError("transient", 500), "unknown"],
+    [new ApiError("error", 502), "unknown"],
+    [new ApiError("slot_taken", 409), "refused"],
+    [new ApiError("outside_hours", 400), "refused"],
+    // Answered before the engine reads the key, or without writing: nothing about an earlier send of it.
+    [new ApiError("unauthorized", 401), "neither"],
+    [new ApiError("forbidden", 403), "neither"],
+    [new ApiError("rate_limited", 429), "neither"],
+    [new ApiError("venue_busy", 503), "neither"],
+  ])("%s is %s", (err, expected) => {
+    expect(isUnknownOutcome(err) ? "unknown" : isRefusal(err) ? "refused" : "neither").toBe(expected);
   });
 });
 

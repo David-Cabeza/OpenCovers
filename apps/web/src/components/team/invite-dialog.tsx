@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, type Role } from "@/lib/api";
-import { errorMessage } from "@/lib/error-message";
+import { isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { inviteLink } from "@/lib/invite-link";
 import { useT, type MessageKey } from "@/i18n";
 
@@ -66,7 +66,9 @@ export function InviteDialog({
       await queryClient.invalidateQueries({ queryKey: ["invitations", venueId] });
       setToken(invitation.token);
     } catch (err) {
-      toast.error(errorMessage(err, t("team.invite.failed")));
+      // An invitation made without an answer has a link nobody saw. The list is where it can be revoked.
+      if (isUnknownOutcome(err)) void queryClient.invalidateQueries({ queryKey: ["invitations", venueId] });
+      toast.error(writeErrorMessage(err, t("team.invite.failed")));
     }
   }
 

@@ -1,8 +1,9 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/lib/theme";
 import { queryClient } from "@/lib/query-client";
+import { Toaster } from "@/components/ui/sonner";
 import { mockApi, resetApiMocks } from "@/test/mock-api";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -36,6 +37,7 @@ const app = () => (
   <ThemeProvider>
     <QueryClientProvider client={queryClient}>
       <App />
+      <Toaster />
     </QueryClientProvider>
   </ThemeProvider>
 );
