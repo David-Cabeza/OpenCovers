@@ -11,6 +11,7 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome lint --error-on-warnings",
+    "pretest": "node --test .claude/skills/verify-opencovers/scripts/evidence.test.mjs && node .claude/skills/verify-opencovers/scripts/map.mjs",
     "test": "exec node scripts/test-turn.mjs \"pnpm -r --workspace-concurrency=1 test\"",
     "bench": "pnpm --filter @opencovers/api bench",
     "db:up": "docker compose up -d",

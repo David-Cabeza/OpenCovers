@@ -38,7 +38,7 @@ For a reservation mail the key is the SHA-256 of venue, reservation, kind and ve
 - A statement that needs more than 30 s fails each time it runs. An operator raises the limit.
 - No limit covers a transaction's total length, which PostgreSQL 16 cannot set. One that keeps running short statements still holds its locks.
 - A connection pooler in front of PostgreSQL must pass the startup parameters.
-- A later send of a reservation mail whose first one failed has the same key. Resend does not document whether a failed request uses up its key. If it does, a later send within 24 hours is refused, or gets the old failure again. This was not tried against Resend.
+- A later send of a reservation mail whose first one failed has the same key. Resend does not document whether a failed request uses up its key. If it does, a later send within 24 hours is refused, or gets the old failure again. In the test of 2026-12-25 ([ADR-0060](0060-a-mail-that-fails-is-sent-later.md)) a wrong address and a wrong API key did not use up the key. A `429` and a `500` were not tried.
 - A mail that fails, after one attempt or after three, or that is in flight when the process stops, is still lost. Nothing is recorded as sent, and nothing sends it again on its own.
 
 ## Alternatives considered

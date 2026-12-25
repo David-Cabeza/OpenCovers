@@ -45,3 +45,5 @@ The owner decides these.
 
 - A pull request does not have to be up to date with `main` to merge, so two green pull requests can leave `main` red. Check the `ci` run on `main` after a merge.
 - A merge that changes only API or web tests still redeploys the demo.
+- A merge redeploys the demo and does not publish the site. The owner accepts that the demo can be ahead of the privacy page, except when what the demo collects or stores changes: that pull request waits until the page that explains it is published ([ADR-0061](adr/0061-the-owner-publishes-the-site.md#the-demo)). No check enforces it.
+- The approval that publishes the site does not stop an agent that uses the owner's account on purpose ([what the approval stops](deploy.md#what-the-approval-stops)).

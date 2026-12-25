@@ -10,7 +10,7 @@ Sidebar "Agenda", then "Nueva reserva" or "Cliente sin reserva". The connection 
 
 ## Driving it with Playwright
 
-`node .claude/skills/verify-opencovers/scripts/journeys/lost-answer.mjs`, and again with `VIEWPORT=390x844` for a phone, where messages take the whole width. It lets each request reach the real API, cuts or holds the answer, and counts the bookings of each invented guest through the search route. It cancels what it made, so it can run again.
+`node .claude/skills/verify-opencovers/scripts/journeys/lost-answer.mjs`, and again with `phone`, where messages take the whole width. It lets each request reach the real API, cuts or holds the answer, and counts the bookings of each invented guest through the search route. It cancels what it made, so it can run again.
 
 ## Gotchas
 
