@@ -27,6 +27,7 @@ The owner decides these.
 - `/health` does not report which version or commit is running.
 - `/health/retention` reads a status the API keeps in memory (`lib/retention-status.ts`). A restart clears a failure until the next pass, an hour later. An API restarted more often than hourly never runs retention and never reports it. A failure that the next pass clears can fall between two probes.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
+- The dialog that removes a table or a service counts the bookings of the next 1,000 nights, the furthest horizon a venue can set, and says so. A venue with no horizon can hold later ones. If one does, an API read that counts by table or service, with no date limit, would close it.
 
 ## Not covered by a test or a check
 

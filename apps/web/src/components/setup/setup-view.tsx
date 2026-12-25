@@ -31,6 +31,7 @@ import { OnlineBookingCard } from "./online-booking-card";
 import { ExportCard } from "./export-card";
 import { ApiKeysCard } from "./api-keys-card";
 import { FloorEditor } from "./floor-editor";
+import { RemovalImpact } from "./removal-impact";
 import type { Role } from "@/lib/api";
 import { readSectionParam, setSectionParam, subscribeSectionParam } from "@/lib/settings-section";
 
@@ -316,7 +317,7 @@ function TablesSection({ venueId }: { venueId: string }) {
       <ConfirmDialog
         open={removing !== null}
         title={removing ? t("setup.tables.confirmTitle", { name: removing.name }) : t("setup.tables.confirmTitleFallback")}
-        description={t("setup.tables.confirmDescription")}
+        description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "tables", id: removing.id }} />}
         confirmLabel={t("setup.tables.confirmLabel")}
         keepLabel={t("setup.tables.keepLabel")}
         pending={remove.isPending}
@@ -406,7 +407,7 @@ function ServicesSection({ venueId }: { venueId: string }) {
       <ConfirmDialog
         open={removing !== null}
         title={removing ? t("setup.services.confirmTitle", { name: removing.name }) : t("setup.services.confirmTitleFallback")}
-        description={t("setup.services.confirmDescription")}
+        description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "services", name: removing.name }} />}
         confirmLabel={t("setup.services.confirmLabel")}
         keepLabel={t("setup.services.keepLabel")}
         pending={remove.isPending}
