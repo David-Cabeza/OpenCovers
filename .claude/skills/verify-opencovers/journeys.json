@@ -1,0 +1,195 @@
+{
+  "navigation": {
+    "journey": "navigation.mjs",
+    "local": true,
+    "not_tested": [
+      "the dark theme and the English language",
+      "the server-unreachable and server banners"
+    ]
+  },
+  "service-screen": {
+    "journey": "service.mjs",
+    "not_tested": [
+      "Seat, No-show, walk-in, zones and the mouse hover preview",
+      "Scrolling and long press on a real iPad"
+    ]
+  },
+  "new-reservation": {
+    "journey": "lost-answer.mjs",
+    "passes": [
+      "tablet",
+      "phone"
+    ],
+    "not_tested": [
+      "the waitlist and API key dialogs, which use the same hook",
+      "what a reload loses: the messages in doubt are not stored"
+    ]
+  },
+  "agenda": {
+    "journey": "agenda.mjs",
+    "local": true,
+    "not_tested": [
+      "unclosed reservations of earlier nights",
+      "allergies and diets",
+      "the read role"
+    ]
+  },
+  "late-notice": {
+    "without": "a guest running late is reported by an integration; no journey reports one and marks it seen"
+  },
+  "unclosed-reservations": {
+    "without": "needs bookings of an earlier night left open"
+  },
+  "dietary": {
+    "without": "health data: covered by component and contract tests, no journey records it on screen"
+  },
+  "live-agenda": {
+    "journey": "live-agenda.mjs",
+    "not_tested": [
+      "the drag of the floor plan, which needs a mouse"
+    ]
+  },
+  "waitlist": {
+    "journey": "waitlist.mjs",
+    "local": true,
+    "not_tested": [
+      "the date filter and entries for another night",
+      "the allergy shortcut after seating"
+    ]
+  },
+  "floor-plan": {
+    "without": "live-agenda sees a booking take its table; no journey taps or moves a party on the plan"
+  },
+  "availability": {
+    "without": "a read-only screen used less than the ones walked"
+  },
+  "pre-shift": {
+    "without": "a read-only summary used less than the ones walked"
+  },
+  "pacing": {
+    "without": "a read-only report used less than the ones walked"
+  },
+  "guests": {
+    "journey": "guests.mjs",
+    "passes": [
+      "tablet",
+      "phone",
+      "keyboard"
+    ],
+    "not_tested": [
+      "Cargar más: the seed holds fewer guests than a page",
+      "the read and write roles",
+      "English"
+    ]
+  },
+  "removing-a-table": {
+    "journey": "removal.mjs",
+    "passes": [
+      "tablet es",
+      "tablet en",
+      "phone es",
+      "phone en"
+    ],
+    "not_tested": [
+      "the keyboard",
+      "a venue with no booking horizon"
+    ]
+  },
+  "venue-export": {
+    "journey": "export.mjs",
+    "not_tested": [
+      "the busy, limit and incomplete messages"
+    ]
+  },
+  "room-setup": {
+    "without": "set up once per venue; removing-a-table walks only the removal dialog"
+  },
+  "venue-settings": {
+    "without": "set up once per venue; the cards have component tests"
+  },
+  "developers": {
+    "without": "creating an API key or copying the MCP setup is done once; the keys themselves are used by mcp and http-api"
+  },
+  "team": {
+    "without": "needs a second person; component and contract tests cover it"
+  },
+  "accounts": {
+    "without": "sign-up, invitations and the first venue happen once; journeys sign in with the seeded account"
+  },
+  "demo-sandbox": {
+    "without": "needs DEMO_MODE, which the verification instance does not set"
+  },
+  "widget-booking": {
+    "journey": "widget.mjs",
+    "not_tested": [
+      "languages other than Spanish",
+      "the widget embedded in another page"
+    ]
+  },
+  "guest-link": {
+    "journey": "guest-link.mjs",
+    "local": true,
+    "not_tested": [
+      "a change refused near the booking time",
+      "languages other than Spanish"
+    ]
+  },
+  "widget-embed": {
+    "without": "the script a restaurant pastes in its own page; the widget browser tests cover it"
+  },
+  "public-waitlist": {
+    "without": "offered only on a full day; the widget browser tests join and leave it"
+  },
+  "lost-link": {
+    "without": "answers by email, which the verification instance does not send"
+  },
+  "guest-emails": {
+    "without": "needs a mail key; apps/api/scripts/email-samples.ts writes them out for a person to read"
+  },
+  "http-api": {
+    "journey": "http-api.mjs",
+    "local": true,
+    "not_tested": [
+      "routes of app.ts other than availability and the life of one booking; other functions walk theirs"
+    ]
+  },
+  "mcp": {
+    "journey": "mcp.mjs",
+    "not_tested": [
+      "the other 15 tools",
+      "the built dist/ and the package on npm",
+      "a real AI host"
+    ]
+  },
+  "mcp-remote": {
+    "without": "off by default and only partly built"
+  },
+  "webhooks": {
+    "without": "needs a receiver; contract tests cover delivery and signatures"
+  },
+  "blocklist": {
+    "without": "no screen; contract tests cover it"
+  },
+  "reconfirmation": {
+    "without": "a state set through the API only; contract tests cover it"
+  },
+  "rate-limits": {
+    "without": "the verification instance runs with RATE_LIMIT=off"
+  },
+  "server-start": {
+    "without": "how the server starts and stops; API tests cover it"
+  },
+  "operator-commands": {
+    "without": "commands an operator runs on the server; API tests cover them"
+  },
+  "site": {
+    "journey": "site.mjs",
+    "local": true,
+    "not_tested": [
+      "whether the videos show what the product does today",
+      "the scroll animations: the walk asks for reduced motion",
+      "the live site and its legal data",
+      "Safari and Firefox"
+    ]
+  }
+}

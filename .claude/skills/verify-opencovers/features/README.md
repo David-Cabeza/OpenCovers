@@ -1,14 +1,55 @@
 # Feature map
 
-| Feature | File | Journey | Device |
-| --- | --- | --- | --- |
-| Service screen: plan, swipe, drag to a table | [service-screen.md](service-screen.md) | `service.mjs` | Tablet |
-| New reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet |
-| Agenda and floor plan kept current by the event feed | [live-agenda.md](live-agenda.md) | `live-agenda.mjs` | Two tablets |
-| Guest booking widget | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone |
-| MCP server: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet |
-| Venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet |
-| Guests: search, record, merge and undo, erasure | [guests.md](guests.md) | `guests.mjs` | Tablet, phone, keyboard |
-| Removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English |
+The functions of the product that someone sees or uses. [`../mapa.json`](../mapa.json) says which paths are which function, and [`../journeys.json`](../journeys.json) how each one is walked and what its walk leaves out.
 
-Not mapped yet: the rest of the agenda, pre-shift, floor plan editor, availability, waitlist, team.
+## Walked
+
+| Function | Guide | Journey | Device | In CI |
+| --- | --- | --- | --- | --- |
+| `navigation`: sign in and out, every screen of the sidebar, the phone menu | [navigation.md](navigation.md) | `navigation.mjs` | Tablet, phone | No |
+| `service-screen`: plan, swipe, drag to a table | [service-screen.md](service-screen.md) | `service.mjs` | Tablet | Yes |
+| `new-reservation`: new reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet, phone | Yes |
+| `agenda`: note, move, change table, history, seat, no-show, cancel | [agenda.md](agenda.md) | `agenda.mjs` | Tablet | No |
+| `live-agenda`: agenda and floor plan kept current by the event feed | [live-agenda.md](live-agenda.md) | `live-agenda.mjs` | Two tablets | Yes |
+| `waitlist`: add, seat, take off | [waitlist.md](waitlist.md) | `waitlist.mjs` | Tablet | No |
+| `guests`: search, record, merge and undo, erasure | [guests.md](guests.md) | `guests.mjs` | Tablet, phone, keyboard | Yes |
+| `removing-a-table`: removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English | Yes |
+| `venue-export`: venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet | Yes |
+| `widget-booking`: guest booking widget | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone | Yes |
+| `guest-link`: the guest changes and cancels from the private link | [guest-link.md](guest-link.md) | `guest-link.mjs` | Phone | No |
+| `http-api`: availability and the life of one booking, with a key | [http-api.md](http-api.md) | `http-api.mjs` | No screen | No |
+| `mcp`: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet | Yes |
+| `site`: the public website | [site.md](site.md) | `site.mjs` | Desktop, phone | No |
+
+A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` leaves it out when `CI` is set, so it adds no runner minutes. It runs on a contributor's machine.
+
+## Visible and not walked
+
+| Function | Why |
+| --- | --- |
+| `late-notice` | a guest running late is reported by an integration; no journey reports one and marks it seen |
+| `unclosed-reservations` | needs bookings of an earlier night left open |
+| `dietary` | health data: covered by component and contract tests, no journey records it on screen |
+| `floor-plan` | live-agenda sees a booking take its table; no journey taps or moves a party on the plan |
+| `availability` | a read-only screen used less than the ones walked |
+| `pre-shift` | a read-only summary used less than the ones walked |
+| `pacing` | a read-only report used less than the ones walked |
+| `room-setup` | set up once per venue; removing-a-table walks only the removal dialog |
+| `venue-settings` | set up once per venue; the cards have component tests |
+| `developers` | creating an API key or copying the MCP setup is done once; the keys themselves are used by mcp and http-api |
+| `team` | needs a second person; component and contract tests cover it |
+| `accounts` | sign-up, invitations and the first venue happen once; journeys sign in with the seeded account |
+| `demo-sandbox` | needs DEMO_MODE, which the verification instance does not set |
+| `widget-embed` | the script a restaurant pastes in its own page; the widget browser tests cover it |
+| `public-waitlist` | offered only on a full day; the widget browser tests join and leave it |
+| `lost-link` | answers by email, which the verification instance does not send |
+| `guest-emails` | needs a mail key; apps/api/scripts/email-samples.ts writes them out for a person to read |
+| `mcp-remote` | off by default and only partly built |
+| `webhooks` | needs a receiver; contract tests cover delivery and signatures |
+| `blocklist` | no screen; contract tests cover it |
+| `reconfirmation` | a state set through the API only; contract tests cover it |
+| `rate-limits` | the verification instance runs with RATE_LIMIT=off |
+| `server-start` | how the server starts and stops; API tests cover it |
+| `operator-commands` | commands an operator runs on the server; API tests cover them |
+
+A change to one of these has no walk to run. Write one first, or say in the pull request what was not tested.

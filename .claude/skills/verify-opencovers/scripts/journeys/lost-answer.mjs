@@ -9,7 +9,7 @@ const KINDS = [
   { what: "walk-in", open: "Cliente sin reserva", send: "Sentar cliente", path: "/reservations/walk-in" },
 ];
 
-await run("lost-answer", async ({ page, step, log }) => {
+await run(`lost-answer-${width < 600 ? "phone" : "tablet"}`, async ({ page, step, log }) => {
   const dialog = page.getByRole("dialog");
   const message = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
   const unsure = message(/no sabemos si se ha guardado/i);
