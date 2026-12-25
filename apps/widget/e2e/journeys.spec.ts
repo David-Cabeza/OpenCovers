@@ -1,6 +1,35 @@
 // The guest journeys of issue #175, each through the screens a guest uses, with the result read back from the server.
 import { randomUUID } from "node:crypto";
-import { dayAndMonth, dayChip, expect, sentMail, t, test } from "./fixtures";
+import type { BrowserContext } from "@playwright/test";
+import { CATALOGS, translator, type Locale } from "../src/messages";
+import { dayAndMonth, dayChip, expect, sentMail, t, test, type Guest, type Venue } from "./fixtures";
+
+/** The nth mail to an address with that subject, rendered in a tab of its own as the guest's mail app would show it. */
+async function openMail(context: BrowserContext, address: string, subject: RegExp, nth = 0) {
+  const find = () => sentMail().filter((mail) => [mail.to].flat().includes(address) && subject.test(mail.subject ?? ""))[nth];
+  await expect.poll(() => find()?.subject).toMatch(subject);
+  const tab = await context.newPage();
+  await tab.setContent(find()!.html!);
+  return { tab, mail: find()! };
+}
+
+/** Books through the widget and returns the link of the done screen. */
+async function book(context: BrowserContext, guest: Guest, venue: Venue, booking: { date: string; name: string; email: string }) {
+  const page = await context.newPage();
+  await page.goto(`/w/${venue.bookingKey}`);
+  await guest.press(dayChip(page, booking.date));
+  await guest.press(page.getByRole("radio", { name: "14:15" }));
+  await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
+  await expect(page.getByRole("heading", { name: t("step.summary") })).toBeFocused();
+  await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
+  await page.getByLabel(t("field.name")).fill(booking.name);
+  await page.getByLabel(t("field.contact")).fill(booking.email);
+  await guest.press(page.getByRole("button", { name: t("action.book"), exact: true }));
+  await expect(page.getByRole("heading", { name: t("done.title") })).toBeFocused();
+  const link = await page.getByLabel(t("done.linkTitle")).inputValue();
+  await page.close();
+  return link;
+}
 
 test("a guest books a table, changes it from the link, and cancels", async ({ page, context, guest, newVenue }) => {
   const venue = await newVenue();
@@ -136,35 +165,9 @@ test("a guest changes one booking and cancels another from the confirmation emai
   const run = randomUUID().slice(0, 8);
   const guestName = `Marina ${run}`;
 
-  /** The nth mail to an address, rendered in a tab of its own as the guest's mail app would show it. */
-  async function open(address: string, subject: RegExp) {
-    const find = () => sentMail().find((mail) => [mail.to].flat().includes(address) && subject.test(mail.subject ?? ""));
-    await expect.poll(() => find()?.subject).toMatch(subject);
-    const tab = await context.newPage();
-    await tab.setContent(find()!.html!);
-    return { tab, mail: find()! };
-  }
-
-  async function book(date: string, email: string) {
-    const page = await context.newPage();
-    await page.goto(`/w/${venue.bookingKey}`);
-    await guest.press(dayChip(page, date));
-    await guest.press(page.getByRole("radio", { name: "14:15" }));
-    await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
-    await expect(page.getByRole("heading", { name: t("step.summary") })).toBeFocused();
-    await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
-    await page.getByLabel(t("field.name")).fill(guestName);
-    await page.getByLabel(t("field.contact")).fill(email);
-    await guest.press(page.getByRole("button", { name: t("action.book"), exact: true }));
-    await expect(page.getByRole("heading", { name: t("done.title") })).toBeFocused();
-    const link = await page.getByLabel(t("done.linkTitle")).inputValue();
-    await page.close();
-    return link;
-  }
-
   /** Opens the confirmation and presses its button, which leads to the same link the done screen showed. */
   async function follow(email: string, link: string) {
-    const { tab, mail } = await open(email, /^Reserva confirmada/);
+    const { tab, mail } = await openMail(context, email, /^Reserva confirmada/);
     expect(mail.text).toContain(link);
     await guest.step(tab, "confirmation email");
     await guest.press(tab.getByRole("link", { name: "Gestionar mi reserva", exact: true }));
@@ -174,8 +177,8 @@ test("a guest changes one booking and cancels another from the confirmation emai
 
   const changed = { date: venue.day(5), email: `change.${run}@example.com` };
   const cancelled = { date: venue.day(6), email: `cancel.${run}@example.com` };
-  const changeLink = await book(changed.date, changed.email);
-  const cancelLink = await book(cancelled.date, cancelled.email);
+  const changeLink = await book(context, guest, venue, { ...changed, name: guestName });
+  const cancelLink = await book(context, guest, venue, { ...cancelled, name: guestName });
 
   await test.step("change the party from the email", async () => {
     const tab = await follow(changed.email, changeLink);
@@ -186,7 +189,7 @@ test("a guest changes one booking and cancels another from the confirmation emai
     expect(await venue.agenda(changed.date)).toMatchObject([{ partySize: 3, status: "booked" }]);
     await guest.step(tab, "changed from the email");
 
-    const change = await open(changed.email, /^Reserva modificada/);
+    const change = await openMail(context, changed.email, /^Reserva modificada/);
     expect(change.mail.text).toContain("usa el enlace que recibiste al reservar");
     expect(change.mail.text).not.toContain("/r?");
     await guest.step(change.tab, "change email");
@@ -200,7 +203,7 @@ test("a guest changes one booking and cancels another from the confirmation emai
     expect(await venue.agenda(cancelled.date)).toMatchObject([{ status: "cancelled" }]);
     await guest.step(tab, "cancelled from the email");
 
-    const goodbye = await open(cancelled.email, /^Reserva cancelada/);
+    const goodbye = await openMail(context, cancelled.email, /^Reserva cancelada/);
     expect(goodbye.mail.text).not.toContain("/r?");
     await guest.step(goodbye.tab, "cancellation email");
 
@@ -212,6 +215,111 @@ test("a guest changes one booking and cancels another from the confirmation emai
     await venueTab.setContent(notice()!.html!);
     await guest.step(venueTab, "venue notice of the cancellation");
   });
+});
+
+// What a guest reads about the links they already have, as a person reviewed it against what the test below sees those
+// links do. No pattern can tell a true sentence from a false one, so any change of wording fails here. Before you copy
+// a new sentence in, check that it is true for a guest whose earlier link opens and for one whose link is dead.
+const REVIEWED_FORM: Record<Locale, string> = {
+  es: "Escribe el email con el que reservaste. Te enviaremos un enlace nuevo. Si el anterior funciona, seguirá funcionando.",
+  en: "Enter the email you booked with. We will send you a new link. If the old one works, it will keep working.",
+  ca: "Escriu el correu amb què vas reservar. T'enviarem un enllaç nou. Si l'anterior funciona, continuarà funcionant.",
+  fr: "Saisissez l'adresse e-mail utilisée pour réserver. Nous vous enverrons un nouveau lien. Si l'ancien fonctionne, il continuera de fonctionner.",
+  de: "Gib die E-Mail-Adresse ein, mit der du reserviert hast. Wir senden dir einen neuen Link. Wenn der alte funktioniert, funktioniert er auch weiterhin.",
+  it: "Inserisci l'email con cui hai prenotato. Ti invieremo un nuovo link. Se quello vecchio funziona, continuerà a funzionare.",
+  pt: "Indique o email com que reservou. Enviaremos uma nova ligação. Se a anterior funcionar, continuará a funcionar.",
+};
+const reviewedEmail = (lastLine: string) => `La Taberna del Faro
+
+Tu enlace para gestionar tu reserva
+
+Aquí tienes un enlace nuevo para ver, cambiar o cancelar tu reserva.
+
+{booking}
+
+Gestionar mi reserva: {link}
+
+No reenvíes este correo: quien tenga el enlace puede cambiar o cancelar tu reserva.
+
+${lastLine}`;
+/** After the guest asks for another link: it ends none and revives none. */
+const REVIEWED_RESEND = reviewedEmail(
+  "Si un enlace anterior funciona, seguirá funcionando. Si no lo has pedido tú, puedes ignorar este mensaje.",
+);
+/** After the restaurant issues a new link: the earlier ones are dead. */
+const REVIEWED_REISSUE = reviewedEmail("Los enlaces anteriores de esta reserva ya no funcionan.");
+
+test("asking for another link leaves a working link working and a dead one dead, and the guest reads that", async ({
+  browser,
+  context,
+  guest,
+  newVenue,
+}) => {
+  const venue = await newVenue();
+  const run = randomUUID().slice(0, 8);
+
+  /** Opens the lost-link form of the booking page and gives the panel the guest reads. */
+  async function lostLink(locale: Locale) {
+    const page = await context.newPage();
+    await page.goto(`/w/${venue.bookingKey}?lang=${locale}`);
+    const entry = page.getByRole("button", { name: translator(locale)("lost.open"), exact: true });
+    await guest.press(entry);
+    return { page, panel: page.locator(`[id="${await entry.getAttribute("aria-controls")}"]`) };
+  }
+
+  /** The nth link email to an address: its link, and its wording without the link, the booking's data and the footer. */
+  async function linkMail(address: string, nth: number, name: string) {
+    const { tab, mail } = await openMail(context, address, /^Tu enlace para gestionar/, nth);
+    await guest.step(tab, name);
+    const [link] = mail.text!.match(/http\S+\/r\?\S+/)!;
+    const wording = mail.text!.split("\n\n--\n")[0].replace(link, "{link}").replace(/Día: .+\nHora: .+\nPersonas: .+/, "{booking}");
+    return { link, wording };
+  }
+
+  async function expectLink(link: string, does: "opens" | "is dead", name: string) {
+    // A context of its own: a dead link answers 404, which the watched one would report as a page error.
+    const visitor = await browser.newContext();
+    const tab = await visitor.newPage();
+    await tab.goto(link);
+    const title = does === "opens" ? t("manage.title") : t("manage.invalidTitle");
+    await expect(tab.getByRole("heading", { name: title, exact: true }), name).toBeVisible();
+    await guest.step(tab, `${name} ${does}`);
+    await visitor.close();
+  }
+
+  for (const [i, before] of (["opens", "is dead"] as const).entries()) {
+    await test.step(`ask for another link when the old one ${before}`, async () => {
+      const booking = { date: venue.day(5 + i), name: `Irene ${run}`, email: `lost${i}.${run}@example.com` };
+      const old = await book(context, guest, venue, booking);
+      if (before === "is dead") {
+        await venue.reissueLink(booking.date);
+        expect((await linkMail(booking.email, 0, "reissue email")).wording).toBe(REVIEWED_REISSUE);
+      }
+      await expectLink(old, before, "before asking, the old link");
+
+      const { page, panel } = await lostLink("es");
+      await panel.getByLabel(t("lost.email"), { exact: true }).fill(booking.email);
+      await guest.press(panel.getByRole("button", { name: t("lost.send"), exact: true }));
+      await expect(panel.getByRole("status")).toHaveText(t("lost.sent"));
+      await guest.step(page, "another link asked for");
+
+      const mail = await linkMail(booking.email, i, `link email when the old link ${before}`);
+      expect.soft(mail.wording).toBe(REVIEWED_RESEND);
+      expect(mail.link).not.toBe(old);
+      await expectLink(mail.link, "opens", "the new link");
+      await expectLink(old, before, "after asking, the old link");
+    });
+  }
+
+  for (const locale of Object.keys(CATALOGS) as Locale[]) {
+    await test.step(`the form in ${locale}`, async () => {
+      const { page, panel } = await lostLink(locale);
+      await guest.step(page, `lost link form ${locale}`);
+      // The second paragraph is the answer, empty until the guest sends the form.
+      expect.soft(await panel.locator("p").allInnerTexts(), locale).toEqual([REVIEWED_FORM[locale], ""]);
+      await page.close();
+    });
+  }
 });
 
 test("a guest joins the waitlist of a full day and leaves it from the link", async ({ page, context, guest, newVenue }) => {

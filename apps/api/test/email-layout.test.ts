@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { magicLinkEmail } from "../src/lib/auth";
 import { DEFAULT_ACCENT, escapeHtml, LOGO_URL, renderEmailHtml, renderEmailText } from "../src/lib/email-layout";
+import { EMAIL_CATALOGS } from "../src/lib/email-messages";
 import { buildEmail, buildLinkEmail, sendEmail } from "../src/lib/mailer";
 
 const ctx = { date: "2026-12-01", time: "20:30", partySize: 4, service: "dinner" };
@@ -100,8 +101,9 @@ describe("email layout", () => {
     expect(text).toContain("Gestionar mi reserva: https://x.example/r?lang=es#b");
     expect(text).toContain("Día: martes 1 de diciembre");
     expect(text).toContain("Día: miércoles 2 de diciembre");
-    expect(text).toContain("Los enlaces que ya tenías siguen funcionando.");
-    expect(buildLinkEmail(lines, "es", undefined, { replacesEarlier: true }).text).toContain("Los enlaces anteriores de esta reserva ya no funcionan.");
+    // Which of the two it says. The widget's browser journey holds the reviewed sentences.
+    expect(text).toContain(EMAIL_CATALOGS.es["link.outro"]);
+    expect(buildLinkEmail(lines, "es", undefined, { replacesEarlier: true }).text).toContain(EMAIL_CATALOGS.es["link.outro.replaced"]);
   });
 
   it("builds the magic link fully branded", () => {
