@@ -19,10 +19,10 @@ export async function migrateDb(): Promise<void> {
   // request is allowed to (ADR-0056).
   const client = await db.$client.connect();
   try {
+    await client.query("set lock_timeout = 0; set statement_timeout = 0; set idle_in_transaction_session_timeout = 0");
     // The API starts on a database that refuses writes while an update is being checked (ADR-0059). Drizzle and the
     // extension write, or ask to, even with nothing left to apply.
     if (await upToDate(client)) return;
-    await client.query("set lock_timeout = 0; set statement_timeout = 0; set idle_in_transaction_session_timeout = 0");
     const unbounded = drizzle(client);
     await unbounded.execute(sql`CREATE EXTENSION IF NOT EXISTS btree_gist`);
     await migrate(unbounded, { migrationsFolder: "migrations" });
