@@ -1,0 +1,66 @@
+name: verify-screens
+
+# Runs the screen journeys of the verify-opencovers skill on Linux, and then proves that verify.sh leaves nothing behind
+# when it fails, is interrupted, or runs from two folders at once. Contributors run the same on macOS.
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "apps/web/**"
+      - "apps/widget/**"
+      - "apps/mcp/**"
+      - "apps/site/package.json"
+      - "pnpm-lock.yaml"
+      - ".claude/skills/verify-opencovers/**"
+      - "scripts/ci-postgres.sh"
+      - ".github/workflows/verify-screens.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "apps/web/**"
+      - "apps/widget/**"
+      - "apps/mcp/**"
+      - "apps/site/package.json"
+      - "pnpm-lock.yaml"
+      - ".claude/skills/verify-opencovers/**"
+      - "scripts/ci-postgres.sh"
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the runs it replaces. Every other event gets a group of its own: a shared
+# group on main would cancel the run that is waiting, even with cancel-in-progress off.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      # The runner's own PostgreSQL 16, on the port verify.sh looks for. Google Chrome is preinstalled.
+      - run: scripts/ci-postgres.sh opencovers
+      - run: .claude/skills/verify-opencovers/scripts/verify.sh run
+      - name: A second checkout, to verify two folders at once
+        run: |
+          git worktree add "$RUNNER_TEMP/a second folder, año" HEAD
+          pnpm --dir "$RUNNER_TEMP/a second folder, año" install
+      - run: node .claude/skills/verify-opencovers/scripts/lifecycle.mjs "$RUNNER_TEMP/a second folder, año"
+      # Screenshots of invented data. The export journey's file is left out.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: verify-screens
+          include-hidden-files: true
+          path: |
+            .audit/verify
+            !.audit/verify/**/export.json

@@ -1,24 +1,27 @@
 // Shared driver: a tablet (or other) browser with real touch events, evidence folder, pass/fail steps.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { findOwner, readState, ROOT, STATE } from "./instance.mjs";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
-export const ROOT = execFileSync("git", ["-C", here, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-const state = path.join(tmpdir(), `verify-${path.basename(ROOT).replace(/[^a-zA-Z0-9]/g, "_")}`);
-const env = Object.fromEntries(readFileSync(path.join(state, "env"), "utf8").trim().split("\n").map((l) => l.split("=")));
-export const WEB = `http://localhost:${env.WEB_PORT}`;
-export const API = `http://localhost:${env.API_PORT}`;
-export const seedLog = () => readFileSync(path.join(state, "seed.log"), "utf8");
+export { ROOT };
+// The state can be that of a killed `up`, whose servers still answer: only a live `up` or `run` vouches for its ports.
+const owner = await findOwner();
+owner?.socket.destroy();
+const state = readState();
+if (!owner || !state) throw new Error("no up or run of this worktree is ready: run verify.sh up. After a kill -9 it says which port is taken and how to find what holds it");
+export const WEB = `http://localhost:${state.webPort}`;
+export const API = `http://localhost:${state.apiPort}`;
+export const seedLog = () => readFileSync(path.join(STATE, "seed.log"), "utf8");
 const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("playwright-core");
+// The `chrome` channel finds the installed Google Chrome on macOS and on Linux.
+export const launch = () => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox"] });
 
 export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true } = {}) {
   const dir = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-${journey}`);
   mkdirSync(dir, { recursive: true });
   const log = (line) => { console.log(line); appendFileSync(path.join(dir, "steps.log"), `${line}\n`); };
-  const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+  const browser = await launch();
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
