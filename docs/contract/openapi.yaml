@@ -1623,13 +1623,15 @@ paths:
         not cancel or move any reservation. The table stops being a table of
         the venue at once: a create, modify or walk-in that names its id in
         `tables` fails with `invalid_request`, and auto-assignment, `capacity`
-        in pacing and the floor plan no longer count it. The reservations
-        that held it read back with that table left out of `tables`, so a
-        reservation that held only this table reads `tables: []`. The hold
-        itself is not released. It stays for its time window, so a table
-        created later with the same `id` is taken for that window and a
-        create on it fails with `slot_taken`. The hold ends when the
-        reservation is cancelled or its window passes.
+        in pacing and the floor plan no longer count it. A `booked` or
+        `seated` reservation that held it reads back with that table left
+        out of `tables`, so one that held only this table reads
+        `tables: []` and cannot move to `seated` until staff assign another
+        (`table_required`). An `attended` or `no_show` visit keeps it in
+        `tables` (C145). The hold itself is not released. It stays for its
+        time window, so a table created later with the same `id` is taken for
+        that window and a create on it fails with `slot_taken`. The hold ends
+        when the reservation is cancelled or its window passes.
 
         Admin only. A `read` or `write` key or role fails with `forbidden`.
         Not exposed through MCP.
@@ -5274,10 +5276,13 @@ components:
         tables:
           type: array
           description: |
-            The ids of the tables the reservation holds, sorted ascending. It
-            keeps the tables of an attended or no-show visit and is empty once
-            the reservation is cancelled. It is also empty while a booking
-            accepted under the venue's `overbookingCeiling` waits for tables.
+            The ids of the tables the reservation holds, sorted ascending.
+            While it is `booked` or `seated`, a table the venue has deleted is
+            left out. An `attended` or `no_show` visit keeps the tables it
+            had, one deleted since included (C145). It is empty once the
+            reservation is cancelled, and while a booking waits for tables:
+            one accepted under the venue's `overbookingCeiling`, or one whose
+            tables the venue deleted.
           items: { type: string }
         zone:
           type: string
@@ -6810,7 +6815,14 @@ components:
           type: array
           description: Every reservation row, `dietary` included, an erased one as erasure left it.
           items: { type: object }
-        tableAllocations: { type: array, items: { type: object } }
+        tableAllocations:
+          type: array
+          description: |
+            Every stored hold of a table, as it is stored. A `tableId` that is
+            not in `tables` is of a table the venue has deleted: its hold
+            stays, and the reservation's own reads leave it out while it is
+            `booked` or `seated` (C145).
+          items: { type: object }
         waitlist: { type: array, items: { type: object } }
         blocklist:
           type: array
