@@ -163,6 +163,18 @@ describe("GET /w/{bookingKey} (C41)", () => {
     expect(await lang(en.key, "?lang=es")).toBe("es");
   });
 
+  // A person opens these from an email or an advert, and others add to the link (C155).
+  it("opens with whatever others added to the link, in the language it asks for", async () => {
+    const venue = await makeVenue();
+    const added = "utm_source=newsletter&utm_campaign=navidad&fbclid=IwAR0x&gclid=x&notInTheContract=1&utm_source=twice";
+    for (const at of [`/w/${venue.key}`, "/r", "/r/waitlist"]) {
+      const [plain, tracked] = await Promise.all([`${at}?lang=fr`, `${at}?${added}&lang=fr`].map((url) => app.request(url)));
+      expect([plain!.status, tracked!.status], at).toEqual([200, 200]);
+      expect(await tracked!.text()).toBe(await plain!.text());
+      expect((await app.request(`${at}?${added}`)).status, at).toBe(200);
+    }
+  });
+
   it("in the demo offers all seven languages, and falls back to the venue's language for an unknown code", async () => {
     const es = await makeVenue();
     vi.stubEnv("DEMO_MODE", "1");

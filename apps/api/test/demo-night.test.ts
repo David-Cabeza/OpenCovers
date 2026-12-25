@@ -149,7 +149,7 @@ describe.each(INSTANTS)("the demo restaurant built at $at", ({ now, night, late,
       const day = addDays(night, DEMO_TEMPLATE.fullDay.day);
       const { minPartySize, maxPartySize } = DEMO_TEMPLATE.onlineBooking as { minPartySize: number; maxPartySize: number };
       const statusOf = async (partySize: number) => {
-        const res = await app.request(`/v1/public/${bookingKey}/days?from=${day}&count=1&partySize=${partySize}`);
+        const res = await app.request(`/v1/public/${bookingKey}/days?from=${day}&days=1&partySize=${partySize}`);
         expect(res.status).toBe(200);
         return ((await res.json()) as { days: unknown[] }).days[0];
       };

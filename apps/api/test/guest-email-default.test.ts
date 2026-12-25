@@ -120,7 +120,7 @@ describe("the default and its reading (C115)", () => {
         notificationsChoice: "default",
         notificationsEnabled: false,
         mailSender: "none",
-        contractVersion: "0.16.0",
+        contractVersion: "0.17.0",
         capabilities: { defaultsGuestEmail: true },
         emailDefault: {
           ready: false,

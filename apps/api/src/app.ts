@@ -1,6 +1,7 @@
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { matchedRoutes } from "hono/route";
 import { db } from "./db/client";
 import {
   ACCOUNT_KEY_FIELDS,
@@ -19,7 +20,6 @@ import {
 } from "./lib/api-keys";
 import {
   AUDIT_DEFAULT_LIMIT,
-  AUDIT_MAX_LIMIT,
   decodeAuditCursor,
   encodeAuditCursor,
   listMembershipAudit,
@@ -33,7 +33,6 @@ import { CHANNEL_HEADER, isKeyOrigin, keyOrigin, sessionOrigin, WIDGET, type Ori
 import {
   addToBlocklist,
   BLOCKLIST_DEFAULT_LIMIT,
-  BLOCKLIST_MAX_LIMIT,
   blocklistKeys,
   decodeBlocklistCursor,
   encodeBlocklistCursor,
@@ -57,7 +56,6 @@ import { createRateLimiter, rateLimitConfigFromEnv } from "./lib/rate-limit";
 import { findKey, PUBLIC_KEY_PREFIX, storedKey } from "./lib/idempotency";
 import {
   guestView,
-  isDate as isPublicDate,
   isPublicIdempotencyKey,
   parsePublicCreate,
   parseSelfServiceModify,
@@ -197,7 +195,8 @@ import {
   webhookPolicyFromEnv,
 } from "./lib/webhooks";
 import { ERRORS, errorBody, invalidBodyError, type ErrorCode } from "./lib/errors";
-import { addDays, isCalendarDate, isClockTime, isValidTimeZone, nightOf } from "./lib/time";
+import { checkQuery } from "./lib/query";
+import { addDays, isClockTime, isValidTimeZone, nightOf } from "./lib/time";
 import {
   addWaitlist,
   cancelWaitlist,
@@ -216,11 +215,19 @@ type AppEnv = {
 const app = new Hono<AppEnv>();
 const challengeConfig = challengeConfigFromEnv();
 
-// Above the limiter, so its 429 is not cached either (ADR-0017).
-app.use("/v1/public/*", async (c, next) => {
-  await next();
-  c.header("Cache-Control", "no-store");
-});
+// The headers every answer of these routes carries. Above everything that can refuse before the handler runs, so a 429
+// (ADR-0017) or a refused query (C155) has them too. A header only some answers carry stays in the handler.
+const ON_EVERY_ANSWER = {
+  "/v1/public/*": ["Cache-Control", "no-store"],
+  "/v1/venues/:venueId/public.jsonld": ["Access-Control-Allow-Origin", "*"],
+  "/v1/venues/:venueId/reservations/:id/self-service-link": ["Cache-Control", "no-store"],
+};
+for (const [path, [name, value]] of Object.entries(ON_EVERY_ANSWER)) {
+  app.use(path, async (c, next) => {
+    await next();
+    c.header(name, value);
+  });
+}
 
 const rateLimiter = createRateLimiter(rateLimitConfigFromEnv());
 app.use("*", rateLimiter.middleware);
@@ -233,6 +240,15 @@ app.use("/v1/public/*", bodyLimit({ maxSize: 16 * 1024, onError: bodyTooLarge })
 const generalBodyLimit = bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge });
 app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
+
+// The one check of a query, in front of every route and before the caller is known (C155): a filter nobody applied would
+// answer another question than the one asked. A route reads its parameters already in the form the contract gives them,
+// and refuses only what the contract cannot say in a schema, with `invalidQuery`.
+app.use("/v1/*", async (c, next) => {
+  const route = matchedRoutes(c).find(({ method }) => method !== "ALL");
+  const query = route && checkQuery(route, c.req.url);
+  return query && !query.ok ? invalidQuery(c, query.fields) : next();
+});
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
 // Liveness above, readiness here (ADR-0057). For a monitor outside the instance. Public, so it says nothing but ok.
@@ -316,7 +332,6 @@ const NOT_FOUND_BODY = JSON.stringify(errorBody("venue_not_found"));
 
 app.options("/v1/venues/:venueId/public.jsonld", (c) =>
   c.body(null, 204, {
-    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Max-Age": "86400",
   }),
@@ -330,14 +345,12 @@ app.get("/v1/venues/:venueId/public.jsonld", async (c) => {
   if (!doc) {
     return c.body(NOT_FOUND_BODY, 404, {
       "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
       "Cache-Control": "public, max-age=60",
     });
   }
   const body = JSON.stringify(doc);
   const etag = etagOf(body);
   const headers = {
-    "Access-Control-Allow-Origin": "*",
     "Cache-Control": "public, max-age=300",
     ETag: etag,
     Vary: "Accept-Encoding",
@@ -471,17 +484,15 @@ app.post("/v1/public/:bookingKey/self-service/resend", async (c) => {
 app.get("/v1/public/:bookingKey/availability", async (c) => {
   const target = await resolveBookingKey(db, c.req.param("bookingKey"));
   if (!target) return error(c, "venue_not_found");
-  const date = c.req.query("date");
-  const rawParty = c.req.query("partySize") ?? "";
-  if (!isPublicDate(date) || !/^[1-9]\d{0,5}$/.test(rawParty)) return error(c, "invalid_request");
-  const partySize = Number(rawParty);
+  const date = c.req.query("date")!;
+  const partySize = Number(c.req.query("partySize"));
   const { publicZones, showServiceNames, minPartySize, maxPartySize } = target.settings;
   // As `/days` (C63): the config publishes the limits, so a party outside them is a malformed request.
-  if (partySize < minPartySize || partySize > maxPartySize) return error(c, "invalid_request");
+  if (partySize < minPartySize || partySize > maxPartySize) return invalidQuery(c, invalid("partySize"));
   // A venue with nothing stored takes the old path: no extra query, no extra evaluation, the same answer (C66).
   const zones = await effectivePublicZones(db, target.venue.id, publicZones);
   const zone = c.req.query("zone");
-  if (zone !== undefined && !zones.includes(zone)) return error(c, "invalid_request");
+  if (zone !== undefined && !zones.includes(zone)) return invalidQuery(c, invalid("zone"));
   const extras = zones.length > 0 || showServiceNames ? { zones, zone, showServiceNames } : undefined;
   const { times, reason, slots, afterMidnight } = await publicTimes(
     db,
@@ -494,22 +505,16 @@ app.get("/v1/public/:bookingKey/availability", async (c) => {
   return c.json({ date, partySize, times, reason, ...(slots ? { slots } : {}), ...(afterMidnight ? { afterMidnight } : {}) });
 });
 
-// The status of each date for a party (ADR-0021, C63). It takes no `zone` (C66): a stray `zone` query is ignored,
-// since a day is `available` when a create without a zone could book. One venue lookup, then the availability rules per date.
+// The status of each date for a party (ADR-0021, C63). It takes no `zone` (C66), since a day is
+// `available` when a create without a zone could book. One venue lookup, then the availability rules per date.
 app.get("/v1/public/:bookingKey/days", async (c) => {
   const target = await resolveBookingKey(db, c.req.param("bookingKey"));
   if (!target) return error(c, "venue_not_found");
-  const rawParty = c.req.query("partySize") ?? "";
-  const rawDays = c.req.query("days");
-  const rawFrom = c.req.query("from");
-  if (!/^[1-9]\d{0,5}$/.test(rawParty)) return error(c, "invalid_request");
-  if (rawDays !== undefined && !/^([1-9]|1[0-4])$/.test(rawDays)) return error(c, "invalid_request");
-  if (rawFrom !== undefined && !isPublicDate(rawFrom)) return error(c, "invalid_request");
-  const partySize = Number(rawParty);
+  const partySize = Number(c.req.query("partySize"));
   const { minPartySize, maxPartySize } = target.settings;
-  if (partySize < minPartySize || partySize > maxPartySize) return error(c, "invalid_request");
-  const from = rawFrom ?? nightOf(new Date(), target.venue.dayChangeTime, target.venue.timezone);
-  const dates = Array.from({ length: rawDays === undefined ? 12 : Number(rawDays) }, (_, i) => addDays(from, i));
+  if (partySize < minPartySize || partySize > maxPartySize) return invalidQuery(c, invalid("partySize"));
+  const from = c.req.query("from") ?? nightOf(new Date(), target.venue.dayChangeTime, target.venue.timezone);
+  const dates = Array.from({ length: Number(c.req.query("days") ?? 12) }, (_, i) => addDays(from, i));
   return c.json({
     from,
     partySize,
@@ -889,16 +894,12 @@ app.delete("/v1/venues/:venueId/members/:userId", adminOnly, staffSessionOnly, a
 
 app.get("/v1/venues/:venueId/audit", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const limitRaw = c.req.query("limit") ?? String(AUDIT_DEFAULT_LIMIT);
-  const limit = Number(limitRaw);
-  if (!/^\d+$/.test(limitRaw) || limit < 1 || limit > AUDIT_MAX_LIMIT) {
-    return error(c, "invalid_request");
-  }
+  const limit = Number(c.req.query("limit") ?? AUDIT_DEFAULT_LIMIT);
   const cursor = c.req.query("cursor");
   let after: number | undefined;
   if (cursor) {
     const decoded = decodeAuditCursor(venueId, cursor);
-    if (decoded === null) return error(c, "invalid_request");
+    if (decoded === null) return invalidQuery(c, invalid("cursor"));
     after = decoded;
   }
   const page = await listMembershipAudit(db, venueId, { after, limit });
@@ -908,31 +909,17 @@ app.get("/v1/venues/:venueId/audit", adminOnly, async (c) => {
   });
 });
 
-// ADR-0018. A contact travels only in a request body, so these routes refuse
-// any query parameter they do not define.
-const queryOnly =
-  (...allowed: string[]): MiddlewareHandler<AppEnv> =>
-  async (c, next) => {
-    if (Object.keys(c.req.queries()).some((name) => !allowed.includes(name))) {
-      return error(c, "invalid_request");
-    }
-    await next();
-  };
-
+// ADR-0018: a contact travels only in a request body.
 const BLOCKLIST = "/v1/venues/:venueId/blocklist";
 
-app.get(BLOCKLIST, adminOnly, staffSessionOnly, queryOnly("limit", "cursor"), async (c) => {
+app.get(BLOCKLIST, adminOnly, staffSessionOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const limitRaw = c.req.query("limit") ?? String(BLOCKLIST_DEFAULT_LIMIT);
-  const limit = Number(limitRaw);
-  if (!/^\d+$/.test(limitRaw) || limit < 1 || limit > BLOCKLIST_MAX_LIMIT) {
-    return error(c, "invalid_request");
-  }
+  const limit = Number(c.req.query("limit") ?? BLOCKLIST_DEFAULT_LIMIT);
   const cursor = c.req.query("cursor");
   let after: BlocklistCursor | undefined;
   if (cursor) {
     const decoded = decodeBlocklistCursor(venueId, cursor);
-    if (!decoded) return error(c, "invalid_request");
+    if (!decoded) return invalidQuery(c, invalid("cursor"));
     after = decoded;
   }
   const page = await pageBlocklist(db, blocklistKeys, venueId, { limit, after });
@@ -943,7 +930,7 @@ app.get(BLOCKLIST, adminOnly, staffSessionOnly, queryOnly("limit", "cursor"), as
   });
 });
 
-app.post(BLOCKLIST, adminOnly, staffSessionOnly, queryOnly(), async (c) => {
+app.post(BLOCKLIST, adminOnly, staffSessionOnly, async (c) => {
   const user = await sessionUser(c);
   if (!user) return error(c, "unauthorized");
   const body: unknown = await c.req.json().catch(() => null);
@@ -955,7 +942,7 @@ app.post(BLOCKLIST, adminOnly, staffSessionOnly, queryOnly(), async (c) => {
   return c.json({ entries: result.entries, bookedReservations: result.bookedReservations });
 });
 
-app.post(`${BLOCKLIST}/lookup`, adminOnly, staffSessionOnly, queryOnly(), async (c) => {
+app.post(`${BLOCKLIST}/lookup`, adminOnly, staffSessionOnly, async (c) => {
   const subject = parseBlocklistSubject(await c.req.json().catch(() => null));
   if (!subject) return error(c, "invalid_request");
   const result = await lookupBlocklist(db, blocklistKeys, c.req.param("venueId"), subject);
@@ -963,7 +950,7 @@ app.post(`${BLOCKLIST}/lookup`, adminOnly, staffSessionOnly, queryOnly(), async 
   return c.json({ entries: result.entries });
 });
 
-app.delete(`${BLOCKLIST}/:entryId`, adminOnly, staffSessionOnly, queryOnly(), async (c) => {
+app.delete(`${BLOCKLIST}/:entryId`, adminOnly, staffSessionOnly, async (c) => {
   const user = await sessionUser(c);
   if (!user) return error(c, "unauthorized");
   const result = await removeFromBlocklist(
@@ -1009,7 +996,7 @@ app.get("/v1/auth/keys", async (c) => {
 app.post("/v1/auth/keys", async (c) => {
   const admin = await authorizeAdmin(c);
   if (admin instanceof Response) return admin;
-  const input = hasQuery(c) ? null : await parseBody(c.req, ACCOUNT_KEY_FIELDS);
+  const input = await parseBody(c.req, ACCOUNT_KEY_FIELDS);
   if (!input) return error(c, "invalid_request");
   const result = await addKey(db, input.key, input.principal, input.venues ?? ["*"], input.role);
   if (!result.ok) return error(c, result.code);
@@ -1019,7 +1006,7 @@ app.post("/v1/auth/keys", async (c) => {
 app.delete("/v1/auth/keys", async (c) => {
   const admin = await authorizeAdmin(c);
   if (admin instanceof Response) return admin;
-  const input = hasQuery(c) ? null : await parseBody(c.req, ACCOUNT_KEY_REVOKE_FIELDS);
+  const input = await parseBody(c.req, ACCOUNT_KEY_REVOKE_FIELDS);
   if (!input) return error(c, "invalid_request");
   await revokeKey(db, input.key);
   return c.json({ ok: true });
@@ -1087,9 +1074,7 @@ app.post("/v1/venues/:venueId/reservations/walk-in", async (c) => {
 
 app.get("/v1/venues/:venueId/waitlist", async (c) => {
   const venueId = c.req.param("venueId");
-  const date = c.req.query("date");
-  if (date !== undefined && !isCalendarDate(date)) return error(c, "invalid_request");
-  const entries = await listWaitlist(db, venueId, date);
+  const entries = await listWaitlist(db, venueId, c.req.query("date"));
   return c.json({ entries });
 });
 
@@ -1195,7 +1180,6 @@ app.post("/v1/venues/:venueId/reservations/:id/cancel", async (c) => {
 
 // The only staff route that returns a self-service token (ADR-0017). The read role is refused by the middleware.
 app.post("/v1/venues/:venueId/reservations/:id/self-service-link", async (c) => {
-  c.header("Cache-Control", "no-store");
   const key = c.req.header("Idempotency-Key");
   if (!key) return error(c, "invalid_request");
   const venueId = c.req.param("venueId");
@@ -1230,13 +1214,15 @@ app.get("/v1/venues/:venueId/reservations/search", staffReadLimit("staff_search"
   const statuses = c.req.queries("status");
   let reservations;
   if (nightStart === undefined && nightEnd === undefined) {
-    if (!dateStart || !dateEnd || !isDate(dateStart) || !isDate(dateEnd)) return error(c, "invalid_request");
-    if (dateEnd > addDays(dateStart, MAX_SEARCH_DAYS)) return error(c, "invalid_request");
+    if (!dateStart || !dateEnd) return invalidQuery(c, missing(c, "dateStart", "dateEnd"));
+    if (dateEnd > addDays(dateStart, MAX_SEARCH_DAYS)) return invalidQuery(c, invalid("dateEnd"));
     reservations = await searchReservations(db, venueId, dateStart, dateEnd, statuses, MAX_RESERVATIONS_PER_READ + 1);
   } else {
-    if (dateStart !== undefined || dateEnd !== undefined) return error(c, "invalid_request");
-    if (!nightStart || !nightEnd || !isDate(nightStart) || !isDate(nightEnd)) return error(c, "invalid_request");
-    if (nightEnd > addDays(nightStart, MAX_SEARCH_DAYS)) return error(c, "invalid_request");
+    if (dateStart !== undefined || dateEnd !== undefined) {
+      return invalidQuery(c, notTogether(c, "dateStart", "dateEnd", "nightStart", "nightEnd"));
+    }
+    if (!nightStart || !nightEnd) return invalidQuery(c, missing(c, "nightStart", "nightEnd"));
+    if (nightEnd > addDays(nightStart, MAX_SEARCH_DAYS)) return invalidQuery(c, invalid("nightEnd"));
     reservations = await listByNights(db, venueId, nightStart, nightEnd, statuses, MAX_RESERVATIONS_PER_READ + 1);
   }
   if (reservations.length > MAX_RESERVATIONS_PER_READ) return error(c, "invalid_request");
@@ -1268,17 +1254,15 @@ app.get("/v1/venues/:venueId/agenda", async (c) => {
   const venueId = c.req.param("venueId");
   const date = c.req.query("date");
   const night = c.req.query("night");
-  if (night !== undefined && date !== undefined) return error(c, "invalid_request");
+  if (night !== undefined && date !== undefined) return invalidQuery(c, notTogether(c, "date", "night"));
   const day = night ?? date;
-  if (!day || !isDate(day)) return error(c, "invalid_request");
+  if (!day) return invalidQuery(c, missing(c, "night"));
   const reservations =
     night === undefined ? await listByDate(db, venueId, day) : await listByNights(db, venueId, day, addDays(day, 1));
   return c.json({ reservations: await withDietary(reservations, venueId) });
 });
 
-// `openapi.yaml`: `limit` is an integer from 1 to 1000 (C11).
 const EVENTS_DEFAULT_LIMIT = 100;
-const EVENTS_MAX_LIMIT = 1000;
 
 app.get("/v1/venues/:venueId/events", async (c) => {
   const venueId = c.req.param("venueId");
@@ -1286,13 +1270,11 @@ app.get("/v1/venues/:venueId/events", async (c) => {
   let afterId = 0;
   if (cursor) {
     const prefix = `${venueId}:`;
-    if (!cursor.startsWith(prefix)) return error(c, "invalid_request");
-    afterId = parseInt(cursor.slice(prefix.length), 10);
-    if (Number.isNaN(afterId)) return error(c, "invalid_request");
+    const position = cursor.slice(prefix.length);
+    if (!cursor.startsWith(prefix) || !/^\d{1,15}$/.test(position)) return invalidQuery(c, invalid("cursor"));
+    afterId = Number(position);
   }
-  const limitRaw = c.req.query("limit") ?? String(EVENTS_DEFAULT_LIMIT);
-  const limit = Number(limitRaw);
-  if (!/^\d+$/.test(limitRaw) || limit < 1 || limit > EVENTS_MAX_LIMIT) return error(c, "invalid_request");
+  const limit = Number(c.req.query("limit") ?? EVENTS_DEFAULT_LIMIT);
   const watermark = await getEventsWatermark(db, venueId);
   if (afterId > 0 && watermark > 0 && afterId < watermark) {
     return error(c, "expired_cursor");
@@ -1307,18 +1289,18 @@ app.get("/v1/venues/:venueId/events", async (c) => {
 
 app.get("/v1/venues/:venueId/availability", staffReadLimit("staff_availability"), async (c) => {
   const venueId = c.req.param("venueId");
-  const date = c.req.query("date");
-  const partySizeRaw = c.req.query("partySize");
-  if (!date || !isDate(date) || !partySizeRaw) return error(c, "invalid_request");
-  const partySize = parseInt(partySizeRaw, 10);
-  if (Number.isNaN(partySize) || partySize < 1) return error(c, "invalid_request");
+  const reservationId = c.req.query("reservationId");
+  const zone = c.req.query("zone");
+  if (zone !== undefined && reservationId === undefined) {
+    return invalidQuery(c, [...invalid("zone"), ...missing(c, "reservationId")]);
+  }
   const availability = await getAvailability(
     db,
     venueId,
-    date,
-    partySize,
-    c.req.query("reservationId"),
-    c.req.query("zone"),
+    c.req.query("date")!,
+    Number(c.req.query("partySize")),
+    reservationId,
+    zone,
     isKeyOrigin(c.get("origin")),
   );
   if (typeof availability === "string") return error(c, availability);
@@ -1327,17 +1309,16 @@ app.get("/v1/venues/:venueId/availability", staffReadLimit("staff_availability")
 
 app.get("/v1/venues/:venueId/availability/explain", staffReadLimit("staff_availability"), async (c) => {
   const venueId = c.req.param("venueId");
-  const date = c.req.query("date") ?? "";
-  const time = c.req.query("time") ?? "";
-  const partySizeRaw = c.req.query("partySize") ?? "";
-  const zone = c.req.query("zone");
-  if (!isDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !/^[1-9]\d*$/.test(partySizeRaw)) {
-    return error(c, "invalid_request");
-  }
   const explanation = await explainSlot(
     db,
     venueId,
-    { date, time, partySize: Number(partySizeRaw), zone, reservationId: c.req.query("reservationId") },
+    {
+      date: c.req.query("date")!,
+      time: c.req.query("time")!,
+      partySize: Number(c.req.query("partySize")),
+      zone: c.req.query("zone"),
+      reservationId: c.req.query("reservationId"),
+    },
     isKeyOrigin(c.get("origin")),
   );
   if (!explanation) return error(c, "venue_not_found");
@@ -1350,19 +1331,14 @@ app.get("/v1/venues/:venueId/floor", async (c) => {
   const date = c.req.query("date");
   const time = c.req.query("time");
   const night = c.req.query("night");
-  if ((date !== undefined && !isDate(date)) || (time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
-    return error(c, "invalid_request");
-  }
-  if (night !== undefined && (date !== undefined || !isDate(night))) return error(c, "invalid_request");
+  if (night !== undefined && date !== undefined) return invalidQuery(c, notTogether(c, "date", "night"));
   const tables = await getFloorPlan(db, venueId, date, time, night);
   return c.json({ tables });
 });
 
 app.get("/v1/venues/:venueId/pacing", async (c) => {
   const venueId = c.req.param("venueId");
-  const date = c.req.query("date");
-  if (!date || !isDate(date)) return error(c, "invalid_request");
-  const pacing = await getPacing(db, venueId, date);
+  const pacing = await getPacing(db, venueId, c.req.query("date")!);
   return c.json({ pacing });
 });
 
@@ -1491,7 +1467,7 @@ app.get("/v1/venues/:venueId/keys", adminOnly, async (c) => {
 
 app.post("/v1/venues/:venueId/keys", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const input = hasQuery(c) ? null : await parseBody(c.req, VENUE_KEY_FIELDS);
+  const input = await parseBody(c.req, VENUE_KEY_FIELDS);
   if (!input) return error(c, "invalid_request");
   // A staff session that ended while the body was in flight (removal deletes it) is not a creator: the grant would
   // be stored with no one to revoke it for.
@@ -1505,7 +1481,7 @@ app.post("/v1/venues/:venueId/keys", adminOnly, async (c) => {
 
 app.delete("/v1/venues/:venueId/keys", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
-  const input = hasQuery(c) ? null : await parseBody(c.req, VENUE_KEY_REVOKE_FIELDS);
+  const input = await parseBody(c.req, VENUE_KEY_REVOKE_FIELDS);
   if (!input) return error(c, "invalid_request");
   const result = await revokeVenueKey(db, venueId, input.hash);
   if (!result.ok) return error(c, result.code);
@@ -1515,14 +1491,12 @@ app.delete("/v1/venues/:venueId/keys", adminOnly, async (c) => {
 
 app.get("/v1/venues/:venueId/guests", async (c) => {
   const venueId = c.req.param("venueId");
-  const limitRaw = c.req.query("limit") ?? "50";
-  const limit = Number(limitRaw);
-  if (!/^\d+$/.test(limitRaw) || limit < 1 || limit > 200) return error(c, "invalid_request");
+  const limit = Number(c.req.query("limit") ?? 50);
   const cursor = c.req.query("cursor");
   let after: GuestCursor | undefined;
   if (cursor) {
     const decoded = decodeGuestCursor(venueId, cursor);
-    if (!decoded) return error(c, "invalid_request");
+    if (!decoded) return invalidQuery(c, invalid("cursor"));
     after = decoded;
   }
   const page = await listGuests(db, venueId, {
@@ -1627,6 +1601,16 @@ function invalidBody(c: any, fields: FieldProblem[]) {
   return c.json(invalidBodyError(fields), ERRORS.invalid_request.status);
 }
 
+function invalidQuery(c: any, parameters: FieldProblem[]) {
+  return c.json(invalidBodyError(parameters, "query parameter"), ERRORS.invalid_request.status);
+}
+
+const invalid = (...names: string[]): FieldProblem[] => names.map((path) => ({ path, problem: "invalid" }));
+const missing = (c: any, ...names: string[]): FieldProblem[] =>
+  names.filter((name) => c.req.query(name) === undefined).map((path) => ({ path, problem: "missing" }));
+/** Those of `names` that were sent, when they exclude one another. */
+const notTogether = (c: any, ...names: string[]) => invalid(...names.filter((name) => c.req.query(name) !== undefined));
+
 app.get("/v1/venues/:venueId/config", async (c) => {
   const venueId = c.req.param("venueId");
   const config = await getConfig(db, venueId);
@@ -1634,16 +1618,7 @@ app.get("/v1/venues/:venueId/config", async (c) => {
   return c.json(config);
 });
 
-// An unknown parameter changes what the caller thinks the write does, as `?dryRun=true` on an erasure does (C94).
-// Read from the URL, not from `c.req.queries()`, which drops a parameter named `__proto__`.
-const noQueryParameters: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const sent = Object.fromEntries([...new URL(c.req.url).searchParams.keys()].map((name) => [name, ""]));
-  const query = checkFields(sent, {});
-  if (!query.ok) return c.json(invalidBodyError(query.fields, "query parameter"), ERRORS.invalid_request.status);
-  await next();
-};
-
-app.put("/v1/venues/:venueId/config", adminOnly, noQueryParameters, async (c) => {
+app.put("/v1/venues/:venueId/config", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const body = checkFields(await c.req.json().catch(() => undefined), CONFIG_FIELDS);
   if (!body.ok) return invalidBody(c, body.fields);
@@ -1851,7 +1826,7 @@ app.delete("/v1/venues/:venueId/webhooks/:webhookId", async (c) => {
   return c.json({ webhooks });
 });
 
-app.post("/v1/venues/:venueId/erasure", adminOnly, noQueryParameters, async (c) => {
+app.post("/v1/venues/:venueId/erasure", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const body = checkErasure(await c.req.json().catch(() => undefined));
   if (!body.ok) return invalidBody(c, body.fields);
@@ -1875,11 +1850,6 @@ async function sessionUser(c: any) {
 
 // The staff member behind a request, or null when a key made it. Only a
 // session names a person, so a key's creations stay unattributed.
-/** The key routes take no query parameter: a key in a URL ends up in logs (C81). */
-function hasQuery(c: any): boolean {
-  return Object.keys(c.req.queries()).length > 0;
-}
-
 async function creatorId(c: any): Promise<string | null> {
   if (c.req.header("apikey")) return null;
   return (await sessionUser(c))?.id ?? null;
@@ -1899,10 +1869,6 @@ async function authorizeAdmin(c: any): Promise<{ principal: string } | Response>
 
 function isRole(value: unknown): value is "read" | "write" | "admin" {
   return value === "read" || value === "write" || value === "admin";
-}
-
-function isDate(value: string): boolean {
-  return isCalendarDate(value);
 }
 
 function isPartyLimit(value: unknown): boolean {
