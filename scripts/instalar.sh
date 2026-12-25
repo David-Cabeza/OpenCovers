@@ -82,7 +82,7 @@ como_queda() {
   esac
   case "$(situacion 2> /dev/null || true)" in
     a-medias) queda "La aplicación está cerrada a mitad de la actualización. Los datos de antes están guardados en el servidor." ;;
-    dudosa) queda "La aplicación está parada. Repetir la orden no lo arregla: tiene que mirarlo quien te ayuda." ;;
+    dudosa) queda "No sé si la aplicación está usando los datos buenos. Esta orden no ha tocado ninguno." ;;
     "") queda "No puedo leer la base de datos. Esta orden no ha borrado tus datos." ;;
     *) queda "La aplicación tiene la versión $puesta, pero no se puede reservar: $FALLO." ;;
   esac
@@ -229,16 +229,19 @@ salud() {
   done
 }
 dominio() { local d; d=$(valor "$1" "$app_dir/.env.prod"); say "${d#https://}"; }
-# 0: yes. 1: no. 2: the web answers but the database cannot be asked, so nobody knows; a full disk does that to Docker.
+# 0: yes. 1: no. 2: the web answers, but the database cannot be asked (a full disk does that to Docker) or nobody knows
+# which data it is using.
 se_puede_reservar() {
-  FALLO="la aplicación está cerrada a mitad de una actualización"
-  case "$(situacion 2> /dev/null || true)" in
+  local s
+  s=$(situacion 2> /dev/null || true)
+  case "$s" in
     normal | abierta) ;;
-    "")
+    a-medias) FALLO="la aplicación está cerrada a mitad de una actualización"; return 1 ;;
+    *)
       FALLO="no se puede leer la base de datos"
+      [ "$s" != dudosa ] || FALLO="no se sabe cuáles son los datos buenos"
       [[ "$(respuesta "https://$(dominio SITE_ADDRESS)/health")" != 200* ]] || return 2
       return 1 ;;
-    *) return 1 ;;
   esac
   salud "$(dominio SITE_ADDRESS)" "$(dominio WIDGET_ADDRESS)" "${1:-0}"
 }

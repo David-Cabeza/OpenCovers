@@ -779,9 +779,9 @@ test("touches neither database when somebody made one by hand in the middle of a
   mkdirSync(join(s.est, "db/opencovers_antes"));
   const r = update(s);
   assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, closedFirst);
+  assert.match(r.stdout, /\nATENCIÓN: PUEDE QUE AHORA MISMO NADIE PUEDA RESERVAR\.\nPARADO/, r.out);
   assert.match(r.stdout, /no puedo saber cuáles son los buenos/);
-  assert.match(r.stdout, /Cómo queda: [^\n]*Repetir la orden no lo arregla/);
+  assert.match(r.stdout, /Repetir la orden no lo arregla[\s\S]*Cómo queda: No sé si la aplicación está usando los datos buenos/);
   assert.deepEqual(s.databases(), ["opencovers", "opencovers_antes"]);
 });
 
