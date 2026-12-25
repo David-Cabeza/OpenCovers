@@ -13,6 +13,8 @@
 
 In every project a guest books a table (day strip and date field), changes it from the private link, cancels it, joins the waitlist of a full day and leaves it. A guest also books inside a frame on another site, through `embed.js`, through the `<iframe>` snippet the staff app offers and through an `<iframe>` with no clipboard grant. The mobile projects tap. The journeys read each result back from the server. Every step checks that nothing is wider than the window and that there is no page error, console error or CSP violation, and saves a screenshot. The desktop projects also tab through the first step, check the pixels of the focus ring on each kind of control, and time the proof of work.
 
+In every project a guest also pastes a 700 character note, on booking and on changing, and a name and emails that are too long. The page keeps every character, says that the text is too long and sends nothing until the guest shortens it.
+
 ## Run it
 
 It needs PostgreSQL and a database of its own. It refuses `opencovers` and `opencovers_test`.

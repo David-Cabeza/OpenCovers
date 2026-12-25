@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { isChangeable, type Failure, type GuestChanges, type PublicReservation, type SelfServiceApi } from "./api";
 import { formatDate, formatInstant } from "./dates";
 import { explainSelfService, type Explanation } from "./errors";
 import { localeOf, translator, type Locale, type MessageId, type Translate } from "./messages";
+import { NoteField } from "./NoteField";
 import { createKeyedAction } from "./submit";
 import { watchTheme } from "./theme";
-import { dangerButton, Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
+import { dangerButton, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
+import { noteTooLong } from "./validate";
 
 // The self-service page at /r (ADR-0017 section 2, stage 6). The token was read from the fragment before this
 // renders and reaches this file only inside `api`.
@@ -138,6 +140,7 @@ function OpenBooking(props: {
   const maxParty = Math.max(view.maxPartySize, view.partySize);
   const [party, setParty] = useState(view.partySize);
   const [note, setNote] = useState(view.commentary);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
@@ -177,6 +180,10 @@ function OpenBooking(props: {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (noteTooLong(note)) {
+      setNotice(null);
+      return noteRef.current?.focus();
+    }
     const changes: GuestChanges = {};
     if (party !== view.partySize) changes.partySize = party;
     if (note.trim() !== view.commentary) changes.commentary = note.trim();
@@ -262,17 +269,7 @@ function OpenBooking(props: {
               </button>
             </div>
           </div>
-          <Field id={`${ids}-note`} label={t("field.note")} hint={t("field.noteHint")}>
-            <textarea
-              id={`${ids}-note`}
-              rows={3}
-              maxLength={500}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              aria-describedby={`${ids}-note-hint`}
-              className={inputClass}
-            />
-          </Field>
+          <NoteField id={`${ids}-note`} t={t} inputRef={noteRef} value={note} onChange={setNote} />
           <p className="text-sm text-muted">{t("manage.moveHint")}</p>
           <p role="status" aria-live="polite" className="min-h-6 text-muted">
             {busy ? t("manage.saving") : ""}
