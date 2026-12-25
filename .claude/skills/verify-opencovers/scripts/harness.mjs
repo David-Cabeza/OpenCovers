@@ -1,8 +1,11 @@
 // Shared driver: a tablet (or other) browser with real touch events, evidence folder, pass/fail steps.
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
+import { writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { openRecorrido } from "./evidence.mjs";
 import { findOwner, readState, ROOT, STATE } from "./instance.mjs";
+import { readMap } from "./map.mjs";
+import { stepper } from "./step.mjs";
 
 export { ROOT };
 // The state can be that of a killed `up`, whose servers still answer: only a live `up` or `run` vouches for its ports.
@@ -17,27 +20,44 @@ const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("p
 // The `chrome` channel finds the installed Google Chrome on macOS and on Linux.
 export const launch = () => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox"] });
 
-export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true } = {}) {
-  const dir = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-${journey}`);
-  mkdirSync(dir, { recursive: true });
+/** The function the map gives this journey file, and how it is walked. */
+function walked() {
+  const file = path.basename(process.argv[1]);
+  const found = Object.entries(readMap().journeys).find(([, entry]) => entry.journey === file);
+  if (!found) throw new Error(`no function of journeys.json is walked by ${file}: add it there and to mapa.json`);
+  return { funcion: found[0], ...found[1] };
+}
+
+/** `builds`: folders of built files that the journey itself serves, each with the time its build ended. */
+export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true, builds = {} } = {}) {
+  const { funcion, passes = [], limits } = walked();
+  const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
+  // `verify.sh run` gives all its journeys one folder, with one inside for each function.
+  const dir = process.env.VERIFY_EVIDENCE
+    ? path.join(process.env.VERIFY_EVIDENCE, funcion)
+    : path.join(ROOT, ".audit/verify", `${stamp()}-${journey}`);
+  // `guests-phone` is the pass `phone` of `guests.mjs`.
+  const pass = passes.find((name) => journey === `${path.basename(process.argv[1], ".mjs")}-${name.replace(" ", "-")}`);
+  const evidence = openRecorrido({ dir, root: ROOT, funcion, pass, passes, limits, served: { ...state, builds: { ...state.builds, ...builds } } });
   const log = (line) => { console.log(line); appendFileSync(path.join(dir, "steps.log"), `${line}\n`); };
   const browser = await launch();
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  let n = 0;
-  const shot = async (name) => page.screenshot({ path: path.join(dir, `${String(++n).padStart(2, "0")}-${name}.png`) });
-  const step = async (name, fn) => {
-    try {
-      await fn();
-      await shot(name.replace(/[^a-z0-9]+/gi, "-").toLowerCase());
-      log(`PASS ${name}`);
-    } catch (e) {
-      await shot("failed").catch(() => {});
-      log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
-      throw e;
-    }
+  const { step, answer } = stepper({ page, evidence, log });
+
+  // With the signed-in browser's session. `read` is for the step that reads a result back: what it is answered is its
+  // evidence.
+  const get = async (route) => {
+    const res = await page.request.get(`${WEB}${route}`);
+    if (!res.ok()) throw new Error(`GET ${route}: ${res.status()}`);
+    return res.json();
+  };
+  const read = async (route) => {
+    const body = await get(route);
+    answer(`GET ${route}`, body);
+    return body;
   };
 
   const cdp = await context.newCDPSession(page);
@@ -68,14 +88,17 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
         await page.locator("#signin-email").waitFor({ state: "detached" });
       });
     }
-    await body({ page, step, log, finger, center, dir });
-    await step("no page errors", async () => { if (errors.length) throw new Error(errors.join(" | ")); });
+    await body({ page, step, log, answer, get, read, finger, center, dir });
+    // A journey that only talks to the API never opens a page.
+    if (page.url() !== "about:blank") await step("no page errors", async () => { if (errors.length) throw new Error(errors.join(" | ")); });
   } catch (e) {
     failed = true;
     writeFileSync(path.join(dir, "error.txt"), String(e.stack ?? e));
   } finally {
     await browser.close();
   }
+  const result = evidence.close(!failed);
   log(`${failed ? "FAILED" : "PASSED"} ${journey} — evidence in ${dir}`);
+  log(`recorrido ${funcion}: ${result.resultado}${result.limpio ? "" : ` (limpio: false, not evidence of any commit${result.written.length ? `; written since up: ${result.written.slice(0, 5).join(", ")}` : ""})`} sha256 ${result.sha256}`);
   process.exit(failed ? 1 : 0);
 }

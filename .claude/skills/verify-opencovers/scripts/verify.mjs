@@ -1,11 +1,13 @@
 // up | doctor | down | run. One verification instance per worktree: its own database, ports and processes.
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { servedState, sha256 } from "./evidence.mjs";
 import { DB, DB_PORT, dbUrl, findOwner, FOLDER, listening, PORTS, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
+import { readMap } from "./map.mjs";
 
 const scripts = import.meta.dirname;
 const DB_CONTAINER = process.env.VERIFY_DB_CONTAINER ?? "opencovers-db-1";
@@ -244,12 +246,15 @@ async function up() {
 }
 
 async function create() {
+  // Read before anything is built or started: what the servers run is what the evidence of a journey is about.
+  const served = servedState(ROOT);
   const env = { DATABASE_URL: dbUrl(DB) };
   await ensureDatabaseServer();
   await query("postgres", `drop database if exists ${DB} with (force)`);
   await query("postgres", `create database ${DB}`);
   await mustStep("migrate", ["db:migrate"], { command: "pnpm", env });
   await mustStep("widget", ["--filter", "@opencovers/widget", "build"], { command: "pnpm", env });
+  served.builds["apps/widget/dist"] = Date.now();
 
   const { api: apiPort, web: webPort } = PORTS;
   // node, not `pnpm start`, so the pid is the server itself.
@@ -268,7 +273,7 @@ async function create() {
     env: { ROOT, API_PORT: String(apiPort), WEB_PORT: String(webPort) },
   });
   // Only now are the ports ours: a journey and `doctor` believe what the state says.
-  writeFileSync(STATE_FILE, JSON.stringify({ apiPort, webPort }));
+  writeFileSync(STATE_FILE, JSON.stringify({ apiPort, webPort, ...served }));
 
   await mustStep("seed", ["--filter", "@opencovers/api", "demo:seed"], { command: "pnpm", env: { ...env, ALLDAY: "1", BASE: `http://localhost:${apiPort}` } });
   // The demo's service closes for the night, and then a journey that books or seats now is refused. A service from one
@@ -312,31 +317,50 @@ async function doctor() {
   return bad;
 }
 
-// A journey that needs more than one pass names them here; every other file in journeys/ runs once.
-const PASSES = { guests: ["tablet", "phone", "keyboard"] };
-
 async function run() {
   await up();
   const results = [];
   let failed = true;
+  // One new folder for this run, with the evidence of each function in a folder of its own inside.
+  const evidence = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-run`);
+  // CI runs the journeys and the passes it ran before the newer ones, which are walked on a contributor's machine: no
+  // minutes are added there.
+  const entries = Object.values(readMap().journeys);
   try {
     // `run NAME` runs that journey alone.
     const only = process.argv[3];
     const journeys = only ? [`${only}.mjs`] : readdirSync(path.join(scripts, "journeys")).filter((file) => file.endsWith(".mjs") && !file.startsWith("."));
     for (const file of journeys.sort()) {
       const name = file.replace(/\.mjs$/, "");
-      for (const pass of PASSES[name] ?? [null]) {
-        const code = await step([path.join(scripts, "journeys", file), ...(pass ? [pass] : [])], {});
+      const { local, passes = [""], ci_passes: ciPasses = passes } = entries.find((entry) => entry.journey === file) ?? {};
+      if (!only && local && process.env.CI) {
+        results.push(`skip ${name} (walked locally, not in CI)`);
+        continue;
+      }
+      for (const pass of process.env.CI ? ciPasses : passes) {
+        const code = await step([path.join(scripts, "journeys", file), ...pass.split(" ").filter(Boolean)], { env: { VERIFY_EVIDENCE: evidence } });
         results.push(`${code === 0 ? "ok  " : "FAIL"} ${name}${pass ? ` ${pass}` : ""}`);
       }
     }
     failed = results.some((line) => line.startsWith("FAIL"));
   } finally {
     console.log(results.join("\n"));
+    for (const line of recorridos(evidence)) console.log(line);
     await teardown({ keepLogs: failed });
     if (failed) console.log(`server logs stay in ${STATE}`);
   }
   return failed ? 1 : 0;
+}
+
+/** One line for each function walked: its result and the sha256 of its `recorrido.json`. */
+function recorridos(folder) {
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).sort().flatMap((name) => {
+    const file = path.join(folder, name, "recorrido.json");
+    if (!existsSync(file)) return [];
+    const { funcion, resultado, limpio } = JSON.parse(readFileSync(file, "utf8"));
+    return [`recorrido ${funcion}: ${resultado}${limpio ? "" : " (limpio: false)"} sha256 ${sha256(file)}`];
+  });
 }
 
 // `up` stays in front of what it started, until Ctrl-C, a signal, `down`, or the end of one of its servers.

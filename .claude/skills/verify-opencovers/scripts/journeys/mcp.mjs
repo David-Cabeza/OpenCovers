@@ -31,10 +31,11 @@ async function connect(label) {
 const writer = await connect("Write key");
 const reader = await connect("Read key");
 
-await run("mcp", async ({ page, step, log }) => {
+await run("mcp", async ({ page, step, log, answer, read }) => {
   const call = async (client, name, args) => {
     const result = await client.callTool({ name, arguments: { venueId, ...args } });
     const text = result.content[0].text;
+    answer(`${client === reader ? "read key, " : ""}${name} ${JSON.stringify(args)}${result.isError ? " (error)" : ""}`, text);
     log(`     ${client === reader ? "read key " : ""}${name} ${JSON.stringify(args)} -> ${result.isError ? text : "ok"}`);
     return { isError: Boolean(result.isError), text, data: result.isError ? undefined : JSON.parse(text) };
   };
@@ -48,11 +49,7 @@ await run("mcp", async ({ page, step, log }) => {
   };
 
   // Read back with the staff session, not through the server under test.
-  const staff = async (route) => {
-    const res = await page.request.get(`${WEB}/v1/venues/${venueId}${route}`);
-    if (!res.ok()) throw new Error(`GET ${route}: ${res.status()}`);
-    return res.json();
-  };
+  const staff = (route) => read(`/v1/venues/${venueId}${route}`);
   const ofGuest = async () => {
     const { reservations } = await staff(`/reservations/search?${new URLSearchParams({ dateStart: tomorrow, dateEnd: day(2) })}`);
     return reservations.filter((r) => r.guest.name === guest);
@@ -69,7 +66,9 @@ await run("mcp", async ({ page, step, log }) => {
   const booking = () => ({ date: slot.date, time: slot.time, partySize: 2, guestName: guest, idempotencyKey: `verify-${guest}` });
 
   await step("venue list reaches the seeded restaurant", async () => {
-    const { venues } = await writer.callTool({ name: "venue.list", arguments: {} }).then((r) => JSON.parse(r.content[0].text));
+    const text = await writer.callTool({ name: "venue.list", arguments: {} }).then((r) => r.content[0].text);
+    answer("venue.list", text);
+    const { venues } = JSON.parse(text);
     if (!venues.some((v) => v.id === venueId)) throw new Error("the seeded venue is not listed");
   });
 

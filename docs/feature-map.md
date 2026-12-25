@@ -1,6 +1,6 @@
 # Feature map
 
-What a person can do with OpenCovers, one flow at a time, and how each flow is checked. A flow is what a guest, a member of staff or an agent does from start to end, in the order they do it. It is not a contract case: [conformance-status.md](contract/conformance-status.md) lists the 137 cases and the tests that cover each, and this page groups the ones that belong to one thing a user does.
+What a person can do with OpenCovers, one flow at a time, and how each flow is checked. A flow is what a guest, a member of staff or an agent does from start to end, in the order they do it. It is not a contract case: [conformance-status.md](contract/conformance-status.md) lists the cases and the tests that cover each, and this page groups the ones that belong to one thing a user does.
 
 Use it when you change behavior. Find the flow your change touches, run its check, and put the output in the pull request. The tests below prove that a rule holds; the run shows what happened.
 
@@ -24,11 +24,18 @@ All test names are files in `apps/api/test/` unless a path says otherwise. The v
 4. **Erasure.** It needs an `admin` key and a lesser key is refused with `forbidden`. The answer carries the counts of what was erased and `blockedUntil`. Afterwards no read returns a personal value of that guest, the booking keeps its date, party size and status, and the event feed holds a tombstone with a hash (C5, C129). No tool reads a sealed value.
 5. **Isolation.** A key granted to one venue that asks for another gets `venue_not_found` (404), the same answer as for an unknown id. `key-venues` checks this for reads of `tables` and `floor`. Whether a write to another venue changes nothing is not shown by the tests named here; `scripts/verify-flow.mjs` shows it, by listing the other venue before and after a refused write.
 
+## What a user sees
+
+The five flows above are checked over HTTP. What a person sees is walked in a real browser by the [verify-opencovers](../.claude/skills/verify-opencovers/SKILL.md) skill: the staff app, the guest widget, the public site and the MCP server over stdio. Its [mapa.json](../.claude/skills/verify-opencovers/mapa.json) says which paths of the repository are which function, and its [feature list](../.claude/skills/verify-opencovers/features/README.md) says which functions are walked and why the others are not. `pnpm test` and CI fail on a new path the map does not know.
+
+`.claude/skills/verify-opencovers/scripts/verify.sh run` runs every walk, and `verify.sh run waitlist` one of them. Each walk writes a `recorrido.json` with the commit, the result of each step and a screenshot or the text of what was answered. The `verify-screens` workflow runs some of the walks on a pull request that touches the apps or the skill; the others run only on a contributor's machine.
+
+The widget has browser tests of its own in Chromium, Firefox and WebKit ([widget-browsers.md](widget-browsers.md)).
+
 ## Not in the map yet
 
-- The staff app, the guest widget and the site. They need a browser to run, and nothing in the repository drives one for `apps/web` or `apps/widget` yet.
-- The MCP server over stdio as a transport, webhooks, confirmation emails and the public waitlist join. Their cases are in the conformance status.
-- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand for now. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request that touches `apps/api`, the contract or the script, and keeps the output in the job summary.
+- Webhooks and confirmation emails. Their cases are in the conformance status.
+- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand, and so does `verify.sh run http-api`. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request that touches `apps/api`, the contract or the script, and keeps the output in the job summary.
 
 ## Keeping it true
 
