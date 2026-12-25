@@ -343,7 +343,7 @@ export function buildLinkEmail(
   lines: readonly LinkLine[],
   requested: string,
   venue?: EmailVenue,
-  /** A rotation (create replay, staff reissue) ends the earlier links. A resend leaves them working. */
+  /** A rotation (create replay, staff reissue) ends the earlier links. A resend changes none of them. */
   { replacesEarlier = false }: { replacesEarlier?: boolean } = {},
 ): BuiltEmail {
   const locale = resolveEmailLocale(requested, null);

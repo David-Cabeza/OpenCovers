@@ -71,7 +71,7 @@ const es = {
   "link.heading": "Tu enlace para gestionar tu reserva",
   "link.intro": "Aquí tienes un enlace nuevo para ver, cambiar o cancelar tu reserva.",
   "link.intro.many": "Aquí tienes un enlace nuevo para cada una de tus reservas.",
-  "link.outro": "Los enlaces que ya tenías siguen funcionando. Si no lo has pedido tú, puedes ignorar este mensaje.",
+  "link.outro": "Si un enlace anterior funciona, seguirá funcionando. Si no lo has pedido tú, puedes ignorar este mensaje.",
   "link.outro.replaced": "Los enlaces anteriores de esta reserva ya no funcionan.",
   "link.private": "No reenvíes este correo: quien tenga el enlace puede cambiar o cancelar tu reserva.",
   "link.button": "Gestionar mi reserva",
