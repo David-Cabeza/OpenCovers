@@ -195,7 +195,7 @@ import {
   webhookPolicyFromEnv,
 } from "./lib/webhooks";
 import { ERRORS, errorBody, invalidBodyError, type ErrorCode } from "./lib/errors";
-import { queryProblems } from "./lib/query";
+import { checkQuery } from "./lib/query";
 import { addDays, isClockTime, isValidTimeZone, nightOf } from "./lib/time";
 import {
   addWaitlist,
@@ -215,11 +215,19 @@ type AppEnv = {
 const app = new Hono<AppEnv>();
 const challengeConfig = challengeConfigFromEnv();
 
-// Above the limiter, so its 429 is not cached either (ADR-0017).
-app.use("/v1/public/*", async (c, next) => {
-  await next();
-  c.header("Cache-Control", "no-store");
-});
+// The headers every answer of these routes carries. Above everything that can refuse before the handler runs, so a 429
+// (ADR-0017) or a refused query (C155) has them too. A header only some answers carry stays in the handler.
+const ON_EVERY_ANSWER = {
+  "/v1/public/*": ["Cache-Control", "no-store"],
+  "/v1/venues/:venueId/public.jsonld": ["Access-Control-Allow-Origin", "*"],
+  "/v1/venues/:venueId/reservations/:id/self-service-link": ["Cache-Control", "no-store"],
+};
+for (const [path, [name, value]] of Object.entries(ON_EVERY_ANSWER)) {
+  app.use(path, async (c, next) => {
+    await next();
+    c.header(name, value);
+  });
+}
 
 const rateLimiter = createRateLimiter(rateLimitConfigFromEnv());
 app.use("*", rateLimiter.middleware);
@@ -238,8 +246,8 @@ app.use("/v1/*", staffOriginGuard(trustedOrigins));
 // and refuses only what the contract cannot say in a schema, with `invalidQuery`.
 app.use("/v1/*", async (c, next) => {
   const route = matchedRoutes(c).find(({ method }) => method !== "ALL");
-  const problems = route ? queryProblems(route, c.req.url) : [];
-  return problems.length > 0 ? invalidQuery(c, problems) : next();
+  const query = route && checkQuery(route, c.req.url);
+  return query && !query.ok ? invalidQuery(c, query.fields) : next();
 });
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
@@ -324,7 +332,6 @@ const NOT_FOUND_BODY = JSON.stringify(errorBody("venue_not_found"));
 
 app.options("/v1/venues/:venueId/public.jsonld", (c) =>
   c.body(null, 204, {
-    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Max-Age": "86400",
   }),
@@ -338,14 +345,12 @@ app.get("/v1/venues/:venueId/public.jsonld", async (c) => {
   if (!doc) {
     return c.body(NOT_FOUND_BODY, 404, {
       "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
       "Cache-Control": "public, max-age=60",
     });
   }
   const body = JSON.stringify(doc);
   const etag = etagOf(body);
   const headers = {
-    "Access-Control-Allow-Origin": "*",
     "Cache-Control": "public, max-age=300",
     ETag: etag,
     Vary: "Accept-Encoding",
@@ -1175,7 +1180,6 @@ app.post("/v1/venues/:venueId/reservations/:id/cancel", async (c) => {
 
 // The only staff route that returns a self-service token (ADR-0017). The read role is refused by the middleware.
 app.post("/v1/venues/:venueId/reservations/:id/self-service-link", async (c) => {
-  c.header("Cache-Control", "no-store");
   const key = c.req.header("Idempotency-Key");
   if (!key) return error(c, "invalid_request");
   const venueId = c.req.param("venueId");

@@ -52,6 +52,7 @@ if (process.env.OPENCOVERS_TEST_URL) serverUrl();
 export interface Reply<T = any> {
   status: number;
   body: T;
+  headers: Headers;
 }
 
 export interface RequestOptions {
@@ -85,7 +86,7 @@ export async function request<T = any>(path: string, options: RequestOptions = {
   } catch {
     // Not JSON: the case that reads it will say what came.
   }
-  return { status: res.status, body: body as T };
+  return { status: res.status, body: body as T, headers: res.headers };
 }
 
 async function expectOk(path: string, options: RequestOptions): Promise<any> {

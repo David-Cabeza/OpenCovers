@@ -29,12 +29,16 @@ export interface FieldProblem {
   allowed?: readonly string[];
 }
 
-/** `fields` is empty when the body is not a JSON object, so there is no field to name. */
+/**
+ * `fields` is empty when the body is not a JSON object, so there is no field to name. It holds one more than `MAX_REPORTED`
+ * when there are more, so the refusal can say so.
+ */
 export type Checked<T> = { ok: true; value: T } | { ok: false; fields: FieldProblem[] };
 
 // An unknown name that is not a plain identifier reads "?", so text sent as a key (a contact, a note) never comes back.
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
-const MAX_REPORTED = 20;
+/** How many problems a refusal names. */
+export const MAX_REPORTED = 20;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -63,7 +67,7 @@ export function checkFields<F extends Fields>(body: unknown, fields: F): Checked
     if (below.length > 0) problems.push(...below.map((f) => ({ ...f, path: `${key}.${f.path}` })));
     else problems.push({ path: key, problem: present ? "invalid" : "missing", ...(check.allowed && { allowed: check.allowed }) });
   }
-  if (problems.length > 0) return { ok: false, fields: problems.slice(0, MAX_REPORTED) };
+  if (problems.length > 0) return { ok: false, fields: problems.slice(0, MAX_REPORTED + 1) };
   return { ok: true, value: out as Parsed<F> };
 }
 

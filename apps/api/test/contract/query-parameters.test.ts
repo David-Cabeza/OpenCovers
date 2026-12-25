@@ -46,11 +46,11 @@ const good = ({ name, schema }: Parameter): string => {
 
 /** Values the schema of a parameter does not take. A free text has none but the empty one, where the contract says so. */
 function impossible({ schema }: Parameter): string[] {
-  if (schema.enum) return ["zzz", "", schema.enum[0].toUpperCase(), schema.enum.join(",")];
+  if (schema.enum) return ["zzz", "", schema.enum[0].toUpperCase(), schema.enum.join(","), `${schema.enum[0]} `, ` ${schema.enum[0]}`];
   if (schema.type === "integer") {
-    return ["zzz", "2zzz", "1.5", "-1", "", String(schema.minimum - 1), ...(schema.maximum ? [String(schema.maximum + 1)] : [])];
+    return ["zzz", "2zzz", "1.5", "-1", "", "02", "2 ", String(schema.minimum - 1), ...(schema.maximum ? [String(schema.maximum + 1)] : [])];
   }
-  if (schema.format === "date") return ["zzz", "2030-02-30", ""];
+  if (schema.format === "date") return ["zzz", "2030-02-30", "", `${date} `];
   if (schema.pattern) return ["zzz", "25:61", ""];
   return schema.minLength > 0 ? [""] : [];
 }
@@ -60,6 +60,14 @@ function expectRefused(reply: Reply, fields: { path: string; problem: string; al
   expect(reply.body.details).toEqual({ fields });
   for (const { path } of fields) expect(reply.body.message).toContain(path);
 }
+
+const said = ({ status, body }: Reply) => ({ status, body });
+
+/** What lets another website read an answer, and what forbids to keep it. */
+const policy = ({ headers }: Reply) => ({
+  readableFrom: headers.get("access-control-allow-origin"),
+  neverStored: headers.get("cache-control") === "no-store",
+});
 
 describe("every operation of the contract", () => {
   it("is read from it, with its parameters", () => {
@@ -87,10 +95,21 @@ describe("every operation of the contract", () => {
         for (const value of impossible(parameter)) {
           expectRefused(await send(operation, [...others, [name, value]]), refusal("invalid"));
         }
-        const twice = await send(operation, [...others, [name, good(parameter)], [name, repeats ? "zzz" : good(parameter)]]);
-        expectRefused(twice, refusal("invalid"));
+        for (const twice of repeats ? [[good(parameter), "zzz"], ["zzz", good(parameter)]] : [[good(parameter), good(parameter)]]) {
+          expectRefused(await send(operation, [...others, ...twice.map((value): [string, string] => [name, value])]), refusal("invalid"));
+        }
         if (parameter.required) expectRefused(await send(operation, others), refusal("missing"));
       }
+    },
+  );
+
+  it.each(operations.filter(({ isPage, method }) => !isPage && method === "GET").map((o) => [o.path, o] as const))(
+    "GET %s refuses with the headers of its other answers",
+    async (_path, operation) => {
+      const required = operation.query.filter((p) => p.required).map((p): [string, string] => [p.name, good(p)]);
+      const refused = await send(operation, [...required, ["x", "1"]]);
+      expect(refused.status).toBe(400);
+      expect(policy(refused)).toEqual(policy(await send(operation, required)));
     },
   );
 
@@ -99,7 +118,7 @@ describe("every operation of the contract", () => {
     "%s answers as if the link carried nothing of another's",
     async (_name, operation) => {
       const added: Query = [["utm_source", "newsletter"], ["fbclid", "x1"], ["gclid", "x2"], ["lang", "zzz"]];
-      expect(await send(operation, added)).toEqual(await send(operation, []));
+      expect(said(await send(operation, added))).toEqual(said(await send(operation, [])));
     },
   );
 });
@@ -130,7 +149,7 @@ describe("the refusal", () => {
     const admin = await staff(asked);
     expectRefused(admin, [{ path: "x", problem: "unknown" }]);
     for (const path of [`/v1/venues/${venue.id}${asked}`, `/v1/venues/none${asked}`]) {
-      expect(await request(path)).toEqual(admin);
+      expect(said(await request(path))).toEqual(said(admin));
       expect((await request(path, { method: "HEAD" })).status).toBe(400);
     }
   });
@@ -142,7 +161,33 @@ describe("the refusal", () => {
 
   it("names 20 parameters at most, however many were sent", async () => {
     const names = Array.from({ length: 1_000 }, (_, i) => `x${i}`);
-    expectRefused(await staff(`/agenda?${names.join("&")}`), names.slice(0, 20).map((path) => ({ path, problem: "unknown" })));
+    const refused = async (count: number) => {
+      const reply = await staff(`/agenda?${names.slice(0, count).join("&")}`);
+      expectRefused(reply, names.slice(0, Math.min(count, 20)).map((path) => ({ path, problem: "unknown" })));
+      return reply.body.message;
+    };
+    expect(await refused(20)).toMatch(/: x19$/);
+    for (const count of [21, 700]) expect(await refused(count)).toMatch(/: x19\. There are more, not named here$/);
+  });
+
+  it("names nothing of a query that is too long or is not UTF-8", async () => {
+    const long = (length: number) => `?name=${"a".repeat(length - "?name=".length)}`;
+    expect((await staff(`/guests${long(4096)}`)).status).toBe(200);
+    for (const query of [long(4097), "?name=%FF", "?%C3=1", "?x=1&name=%ED%A0%80"]) {
+      expect(said(await staff(`/guests${query}`)), query.slice(0, 30)).toEqual({
+        status: 400,
+        body: { code: "invalid_request", message: "The query must be UTF-8 text of at most 4096 characters", retryable: false },
+      });
+    }
+    expect((await staff("/guests?name=50%")).status).toBe(200);
+    expect((await staff("/guests?name=%C3%B1")).status).toBe(200);
+  });
+
+  it("of a public profile can be read from any website, and of a new link is not to be stored", async () => {
+    expect(policy(await staff("/public.jsonld?x=1")).readableFrom).toBe("*");
+    const reply = await staff("/reservations/none/self-service-link?x=1", { method: "POST" });
+    expect(reply.status).toBe(400);
+    expect(policy(reply).neverStored).toBe(true);
   });
 
   it("comes after the origin of a write with a session cookie", async () => {

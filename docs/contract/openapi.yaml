@@ -19,9 +19,11 @@ info:
     fail with 400 and the code `invalid_request`, before anything is
     read or written and whoever asks, with credentials or without.
     `details.fields` names the parameter, and its values when they are a
-    closed list. A contract older than `0.17.0` answered as if the
-    parameter had not been sent. The widget's pages, outside `/v1`, take
-    whatever a link carries, such as `utm_source`, and ignore it.
+    closed list. A query over 4096 characters, `?` included, or that is
+    not UTF-8, is refused in the same way and names none. A contract
+    older than `0.17.0` answered as if the parameter had not been sent.
+    The widget's pages, outside `/v1`, take whatever a link carries,
+    such as `utm_source`, and ignore it.
 
     `enabled` in the venue configuration is whether the venue takes new
     bookings from outside (C108). While it is false a key books nothing, with
@@ -1356,7 +1358,8 @@ paths:
         `bookingUrl` is set. It never holds `noticeAddress`, an email, a key
         or guest data. It carries `ETag` and `Cache-Control: public,
         max-age=300`, and `If-None-Match` gets `304`.
-        `Access-Control-Allow-Origin` is `*`. Not exposed through MCP.
+        `Access-Control-Allow-Origin` is `*` on every answer, a refusal
+        included. Not exposed through MCP.
         See docs/adr/0012-public-profile-jsonld.md.
       security: []
       parameters:
@@ -8054,11 +8057,13 @@ components:
           description: |
             Present on an `invalid_request` about named fields of a body
             (C94) or named query parameters (C155). It holds their names and
-            never a sent value.
+            never a sent value. It names 20 at most, and `message` says when
+            there are more.
           required: [fields]
           properties:
             fields:
               type: array
+              maxItems: 20
               items:
                 type: object
                 required: [path, problem]

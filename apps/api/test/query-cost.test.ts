@@ -1,12 +1,9 @@
-// One anonymous address with thousands of parameters must not cost more than reading it (C155). Asking `URLSearchParams`
-// for each name in turn reads the whole address every time: 8,000 repeats of one name ended a process of 256 MB.
-import { execFile } from "node:child_process";
-import { resolve } from "node:path";
-import { promisify } from "node:util";
+// The cost of the query check grows little with the length of the address (C155): a query over the limit or that is not
+// UTF-8 is refused before it is split, and any other is read once, however many parameters it carries.
 import { afterEach, expect, it, vi } from "vitest";
 import app from "../src/app";
 
-const SENT = 8_000;
+const MANY = 680;
 const repeated = (n: number) => Array(n).fill("a").join("&");
 const distinct = (n: number) => Array.from({ length: n }, (_, i) => `a${i}`).join("&");
 const address = (query: string) => `http://localhost/v1/venues/none/agenda?${query}`;
@@ -30,18 +27,17 @@ it.each([
 ])("reads an address with %s as many times when it is long as when it is short", async (_name, query) => {
   const short = await readings(query(2));
   expect(short).toBeGreaterThan(0);
-  expect(await readings(query(SENT))).toBe(short);
+  expect(await readings(query(MANY))).toBe(short);
 });
 
-it("refuses thousands of parameters in a process of 256 MB", async () => {
-  const program = `
-    const { default: app } = await import("./src/app.ts");
-    const answers = [];
-    for (const query of ${JSON.stringify([repeated(SENT), distinct(SENT)])}) answers.push((await app.request("${address("")}" + query)).status);
-    console.log(JSON.stringify(answers));
-    process.exit(0);
-  `;
-  const args = ["--max-old-space-size=256", "--import", "tsx", "--input-type=module", "--eval", program];
-  const { stdout } = await promisify(execFile)(process.execPath, args, { cwd: resolve(import.meta.dirname, "..") });
-  expect(JSON.parse(stdout)).toEqual([400, 400]);
+it.each([
+  ["is too long", "a".repeat(5_000)],
+  ["is not UTF-8", "a=%FF"],
+])("does not split a query that %s", async (_name, query) => {
+  const split = vi.spyOn(URL.prototype, "searchParams", "get");
+  expect((await app.request(address("a=1"))).status).toBe(400);
+  expect(split).toHaveBeenCalled();
+  split.mockClear();
+  expect((await app.request(address(query))).status).toBe(400);
+  expect(split).not.toHaveBeenCalled();
 });

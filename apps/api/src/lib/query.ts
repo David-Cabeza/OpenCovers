@@ -2,7 +2,7 @@
 // declares none here: a name the operation does not take, a value its schema does not take, a required one left out and
 // one sent twice are all refused.
 
-import { checkFields, INVALID, type Check, type FieldProblem, type Fields } from "./body";
+import { checkFields, INVALID, type Check, type Checked, type Fields } from "./body";
 import { CONTRACT_QUERIES } from "./contract-queries";
 import { isCalendarDate } from "./time";
 
@@ -47,16 +47,33 @@ const FIELDS = new Map<string, Fields>(
   ]),
 );
 
-/** What is wrong with the query of `url`, for the route `method` and `path` (`/v1/venues/:venueId/agenda`). */
-export function queryProblems({ method, path }: { method: string; path: string }, url: string): FieldProblem[] {
-  // Not Hono's own reading, which drops a parameter named `__proto__`.
-  // One pass: asking for each name in turn would read the whole address again for every one of thousands.
+/** Of a query, `?` included. An address that asks for something the contract has is far shorter. */
+const MAX_LENGTH = 4096;
+
+/** False for bytes that are not UTF-8. A `%` that escapes nothing is itself. */
+function isUtf8(query: string): boolean {
+  try {
+    decodeURIComponent(query.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks the query of `url` for the route `method` and `path` (`/v1/venues/:venueId/agenda`). `fields` is empty when it
+ * is too long or is not text: it is refused whole, before its parameters are told apart.
+ */
+export function checkQuery({ method, path }: { method: string; path: string }, url: string): Checked<unknown> {
+  const address = new URL(url);
+  if (address.search.length > MAX_LENGTH || !isUtf8(address.search)) return { ok: false, fields: [] };
+  // Read only now, since `searchParams` splits and decodes as it is asked for. Not Hono's own reading, which drops a
+  // parameter named `__proto__`. One pass: asking for each name in turn would read the whole address again every time.
   const sent = new Map<string, string[]>();
-  for (const [name, value] of new URL(url).searchParams) {
+  for (const [name, value] of address.searchParams) {
     const values = sent.get(name);
     if (values) values.push(value);
     else sent.set(name, [value]);
   }
-  const checked = checkFields(Object.fromEntries(sent), FIELDS.get(`${method} ${path.replace(/:\w+/g, "{}")}`) ?? {});
-  return checked.ok ? [] : checked.fields;
+  return checkFields(Object.fromEntries(sent), FIELDS.get(`${method} ${path.replace(/:\w+/g, "{}")}`) ?? {});
 }
