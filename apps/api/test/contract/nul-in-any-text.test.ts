@@ -58,6 +58,27 @@ describe("a NUL in any text of a request", () => {
     expect(guest.body).toEqual({ code: "invalid_request", message: "invalid_request", retryable: false });
   });
 
+  it("names a query parameter the contract does not take, and not a free text", async () => {
+    const staff = `/v1/venues/${ids.venueId}`;
+    const guest = `/v1/public/${ids.bookingKey}/availability?date=${daysAhead(10)}`;
+    const nul = encodeURIComponent(NUL);
+    const answers = [
+      [`${staff}/guests?other=${nul}`, [{ path: "other", problem: "unknown" }]],
+      [`${staff}/guests?limit=${nul}`, [{ path: "limit", problem: "invalid" }]],
+      [`${staff}/guests?name=${nul}`, undefined],
+      [`${guest}&partySize=2&other=${nul}`, [{ path: "other", problem: "unknown" }]],
+      [`${guest}&partySize=${nul}`, [{ path: "partySize", problem: "invalid" }]],
+      [`${guest}&partySize=2&zone=${nul}`, undefined],
+    ] as const;
+    for (const [path, fields] of answers) {
+      const { status, body } = await asStaff(path);
+      expect({ status, code: body.code, fields: body.details?.fields }, path).toEqual({ status: 400, code: "invalid_request", fields });
+    }
+    // The query comes before the body.
+    const both = await asStaff(`${staff}/reservations?other=1`, { body: { zone: NUL } });
+    expect(both.body.details.fields).toEqual([{ path: "other", problem: "unknown" }]);
+  });
+
   it.each(operations.map((o) => [`${o.method} ${o.path}`, o] as const))("%s refuses it", async (_name, operation) => {
     const answers: Record<string, unknown> = {};
     const refused: Record<string, unknown> = {};
