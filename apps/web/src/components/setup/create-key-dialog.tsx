@@ -62,11 +62,12 @@ export function CreateKeyDialog({
     },
     what: ({ principal }) => principal,
     warn: (doubt, { principal }) => t(`setup.keys.unsure.${doubt}`, { name: principal }),
+    where: () => t("setup.keys.title"),
+    left: () => t("setup.keys.unsure.left"),
     // The key is shown once, in the dialog that made it.
-    resend: false,
-    onUnknown: refresh,
+    party: null,
+    refresh,
     onSaved: (key, { principal }, { shown }) => {
-      refresh();
       if (shown) setGenerated(key);
       else toast.error(t("setup.keys.unseen", { name: principal }));
     },

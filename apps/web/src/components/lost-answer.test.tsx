@@ -1,14 +1,16 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState, type ComponentType } from "react";
+import { useState, type ComponentType, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import "@/components/ui/sonner";
+import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { CreateKeyDialog } from "@/components/setup/create-key-dialog";
 import { FloorEditor } from "@/components/setup/floor-editor";
 import { OnlineBookingCard } from "@/components/setup/online-booking-card";
 import { InviteDialog } from "@/components/team/invite-dialog";
 import { CreateVenueDialog } from "@/components/venue/create-venue-dialog";
 import { AddWaitlistDialog } from "@/components/waitlist/add-waitlist-dialog";
+import { WaitlistView } from "@/components/waitlist/waitlist-view";
 import { mockApi, renderWithApp, resetApiMocks, type MockResponse } from "@/test/mock-api";
 
 /** Loses the first answer of a route, then answers. */
@@ -80,6 +82,7 @@ describe("writes that would repeat after a lost answer", () => {
     expect(queryClient.getQueryState(["waitlist", "v1"])?.isInvalidated).toBe(true);
     await click("Add to waitlist");
     expect(await screen.findByText("Confirmed. It was saved only once.")).toBeInTheDocument();
+    expect(screen.queryByText("Added to the waitlist")).not.toBeInTheDocument();
     const keys = api.calls("POST", path).map((r) => r.headers["Idempotency-Key"]);
     expect(keys).toEqual([keys[0], keys[0]]);
   });
@@ -103,6 +106,24 @@ describe("writes that would repeat after a lost answer", () => {
     expect(calls[1].body).toEqual(calls[0].body);
   });
 
+  it.each([
+    ["keeps", "Berta", 1],
+    ["takes away", "Ana", 0],
+  ])("%s the button of a waitlist entry in doubt when %s is added after it", async (_, next, buttons) => {
+    mockApi({ "POST /v1/venues/v1/waitlist": loseFirst({ entries: [] }) });
+    const { user, click } = openDialog(AddWaitlistDialog);
+    await user.type(screen.getByLabelText("Guest name"), "Ana");
+    await click("Add to waitlist");
+    await screen.findByText(/We do not know if it was saved: Ana/);
+    await click("Cancel");
+    await screen.findByRole("button", { name: "Send again" });
+    await click("Open");
+    await user.type(screen.getByLabelText("Guest name"), next);
+    await click("Add to waitlist");
+    await screen.findByText("Added to the waitlist");
+    expect(screen.queryAllByRole("button", { name: "Send again" })).toHaveLength(buttons);
+  });
+
   it("does not let the waitlist details change while they are being sent", async () => {
     mockApi({ "POST /v1/venues/v1/waitlist": { status: 201, body: { entries: [] } } });
     const answer = holdAnswers();
@@ -111,6 +132,76 @@ describe("writes that would repeat after a lost answer", () => {
     expect(screen.getByLabelText("Guest name")).toBeDisabled();
     await act(async () => answer());
     await screen.findByText("Added to the waitlist");
+  });
+
+  describe("another booking of the same party, made somewhere else", () => {
+    /** A walk-in for Ana whose answer got lost, its dialog closed, beside another screen that can book. */
+    async function walkInLost(rest: (venueId: string) => ReactElement, routes: Parameters<typeof mockApi>[0]) {
+      mockApi({ "POST /v1/venues/v1/reservations/walk-in": loseFirst({ id: "r1", status: "seated", tables: [] }), ...routes });
+      function Screen() {
+        const [open, setOpen] = useState(true);
+        const [venueId, setVenueId] = useState("v1");
+        return (
+          <>
+            <button onClick={() => setVenueId("v2")}>Other venue</button>
+            <WalkInDialog venueId="v1" open={open} onOpenChange={setOpen} />
+            {!open && rest(venueId)}
+          </>
+        );
+      }
+      renderWithApp(<Screen />);
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      const click = (name: string) => user.click(screen.getByRole("button", { name }));
+      await user.type(screen.getByLabelText("Guest name"), "Ana");
+      await click("Seat guest");
+      await screen.findByText(/We do not know if it was saved: Ana/);
+      await click("Cancel");
+      await screen.findByRole("button", { name: "Send again" });
+      return { user, click };
+    }
+
+    /** Seats `guestName` from the waitlist with a walk-in for Ana in doubt. */
+    async function seatFromWaitlist(guestName: string) {
+      const entry = { id: "w1", venueId: "v1", partySize: 3, zone: "", guestName, guestContact: "", status: "waiting", reservationId: null, createdAt: new Date().toISOString() };
+      const { user } = await walkInLost((venueId) => <WaitlistView venueId={venueId} />, {
+        "GET /v1/venues/v1/waitlist": { body: { entries: [entry] } },
+        "POST /v1/venues/v1/waitlist/w1/seat": { body: { id: "r2", venueId: "v1" } },
+      });
+      await user.click(await screen.findByRole("button", { name: "Seat" }));
+    }
+
+    it("keeps the button when the waitlist seats another party", async () => {
+      await seatFromWaitlist("Berta");
+      await screen.findByText("Guest seated");
+      expect(screen.getByRole("button", { name: "Send again" })).toBeInTheDocument();
+    });
+
+    it("takes the button away when the waitlist seats it", async () => {
+      await seatFromWaitlist("Ana");
+      expect(await screen.findByText(/Another one that may be the same is already saved: Ana · 3 guests\. Look in the agenda/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
+    });
+
+    it("does not mistake for it an entry of the waitlist", async () => {
+      const { user, click } = await walkInLost((venueId) => <AddWaitlistDialog venueId={venueId} open onOpenChange={() => {}} />, {
+        "POST /v1/venues/v1/waitlist": { status: 201, body: { entries: [] } },
+      });
+      await user.type(screen.getByLabelText("Guest name"), "Ana");
+      await click("Add to waitlist");
+      await screen.findByText("Added to the waitlist");
+      expect(screen.getByRole("button", { name: "Send again" })).toBeInTheDocument();
+    });
+
+    it("does not mistake for it a booking of another venue", async () => {
+      const { user, click } = await walkInLost((venueId) => (venueId === "v2" ? <WalkInDialog venueId="v2" open onOpenChange={() => {}} /> : <></>), {
+        "POST /v1/venues/v2/reservations/walk-in": { status: 201, body: { id: "r2", status: "seated", tables: [] } },
+      });
+      await click("Other venue");
+      await user.type(await screen.findByLabelText("Guest name"), "Ana");
+      await click("Seat guest");
+      await screen.findByText("Guest seated");
+      expect(screen.getByRole("button", { name: "Send again" })).toBeInTheDocument();
+    });
   });
 
   it("registers one API key, and shows the one that was registered", async () => {
@@ -127,6 +218,8 @@ describe("writes that would repeat after a lost answer", () => {
     expect(document.body.innerHTML).not.toContain(key);
     await click("Create key");
     expect(await screen.findByText(key)).toBeInTheDocument();
+    // The dialog shows the key, which says it all.
+    expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
     expect(api.calls("POST", path)[1].body).toEqual(api.calls("POST", path)[0].body);
   });
 

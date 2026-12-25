@@ -78,15 +78,13 @@ export function WalkInDialog({
     what,
     warn: (doubt, body) =>
       t(`unsure.${doubt}`, { what: what(body), button: t("reservation.walkIn.seat"), where: t("unsure.agenda") }),
-    onUnknown: refresh,
-    onSaved: (saved, body, { shown, doubted }) => {
-      refresh();
-      if (saved.status === "cancelled") {
-        toast.error(t("unsure.cancelledSince", { what: what(body) }));
-        return;
-      }
-      if (doubted) toast.success(t("unsure.confirmed"), { description: what(body) });
-      else toast.success(t("reservation.walkIn.done"));
+    where: () => t("unsure.agenda"),
+    left: () => t("unsure.leftBooking"),
+    party: ({ partySize, guest }) => ({ list: "bookings", venueId, size: partySize, name: guest?.name, contact: guest?.contact }),
+    cancelled: (saved) => saved.status === "cancelled",
+    refresh,
+    onSaved: (_saved, _body, { shown, told }) => {
+      if (!told) toast.success(t("reservation.walkIn.done"));
       if (shown) onOpenChange(false);
     },
     onRefused: (err) => toast.error(errorMessage(err, t("reservation.walkIn.failed"))),

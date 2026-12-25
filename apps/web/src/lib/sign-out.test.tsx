@@ -25,8 +25,7 @@ vi.mock("@/components/service/service-view", () => ({
 }));
 
 import App from "@/App";
-import { toast } from "sonner";
-import { forgetAccount, signOut } from "@/lib/sign-out";
+import { signOut } from "@/lib/sign-out";
 
 const A = { venues: [{ id: "vA", name: "Venue of A", timezone: "Europe/Madrid", role: "admin" }] };
 const B = { venues: [{ id: "vB", name: "Venue of B", timezone: "Europe/Madrid", role: "reader" }] };
@@ -53,16 +52,6 @@ beforeEach(() => {
 afterEach(resetApiMocks);
 
 describe("one account's data in the next account's session", () => {
-  it("does not keep the messages, which can name a guest and send a booking again", async () => {
-    mockApi({ "GET /v1/venues": { body: A } });
-    auth.session = signedIn("a");
-    render(app());
-    act(() => void toast.error("We do not know if it was saved: Jane"));
-    await screen.findByText(/Jane/);
-    act(forgetAccount);
-    await waitFor(() => expect(screen.queryByText(/Jane/)).not.toBeInTheDocument());
-  });
-
   it("B, signing in on the tab A signed out of, sees only B's venue and asks for it", async () => {
     const consoleError = vi.spyOn(console, "error");
     mockApi({ "GET /v1/venues": { body: A } });

@@ -57,11 +57,12 @@ export function AddWaitlistDialog({
     what,
     warn: (doubt, body) =>
       t(`unsure.${doubt}`, { what: what(body), button: t("waitlist.add.title"), where: t("unsure.waitlist") }),
-    onUnknown: refresh,
-    onSaved: (_, body, { shown, doubted }) => {
-      refresh();
-      if (doubted) toast.success(t("unsure.confirmed"), { description: what(body) });
-      else toast.success(t("waitlist.add.added"));
+    where: () => t("unsure.waitlist"),
+    left: () => t("unsure.leftWaitlist"),
+    party: ({ partySize, guest }) => ({ list: "waitlist", venueId, size: partySize, ...guest }),
+    refresh,
+    onSaved: (_saved, _body, { shown, told }) => {
+      if (!told) toast.success(t("waitlist.add.added"));
       if (shown) onOpenChange(false);
     },
     onRefused: (err) => toast.error(errorMessage(err, t("waitlist.add.failed"))),

@@ -168,6 +168,7 @@ export default defineMessages({
     "setup.keys.unsure.slow": "This is taking long, and we do not know yet if the key “{name}” was created. Wait here: if you close, you will not see it.",
     "setup.keys.unsure.lost": "We do not know if the key “{name}” was created. Press the button again without closing or changing anything, and you will see that same key.",
     "setup.keys.unsure.closed": "We do not know if the key “{name}” was created, and it can no longer be shown. Look in the list: if it is there, revoke it and create another one.",
+    "setup.keys.unsure.left": "When the session ended, an API key was left unconfirmed. Look in the list of keys after you sign in: if it is there, revoke it and create another one.",
     "setup.keys.unseen": "The key “{name}” was created after you closed, and it can no longer be shown. Revoke it in the list and create another one.",
 
     // Venue settings
@@ -472,6 +473,7 @@ export default defineMessages({
     "setup.keys.unsure.slow": "Está tardando y todavía no sabemos si se ha creado la clave «{name}». Espera aquí: si cierras, no la verás.",
     "setup.keys.unsure.lost": "No sabemos si se ha creado la clave «{name}». Vuelve a pulsar el botón sin cerrar ni cambiar nada y verás esa misma clave.",
     "setup.keys.unsure.closed": "No sabemos si se ha creado la clave «{name}», y ya no se puede enseñar. Mira la lista: si está, revócala y crea otra.",
+    "setup.keys.unsure.left": "Al cerrarse la sesión quedó una clave de API sin confirmar. Mira la lista de claves cuando entres: si está, revócala y crea otra.",
     "setup.keys.unseen": "La clave «{name}» se creó después de cerrar y ya no se puede enseñar. Revócala en la lista y crea otra.",
 
     "setup.venue.title": "Local",

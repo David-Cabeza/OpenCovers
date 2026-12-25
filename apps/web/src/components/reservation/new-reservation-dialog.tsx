@@ -185,11 +185,16 @@ export function NewReservationDialog({
     void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
   };
 
-  const what = (body: CreateReservationBody) =>
+  const placed = (saved: Reservation) => {
+    const held = (saved.tables ?? []).map((id) => tables.find((tbl) => tbl.id === id)?.name ?? id).join(", ");
+    return held ? `${t("reservation.tables")}: ${held}` : t("agenda.unassigned");
+  };
+  const what = (body: CreateReservationBody, saved?: Reservation) =>
     [
       body.guest?.name,
       t("common.guests", { count: body.partySize }),
       t("reservation.new.description", { date: longDate(body.date), time: body.time }),
+      saved && placed(saved),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -198,18 +203,13 @@ export function NewReservationDialog({
     what,
     warn: (doubt, body) =>
       t(`unsure.${doubt}`, { what: what(body), button: t("reservation.new.create"), where: t("unsure.agenda") }),
-    onUnknown: refresh,
-    onSaved: (created, body, { shown, doubted }) => {
-      refresh();
-      if (created.status === "cancelled") {
-        toast.error(t("unsure.cancelledSince", { what: what(body) }));
-        return;
-      }
-      const assigned = (created.tables ?? []).map((id) => tables.find((tbl) => tbl.id === id)?.name ?? id).join(", ");
-      const where = assigned ? `${t("reservation.tables")}: ${assigned}` : t("agenda.unassigned");
-      toast.success(t(doubted ? "unsure.confirmed" : "reservation.new.done"), {
-        description: doubted ? `${what(body)} · ${where}` : where,
-      });
+    where: () => t("unsure.agenda"),
+    left: () => t("unsure.leftBooking"),
+    party: ({ partySize, guest }) => ({ list: "bookings", venueId, size: partySize, name: guest?.name, contact: guest?.contact }),
+    cancelled: (saved) => saved.status === "cancelled",
+    refresh,
+    onSaved: (saved, _body, { shown, told }) => {
+      if (!told) toast.success(t("reservation.new.done"), { description: placed(saved) });
       if (shown) onOpenChange(false);
     },
     onRefused: (err) => {

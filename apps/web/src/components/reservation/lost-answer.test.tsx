@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/components/ui/sonner";
 import { SLOW_MS } from "@/hooks/use-keyed-write";
@@ -97,10 +98,17 @@ const DIALOGS = [
 const LOST = /We do not know if it was saved: .*again without changing anything: it is not duplicated/;
 const CLOSED = /We do not know if it was saved: .*Press “Send again”/;
 const SLOW = /This is taking long, and we do not know yet if it was saved/;
+const TWIN_SAVED = /We do not know if it was saved: .*is already saved/;
+const TWIN_SENT = /We do not know if it was saved: .*was sent too, also without confirmation/;
 const ANY_DOUBT = /we do not know/i;
 /** The messages on the screen that say `text`, without those on their way out, which stay in the page for a moment. */
 const messages = (text: RegExp) =>
   [...document.querySelectorAll("[data-sonner-toast][data-removed=false]")].filter((m) => text.test(m.textContent!));
+/** What the close button of a message does. The messages of these tests are drawn without one. */
+const takeAway = (text: RegExp) => {
+  const shown = toast.getToasts().find((one) => "title" in one && text.test(String(one.title)))!;
+  act(() => void toast.dismiss(shown.id));
+};
 /** Longer than a message takes to start leaving, so that one still there is one that stays. */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
 
@@ -186,6 +194,14 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
     expect(queryClient.getQueryState(["agenda", "v1", "2020-01-01"])?.isInvalidated).toBe(true);
   });
 
+  it("reads the screens again once it is saved", async () => {
+    const { press, queryClient } = setup("saved");
+    queryClient.setQueryData(["agenda", "v1", "2020-01-01"], { reservations: [] });
+    await press();
+    await screen.findByText(done);
+    expect(queryClient.getQueryState(["agenda", "v1", "2020-01-01"])?.isInvalidated).toBe(true);
+  });
+
   it("books what changed under a new key, and what was sent first under its own", async () => {
     const { user, name, press, keys, booked } = setup("lost", { status: 409, code: "guest_booking_limit" });
     await user.type(name(), "Jane");
@@ -205,6 +221,20 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
     await screen.findByText(/^Confirmed/);
     expect(keys()[2]).toBe(keys()[0]);
     expect(booked.size).toBe(1);
+  });
+
+  it("takes details corrected in the same dialog for the same booking, whatever changed", async () => {
+    const { user, name, press } = setup("lost");
+    await user.type(name(), "Ana");
+    await press();
+    await screen.findByText(LOST);
+    await user.clear(name());
+    await user.type(name(), "Eva");
+    await press();
+    await screen.findByText(done);
+    expect(await screen.findByText(TWIN_SAVED)).toHaveTextContent(`Ana · ${details}. Another`);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
   });
 
   it("sends one key for two presses before anything comes back, and says it once", async () => {
@@ -266,7 +296,7 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
       await close();
       const warning = await screen.findByText(CLOSED);
       expect(warning).toHaveTextContent(`Jane · ${details}.`);
-      expect(warning).toHaveTextContent("If you type it again, another one is made.");
+      expect(warning).toHaveTextContent("unless you have already typed it again. If you remove this message you lose the button: look in the agenda first.");
       await waitFor(() => expect(messages(LOST)).toEqual([]));
       await again();
       await waitFor(() => expect(keys()).toHaveLength(2));
@@ -318,36 +348,235 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
       expect(booked.size).toBe(1);
     });
 
-    it("folds the messages again after sending from one of them, so that they do not cover the screen", async () => {
-      const { user, press, close, reopen, again } = setup("lost", "lost");
+    it("makes another booking of the same details typed again, and no longer offers to send the first", async () => {
+      const { user, name, press, close, reopen, booked } = setup({ status: 502, code: "error" });
+      await user.type(name(), "Ana");
       await press();
       await screen.findByText(LOST);
       await close();
-      await reopen("Berta");
+      await screen.findByText(CLOSED);
+      await reopen("Ana");
       await press();
-      await waitFor(() => expect(messages(LOST)).toHaveLength(1));
-      await user.hover(messages(CLOSED)[0]);
-      const unfolded = () => messages(/./).filter((m) => m.getAttribute("data-expanded") === "true");
-      expect(unfolded()).toHaveLength(2);
-      await again();
-      await screen.findByText(/^Confirmed/);
-      expect(unfolded()).toEqual([]);
+      await screen.findByText(done);
+      expect(booked.size).toBe(1);
+      const message = await screen.findByText(TWIN_SAVED);
+      expect(message).toHaveTextContent(`Another one that may be the same is already saved: Ana · ${details}`);
+      expect(message).toHaveTextContent("Look in the agenda: if one is missing, make it again; if there is one too many, cancel it.");
+      expect(messages(CLOSED)).toEqual([]);
+      expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
+
+      // A second party that is really the same can still be booked, and it is not held back.
+      await reopen("Ana");
+      await press();
+      await waitFor(() => expect(booked.size).toBe(2));
     });
 
-    it("makes another booking of the same details typed again, as two equal walk-ins are", async () => {
-      const { press, close, reopen, again, booked } = setup("lost");
+    it.each([
+      ["written longer", "Ana", "ANA López", true],
+      ["written with other accents", "José", "jose", true],
+      ["left out, for the same size", "Ana", "", true],
+      ["of somebody else", "Ana", "Berta", false],
+      ["that only starts alike", "Ana", "Anabel", false],
+    ])("looks at the name: %s", async (_, first, second, same) => {
+      const { user, name, press, close, reopen } = setup("lost");
+      await user.type(name(), first);
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await reopen(second);
+      await press();
+      await screen.findByText(done);
+      await settle();
+      expect(messages(TWIN_SAVED)).toHaveLength(same ? 1 : 0);
+      expect(messages(CLOSED)).toHaveLength(same ? 0 : 1);
+    });
+
+    it("looks at the size when a name is missing, and at the contact whatever the name", async () => {
+      const { user, press, close, reopen } = setup("lost", "saved", "saved");
+      const more = async (size: string, contact: string, guest: string) => {
+        await user.clear(screen.getByLabelText("Party size"));
+        await user.type(screen.getByLabelText("Party size"), size);
+        await user.type(screen.getByLabelText("Contact"), contact);
+        if (guest) await user.type(screen.getByLabelText("Guest name"), guest);
+      };
+      await more("2", "ana@example.com", "");
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await reopen();
+      await more("4", "luis@example.com", "Luis");
+      await press();
+      await screen.findByText(done);
+      await settle();
+      expect(messages(CLOSED)).toHaveLength(1);
+      await reopen();
+      await more("4", "Ana@example.com", "Ana");
+      await press();
+      await screen.findByText(TWIN_SAVED);
+    });
+
+    it("takes the button from both while neither is confirmed, and gives it back when one is refused", async () => {
+      const second = held({ status: 409, code: "guest_booking_limit" });
+      const { press, close, reopen, keys } = setup("lost", second.answer);
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await screen.findByText(CLOSED);
+      await reopen();
+      await press();
+      await waitFor(() => expect(keys()).toHaveLength(2));
+      await screen.findByText(TWIN_SENT);
+      expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
+      await close();
+      await waitFor(() => expect(messages(TWIN_SENT)).toHaveLength(2));
+      await second.release();
+      await screen.findByText(CLOSED);
+      await settle();
+      expect(messages(TWIN_SENT)).toEqual([]);
+      expect(screen.getByRole("button", { name: "Send again" })).toBeInTheDocument();
+    });
+
+    it("offers no button for two in doubt that may be the same", async () => {
+      const { press, close, reopen } = setup("lost", "lost");
       await press();
       await screen.findByText(LOST);
       await close();
       await reopen();
       await press();
-      await screen.findByText(done);
-      expect(booked.size).toBe(2);
+      await waitFor(() => expect(messages(TWIN_SENT)).toHaveLength(2));
+      await close();
       await settle();
-      expect(messages(CLOSED)).toHaveLength(1);
-      await again();
-      await screen.findByText(/^Confirmed/);
+      expect(messages(TWIN_SENT)).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
+    });
+
+    it("does not say it was saved only once when a late answer finds another one", async () => {
+      const first = held("saved");
+      const { press, close, reopen, booked } = setup(first.answer);
+      await press();
+      await close();
+      await screen.findByText(CLOSED);
+      await reopen();
+      await press();
+      await screen.findByText(done);
+      await screen.findByText(TWIN_SAVED);
+      await first.release();
+      const message = await screen.findByText(/^It was saved: /);
+      expect(message).toHaveTextContent("if there is one too many, cancel it.");
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+      expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
       expect(booked.size).toBe(2);
+    });
+
+    it("does not call in doubt the one just sent when a late answer finds it on its way", async () => {
+      const [first, second] = [held("saved"), held("saved")];
+      const { press, close, reopen } = setup(first.answer, second.answer);
+      await press();
+      await close();
+      await reopen();
+      await press();
+      await first.release();
+      await screen.findByText(/^It was saved: /);
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+      await second.release();
+      await screen.findByText(done);
+    });
+
+    it("waits for the answer of the one being sent again before it says anything of another", async () => {
+      const second = held("saved");
+      const { press, close, reopen, again } = setup("lost", second.answer);
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await screen.findByText(CLOSED);
+      await again();
+      await reopen();
+      await press();
+      await screen.findByText(done);
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+      await second.release();
+      expect(await screen.findByText(/^It was saved: /)).toHaveTextContent("if there is one too many, cancel it.");
+    });
+
+    it("tells the second one in doubt that the first was saved after all", async () => {
+      const first = held("saved");
+      const { press, close, reopen } = setup(first.answer, "lost");
+      await press();
+      await close();
+      await reopen();
+      await press();
+      await waitFor(() => expect(messages(TWIN_SENT)).toHaveLength(2));
+      await first.release();
+      await screen.findByText(TWIN_SAVED);
+      await settle();
+      expect(messages(/again without changing anything/)).toEqual([]);
+      expect(messages(TWIN_SENT)).toEqual([]);
+    });
+
+    it("does not just ask to make again a cancelled one that has another", async () => {
+      const { press, close, reopen, booked, keys } = setup("lost", "lost");
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await reopen();
+      await press();
+      await waitFor(() => expect(messages(TWIN_SENT)).toHaveLength(2));
+      booked.get(keys()[1])!.status = "cancelled";
+      await press();
+      expect(await screen.findByText(/someone cancelled it/)).toHaveTextContent("Look in the agenda before you make it again.");
+      expect(screen.queryByText(/If you still want it/)).not.toBeInTheDocument();
+      // The first one is alone again, so sending it cannot make a second.
+      expect(await screen.findByText(CLOSED)).toBeInTheDocument();
+      expect(messages(TWIN_SAVED)).toEqual([]);
+    });
+
+    it("comes back once after a person took it away, when another that may be the same is saved", async () => {
+      const second = held("saved");
+      const { press, close, reopen } = setup("lost", second.answer);
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await screen.findByText(CLOSED);
+      await settle();
+      takeAway(CLOSED);
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+      await reopen();
+      await press();
+      await settle();
+      // Only sent: nothing new to say yet.
+      expect(messages(ANY_DOUBT)).toEqual([]);
+      await second.release();
+      expect(await screen.findByText(TWIN_SAVED)).toHaveTextContent("if there is one too many, cancel it.");
+      await settle();
+      takeAway(TWIN_SAVED);
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+      await reopen();
+      await press();
+      await settle();
+      expect(messages(ANY_DOUBT)).toEqual([]);
+    });
+
+    it("comes back too when the other one is saved while the message is still leaving", async () => {
+      const second = held("saved");
+      const { press, close, reopen } = setup("lost", second.answer);
+      await press();
+      await screen.findByText(LOST);
+      await close();
+      await screen.findByText(CLOSED);
+      await reopen();
+      await press();
+      await screen.findByText(TWIN_SENT);
+      await settle();
+      takeAway(TWIN_SENT);
+      await waitFor(() => expect(messages(ANY_DOUBT)).toEqual([]));
+      await second.release();
+      await settle();
+      expect(messages(TWIN_SAVED)).toHaveLength(1);
     });
 
     it("leaves alone the dialog of the next guest when the first is answered late", async () => {
@@ -402,7 +631,7 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
       const { press, unmount } = setup("lost");
       await press();
       await screen.findByText(LOST);
-      const shown = vi.spyOn((await import("sonner")).toast, "error");
+      const shown = vi.spyOn(toast, "error");
       unmount();
       expect(shown).toHaveBeenCalledWith(expect.stringMatching(CLOSED), expect.objectContaining({ action: expect.anything() }));
       shown.mockRestore();
@@ -647,7 +876,7 @@ describe("a lost answer, in Spanish", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(
       await screen.findByText(
-        `No sabemos si se ha guardado: ${what}. Pulsa «Enviar otra vez»: si ya estaba guardado, no se duplica. También puedes mirar la agenda. Si lo escribes de nuevo, se crea otro.`,
+        `No sabemos si se ha guardado: ${what}. Pulsa «Enviar otra vez» y no se duplica, salvo que ya lo hayas escrito de nuevo. Si quitas este aviso, pierdes el botón: mira antes la agenda.`,
       ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enviar otra vez" }));
