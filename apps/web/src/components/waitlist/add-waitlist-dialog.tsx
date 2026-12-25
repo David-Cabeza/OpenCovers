@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useKeyedWrite } from "@/hooks/use-keyed-write";
+import { useVenueTime } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 
@@ -50,13 +51,14 @@ export function AddWaitlistDialog({
   }, [open, reset]);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["waitlist", venueId] });
-  const what = (body: AddWaitlistBody) =>
-    [body.guest?.name, t("common.guests", { count: body.partySize })].filter(Boolean).join(" · ");
+  const venueTime = useVenueTime(venueId);
+  const what = (body: AddWaitlistBody, at: Date) =>
+    [body.guest?.name, t("common.guests", { count: body.partySize }), venueTime(at)].filter(Boolean).join(" · ");
   const add = useKeyedWrite<AddWaitlistBody, unknown>(open, {
     send: (body, key) => api.addWaitlist(venueId, body, key),
     what,
-    warn: (doubt, body) =>
-      t(`unsure.${doubt}`, { what: what(body), button: t("waitlist.add.title"), where: t("unsure.waitlist") }),
+    warn: (doubt, what) =>
+      t(`unsure.${doubt}`, { what, button: t("waitlist.add.title"), where: t("unsure.waitlist") }),
     where: () => t("unsure.waitlist"),
     left: () => t("unsure.leftWaitlist"),
     party: ({ partySize, guest }) => ({ list: "waitlist", venueId, size: partySize, ...guest }),

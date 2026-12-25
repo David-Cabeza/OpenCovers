@@ -18,6 +18,8 @@ import { ConsentSelect } from "@/components/reservation/consent-select";
 import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fields";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useKeyedWrite } from "@/hooks/use-keyed-write";
+import { useTablesText } from "@/hooks/use-tables";
+import { useVenueTime } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import { api, type Consent, type Reservation } from "@/lib/api";
 
@@ -71,13 +73,22 @@ export function WalkInDialog({
     void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
   };
 
-  const what = (body: WalkInBody) =>
-    [body.guest?.name, t("common.guests", { count: body.partySize }), tableName].filter(Boolean).join(" · ");
+  const tablesText = useTablesText(venueId);
+  const venueTime = useVenueTime(venueId);
+  const what = (body: WalkInBody, at: Date, saved?: Reservation) =>
+    [
+      body.guest?.name,
+      t("common.guests", { count: body.partySize }),
+      saved?.time ?? venueTime(at),
+      saved ? tablesText(saved.tables) : tableName && `${t("reservation.tables")}: ${tableName}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const seat = useKeyedWrite<WalkInBody, Reservation>(open, {
     send: (body, key) => api.walkIn(venueId, body, key),
     what,
-    warn: (doubt, body) =>
-      t(`unsure.${doubt}`, { what: what(body), button: t("reservation.walkIn.seat"), where: t("unsure.agenda") }),
+    warn: (doubt, what) =>
+      t(`unsure.${doubt}`, { what, button: t("reservation.walkIn.seat"), where: t("unsure.agenda") }),
     where: () => t("unsure.agenda"),
     left: () => t("unsure.leftBooking"),
     party: ({ partySize, guest }) => ({ list: "bookings", venueId, size: partySize, name: guest?.name, contact: guest?.contact }),

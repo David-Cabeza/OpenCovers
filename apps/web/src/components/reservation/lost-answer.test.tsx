@@ -88,15 +88,15 @@ const DIALOGS = [
     path: "/v1/venues/v1/reservations/walk-in",
     button: "Seat guest",
     busy: "Seating…",
-    details: "2 guests",
+    details: "2 guests · 21:40",
     failed: "Could not seat the guest.",
     done: "Guest seated",
     Dialog: ({ open, onOpenChange }: DialogProps) => <WalkInDialog venueId="v1" open={open} onOpenChange={onOpenChange} />,
   },
 ];
 
-const LOST = /We do not know if it was saved: .*again without changing anything: it is not duplicated/;
-const CLOSED = /We do not know if it was saved: .*Press “Send again”/;
+const LOST = /We do not know if it was saved: .*again without changing anything: it is the same one, not another/;
+const CLOSED = /We do not know if it was saved: .*press “Send again”/;
 const SLOW = /This is taking long, and we do not know yet if it was saved/;
 const TWIN_SAVED = /We do not know if it was saved: .*is already saved/;
 const TWIN_SENT = /We do not know if it was saved: .*was sent too, also without confirmation/;
@@ -127,6 +127,8 @@ function reset() {
 }
 
 describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy, details, failed, done, Dialog }) => {
+  // Only the date stands still. A walk-in is named by the time it was sent.
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 10, 20, 21, 40)));
   afterEach(() => {
     cleanup();
     // jsdom draws its animation frames with these timers: one left waiting would stop every message from leaving.
@@ -178,7 +180,7 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
     expect(screen.queryByRole("button", { name: "Send again" })).not.toBeInTheDocument();
     await press();
 
-    expect(await screen.findByText("Confirmed. It was saved only once.")).toBeInTheDocument();
+    expect(await screen.findByText("Confirmed: it was saved.")).toBeInTheDocument();
     expect(keys()).toEqual([keys()[0], keys()[0]]);
     expect(booked.size).toBe(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -296,7 +298,7 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
       await close();
       const warning = await screen.findByText(CLOSED);
       expect(warning).toHaveTextContent(`Jane · ${details}.`);
-      expect(warning).toHaveTextContent("unless you have already typed it again. If you remove this message you lose the button: look in the agenda first.");
+      expect(warning).toHaveTextContent("Look in the agenda: if it is already there, remove this message. If it is not, press “Send again”.");
       await waitFor(() => expect(messages(LOST)).toEqual([]));
       await again();
       await waitFor(() => expect(keys()).toHaveLength(2));
@@ -639,7 +641,7 @@ describe.each(DIALOGS)("$what, when the answer gets lost", ({ path, button, busy
   });
 
   it("says that it is taking long, without giving up on it", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true, now: Date.now() });
     const first = held("saved");
     const { press, api } = setup(first.answer);
     await press();
@@ -848,6 +850,63 @@ describe("NewReservationDialog, when the lost booking shows up behind it", () =>
   });
 });
 
+describe("two bookings without a name", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    reset();
+  });
+
+  it("tells two walk-ins apart by the time at the venue, and by the table of the saved one", async () => {
+    vi.setSystemTime(new Date("2026-11-20T08:40:00Z"));
+    const path = "/v1/venues/v1/reservations/walk-in";
+    let sent = 0;
+    mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+      [`POST ${path}`]: () => {
+        if (++sent === 1) throw new TypeError("Failed to fetch");
+        return { body: { id: "r2", status: "seated", time: "21:55", tables: ["t2"] } };
+      },
+    });
+    function Screen() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open</button>
+          <WalkInDialog venueId="v1" open={open} onOpenChange={setOpen} tableId="t1" tableName="Table 1" />
+        </>
+      );
+    }
+    const { queryClient } = renderWithApp(<Screen />);
+    queryClient.setQueryData(["venues"], { venues: [{ id: "v1", timezone: "Pacific/Auckland" }] });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const click = (name: string) => user.click(screen.getByRole("button", { name }));
+    await click("Seat guest");
+    await screen.findByText(LOST);
+    await click("Cancel");
+    vi.setSystemTime(new Date("2026-11-20T08:54:00Z"));
+    await click("Open");
+    await click("Seat guest");
+    expect(await screen.findByText(TWIN_SAVED)).toHaveTextContent(
+      "saved: 2 guests · 21:40 · Tables: Table 1. Another one that may be the same is already saved: 2 guests · 21:55 · Tables: Table 2.",
+    );
+  });
+
+  it("names the table chosen for a new reservation before it is saved", async () => {
+    engine("/v1/venues/v1/reservations", ["lost"]);
+    renderWithApp(
+      <NewReservationDialog
+        venueId="v1" dayChangeTime="05:00" night="2026-11-20" date="2026-11-20" time="20:30" partySize={2} open
+        onOpenChange={() => {}}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "Choose table" }));
+    await user.click(screen.getByRole("button", { name: "Table 1 · 2" }));
+    await user.click(screen.getByRole("button", { name: "Create reservation" }));
+    expect(await screen.findByText(LOST)).toHaveTextContent("2 guests · Friday, November 20 at 20:30 · Tables: Table 1.");
+  });
+});
+
 describe("a lost answer, in Spanish", () => {
   beforeEach(() => useUiStore.setState({ locale: "es" }));
   afterEach(() => {
@@ -857,9 +916,10 @@ describe("a lost answer, in Spanish", () => {
 
   it.each([
     [0, "Crear reserva", "2 comensales · viernes, 20 de noviembre a las 20:30"],
-    [1, "Sentar cliente", "2 comensales"],
+    [1, "Sentar cliente", "2 comensales · 21:40"],
   ])("says what to do with the dialog open, and what once it is closed", async (index, button, what) => {
     const { Dialog, path } = DIALOGS[index];
+    vi.setSystemTime(new Date(2026, 10, 20, 21, 40));
     engine(path, ["lost"]);
     function Screen() {
       const [open, setOpen] = useState(true);
@@ -870,16 +930,16 @@ describe("a lost answer, in Spanish", () => {
     await user.click(screen.getByRole("button", { name: button }));
     expect(
       await screen.findByText(
-        `No sabemos si se ha guardado: ${what}. Vuelve a pulsar «${button}» sin cambiar nada: no se duplica. Si cierras para mirar la agenda, podrás enviarlo otra vez desde este aviso.`,
+        `No sabemos si se ha guardado: ${what}. Vuelve a pulsar «${button}» sin cambiar nada: es el mismo envío, no otro. Si cierras para mirar la agenda, podrás enviarlo otra vez desde este aviso.`,
       ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(
       await screen.findByText(
-        `No sabemos si se ha guardado: ${what}. Pulsa «Enviar otra vez» y no se duplica, salvo que ya lo hayas escrito de nuevo. Si quitas este aviso, pierdes el botón: mira antes la agenda.`,
+        `No sabemos si se ha guardado: ${what}. Mira la agenda: si ya está, quita este aviso. Si no está, pulsa «Enviar otra vez».`,
       ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enviar otra vez" }));
-    expect(await screen.findByText("Confirmado. Se ha guardado una sola vez.")).toBeInTheDocument();
+    expect(await screen.findByText("Confirmado: se ha guardado.")).toBeInTheDocument();
   });
 });
