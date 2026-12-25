@@ -137,12 +137,14 @@ falla mudo-docker && exit 0
 case "$1 $2" in
   "volume ls") falla docker-mudo && exit 1; echo "DRIVER    VOLUME NAME"; [ -d "$base/opencovers" ] || [ -d "$base/opencovers_antes" ] && echo "local     opencovers_pgdata"; exit 0 ;;
   "image rm") shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
-  "image inspect") version_de "$5"; exit 0 ;;
+  "image inspect") [ "$5" != postgres:16 ] || { falla sin-postgres || echo postgres; }; version_de "$5"; exit 0 ;;
   "compose version") exit 0 ;;
 esac
 case "$1" in
   inspect) cat "$EST/corre-\${4#id-}"; exit 0 ;;
   builder) exit 0 ;;
+  manifest) falla sin-registro || echo '"schemaVersion": 2'; exit 0 ;;
+  ps) falla mudo-ps || { echo NAMES; for i in api web; do [ ! -f "$EST/creado-$i" ] || echo "opencovers-$i-1"; done; }; exit 0 ;;
   tag) falla etiquetar && exit 1; falla mudo-etiquetar && exit 0; [ -f "$EST/img/$2" ] || exit 1; cp "$EST/img/$2" "$EST/img/$3"; exit 0 ;;
 esac
 shift
@@ -181,11 +183,11 @@ case "$1" in
     esac ;;
   up)
     case " $* " in
-      *" db ") falla base && exit 1; falla base-bucle && [ ! -f "$EST/reiniciada" ] && exit 1; [ -d "$base" ] && ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; } ;;
+      *" db ") falla base && exit 1; falla sin-postgres && exit 1; falla base-bucle && [ ! -f "$EST/reiniciada" ] && exit 1; [ -d "$base" ] && ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; } ;;
       *" api ")
         falla arrancar && exit 1
         falla mudo-arrancar && exit 0; falla mudo-api && grep -q nueva "$EST/img/opencovers-api" && exit 0
-        rm -f "$EST/corre-api"
+        rm -f "$EST/corre-api"; touch "$EST/creado-api"
         [ -f "$EST/img/opencovers-api" ] && [ "$(version_de opencovers-api)" != "vacia vacia" ] || exit 1
         ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; }
         [ -d "$base/opencovers" ] || exit 1
@@ -197,12 +199,13 @@ case "$1" in
         if falla api-nueva && [ "$v" = nueva ]; then exit 1; fi
         cp "$EST/img/opencovers-api" "$EST/corre-api" ;;
       *) falla web && exit 1
-        rm -f "$EST/corre-web"
+        rm -f "$EST/corre-web"; touch "$EST/creado-web"
         if falla web-nueva && grep -q nueva "$EST/img/opencovers-web"; then exit 1; fi
         cp "$EST/img/opencovers-web" "$EST/corre-web" ;;
     esac ;;
   stop) falla parar && exit 1; falla mudo-parar && exit 0; shift; for i in "$@"; do rm -f "$EST/corre-$i"; done ;;
   restart) touch "$EST/reiniciada" ;;
+  config) echo postgres:16 ;;
   ps) [ ! -f "$EST/corre-$3" ] || echo "id-$3" ;;
   exec)
     case "$3" in
@@ -226,6 +229,7 @@ case "$1" in
         if falla sin-leer-una && [ ! -f "$EST/leida" ]; then touch "$EST/leida"; exit 2; fi
         [ "$d" = postgres ] || [ -d "$base/$d" ] || { echo "FATAL: database $d does not exist" >&2; exit 2; }
         case "$q" in
+          PGPASSWORD*) falla sin-entrada && exit 2; echo 1 ;;
           "WITH b AS"*)
             nuestra=0 cerrada=0
             [ "$(cat "$base/opencovers/comentario" 2>/dev/null)" != "OpenCovers update copy" ] || nuestra=1
@@ -687,13 +691,13 @@ const undone = [
   ["copia", 9, /no se ha podido hacer la copia de seguridad/],
   ["restaurar", 9, /la copia de seguridad no se ha podido recuperar/],
   ["filas", 9, /no tiene los mismos datos/],
-  ["migrar", 9, /no ha sabido adaptar los datos/],
-  ["api-nueva", 9, /la versión nueva no arranca/],
-  ["web-nueva", 9, /la versión nueva no arranca/],
+  ["migrar", 9, /al adaptar los datos ha fallado la versión nueva o su descarga/],
+  ["api-nueva", 9, /al arrancar ha fallado la versión nueva o su descarga/],
+  ["web-nueva", 9, /al arrancar ha fallado la versión nueva o su descarga/],
   ["https-nueva", 9, /no responde desde internet/],
   ["ruta-nueva", 9, /no llega a los datos/],
   ["plantilla", 9, /no se ha podido hacer la copia para la reserva de prueba/],
-  ["reserva-nueva", 9, /no ha podido guardar una reserva de prueba/],
+  ["reserva-nueva", 9, /al guardar una reserva de prueba ha fallado la versión nueva o su descarga/],
   ["abrir", 9, /no se ha podido abrir la versión nueva/],
   ["pantalla-vacia", 9, /sale en blanco/],
   ["sin-dueno", 9, /no se ha podido hacer la copia de seguridad/],
@@ -707,12 +711,12 @@ const undone = [
   ["mudo-copia", 9, /no se ha podido hacer la copia de seguridad/],
   ["mudo-restaurar", 9, /la copia de seguridad no se ha podido recuperar|no tiene los mismos datos/],
   ["mudo-colocar", 9, /no se ha podido colocar la versión nueva/],
-  ["mudo-migrar", 9, /no ha sabido adaptar los datos/],
+  ["mudo-migrar", 9, /al adaptar los datos ha fallado la versión nueva o su descarga/],
   ["mudo-plantilla", 9, /no se ha podido hacer la copia para la reserva de prueba/],
-  ["mudo-reserva", 9, /no ha podido guardar una reserva de prueba/],
-  ["mudo-cerrar", 9, /no ha sabido adaptar los datos/],
-  ["mudo-poner", 9, /no ha sabido adaptar los datos/],
-  ["mudo-api", 9, /la versión nueva no arranca/],
+  ["mudo-reserva", 9, /al guardar una reserva de prueba ha fallado la versión nueva o su descarga/],
+  ["mudo-cerrar", 9, /no se ha podido preparar la copia para probar la versión nueva/],
+  ["mudo-poner", 9, /no se ha podido preparar la copia para probar la versión nueva/],
+  ["mudo-api", 9, /al arrancar ha fallado la versión nueva o su descarga/],
   ["mudo-abrir", 9, /no se ha podido abrir la versión nueva/],
 ];
 for (const [fail, step, says] of undone) {
@@ -1213,8 +1217,9 @@ test("a Docker that does not answer stops the run, unless the install had not go
   const s = installed();
   const r = s.run([CLAVE], { fail: "docker-mudo" });
   assert.match(r.stdout, /\(Docker\) no responde[\s\S]*reiniciar no lo arregla: pide ayuda\.\n/, r.out);
-  const t = halfInstalled();
-  assert.match(t.run([CLAVE], { fail: "docker-mudo" }).stdout, /pide ayuda\. Si todavía no habías creado tu cuenta, también puedes empezar de cero/);
+  const t = server();
+  assert.match(install(t, { fail: "base" }).stdout, /PARADO en el paso 11:/);
+  assert.match(t.run([CLAVE], { fail: "docker-mudo" }).stdout, /pide ayuda\. Si todavía no habías abierto la aplicación, también puedes empezar de cero/);
   const u = server();
   assert.equal(install(u, { fail: "preparar" }).status, 1);
   const again = install(u, { fail: "docker-mudo" });
@@ -1281,6 +1286,89 @@ test("does not redo an install over accounts it could not see at first, nor over
     assert.equal(s.version(), old);
     assert.equal(s.migrations(), "70");
   }
+});
+
+const startOver = /reinstala|empezar de cero|empieza de cero|ningún dato/i;
+// What a power cut leaves of PostgreSQL: it does not start, it does not answer, or it does not let the application in.
+const brokenPostgres = ["base", "sin-leer", "sin-entrada"];
+for (const [first, how] of [["base", "fetched"], ["sin-entrada", "prepared"]]) {
+  // Docker can also refuse to fetch it again over what the cut left.
+  for (const fail of [...brokenPostgres, ...(how === "fetched" ? ["sin-postgres"] : [])]) {
+    test(`says to start from an empty server when the first install was cut while PostgreSQL was being ${how} and then "${fail}" fails`, () => {
+      const s = server();
+      const cut = install(s, { fail: first });
+      assert.match(cut.stdout, /PARADO en el paso 11:/, cut.out);
+      assert.match(cut.stdout, /La base de datos no arranca/);
+      assert.doesNotMatch(cut.stdout, startOver, "one failure may be only a slow server");
+      const before = s.databases();
+      for (const time of ["first", "second"]) {
+        const r = s.run([CLAVE, "sí"], { fail });
+        assert.equal(r.status, 1, `${time}: ${r.out}`);
+        assert.match(r.stdout, /Qué ha pasado: La primera instalación se cortó mientras se preparaba la base de datos[^\n]*Todavía no hay ningún dato/);
+        assert.match(r.stdout, /Qué hacer: Repetir la orden no lo arregla: hay que empezar de cero\. Reinstala Ubuntu 24\.04/);
+        assert.ok(before.every((d) => s.databases().includes(d)), "the script deleted something");
+      }
+    });
+  }
+}
+
+test("an install cut while PostgreSQL was being prepared goes on when PostgreSQL works", () => {
+  const s = server();
+  assert.match(install(s, { fail: "sin-entrada" }).stdout, /PARADO en el paso 11:/);
+  const r = s.run([CLAVE, "sí"]);
+  assert.equal(r.status, 0, r.out);
+});
+
+/** Servers where the application may have been open, whatever the note of the install says. */
+const mayHaveData = {
+  "was installed": () => installed(),
+  "stopped at the last check, already open": () => halfInstalled(),
+  "stopped while the application started": () => {
+    const s = server();
+    assert.match(install(s, { fail: "web" }).stdout, /PARADO en el paso 11:/);
+    return s;
+  },
+  "has a note that a power cut emptied": () => {
+    const s = halfInstalled();
+    writeFileSync(s.at("etc/opencovers/instalando"), "");
+    return s;
+  },
+  "somebody started by hand after the install stopped": () => {
+    const s = server();
+    install(s, { fail: "sin-entrada" });
+    for (const f of ["creado-api", "creado-web", "cuentas"]) writeFileSync(join(s.est, f), "");
+    return s;
+  },
+  "lost the note and the volume": () => {
+    const s = installed();
+    rmSync(join(s.est, "db/opencovers"), { recursive: true });
+    return s;
+  },
+};
+for (const [how, make] of Object.entries(mayHaveData)) {
+  test(`never says to start from an empty server on one that ${how}`, () => {
+    const like = make();
+    for (const fail of [...brokenPostgres, "docker-mudo", "base,mudo-ps", "sin-postgres"]) {
+      const s = server(like);
+      s.release();
+      for (const time of ["first", "second"]) {
+        const { stdout, out } = s.run([CLAVE, "sí"], { fail });
+        // With no Docker to ask, only the person knows that somebody opened it, so that screen leaves the condition to them.
+        const said = how.startsWith("somebody") && fail === "docker-mudo" ? stdout.replace(/Si todavía no habías abierto la aplicación, .*/, "") : stdout;
+        assert.doesNotMatch(said.replace("reinstales", ""), startOver, `${fail}, ${time}: ${out}`);
+      }
+    }
+  });
+}
+
+test("a server that cannot reach Docker Hub is not taken for a damaged one", () => {
+  const s = server();
+  for (const run of [install, (t, how) => t.run([CLAVE, "sí"], how)]) {
+    const r = run(s, { fail: "sin-postgres,sin-registro" });
+    assert.match(r.stdout, /no llega a la página de donde se descarga la base de datos[^\n]*\nQué hacer: Espera una hora/, r.out);
+    assert.doesNotMatch(r.stdout, startOver);
+  }
+  assert.equal(resume(s).status, 0);
 });
 
 test("an update cut off by the connection finishes on the server, and the next run agrees", () => {

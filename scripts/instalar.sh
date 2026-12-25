@@ -188,6 +188,32 @@ tiene_datos() {
   done
   return 1
 }
+# How far the first install got, in $instalando: `nueva`; `base` once it starts with PostgreSQL; `abierta` from just before
+# the application starts for the first time, when there may be data. A file that says nothing proves nothing.
+fase() { head -n 1 "$instalando" 2> /dev/null || true; }
+sin_abrir() { case "$(fase)" in nueva | base) ;; *) return 1 ;; esac }
+# What was done before is on the disk before the note is.
+apuntar_fase() { sync && printf '%s\n' "$1" > "$instalando" && sync && [ "$(fase)" = "$1" ]; }
+desde_cero="Reinstala Ubuntu 24.04 desde el panel de tu proveedor y empieza otra vez desde el primer paso: pon tu llave en el servidor y lanza la misma orden. Tu ordenador avisará de que el servidor ha cambiado: es normal, y la pantalla te dirá cómo seguir."
+# Docker is asked too, because somebody may have started the application by hand. The heading comes even with no container.
+nunca_abierta() {
+  local v
+  sin_abrir && v=$(docker ps -a --format 'table {{.Names}}' 2>> "$log") && [[ "$v" == NAMES* ]] && ! grep -qE '^opencovers-(api|web)-' <<< "$v"
+}
+# Docker Hub is asked without using anything that this server had downloaded: a damaged download fails like a lost one.
+llega_a_docker_hub() { timeout 60 docker manifest inspect "$1" 2>> "$log" < /dev/null | grep -q schemaVersion; }
+# PostgreSQL does not work, and an earlier run was cut while it was being fetched or made. Nothing is mended or deleted:
+# there is no data yet, so the way out is an empty server. A full disk is another cause, and has its own advice.
+a_medias() {
+  [ "$(fase)" = base ] && nunca_abierta && [ "$(libre_kb)" -ge 500000 ] || return 0
+  queda "El servidor está a medio instalar. La aplicación no ha llegado a abrirse nunca, así que no hay ningún dato en él."
+  motivo "La primera instalación se cortó mientras se preparaba la base de datos, y el servidor ha quedado a medias. Todavía no hay ningún dato en él" "Repetir la orden no lo arregla: hay que empezar de cero. $desde_cero"
+}
+# Whether PostgreSQL lets the application in: over the network and with its password.
+deja_entrar() {
+  [ "$(oc exec -T db sh -c 'PGPASSWORD=$POSTGRES_PASSWORD exec psql -h db -U opencovers -d opencovers -qAt -c "SELECT 1"' < /dev/null 2>> "$log")" = 1 ]
+}
+
 hay_volumen() {
   local v nuevo=""
   command -v docker > /dev/null 2>&1 || return 1
@@ -197,7 +223,7 @@ hay_volumen() {
     # Without a configuration the application never ran, so there is no data: the install goes on, and mends Docker.
     if [ -f "$instalando" ]; then
       [ -f "$app_dir/.env.prod" ] || return 1
-      nuevo=" Si todavía no habías creado tu cuenta, también puedes empezar de cero: reinstala Ubuntu 24.04 desde ese panel y lanza la orden."
+      ! sin_abrir || nuevo=" Si todavía no habías abierto la aplicación, también puedes empezar de cero, porque no hay ningún dato. $desde_cero"
     fi
     motivo "El programa que hace funcionar OpenCovers en el servidor (Docker) no responde" "Reinicia el servidor desde el panel de tu proveedor, espera 5 minutos y vuelve a lanzar la orden. Si después vuelve a salir esto, reiniciar no lo arregla: pide ayuda.$nuevo"
   fi
@@ -300,7 +326,10 @@ mirar() {
   # What is on the server decides, not a mark: with an account or a venue there, it is an update.
   r=0
   tiene_datos || r=$?
-  if [ "$r" != 0 ] && [ -f "$instalando" ]; then return 0; fi
+  if [ "$r" != 0 ] && [ -f "$instalando" ]; then
+    [ "$r" = 1 ] || sin_abrir || say "ilegible=1"
+    return 0
+  fi
   say "instalado=1"
   p=$(situacion 2> /dev/null || true)
   say "situacion=$p"
@@ -413,15 +442,18 @@ preparar() {
   if [ -f "$app_dir/.env.prod" ] && hay_volumen; then
     local r=0
     queda "No he cambiado la aplicación ni sus datos."
-    quiet oc up -d --no-build --wait db || motivo "La base de datos no arranca" "$otra_vez"
+    quiet oc up -d --no-build --wait db || { a_medias; motivo "La base de datos no arranca" "$otra_vez"; }
     tiene_datos || r=$?
     [ "$r" != 0 ] || motivo "El servidor ya tiene cuentas o locales: hay que actualizarlo, no instalarlo" "Vuelve a lanzar la misma orden: lo actualizará, con una copia de seguridad antes."
+    if [ "$r" = 2 ] || ! deja_entrar; then a_medias; fi
     [ "$r" != 2 ] || motivo "No puedo leer la base de datos, así que no sé si tiene datos de clientes" "Reinicia el servidor desde el panel de tu proveedor, espera 5 minutos y repite la orden. Si se repite, pide ayuda."
     # Nobody may create an account while an unfinished install is redone.
     quiet oc stop web api || true
     queda "La aplicación a medio instalar, que no tenía cuentas ni locales, está parada."
   fi
-  touch "$instalando"
+  # Without a configuration the application has never started. With one and no note, nobody knows.
+  if [ -s "$instalando" ] || [ -f "$app_dir/.env.prod" ]; then touch "$instalando"
+  else apuntar_fase nueva || motivo "No he podido escribir en el disco del servidor" "$otra_vez"; fi
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   say "  Instalando lo básico..."
   quiet dpkg --force-confold --configure -a || true
@@ -555,11 +587,27 @@ recoger() {
   docker image rm opencovers-antes-{api,web} > /dev/null 2>&1 || true
 }
 
+# Before the application starts for the first time, PostgreSQL works and is on the disk. The first run that fails here may
+# only have been slow, so it asks to repeat.
+preparar_base() {
+  local antes imagen_db
+  antes=$(fase)
+  apuntar_fase base || motivo "No he podido escribir en el disco del servidor" "$otra_vez"
+  if ! { quiet oc up -d --no-build --wait db && deja_entrar; }; then
+    imagen_db=$(oc config --images db 2>> "$log")
+    [ -n "$(imagen "$imagen_db")" ] || llega_a_docker_hub "$imagen_db" \
+      || motivo "El servidor no llega a la página de donde se descarga la base de datos (Docker Hub), o no le deja descargar más por ahora" "Espera una hora y vuelve a lanzar la misma orden. Si se repite, pide ayuda."
+    [ "$antes" != base ] || a_medias
+    motivo "La base de datos no arranca" "$otra_vez"
+  fi
+  apuntar_fase abierta || motivo "No he podido escribir en el disco del servidor" "$otra_vez"
+}
 arrancar() {
   solo_uno
   say "  Construyendo la aplicación (la primera vez, unos 10 minutos)..."
   construir_version "$app_dir" opencovers || motivo "La aplicación $FALLO" "$otra_vez"
   say "  Arrancando..."
+  if sin_abrir; then preparar_base; fi
   levantar || motivo "La aplicación no arranca" "$otra_vez"
   hecho "Aplicación construida y en marcha"
 }
@@ -733,22 +781,23 @@ probar_nueva() {
   FALLO="no se ha podido colocar la versión nueva"
   quiet git_app checkout --detach "$sha" && sync && puesta_en "$sha" && imagenes opencovers-nueva opencovers \
     && ultima=$(ultima_migracion) && [ -n "$ultima" ] || return 1
-  FALLO="la versión nueva no ha sabido adaptar los datos"
+  # A damaged download of the base image fails here as a bad version does, and nothing tells them apart.
+  FALLO="al adaptar los datos ha fallado la versión nueva o su descarga"
   con_base "$prueba" "migrate: done, the database is at $ultima" pnpm db:migrate || return 1
   FALLO="no se ha podido hacer la copia para la reserva de prueba"
   renombrar "CREATE DATABASE $reserva TEMPLATE $prueba STRATEGY FILE_COPY" "$antes $prueba" "$reserva" || return 1
-  FALLO="la versión nueva no ha podido guardar una reserva de prueba"
+  FALLO="al guardar una reserva de prueba ha fallado la versión nueva o su descarga"
   con_base "$reserva" "try-booking: 1 booking saved" pnpm db:try-booking "$reserva" || return 1
   # Never a reason to stop here, with the application closed: `borrar_antes` insists once it is open.
   sql postgres "DROP DATABASE IF EXISTS $reserva WITH (FORCE)" >> "$log" 2>&1 || true
-  FALLO="la versión nueva no ha sabido adaptar los datos"
+  FALLO="no se ha podido preparar la copia para probar la versión nueva"
   sql "$prueba" "ANALYZE" >> "$log" 2>&1 || return 1
   sql postgres "ALTER DATABASE $prueba SET default_transaction_read_only = on; COMMENT ON DATABASE $prueba IS '$marca'" >> "$log" 2>&1 || return 1
   # Asked to the copy itself: opened without this, it would take bookings before anybody has tried it.
   [ "$(sql "$prueba" "SHOW default_transaction_read_only" 2>> "$log")" = on ] || return 1
   renombrar "ALTER DATABASE $prueba RENAME TO opencovers" "opencovers $antes" || return 1
   [ "$(situacion 2>> "$log")" = a-medias ] || return 1
-  FALLO="la versión nueva no arranca"
+  FALLO="al arrancar ha fallado la versión nueva o su descarga"
   levantar || return 1
   salud "$app" "$book" "${OC_SEGUNDOS:-60}" prueba || return 1
   FALLO="alguien ha cambiado la aplicación durante la actualización"
@@ -1165,7 +1214,8 @@ main() {
   fi
   [ -z "$(valor_de ultimo)" ] || printf '  La última vez: %s.\n' "$(valor_de ultimo)"
   bien "el servidor sirve: sistema, memoria y disco"
-  if [ "$modo" = instalar ]; then bien "todavía no hay cuentas ni restaurantes en él: se instala"
+  if [ -n "$(valor_de ilegible)" ]; then bien "la instalación no llegó a terminar: la retomo"
+  elif [ "$modo" = instalar ]; then bien "todavía no hay cuentas ni restaurantes en él: se instala"
   else bien "OpenCovers ya está instalado: se actualiza"; fi
 
   paso "La última versión está lista"
@@ -1263,11 +1313,12 @@ main() {
     printf '  - Ya no se podrá entrar con el usuario inicial (root), solo con operador y tu llave.\n'
     printf '  - Se cierran todas las puertas del servidor menos la de administrarlo y las de la web.\n'
     printf '  - Se instala OpenCovers en %s y %s.\n' "$app" "$book"
-    printf '  Si algo falla: te lo digo, y al repetir la orden sigue desde ahí.\n'
+    printf '  Si algo falla: te lo digo, con lo que hay que hacer.\n'
   else
     printf '  - Se prepara la versión nueva (unos 10 minutos)%s.\n' "$([ -n "$cerrada" ] || printf ', y mientras se puede reservar')"
     printf '  - Después, durante uno o dos minutos, nadie puede reservar ni usar la aplicación. En ese rato se hace una copia de\n'
     printf '    seguridad, se comprueba y se prueba la versión nueva, también con una reserva inventada en una copia aparte.\n'
+    printf '    Con el servidor muy cargado puede tardar bastante más.\n'
     printf '  Si algo falla: se queda la versión de antes, con todos sus datos.\n'
   fi
   local si=""

@@ -23,11 +23,13 @@ curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCover
 - La clave **pública** de las copias (`age1...`, paso 5) y la de datos borrados (`MCow...`, paso 6). Si aún no las tienes, créalas en un ordenador con Ubuntu.
 - La clave de Resend (paso 7), si quieres que tus clientes reciban correos.
 
-**Si se para**, haz lo que dice «Qué hacer» y lanza la misma orden: sigue desde donde quedó. Vale para cualquier parada, también si se va la luz o cierras la ventana. Si nadie puede reservar, lo dice la primera línea.
+**Si se para**, haz lo que dice «Qué hacer». Casi siempre es lanzar la misma orden, que sigue desde donde quedó, también si cerraste la ventana. Si nadie puede reservar, lo dice la primera línea.
+
+**Si se va la luz en la primera instalación**, lanza la misma orden. A veces el servidor queda a medias y la pantalla te dice que empieces de cero: reinstala Ubuntu 24.04 desde el panel de tu proveedor y repite desde el principio. No pierdes nada, porque todavía no hay datos. **Con OpenCovers ya instalado** no hace falta: tras un apagón, la misma orden sigue desde donde quedó.
 
 **Si te pide la clave pública de copias al actualizar**, es que en el servidor falta, está vacía o no es correcta. Pega la mitad `age1...` de tu gestor (paso 5). Sin ella no actualiza, porque nadie podría abrir la copia que hace antes. La aplicación sigue abierta.
 
-**Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Si la versión nueva falla, se queda la de antes con todos sus datos.
+**Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Con el servidor muy cargado puede tardar bastante más: déjalo acabar. Si la versión nueva falla, se queda la de antes con todos sus datos.
 
 Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar, la pantalla dice qué hacer después.
 
