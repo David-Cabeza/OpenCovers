@@ -5,7 +5,7 @@ import { publicApi, type Result } from "../src/api";
 import { explainResend } from "../src/errors";
 import { LostLink } from "../src/LostLink";
 import { CATALOGS, translator } from "../src/messages";
-import { emailLooksValid } from "../src/validate";
+import { emailError } from "../src/validate";
 
 const fail = (code: string, retryable = false): Result<never> => ({ ok: false, failure: { kind: "error", code, retryable } });
 
@@ -45,10 +45,9 @@ describe("the resend request", () => {
   });
 
   it("checks the address before sending", () => {
-    for (const ok of ["ana@example.com", " ana@example.com "]) expect(emailLooksValid(ok), ok).toBe(true);
-    for (const bad of ["", "ana", "ana@example", "+34 600 000 000", `${"a".repeat(250)}@x.es`]) {
-      expect(emailLooksValid(bad), bad).toBe(false);
-    }
+    for (const ok of ["ana@example.com", " ana@example.com "]) expect(emailError(ok), ok).toBeUndefined();
+    for (const bad of ["", "ana", "ana@example", "+34 600 000 000"]) expect(emailError(bad), bad).toBe("validate.email");
+    expect(emailError(`${"a".repeat(250)}@x.es`)).toBe("validate.tooLong");
   });
 });
 
