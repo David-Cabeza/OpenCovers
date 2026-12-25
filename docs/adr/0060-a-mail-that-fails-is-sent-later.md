@@ -1,10 +1,10 @@
 # ADR-0060: A mail that fails is sent later
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). Nothing is built yet
 - Date: 2026-12-25
 - Deciders: David Cabeza (owner)
 
-Nothing in this record is built. The summary is in Spanish because the owner decides from it. The rest is for whoever builds it.
+The summary is in Spanish because the owner decided from it. The rest is for whoever builds it.
 
 ## Resumen para el dueño
 
