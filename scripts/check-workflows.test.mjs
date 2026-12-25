@@ -1,7 +1,7 @@
 // What the workflows must cover. Run with `pnpm test:scripts`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const read = (p) => readFileSync(resolve(import.meta.dirname, "..", p), "utf8");
@@ -30,4 +30,18 @@ test("ci tests the packages one at a time, like the root test script", () => {
   const step = read(".github/workflows/ci.yml").match(/^      - run: (pnpm --filter '!.* test)$/m)?.[1];
   assert.ok(step, "found no step that tests every package but the API");
   assert.match(step, / --workspace-concurrency=1 /);
+});
+
+// ADR-0061: the site is published by one job, which only a run started by hand reaches and which waits for the owner.
+test("only the publish job of deploy-site can publish the site, and only by hand and after the gate", () => {
+  const dir = resolve(import.meta.dirname, "../.github/workflows");
+  const able = readdirSync(dir).filter((f) => /pages: write|deploy-pages@|write-all/.test(readFileSync(resolve(dir, f), "utf8")));
+  assert.deepEqual(able, ["deploy-site.yml"]);
+  const [before, publish] = read(".github/workflows/deploy-site.yml").split(/^  publish:$/m);
+  assert.ok(publish, "no publish job");
+  assert.doesNotMatch(before, /pages: write|deploy-pages@/);
+  assert.doesNotMatch(publish, /^  [\w-]+:$/m, "publish must be the last job, so this test reads only that one");
+  assert.match(publish, /^    if: github\.event_name == 'workflow_dispatch'$/m);
+  assert.match(publish, /^    environment:\n      name: github-pages$/m);
+  assert.match(publish, /release\.sh gate [\s\S]*uses: actions\/deploy-pages@/);
 });

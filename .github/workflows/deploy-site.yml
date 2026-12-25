@@ -1,48 +1,105 @@
 name: deploy-site
 
+# A push to main builds the site and lists how its public texts differ from the published ones. It publishes nothing.
+# Publishing is a run started by hand with a commit, which stops until the owner approves it (ADR-0061).
+# Steps for the owner, and what this does not stop: docs/deploy.md#public-site.
+run-name: ${{ inputs.commit && format('Publish the site at {0}', inputs.commit) || '' }}
+
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - apps/site/**
+      - .github/workflows/deploy-site.yml
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of the commit of main to publish. An earlier one takes the site back.
+        required: true
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      published: ${{ steps.commits.outputs.published }}
+      candidate: ${{ steps.commits.outputs.candidate }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @opencovers/site build
+      - run: pnpm install --frozen-lockfile --filter @opencovers/site
+      - name: Refuse a commit that is not on main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: bash apps/site/scripts/release.sh check "$COMMIT"
+      - id: commits
+        env:
+          CANDIDATE: ${{ inputs.commit || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(bash apps/site/scripts/release.sh published)
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
+      - name: Build both versions and list the texts that change
+        env:
+          PUBLISHED: ${{ steps.commits.outputs.published }}
+          CANDIDATE: ${{ steps.commits.outputs.candidate }}
+        run: |
+          bash apps/site/scripts/release.sh prepare "$PUBLISHED" "$CANDIDATE" "$RUNNER_TEMP/site"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/site/summary.md"
+      # After the list, so the owner's details are in no log or summary. A fork's pull request has no secrets.
+      - name: Fill in the legal details
+        if: github.event_name != 'pull_request'
         env:
           REQUIRE_LEGAL: "1"
           LEGAL_NAME: ${{ secrets.LEGAL_NAME }}
           LEGAL_TAX_ID: ${{ secrets.LEGAL_TAX_ID }}
           LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
-      - uses: actions/configure-pages@v6
+        run: node "$RUNNER_TEMP/site/candidate/apps/site/scripts/inject-legal.mjs"
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_dispatch'
         with:
-          path: apps/site/dist
+          path: ${{ runner.temp }}/site/candidate/apps/site/dist
           # /.well-known/security.txt lives in a dot directory, which the action leaves out by default.
           include-hidden-files: true
-  deploy:
+          # An approval can wait 30 days. The action keeps the build for one.
+          retention-days: 30
+
+  publish:
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      # `release.sh published` reads the commit back from this address.
+      url: https://opencovers.dev/?commit=${{ needs.build.outputs.candidate }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v7
+      - name: Require the owner's approval of this same list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ needs.build.outputs.published }}
+        run: bash apps/site/scripts/release.sh gate "$PUBLISHED"
+      - uses: actions/deploy-pages@v5
