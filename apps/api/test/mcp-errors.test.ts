@@ -6,7 +6,7 @@ import path from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -230,7 +230,7 @@ async function venueIds() {
 }
 
 const VENUES = [
-  "main", "party", "rules", "cap", "closed", "notice", "declined", "wait", "walk", "soon", "seats", "big", "move", "queue", "events", "limited", "busy", "cut",
+  "main", "party", "rules", "cap", "closed", "notice", "declined", "wait", "walk", "soon", "grow", "seats", "big", "move", "queue", "events", "limited", "busy", "cut",
 ].map((id) => `err-${id}`);
 
 beforeAll(async () => {
@@ -248,9 +248,10 @@ beforeAll(async () => {
   await venue("err-wait", {}, ["00:00", "24:00"]);
   await venue("err-walk", {}, ["00:00", "24:00"]);
   await venue("err-soon", {}, ["00:00", "24:00"]);
+  await venue("err-grow", {}, ["00:00", "24:00"]);
   await venue("err-seats");
   await venue("err-big", { overbookingCeiling: 10 });
-  for (const id of ["err-seats", "err-big"]) await db.execute(sql`UPDATE tables SET seats = 4 WHERE venue_id = ${id} AND id = 't2'`);
+  for (const id of ["err-grow", "err-seats", "err-big"]) await db.execute(sql`UPDATE tables SET seats = 4 WHERE venue_id = ${id} AND id = 't2'`);
   for (const id of ["err-move", "err-queue"]) {
     await venue(id, {}, ["00:00", "24:00"]);
     await db.execute(sql`UPDATE tables SET zone = 'Terraza' WHERE venue_id = ${id} AND id = 't1'`);
@@ -402,7 +403,7 @@ describe("a refused call, and its Next followed (C143)", () => {
     }
     const full = await state(venueId);
 
-    await refused(writer, "reservation.create", booking(venueId, { date }), apiError(409, "no_suitable_table"), "Call reservation.availability for the same date and party size");
+    await refused(writer, "reservation.create", booking(venueId, { date }), apiError(409, "no_suitable_table"), "call reservation.availability for the same date and party size");
     expect(await state(venueId)).toEqual(full);
     const { time } = (await freeSlot(venueId, date, 2, "19:00"))!;
     await ok(writer, "reservation.create", booking(venueId, { date, time }));
@@ -462,6 +463,19 @@ describe("a refused call, and its Next followed (C143)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("grows a seated party whose table was deleted by naming a free one, not by offering another time", async () => {
+    const venueId = "err-grow";
+    const seated = await ok<Booking>(writer, "reservation.walk_in", { venueId, partySize: 2, tables: ["t1"] });
+    await db.delete(tables).where(and(eq(tables.venueId, venueId), eq(tables.id, "t1")));
+    const before = await state(venueId);
+    const grown = { venueId, id: seated.id, partySize: 4, version: seated.version };
+
+    await refused(writer, "reservation.modify", grown, apiError(409, "no_suitable_table"), "If the party is already seated, do not offer another time: take from venue.floor free tables");
+    expect(await state(venueId)).toEqual(before);
+    const free = await freeTables(venueId);
+    expect(await ok<Booking>(writer, "reservation.modify", { ...grown, tables: free })).toMatchObject({ partySize: 4, tables: ["t2"] });
   });
 
   it.each([
