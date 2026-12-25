@@ -27,6 +27,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Every path is a function of the product or is not seen: a new file that the map of the walks does not know fails.
+      - run: node .claude/skills/verify-opencovers/scripts/map.mjs
       - run: pnpm install
       # The runner's own PostgreSQL 16: pulling a database image from a public registry fails when its quota runs out.
       - run: scripts/ci-postgres.sh
