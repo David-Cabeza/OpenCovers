@@ -5,6 +5,7 @@ import { AuthScreen } from "@/components/auth/auth-screen";
 import { InviteGate } from "@/components/auth/invite-screen";
 import { Dashboard } from "@/components/dashboard";
 import { isAppPath, NotFound } from "@/components/not-found";
+import { useAccountMessages } from "@/hooks/use-account-messages";
 import { authClient } from "@/lib/auth-client";
 import { takeInviteToken } from "@/lib/invite-link";
 import { forgetAccount } from "@/lib/sign-out";
@@ -19,6 +20,7 @@ export default function App({ inviteToken = null }: { inviteToken?: string | nul
     setLastUserId(userId);
     forgetAccount();
   }
+  useAccountMessages(userId);
   // An invitation opens from any path, as it always has.
   const [unknownPath, setUnknownPath] = useState(() => !inviteToken && !isAppPath(window.location.pathname));
 

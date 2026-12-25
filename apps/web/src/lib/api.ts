@@ -632,6 +632,12 @@ export const api = {
   agenda: (venueId: string, night: string) =>
     request<{ reservations: Reservation[] }>(`/v1/venues/${venueId}/agenda?night=${night}`),
 
+  /** What happened to the venue's bookings after `cursor`, oldest first. Without one, from the start of the feed. */
+  listEvents: (venueId: string, cursor: string | null, limit: number) => {
+    const query = new URLSearchParams({ limit: String(limit), ...(cursor === null ? {} : { cursor }) });
+    return request<{ events: unknown[]; nextCursor: string }>(`/v1/venues/${venueId}/events?${query}`);
+  },
+
   /** The reservations of the nights from `nightStart`, included, to `nightEnd`, excluded (C101). */
   searchReservations: (venueId: string, nightStart: string, nightEnd: string, statuses: string[] = []) => {
     const query = new URLSearchParams({ nightStart, nightEnd });
@@ -696,10 +702,11 @@ export const api = {
       `/v1/venues/${venueId}/availability/explain?date=${date}&time=${time}&partySize=${partySize}${moveQuery(move)}`,
     ),
 
-  createReservation: (venueId: string, body: CreateReservationBody) =>
+  /** The same key and details book once, so a repeat after a lost answer has to bring the key of the first call. */
+  createReservation: (venueId: string, body: CreateReservationBody, idempotencyKey: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(body),
     }),
 
@@ -760,10 +767,11 @@ export const api = {
       guest?: { name?: string; contact?: string; consent?: Consent };
       dietary?: DietaryInput;
     },
+    idempotencyKey: string,
   ) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/walk-in`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(body),
     }),
 
@@ -775,10 +783,11 @@ export const api = {
   addWaitlist: (
     venueId: string,
     body: { partySize: number; zone?: string; guest?: { name?: string; contact?: string } },
+    idempotencyKey: string,
   ) =>
     request<{ entries: WaitlistEntry[] }>(`/v1/venues/${venueId}/waitlist`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(body),
     }),
 

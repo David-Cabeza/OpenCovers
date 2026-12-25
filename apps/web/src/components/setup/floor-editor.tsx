@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -77,7 +77,8 @@ export function FloorEditor({ venueId }: { venueId: string }) {
     },
     onError: (err, body) => {
       answered(body);
-      toast.error(errorMessage(err, t("setup.floor.addFailed")));
+      if (isUnknownOutcome(err)) void queryClient.invalidateQueries({ queryKey: ["floor-items", venueId] });
+      toast.error(writeErrorMessage(err, t("setup.floor.addFailed")));
     },
   });
 
