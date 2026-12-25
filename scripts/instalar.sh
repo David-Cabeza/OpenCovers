@@ -1225,7 +1225,7 @@ main() {
     || parar "no puedo saber cuál es la última versión de OpenCovers" "Comprueba que tienes internet, espera una hora y vuelve a lanzar la misma orden."
   if [ "$modo" = actualizar ] && [ "$version" = "$sha" ]; then
     [ -z "$cerrada" ] || [ "$ensayo" = 0 ] || parar "$(nadie | tr '[:upper:]' '[:lower:]'): $(valor_de fallo)" "Lanza la misma orden sin la palabra «ensayo»: es lo que lo arregla."
-    [ -z "$cerrada" ] || parar "el servidor ya tiene la última versión, pero $(valor_de fallo)" "Pide ayuda. Cuando haya una versión arreglada, esta misma orden la pone."
+    [ -z "$cerrada" ] || parar "el servidor ya tiene la última versión, pero $(valor_de fallo)" "Pide ayuda. Si es cosa de la versión, esta misma orden pondrá la arreglada cuando salga."
     terminado=1
     printf '\nNada que hacer: ya tienes la última versión y se puede reservar.\n'
     [ -n "$aviso$(valor_de copias)" ] || aviso="en el servidor no hay ninguna clave tuya que sirva para cerrar las copias de seguridad. $(poner_clave)"

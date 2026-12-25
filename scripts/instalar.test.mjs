@@ -858,7 +858,7 @@ test("replaces a version that does not start with a fixed one", () => {
   rmSync(join(s.est, "corre-api"));
   const stuck = s.run([CLAVE, "sí"], { fail: "arrancar" });
   assert.match(stuck.stdout, closedFirst, stuck.out);
-  assert.match(stuck.stdout, /Cuando haya una versión arreglada, esta misma orden la pone/);
+  assert.match(stuck.stdout, /Si es cosa de la versión, esta misma orden pondrá la arreglada cuando salga/);
   rmSync(join(s.est, "img/opencovers-api"));
   s.release("72", "arreglada");
   const r = update(s, { fail: "construir" });
