@@ -103,12 +103,13 @@ describe("WaitlistView", () => {
 
   it("asks for one date when the filter is set, and goes back to the default list", async () => {
     const api = mockApi({ [LIST]: { body: { entries: [entry()] } } });
+    const lastList = () => api.requests.filter((r) => r.path.startsWith("/v1/venues/v1/waitlist")).at(-1)?.path;
     const user = userEvent.setup();
     renderWithApp(<WaitlistView venueId="v1" />);
     await screen.findByText("Ana");
-    expect(api.requests.at(-1)?.path).toBe("/v1/venues/v1/waitlist");
+    expect(lastList()).toBe("/v1/venues/v1/waitlist");
     await user.type(screen.getByLabelText("Show the waitlist for a date"), "2030-06-01");
-    await waitFor(() => expect(api.requests.at(-1)?.path).toBe("/v1/venues/v1/waitlist?date=2030-06-01"));
+    await waitFor(() => expect(lastList()).toBe("/v1/venues/v1/waitlist?date=2030-06-01"));
     await user.click(screen.getByRole("button", { name: "Back to the current list" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Back to the current list" })).toBeNull());
   });

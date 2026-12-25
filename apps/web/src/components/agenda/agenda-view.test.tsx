@@ -339,6 +339,24 @@ describe("AgendaView table assignment", () => {
     expect(await screen.findByText("Table 2")).toBeInTheDocument();
   });
 
+  it.each(["booked", "seated"])("marks a %s booking whose tables seat fewer than its party, and does not count it as needing a table", async (status) => {
+    setup(reservation({ status, partySize: 8, tables: ["t2"] }), { [TABLES_ROUTE]: { body: { tables: TABLES } } });
+    expect(await screen.findByText("4 seats short")).toBeInTheDocument();
+    expect(screen.getByText("Table 2")).toBeInTheDocument();
+    expect(screen.getByText("Needs table").parentElement).toHaveTextContent("0");
+  });
+
+  it.each([
+    ["seats its party", { partySize: 6, tables: ["t1", "t2"] }],
+    ["has no table", { partySize: 8, tables: [] }],
+    ["is over", { status: "attended", partySize: 8, tables: ["t2"] }],
+    ["holds a table this screen has not read yet", { partySize: 8, tables: ["t2", "new"] }],
+  ])("puts no such mark on a booking that %s", async (_, over) => {
+    setup(reservation(over), { [TABLES_ROUTE]: { body: { tables: TABLES } } });
+    await screen.findByText(/Table 2|Unassigned/);
+    expect(screen.queryByText(/short/)).not.toBeInTheDocument();
+  });
+
   it("assigns the chosen tables through modify", async () => {
     const { api, user } = setupTables([party4()], {
       [MODIFY]: { body: reservation({ tables: ["t2"] }) },

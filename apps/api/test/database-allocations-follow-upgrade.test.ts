@@ -39,6 +39,7 @@ async function stored(id: string, status: string, { active = true, stale = false
   await db.execute(sql`
     insert into reservations (id, venue_id, date, starts_at, ends_at, party_size, status)
     values (${id}, ${V}, '2030-01-02', '2030-01-02T20:00Z', '2030-01-02T22:00Z', 2, ${status})`);
+  await db.execute(sql`insert into tables (id, venue_id, name, seats) values (${`t-${id}`}, ${V}, ${id}, 2)`);
   const day = stale ? "2030-01-01" : "2030-01-02";
   await db.execute(sql`
     insert into table_allocations (reservation_id, venue_id, table_id, starts_at, ends_at, active)

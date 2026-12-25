@@ -8,7 +8,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useT } from "@/i18n";
+import { cn } from "cn";
 import type { ReactNode } from "react";
+
+/** Held by its bottom edge, near the middle of the screen. What does not fit scrolls above the buttons. */
+const STEADY =
+  "[--gap:max(1rem,calc(50dvh-16rem))] top-auto bottom-(--gap) max-h-[calc(100dvh-1rem-var(--gap))] translate-y-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden";
 
 /** Asks before an action that cannot be undone. Closing it, by button, Escape or outside click, does nothing. */
 export function ConfirmDialog({
@@ -18,6 +23,7 @@ export function ConfirmDialog({
   confirmLabel,
   keepLabel,
   pending = false,
+  steady = false,
   onConfirm,
   onClose,
   onCloseAutoFocus,
@@ -28,6 +34,8 @@ export function ConfirmDialog({
   confirmLabel: string;
   keepLabel?: string;
   pending?: boolean;
+  /** For a description that changes while it is read: the buttons keep their place, so none lands under a finger aimed at the other. */
+  steady?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
@@ -35,8 +43,8 @@ export function ConfirmDialog({
   const t = useT();
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogHeader>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} className={cn(steady && STEADY)}>
+        <DialogHeader className={cn(steady && "-m-1 overflow-y-auto p-1")}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription asChild>
             <div>{description}</div>

@@ -71,6 +71,53 @@ describe("ServiceView", () => {
   });
 });
 
+describe("ServiceView with a party its tables do not seat", () => {
+  afterEach(resetApiMocks);
+
+  it("marks it in the list and beside the button that seats it, which still works", async () => {
+    mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [booking({ partySize: 8, tables: ["t2"] }), booking({ id: "r2", guest: { name: "Bo" }, partySize: 2, tables: ["t1"] })] } },
+      "GET /v1/venues/v1/floor": { body: { tables: [table(), table({ id: "t2", name: "Table 2", seats: 4, posX: 200 })] } },
+      "GET /v1/venues/v1/floor-items": { body: { items: [] } },
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <ServiceView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    await drawn();
+    const row = await within(list()).findByRole("button", { name: /Ana Ruiz/ });
+    expect(row).toHaveTextContent("4 seats short");
+    expect(within(list()).getByRole("button", { name: /Bo/ })).not.toHaveTextContent("short");
+    await user.click(row);
+    expect(list()).toHaveTextContent("4 seats short");
+    expect(within(list()).getByRole("button", { name: "Seat" })).toBeEnabled();
+  });
+
+  it("marks a booking with nothing else to show, and not one that has no table at all", async () => {
+    const plain = { partySize: 8, dietary: undefined, lateMinutes: null, commentary: "" };
+    mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [booking({ ...plain, tables: ["t2"] }), booking({ ...plain, id: "r2", guest: { name: "Bo" }, tables: [] })] } },
+      "GET /v1/venues/v1/floor": { body: { tables: [table({ id: "t2", name: "Table 2", seats: 4 })] } },
+      "GET /v1/venues/v1/floor-items": { body: { items: [] } },
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <ServiceView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    await drawn();
+    expect(await within(list()).findByRole("button", { name: /Ana Ruiz/ })).toHaveTextContent("4 seats short");
+    const without = within(list()).getByRole("button", { name: /Bo/ });
+    expect(without).not.toHaveTextContent("short");
+    await user.click(without);
+    expect(list()).toHaveTextContent("No table");
+    expect(list()).not.toHaveTextContent("short");
+  });
+});
+
 describe("ServiceView by finger and mouse", () => {
   afterEach(resetApiMocks);
 
