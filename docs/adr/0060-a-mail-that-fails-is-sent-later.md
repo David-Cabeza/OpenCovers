@@ -44,8 +44,8 @@ Read on 2026-12-25 in [idempotency keys](https://resend.com/docs/dashboard/email
 - `POST /emails` takes an `Idempotency-Key` of up to 256 characters, kept for **24 hours**. The same key and body get the first answer again and send nothing.
 - The same key with another body gets `409 invalid_idempotent_request`. A key whose request has not ended gets `409 concurrent_idempotent_requests`.
 - The default limit is 10 requests a second for the whole team. Over it the answer is `429`, with `retry-after`.
-- `400` and `422` say that a field of the request is wrong. `400` also covers a malformed API key, with the message `API key is invalid`.
-- The documentation does not say whether a request that failed uses up its key. The rules below hold either way.
+- `400` and `422` say that a field of the request is wrong. A malformed API key and an unknown one get `401`, with the message `API key is invalid`. A wrong field and a wrong key carry the same `name`, `validation_error`.
+- The documentation does not say whether a request that failed uses up its key. In [the test against Resend](#how-to-build-it) no refusal did. The rules below hold either way.
 
 ## Decision
 
@@ -147,10 +147,10 @@ The end of the booking is read here and not stored, so a booking that staff move
 | `409 invalid_idempotent_request` | A request with this key arrived before, with other content. We cannot tell whether it left. | Give up as `uncertain`. |
 | Nothing after three requests, a cut connection, or `409 concurrent_idempotent_requests` | It may have left. | Keep the key, `in_doubt`. Wait. |
 | `400` or `422` to a mail without its file | It will never be accepted. An address like `ana@gmail` ends here. | Give up now. |
-| Any other error, the row was not in doubt before, and every request of this attempt got an answer | It did not leave. | New `mail_key`, not in doubt. Wait. |
+| Any other error, a `401` included, the row was not in doubt before, and every request of this attempt got an answer | It did not leave. | New `mail_key`, not in doubt. Wait. |
 | Any other error | An earlier request may have left. | Keep the key, `in_doubt`. Wait. |
 
-A `400` or `422` whose message names the `from` field or the API key counts as "any other error": the account is wrong, not the mail.
+**The status decides first, then the message, and never the `name`.** A `401` means that the account is wrong, not the mail, so it counts as "any other error". So does a `400` or `422` whose message names the `from` field or the API key. The `name` cannot tell them apart: Resend answers `validation_error` to a wrong `to`, a wrong `from` and a wrong key alike. Code that gives up on that `name` would drop every mail of a venue whose key is wrong.
 
 **Only a `200` ends a mail as sent.** (`sent_emails` also gets the row of a replaced mail in doubt, for the limit of section 3. A newer mail is already due there.) The key is random and new for each mail, so that `200` can only be about this mail, after a restore too. A process that dies in the middle has already written `in_doubt`, so it falls under "nothing". A `200` is recorded in `sent_emails` even if the row is gone. A link added for an attempt that did not leave (an error out of doubt, or a `409 invalid_idempotent_request`) is deleted. Any other stays, because the guest may have it.
 
@@ -248,13 +248,18 @@ It fills nothing in. Mails lost before it are not sent. Creating the foreign key
 
 **Before anything else, the test against Resend.** It needs the owner's permission to use a key. With Resend's own test address, note the exact answer to a wrong `to`, a wrong `from` and a wrong key, and whether each uses up its idempotency key. Section 4 holds whatever the last answer is. If Resend words a wrong `to` and a wrong `from` alike, both end as `failed` at once. The first delivery writes the results in this record.
 
-**Results of the test against Resend: pending.** The owner runs it and has not run it yet. This table is their place. The third delivery needs them to tell a refused mail from a wrong account.
+**Results of the test against Resend, run by the owner on 2026-12-25.** `<address>` stands for the sample address in the message.
 
-| What is sent | Exact answer (status, `name`, `message`) | Does it use up the idempotency key? |
-| --- | --- | --- |
-| A wrong `to` | _pending_ | _pending_ |
-| A wrong `from` | _pending_ | _pending_ |
-| A wrong API key | _pending_ | _pending_ |
+| What is sent | Status | `name` | `message` | Does it use up the idempotency key? |
+| --- | --- | --- | --- | --- |
+| A wrong `to` | `422` | `validation_error` | ``Invalid `to` field. The email address needs to follow the `<address>` or `Name <address>` format.`` | No |
+| A wrong `from` | `422` | `validation_error` | The same, with ``Invalid `from` field.`` | No |
+| A malformed API key | `401` | `validation_error` | `API key is invalid` | No |
+| A well-formed API key that does not exist | `401` | `validation_error` | `API key is invalid` | No |
+| The same mail and the same idempotency key again | `200` | | | It sends nothing again |
+| The same idempotency key with another text | `409` | `invalid_idempotent_request` | | |
+
+"No" means that the same idempotency key, with the mail corrected, then got `200`. The message names the field, so section 4 can tell a wrong `to` from a wrong `from`. The test did not cover a refused calendar file, a `429` or a `500`.
 
 Then four pull requests. The owner reviews and merges each one. The second and the third touch migrations, erasure and guest mail.
 

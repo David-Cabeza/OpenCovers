@@ -23,6 +23,7 @@ import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public
 import { newBookingKey } from "../src/lib/online-booking";
 import { createReservation } from "../src/lib/reservations";
 import { addDays, localDateTime } from "../src/lib/time";
+import { resendRefuses } from "./resend-answers";
 
 const INSTANCE = { key: "re_instance_secret", from: "instance@example.invalid" };
 const VENUE = { key: "re_venue_secret", from: "venue@example.invalid" };
@@ -238,6 +239,9 @@ describe("the mail account a venue sends from (C112)", () => {
 
   it.each([
     ["refuses it", async () => new Response("no", { status: 500 })],
+    ["refuses the address of the guest", async () => resendRefuses.wrongTo()],
+    ["refuses the address of the sender", async () => resendRefuses.wrongFrom()],
+    ["refuses the API key", async () => resendRefuses.wrongKey()],
     ["cannot be reached", async () => Promise.reject(new TypeError("fetch failed"))],
   ])("records no confirmation when the provider %s, and counts the attempts that are limited", async (_name, answer) => {
     await db.execute(sql`TRUNCATE TABLE demo_sandbox, "user" CASCADE`);
