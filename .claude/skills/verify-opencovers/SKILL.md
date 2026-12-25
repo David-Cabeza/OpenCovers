@@ -92,7 +92,7 @@ node .claude/skills/verify-opencovers/scripts/map.mjs                          #
 node .claude/skills/verify-opencovers/scripts/map.mjs --changed origin/main    # the functions a branch touches
 ```
 
-The first one runs before `pnpm test` (the root `pretest` script), with the tests of the evidence (`scripts/evidence.test.mjs`; the one of the styles needs Google Chrome and is skipped without it). It runs on your machine and not in CI. A path claimed by several functions is covered by walking one of them. The exception is `pnpm-lock.yaml` and the two files beside it: walk a function of each application whose libraries changed.
+The first one runs before `pnpm test` (the root `pretest` script), with the tests of the evidence (`scripts/evidence.test.mjs`; the one of the styles needs Google Chrome and is skipped without it). The `checks` job of CI runs the map check too, so a pull request that forgets the map is red. The tests of the evidence run only on your machine. A path claimed by several functions is covered by walking one of them. The exception is `pnpm-lock.yaml` and the two files beside it: walk a function of each application whose libraries changed.
 
 ## In a pull request
 

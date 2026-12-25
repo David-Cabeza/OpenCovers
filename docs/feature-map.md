@@ -26,7 +26,7 @@ All test names are files in `apps/api/test/` unless a path says otherwise. The v
 
 ## What a user sees
 
-The five flows above are checked over HTTP. What a person sees is walked in a real browser by the [verify-opencovers](../.claude/skills/verify-opencovers/SKILL.md) skill: the staff app, the guest widget, the public site and the MCP server over stdio. Its [mapa.json](../.claude/skills/verify-opencovers/mapa.json) says which paths of the repository are which function, and its [feature list](../.claude/skills/verify-opencovers/features/README.md) says which functions are walked and why the others are not. `pnpm test` fails on a new path the map does not know.
+The five flows above are checked over HTTP. What a person sees is walked in a real browser by the [verify-opencovers](../.claude/skills/verify-opencovers/SKILL.md) skill: the staff app, the guest widget, the public site and the MCP server over stdio. Its [mapa.json](../.claude/skills/verify-opencovers/mapa.json) says which paths of the repository are which function, and its [feature list](../.claude/skills/verify-opencovers/features/README.md) says which functions are walked and why the others are not. `pnpm test` and CI fail on a new path the map does not know.
 
 `.claude/skills/verify-opencovers/scripts/verify.sh run` runs every walk, and `verify.sh run waitlist` one of them. Each walk writes a `recorrido.json` with the commit, the result of each step and a screenshot or the text of what was answered. The `verify-screens` workflow runs some of the walks on a pull request that touches the apps or the skill; the others run only on a contributor's machine.
 
