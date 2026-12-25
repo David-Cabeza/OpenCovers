@@ -109,7 +109,9 @@ info:
     another (C28).
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
-    fails with `invalid_request`. A write made with a staff session
+    fails with `invalid_request`. So does a request whose `Host` names no
+    valid host, and one whose address is over 1,024 characters and holds
+    percent escapes that are not UTF-8. A write made with a staff session
     cookie, not a key (an empty `apikey` header counts as no key), fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
     body is not `application/json`. The logo upload is the exception: its

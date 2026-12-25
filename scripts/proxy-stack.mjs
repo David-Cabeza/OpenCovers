@@ -29,8 +29,8 @@ export function image() {
   throw new Error(`cannot pull ${imageName}`);
 }
 
-/** The `web` service as Compose resolves it: its environment, its command and the config files it mounts. */
-export function webService({ file, env }) {
+/** The stack as Compose resolves it. */
+export function composeConfig({ file, env }) {
   const out = execFileSync("docker", ["compose", "--env-file", "/dev/null", "-f", file, "config", "--format", "json"], {
     cwd: root,
     encoding: "utf8",
@@ -48,7 +48,12 @@ export function webService({ file, env }) {
       ...env,
     },
   });
-  const config = JSON.parse(out);
+  return JSON.parse(out);
+}
+
+/** The `web` service of the stack: its environment, its command and the config files it mounts. */
+export function webService(stack) {
+  const config = composeConfig(stack);
   const web = config.services.web;
   return {
     command: web.command ?? [],
