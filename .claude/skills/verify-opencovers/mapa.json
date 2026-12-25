@@ -142,7 +142,7 @@
       "compose.demo.yaml"
     ],
     "widget-booking": [
-      "apps/widget/src/{App,DayStrip,PrivacyLayer}.tsx",
+      "apps/widget/src/{App,DayStrip,NoteField,PrivacyLayer}.tsx",
       "apps/widget/src/{api,clipboard,dates,errors,height,messages,pow,pow.worker,slots,strip,submit,theme,validate,zones}.ts",
       "apps/widget/src/{main,ui}.tsx",
       "apps/widget/src/styles.css",
@@ -151,7 +151,7 @@
       "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
     ],
     "guest-link": [
-      "apps/widget/src/{Manage,main,ui}.tsx",
+      "apps/widget/src/{Manage,NoteField,main,ui}.tsx",
       "apps/widget/src/{api,dates,errors,messages,submit,theme}.ts",
       "apps/widget/src/styles.css",
       "apps/api/src/lib/{self-service,ics}.ts",
