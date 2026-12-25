@@ -159,7 +159,12 @@ await run("live-agenda", async ({ page, step, log, center }) => {
       await row.scrollIntoViewIfNeeded();
       await page.waitForTimeout(1_500);
       const booking = (await api(`/reservations/${id}`)).body;
-      const free = (await api("/floor")).body.tables.filter((t) => !t.occupied && t.seats >= booking.partySize && !booking.tables.includes(t.id));
+      const minutes = (r) => Date.parse(`${r.date}T${r.time}Z`) / 60_000;
+      // Free now is not free at its time: those of a booking within four hours of it are left out too.
+      const near = (await api(`/agenda?night=${booking.serviceDate}`)).body.reservations
+        .filter((r) => ["booked", "seated"].includes(r.status) && Math.abs(minutes(r) - minutes(booking)) < 240)
+        .flatMap((r) => r.tables);
+      const free = (await api("/floor")).body.tables.filter((t) => !t.occupied && t.seats >= booking.partySize && !near.includes(t.id));
       const cdp = await page.context().newCDPSession(page);
       const touch = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
       const pick = async () => {
