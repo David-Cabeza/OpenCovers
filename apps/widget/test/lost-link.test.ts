@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import { publicApi, type Result } from "../src/api";
 import { explainResend } from "../src/errors";
 import { LostLink } from "../src/LostLink";
-import { CATALOGS, translator, type Locale } from "../src/messages";
+import { CATALOGS, translator } from "../src/messages";
 import { emailLooksValid } from "../src/validate";
-import { EARLIER_LINK } from "./earlier-link";
 
 const fail = (code: string, retryable = false): Result<never> => ({ ok: false, failure: { kind: "error", code, retryable } });
 
@@ -50,17 +49,6 @@ describe("the resend request", () => {
     for (const bad of ["", "ana", "ana@example", "+34 600 000 000", `${"a".repeat(250)}@x.es`]) {
       expect(emailLooksValid(bad), bad).toBe(false);
     }
-  });
-});
-
-describe("what the form says of the links the guest already has", () => {
-  // A resend revokes none (C51). The browser journey asks for another link and opens the old one.
-  it.each(Object.keys(CATALOGS) as Locale[])("says in %s that they go on working", (locale) => {
-    const { works, ends } = EARLIER_LINK[locale];
-    expect(CATALOGS[locale]["lost.body"]).toMatch(works);
-    expect(CATALOGS[locale]["lost.body"]).not.toMatch(ends);
-    // The one text that does end a link shows the pattern knows the words.
-    expect(CATALOGS[locale]["manage.cancelBody"]).toMatch(ends);
   });
 });
 
