@@ -125,11 +125,10 @@ await step("the erased reservation can still be closed, so its table is free for
   check(r.json.status === "attended", `status is ${r.json.status}`);
   return "200, attended";
 });
-await step("the contact no longer finds a reservation", async () => {
-  const day = new Date().toISOString().slice(0, 10);
-  const r = await call("GET", `${V(A)}/reservations/search?dateStart=${day}&dateEnd=${day}&q=${encodeURIComponent(contact)}`, { key: KEY_A });
+await step("the contact no longer finds a guest", async () => {
+  const r = await call("GET", `${V(A)}/guests?${new URLSearchParams({ contact })}`, { key: KEY_A });
   check(r.status === 200, `expected 200, got ${r.status}`);
-  check(!JSON.stringify(r.json).includes(contact), "the contact is still on a reservation");
+  check(r.json.guests.length === 0, `${r.json.guests.length} guests still found by the contact`);
 });
 await step("the event feed says `erased` and carries no contact", async () => {
   const r = await call("GET", `${V(A)}/events?limit=200`, { key: KEY_A });

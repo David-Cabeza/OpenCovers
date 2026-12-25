@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.16.0
+  version: 0.17.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -12,6 +12,18 @@ info:
     reservation in its current state (C2), and a modify that changed nothing
     stores its key too, so its retry answers as the first call did (C4).
     See docs/contract/errors.md for the error vocabulary.
+
+    Every operation under `/v1` takes the query parameters it lists here
+    and no other (C155). One it does not list, a value its schema does
+    not take, a required one left out, and one sent twice (a list apart)
+    fail with 400 and the code `invalid_request`, before anything is
+    read or written and whoever asks, with credentials or without.
+    `details.fields` names the parameter, and its values when they are a
+    closed list. A query over 4096 characters, `?` included, or that is
+    not UTF-8, is refused in the same way and names none. A contract
+    older than `0.17.0` answered as if the parameter had not been sent.
+    The widget's pages, outside `/v1`, take whatever a link carries,
+    such as `utm_source`, and ignore it.
 
     `enabled` in the venue configuration is whether the venue takes new
     bookings from outside (C108). While it is false a key books nothing, with
@@ -317,11 +329,6 @@ paths:
           in: query
           required: true
           schema: { type: integer, minimum: 1 }
-        - name: service
-          in: query
-          required: false
-          description: Filter to one service. When omitted, the response is grouped by service.
-          schema: { type: string }
         - name: reservationId
           in: query
           required: false
@@ -343,11 +350,12 @@ paths:
           in: query
           required: false
           description: |
-            Read only with `reservationId`, and ignored without it. It means
-            what it means on `/venues/{venueId}/availability/explain`: leaving
-            it out means the reservation's zone, an empty value means no zone,
-            as `zone: ""` does on a modify, and a name means only tables in
-            that zone count (C92).
+            Only with `reservationId`: without it the read fails with
+            `invalid_request` (C92). It means what it means on
+            `/venues/{venueId}/availability/explain`: leaving it out means
+            the reservation's zone, an empty value means no zone, as
+            `zone: ""` does on a modify, and a name means only tables in that
+            zone count.
           schema: { type: string }
       responses:
         "429": { $ref: "#/components/responses/RateLimited" }
@@ -488,11 +496,6 @@ paths:
           required: false
           description: A night, `YYYY-MM-DD` (C100). Not with `date`.
           schema: { type: string, format: date }
-        - name: service
-          in: query
-          required: false
-          description: Not applied today. The answer holds every service.
-          schema: { type: string }
       responses:
         "200":
           description: The day's reservations
@@ -1360,7 +1363,8 @@ paths:
         `bookingUrl` is set. It never holds `noticeAddress`, an email, a key
         or guest data. It carries `ETag` and `Cache-Control: public,
         max-age=300`, and `If-None-Match` gets `304`.
-        `Access-Control-Allow-Origin` is `*`. Not exposed through MCP.
+        `Access-Control-Allow-Origin` is `*` on every answer, a refusal
+        included. Not exposed through MCP.
         See docs/adr/0012-public-profile-jsonld.md.
       security: []
       parameters:
@@ -1380,6 +1384,11 @@ paths:
               schema: { $ref: "#/components/schemas/RestaurantJsonLd" }
         "304":
           description: Not modified
+        "400":
+          description: A query parameter in the address, which this route takes none of (C155).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: Unknown venue, or the profile is off. Cacheable for 60 seconds.
           content:
@@ -2146,7 +2155,7 @@ paths:
             one, fails with `invalid_request`. The position it holds counts
             only this venue's events (C128), and a cursor issued before
             `0.10.0` keeps working.
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -2461,15 +2470,15 @@ paths:
         - name: contact
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: name
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: cursor
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -2945,7 +2954,7 @@ paths:
             one, fails with `invalid_request`. The position it holds counts
             only this venue's audit entries (C32, C128), and a cursor issued
             before `0.11.0` keeps working.
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -3069,7 +3078,7 @@ paths:
         - name: cursor
           in: query
           required: false
-          schema: { type: string }
+          schema: { type: string, minLength: 1 }
         - name: limit
           in: query
           required: false
@@ -8230,13 +8239,15 @@ components:
         details:
           type: object
           description: |
-            Present on an `invalid_request` of a staff reservation or
-            waitlist write that is about named fields (C94). It holds field
-            names and never a sent value.
+            Present on an `invalid_request` about named fields of a body
+            (C94) or named query parameters (C155). It holds their names and
+            never a sent value. It names 20 at most, and `message` says when
+            there are more.
           required: [fields]
           properties:
             fields:
               type: array
+              maxItems: 20
               items:
                 type: object
                 required: [path, problem]
@@ -8244,17 +8255,24 @@ components:
                   path:
                     type: string
                     description: |
-                      The field, with a dot for a nested one, such as
-                      `guest.contact`. An unknown name that is not a plain
-                      identifier reads `?`.
+                      The query parameter, or the field, with a dot for a
+                      nested one, such as `guest.contact`. An unknown name
+                      that is not a plain identifier reads `?`.
                   problem:
                     type: string
                     description: |
-                      `unknown` is a field the write does not take, `missing`
-                      a required field left out, `invalid` a wrong type or a
-                      value out of range, and `unchangeable` a field a write
-                      does not change. No route answers it today.
+                      `unknown` is a name the operation does not take,
+                      `missing` a required one left out, `invalid` a wrong
+                      type, a value out of range or a query parameter sent
+                      twice, and `unchangeable` a field a write does not
+                      change. No route answers it today.
                     enum: [unknown, missing, invalid, unchangeable]
+                  allowed:
+                    type: array
+                    description: |
+                      The values a query parameter takes, when they are a
+                      closed list, such as those of `status` (C155).
+                    items: { type: string }
 
     ErrorCode:
       type: string

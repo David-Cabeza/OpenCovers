@@ -63,7 +63,7 @@ describe("the route (C137)", () => {
     expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="opencovers-ex-a-\d{8}T\d{6}Z\.json"$/);
     const doc = (await res.json()) as any;
-    expect(doc).toMatchObject({ format: "opencovers-venue-export", formatVersion: 1, contractVersion: "0.16.0", venueId: "ex-a", exportedBy: admin.userId, containsHealthData: true, complete: true });
+    expect(doc).toMatchObject({ format: "opencovers-venue-export", formatVersion: 1, contractVersion: "0.17.0", venueId: "ex-a", exportedBy: admin.userId, containsHealthData: true, complete: true });
     expect(Object.keys(doc).slice(-3)).toEqual(["blocked", "counts", "complete"]);
     expect(doc.reservations).toHaveLength(1);
     expect(doc.reservations[0].dietary.note).toBe("grave");

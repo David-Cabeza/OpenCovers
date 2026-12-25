@@ -173,7 +173,7 @@
     ],
     "http-api": [
       "apps/api/src/{app,index}.ts",
-      "apps/api/src/lib/{reservations,idempotency,body,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable}.ts",
+      "apps/api/src/lib/{reservations,idempotency,body,query,contract-queries,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable}.ts",
       "apps/api/{package.json,tsconfig.json}",
       "apps/api/migrations/**",
       "apps/api/src/db/{schema,stored-types}.ts",

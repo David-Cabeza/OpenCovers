@@ -77,7 +77,7 @@ describe("test hooks stay out of production", () => {
   });
 
   it("keeps the contract cases to the kit and the public API", () => {
-    const allowed = /^(vitest|node:[a-z/_]+|\.\/[^/]+)$/;
+    const allowed = /^(vitest|yaml|node:[a-z/_]+|\.\/[^/]+)$/;
     const imports = sources("test/contract").flatMap(({ file, text }) =>
       [...text.matchAll(/(?:from\s+|import\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => ({ file, spec: m[1]! })),
     );

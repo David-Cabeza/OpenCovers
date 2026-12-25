@@ -317,9 +317,10 @@ describe("C63 public day status", () => {
       expect(await get(`/v1/public/${key}/days?partySize=2`).then((r) => r.text())).toBe(await a.text());
       expect(Object.fromEntries(d.headers)).toMatchObject({ "cache-control": a.headers.get("cache-control") });
     }
-    // A bad query on an unknown key is still the 404, so the key decides first.
-    expect((await get(`/v1/public/pk_aaaaaaaaaaaaaaaaaaaaaa/days?days=99`)).status).toBe(404);
-    expect(v.key).toBeTruthy();
+    // A bad query is refused before the key is read, so it says nothing of the key (C155).
+    const bad = await Promise.all(["pk_aaaaaaaaaaaaaaaaaaaaaa", off.key, v.key].map((key) => get(`/v1/public/${key}/days?days=99`)));
+    expect(bad.map((res) => res.status)).toEqual([400, 400, 400]);
+    expect(new Set(await Promise.all(bad.map((res) => res.text()))).size).toBe(1);
   });
 
   it("sends no-store, sets no cookie and ignores staff credentials", async () => {
