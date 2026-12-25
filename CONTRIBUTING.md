@@ -104,6 +104,7 @@ Parts to know:
 ## How review works
 
 - One maintainer reviews everything. Small pull requests come first. We do not promise a review time.
+- A pull request that changes what data the hosted demo collects or stores is the owner's to decide. Say so in the first line of its description. It does not merge until the privacy page that explains the change is published at opencovers.dev ([ADR-0061](docs/adr/0061-the-owner-publishes-the-site.md#the-demo)).
 - The review checks the acceptance criteria, the evidence, and that nothing confidential came in.
 - You get one of three answers: merged, changes requested with a list, or closed with the reason.
 - If changes are requested and you cannot continue, say so. The maintainer may finish it and keep you as co-author.
