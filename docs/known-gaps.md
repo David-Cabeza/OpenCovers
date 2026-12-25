@@ -15,7 +15,7 @@ The owner decides these.
 
 - The events feed reads its cursor with `parseInt`, so `{venueId}:5abc` is accepted instead of answering `invalid_request` (`apps/api/src/app.ts`).
 - The guest list cursor keeps milliseconds and `last_visit_at` can hold microseconds (a future visit is clamped to `now()`), so paging can skip a guest at a page boundary (`lib/guests.ts`). Found by reading, not reproduced.
-- A mail that fails to send, is still in flight 20 seconds after the API was told to stop, or is in flight when the process is killed, is lost: there is no outbox and nothing sends it later. Only a request with no answer, or with its key in flight, is tried again (`lib/mailer.ts`, ADR-0056).
+- A mail that fails to send, is still in flight 20 seconds after the API was told to stop, or is in flight when the process is killed, is lost: there is no outbox and nothing sends it later. Only a request with no answer, or with its key in flight, is tried again (`lib/mailer.ts`, ADR-0056). [ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md) decides the fix, and nothing of it is built.
 - Nothing limits how long a whole transaction lasts: PostgreSQL 16 has no setting for it. One that keeps sending short statements keeps its locks (ADR-0056).
 - The database limits travel as startup parameters (`db/client.ts`). A connection pooler between the API and PostgreSQL has to pass them on, or it refuses the connection or drops the limits. No pooler was tried.
 - A request still running 20 seconds after the API was told to stop gets no answer, and a `COMMIT` it had sent stands. Its idempotency key replays the answer (ADR-0057).

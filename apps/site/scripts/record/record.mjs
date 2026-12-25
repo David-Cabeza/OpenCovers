@@ -17,7 +17,7 @@ mkdirSync(OUT, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "oc-record-"));
 
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME ?? "/usr/bin/google-chrome",
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }),
   args: mobile ? ["--force-device-scale-factor=2"] : [],
 });
 const base = { locale: "es-ES", viewport: mobile ? null : SIZE };
