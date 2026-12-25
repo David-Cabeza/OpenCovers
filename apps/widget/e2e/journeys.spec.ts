@@ -1,6 +1,36 @@
 // The guest journeys of issue #175, each through the screens a guest uses, with the result read back from the server.
 import { randomUUID } from "node:crypto";
-import { dayAndMonth, dayChip, expect, sentMail, t, test } from "./fixtures";
+import type { BrowserContext } from "@playwright/test";
+import { CATALOGS, translator, type Locale } from "../src/messages";
+import { EARLIER_LINK } from "../test/earlier-link";
+import { dayAndMonth, dayChip, expect, sentMail, t, test, type Guest, type Venue } from "./fixtures";
+
+/** The first mail to an address with that subject, rendered in a tab of its own as the guest's mail app would show it. */
+async function openMail(context: BrowserContext, address: string, subject: RegExp) {
+  const find = () => sentMail().find((mail) => [mail.to].flat().includes(address) && subject.test(mail.subject ?? ""));
+  await expect.poll(() => find()?.subject).toMatch(subject);
+  const tab = await context.newPage();
+  await tab.setContent(find()!.html!);
+  return { tab, mail: find()! };
+}
+
+/** Books through the widget and returns the link of the done screen. */
+async function book(context: BrowserContext, guest: Guest, venue: Venue, booking: { date: string; name: string; email: string }) {
+  const page = await context.newPage();
+  await page.goto(`/w/${venue.bookingKey}`);
+  await guest.press(dayChip(page, booking.date));
+  await guest.press(page.getByRole("radio", { name: "14:15" }));
+  await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
+  await expect(page.getByRole("heading", { name: t("step.summary") })).toBeFocused();
+  await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
+  await page.getByLabel(t("field.name")).fill(booking.name);
+  await page.getByLabel(t("field.contact")).fill(booking.email);
+  await guest.press(page.getByRole("button", { name: t("action.book"), exact: true }));
+  await expect(page.getByRole("heading", { name: t("done.title") })).toBeFocused();
+  const link = await page.getByLabel(t("done.linkTitle")).inputValue();
+  await page.close();
+  return link;
+}
 
 test("a guest books a table, changes it from the link, and cancels", async ({ page, context, guest, newVenue }) => {
   const venue = await newVenue();
@@ -136,35 +166,9 @@ test("a guest changes one booking and cancels another from the confirmation emai
   const run = randomUUID().slice(0, 8);
   const guestName = `Marina ${run}`;
 
-  /** The nth mail to an address, rendered in a tab of its own as the guest's mail app would show it. */
-  async function open(address: string, subject: RegExp) {
-    const find = () => sentMail().find((mail) => [mail.to].flat().includes(address) && subject.test(mail.subject ?? ""));
-    await expect.poll(() => find()?.subject).toMatch(subject);
-    const tab = await context.newPage();
-    await tab.setContent(find()!.html!);
-    return { tab, mail: find()! };
-  }
-
-  async function book(date: string, email: string) {
-    const page = await context.newPage();
-    await page.goto(`/w/${venue.bookingKey}`);
-    await guest.press(dayChip(page, date));
-    await guest.press(page.getByRole("radio", { name: "14:15" }));
-    await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
-    await expect(page.getByRole("heading", { name: t("step.summary") })).toBeFocused();
-    await guest.press(page.getByRole("button", { name: t("action.continue"), exact: true }));
-    await page.getByLabel(t("field.name")).fill(guestName);
-    await page.getByLabel(t("field.contact")).fill(email);
-    await guest.press(page.getByRole("button", { name: t("action.book"), exact: true }));
-    await expect(page.getByRole("heading", { name: t("done.title") })).toBeFocused();
-    const link = await page.getByLabel(t("done.linkTitle")).inputValue();
-    await page.close();
-    return link;
-  }
-
   /** Opens the confirmation and presses its button, which leads to the same link the done screen showed. */
   async function follow(email: string, link: string) {
-    const { tab, mail } = await open(email, /^Reserva confirmada/);
+    const { tab, mail } = await openMail(context, email, /^Reserva confirmada/);
     expect(mail.text).toContain(link);
     await guest.step(tab, "confirmation email");
     await guest.press(tab.getByRole("link", { name: "Gestionar mi reserva", exact: true }));
@@ -174,8 +178,8 @@ test("a guest changes one booking and cancels another from the confirmation emai
 
   const changed = { date: venue.day(5), email: `change.${run}@example.com` };
   const cancelled = { date: venue.day(6), email: `cancel.${run}@example.com` };
-  const changeLink = await book(changed.date, changed.email);
-  const cancelLink = await book(cancelled.date, cancelled.email);
+  const changeLink = await book(context, guest, venue, { ...changed, name: guestName });
+  const cancelLink = await book(context, guest, venue, { ...cancelled, name: guestName });
 
   await test.step("change the party from the email", async () => {
     const tab = await follow(changed.email, changeLink);
@@ -186,7 +190,7 @@ test("a guest changes one booking and cancels another from the confirmation emai
     expect(await venue.agenda(changed.date)).toMatchObject([{ partySize: 3, status: "booked" }]);
     await guest.step(tab, "changed from the email");
 
-    const change = await open(changed.email, /^Reserva modificada/);
+    const change = await openMail(context, changed.email, /^Reserva modificada/);
     expect(change.mail.text).toContain("usa el enlace que recibiste al reservar");
     expect(change.mail.text).not.toContain("/r?");
     await guest.step(change.tab, "change email");
@@ -200,7 +204,7 @@ test("a guest changes one booking and cancels another from the confirmation emai
     expect(await venue.agenda(cancelled.date)).toMatchObject([{ status: "cancelled" }]);
     await guest.step(tab, "cancelled from the email");
 
-    const goodbye = await open(cancelled.email, /^Reserva cancelada/);
+    const goodbye = await openMail(context, cancelled.email, /^Reserva cancelada/);
     expect(goodbye.mail.text).not.toContain("/r?");
     await guest.step(goodbye.tab, "cancellation email");
 
@@ -212,6 +216,58 @@ test("a guest changes one booking and cancels another from the confirmation emai
     await venueTab.setContent(notice()!.html!);
     await guest.step(venueTab, "venue notice of the cancellation");
   });
+});
+
+test("a guest who asks for another link keeps the one they had, and every text says so", async ({ context, guest, newVenue }) => {
+  const venue = await newVenue();
+  const run = randomUUID().slice(0, 8);
+  const booking = { date: venue.day(5), name: `Irene ${run}`, email: `lost.${run}@example.com` };
+  const oldLink = await book(context, guest, venue, booking);
+
+  /** Opens the lost-link form of the booking page and gives the panel the guest reads. */
+  async function lostLink(locale: Locale) {
+    const say = translator(locale);
+    const page = await context.newPage();
+    await page.goto(`/w/${venue.bookingKey}?lang=${locale}`);
+    const entry = page.getByRole("button", { name: say("lost.open"), exact: true });
+    await guest.press(entry);
+    return { page, say, panel: page.locator(`[id="${await entry.getAttribute("aria-controls")}"]`) };
+  }
+
+  const newLink = await test.step("ask for another link", async () => {
+    const { page, panel } = await lostLink("es");
+    await panel.getByLabel(t("lost.email"), { exact: true }).fill(booking.email);
+    await guest.press(panel.getByRole("button", { name: t("lost.send"), exact: true }));
+    await expect(panel.getByRole("status")).toHaveText(t("lost.sent"));
+    await guest.step(page, "another link asked for");
+
+    const { tab, mail } = await openMail(context, booking.email, /^Tu enlace para gestionar/);
+    await guest.step(tab, "link email");
+    expect(mail.text).toMatch(EARLIER_LINK.es.works);
+    expect(mail.text).not.toMatch(EARLIER_LINK.es.ends);
+    return mail.text!.match(/http\S+\/r\?\S+/)![0];
+  });
+
+  await test.step("both links open the booking", async () => {
+    expect(newLink).not.toBe(oldLink);
+    for (const [name, link] of Object.entries({ "old link": oldLink, "new link": newLink })) {
+      const tab = await context.newPage();
+      await tab.goto(link);
+      await expect(tab.getByRole("heading", { name: t("manage.title") }), name).toBeVisible();
+      await guest.step(tab, name);
+    }
+  });
+
+  for (const locale of Object.keys(CATALOGS) as Locale[]) {
+    await test.step(`the form says so in ${locale}`, async () => {
+      const { page, panel } = await lostLink(locale);
+      await guest.step(page, `lost link form ${locale}`);
+      const text = await panel.innerText();
+      expect.soft(text, locale).toMatch(EARLIER_LINK[locale].works);
+      expect.soft(text, locale).not.toMatch(EARLIER_LINK[locale].ends);
+      await page.close();
+    });
+  }
 });
 
 test("a guest joins the waitlist of a full day and leaves it from the link", async ({ page, context, guest, newVenue }) => {
