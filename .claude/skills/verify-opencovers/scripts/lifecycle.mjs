@@ -604,6 +604,19 @@ if (upper !== here.ROOT && existsSync(path.join(upper, SKILL))) {
   console.log("skip  the folder written with other capitals (this disk tells them apart)");
 }
 
+await scenario("up with Docker off", async (start) => {
+  // Nothing on the port, and a Docker address where nothing listens: the daemon of this machine is left as it is.
+  const up = start(here, "up", {
+    VERIFY_DB_PORT: String(await freePort()),
+    DOCKER_HOST: `unix://${path.join(scratch(), "none.sock")}`,
+    DOCKER_CONTEXT: "default",
+  });
+  need((await exit(up)) === 1, `exit ${await exit(up)}`);
+  need(up.output.includes("Docker does not answer") && !up.output.includes("no container"), "it did not say that Docker is off");
+  await leftNothing(up);
+  return "says that Docker does not answer";
+});
+
 // A port that takes one connection and closes: there when verify looks, gone when it asks.
 await scenario("the database goes away right after it is found", async (start) => {
   const server = createServer((socket) => {
