@@ -1,6 +1,6 @@
 // Two browsers of one venue: what one does shows on the agenda, the Service screen and the floor plan of the other in a
 // few seconds, nothing is read again while nothing happens, and nobody loses what they were doing.
-import { run, WEB } from "../harness.mjs";
+import { launch, run, WEB } from "../harness.mjs";
 
 const WITHIN_MS = 8_000;
 // A name of this run: a cancelled booking of the last one is still in the agenda.
@@ -9,7 +9,7 @@ const GUESTS = ["directo", "vuelta", "mientras", "caducado", "plano"].map((name)
 
 await run("live-agenda", async ({ page, step, log, center }) => {
   // The other tablet, in a browser of its own.
-  const browser = await page.context().browser().browserType().launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+  const browser = await launch();
   try {
     const other = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true, locale: "es-ES" })).newPage();
 

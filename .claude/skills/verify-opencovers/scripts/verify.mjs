@@ -271,6 +271,9 @@ async function create() {
   writeFileSync(STATE_FILE, JSON.stringify({ apiPort, webPort }));
 
   await mustStep("seed", ["--filter", "@opencovers/api", "demo:seed"], { command: "pnpm", env: { ...env, ALLDAY: "1", BASE: `http://localhost:${apiPort}` } });
+  // The demo's service closes for the night, and then a journey that books or seats now is refused. A service from one
+  // day change to the next is open at every hour.
+  await query(DB, "update services s set open_start = v.day_change_time, open_end = v.day_change_time from venues v where v.id = s.venue_id");
   const widget = readFileSync(path.join(STATE, "seed.log"), "utf8").match(/Booking widget: \S+/)?.[0];
   console.log(widget?.replace("http://localhost:5173", `http://localhost:${webPort}`));
   console.log(`staff app: http://localhost:${webPort}  (demo@opencovers.test / demo-password-123)`);
@@ -317,7 +320,9 @@ async function run() {
   const results = [];
   let failed = true;
   try {
-    const journeys = readdirSync(path.join(scripts, "journeys")).filter((file) => file.endsWith(".mjs") && !file.startsWith("."));
+    // `run NAME` runs that journey alone.
+    const only = process.argv[3];
+    const journeys = only ? [`${only}.mjs`] : readdirSync(path.join(scripts, "journeys")).filter((file) => file.endsWith(".mjs") && !file.startsWith("."));
     for (const file of journeys.sort()) {
       const name = file.replace(/\.mjs$/, "");
       for (const pass of PASSES[name] ?? [null]) {
@@ -360,7 +365,7 @@ async function down() {
 const commands = { up: keep, doctor, down, run };
 const command = commands[process.argv[2]];
 if (!command) {
-  console.error("usage: verify.sh up|doctor|down|run");
+  console.error("usage: verify.sh up|doctor|down|run [journey]");
   process.exit(2);
 }
 try {

@@ -14,14 +14,14 @@ export const WEB = `http://localhost:${state.webPort}`;
 export const API = `http://localhost:${state.apiPort}`;
 export const seedLog = () => readFileSync(path.join(STATE, "seed.log"), "utf8");
 const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("playwright-core");
+// The `chrome` channel finds the installed Google Chrome on macOS and on Linux.
+export const launch = () => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox"] });
 
 export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true } = {}) {
   const dir = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-${journey}`);
   mkdirSync(dir, { recursive: true });
   const log = (line) => { console.log(line); appendFileSync(path.join(dir, "steps.log"), `${line}\n`); };
-  // The `chrome` channel finds the installed Google Chrome on macOS and on Linux.
-  const chrome = process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" };
-  const browser = await chromium.launch({ ...chrome, args: ["--no-sandbox"] });
+  const browser = await launch();
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];

@@ -27,7 +27,7 @@ const launched = [];
 
 /** Starts verify.sh and remembers every process and port it used. */
 function launch(instance, command, env = {}, root = instance.ROOT) {
-  const child = spawn("bash", [path.join(root, SKILL, "verify.sh"), command], {
+  const child = spawn("bash", [path.join(root, SKILL, "verify.sh"), ...command.split(" ")], {
     env: { ...process.env, ...env },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
@@ -596,15 +596,17 @@ await scenario("down at any moment of an up", async (start) => {
   return `${moments.length} moments, ${early} before there was anyone to ask, nothing left`;
 });
 
+// The cases that wait for a run to end take one journey, so that their limits do not grow with every new one.
 await scenario("down during a run", async (start) => {
-  const run = start(here, "run");
+  // A long one, so that it is still under way when `down` arrives.
+  const run = start(here, "run guests");
   await until(run, () => run.output.includes("PASS sign in"), "a journey");
   await downStops(start, run);
   need((await exit(run)) === 1, `run: exit ${await exit(run)}`);
   await leftNothing(run);
   // While the run cleans up: down stops it, or finds it gone and says that it cannot know.
-  const last = start(here, "run");
-  await until(last, () => last.output.includes("ok   widget"), "the last journey");
+  const last = start(here, "run export");
+  await until(last, () => last.output.includes("ok   export"), "the last journey");
   const used = await down(start);
   need(used.code === 0 || used.output.includes("cannot know"), `down: exit ${used.code}: ${used.output}`);
   await exit(last);
@@ -700,8 +702,9 @@ if (there) {
 
   await scenario("two folders verify at once", async (start) => {
     need(there.DB !== here.DB, "both folders use the same database");
-    const runs = [start(here, "run"), start(there, "run")];
+    const runs = [start(here, "run export"), start(there, "run export")];
     for (const run of runs) need((await exit(run)) === 0, `${run.instance.ROOT} exit ${await exit(run)}`);
+    for (const run of runs) need(run.output.includes("ok   export") && !run.output.includes("ok   widget"), "not the one journey asked for");
     for (const run of runs) await leftNothing(run);
     const [a, b] = runs.map((run) => [...run.ports]);
     need(!a.some((port) => b.includes(port)), `shared a port: ${a} and ${b}`);

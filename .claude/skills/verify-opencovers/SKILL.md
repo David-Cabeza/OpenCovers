@@ -15,7 +15,7 @@ Needs, on macOS or Linux: Node from `.nvmrc`, `pnpm install` done in this worktr
 .claude/skills/verify-opencovers/scripts/verify.sh run
 ```
 
-Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. CI runs this on Linux (`.github/workflows/verify-screens.yml`).
+Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone. CI runs all of them on Linux (`.github/workflows/verify-screens.yml`).
 
 ## Launch
 
@@ -35,7 +35,7 @@ until grep -q '^ready\.' .audit/verify-up.log; do kill -0 $! 2>/dev/null || brea
 
 The log is inside the worktree, so no other worktree's `ready.` line can stand for yours.
 
-It creates the database `opencovers_verify_<folder number>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. The folder number is the one the disk gives the worktree, so the path can be written in any way. Each worktree has its own ports, worked out from that number (16000–19999 for `up` and `run` themselves, 20000–23999 for the API, 24000–27999 for the staff app), so two worktrees can verify at once. A taken port is an error that names it; `API_PORT=` and `WEB_PORT=` pick others. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C.
+It creates the database `opencovers_verify_<folder number>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one service, which it opens at every hour. The folder number is the one the disk gives the worktree, so the path can be written in any way. Each worktree has its own ports, worked out from that number (16000–19999 for `up` and `run` themselves, 20000–23999 for the API, 24000–27999 for the staff app), so two worktrees can verify at once. A taken port is an error that names it; `API_PORT=` and `WEB_PORT=` pick others. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C.
 
 One `up` or `run` at a time in a worktree: the one that listens on the worktree's first port. A second one says in one line that another is running and touches nothing.
 
@@ -90,4 +90,4 @@ After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-op
 
 - Sign in with a tap. A mouse click leaves the pointer over the next screen and hover marks a table, which looks like a bug.
 - Do not run `docker compose up` from a worktree: it recreates the shared database container with that worktree's paths. `verify.sh` uses `docker start`. `VERIFY_DB_PORT=` and `VERIFY_DB_CONTAINER=` point it at another server.
-- The service screen depends on the time of day. Late at night every booking of the night is settled but one, so the all-day seed adds a booking of 2 at 09:00 that nobody closes, tonight and tomorrow night. It is the first row of the list at any hour, also when the day changes after the seed. "Late" and "due soon" counts change, and the all-day service itself is open only from 09:00 to 23:45.
+- The service screen depends on the time of day. Late at night every booking of the night is settled but one, so the all-day seed adds a booking of 2 at 09:00 that nobody closes, tonight and tomorrow night. It is the first row of the list at any hour, also when the day changes after the seed. "Late" and "due soon" counts change. The demo's all-day service closes from 23:45 to 09:00, so `verify.sh` opens it from one day change to the next: a journey can book and seat at any hour.
