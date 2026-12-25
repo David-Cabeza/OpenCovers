@@ -23,7 +23,7 @@ const booking: PublicReservation = {
   linkExpiresAt: "2030-06-03T23:00:00.000Z",
 };
 
-async function openChange(over: Partial<PublicReservation> = {}, locale: Locale = "en") {
+async function openChange(over: Partial<PublicReservation> = {}, locale: Locale = "en", refusal?: string) {
   const say = translator(locale);
   const user = userEvent.setup();
   const view = { ...booking, ...over };
@@ -32,6 +32,7 @@ async function openChange(over: Partial<PublicReservation> = {}, locale: Locale 
     if (init.method !== "POST") return new Response(JSON.stringify(view));
     const { version, ...changes } = JSON.parse(String(init.body));
     sent.push(changes);
+    if (refusal) return new Response(JSON.stringify({ code: refusal, message: refusal, retryable: false }), { status: 400 });
     return new Response(JSON.stringify({ ...view, ...changes, version: version + 1 }));
   });
   render(<ManagePage api={api} fixedLocale={locale} initialLocale={locale} newKey={() => "key"} />);
@@ -71,7 +72,7 @@ describe("a party the venue does not take online", () => {
     await waitFor(() => expect(sent).toEqual([{ partySize: 4 }]));
   });
 
-  it.each(["0", "-3", "2.5", ""])("does not turn %j into another number", async (typed) => {
+  it.each(["0", "-3", "2.5"])("does not turn %j into another number", async (typed) => {
     const { party, type, press, sent } = await openChange();
     await type(typed);
     await press("manage.save");
@@ -81,12 +82,36 @@ describe("a party the venue does not take online", () => {
     expect(sent).toEqual([]);
   });
 
-  it("says nothing while the box is empty, until the guest saves", async () => {
-    const { type, press } = await openChange();
+  it("says nothing while the box is empty, asks for a number on saving, and stops as soon as there is one", async () => {
+    const { party, type, press, sent } = await openChange();
     await type("");
     expect(warning()).toBe("");
     await press("manage.save");
+    expect(warning()).toBe("Enter the number of guests.");
+    expect(party.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(party.getAttribute("aria-describedby")!)?.textContent).toBe(warning());
+    expect(document.activeElement).toBe(party);
+    expect(sent).toEqual([]);
+
+    await type("3");
+    expect(warning()).toBe("");
+    expect(party.hasAttribute("aria-invalid")).toBe(false);
+    await press("manage.save");
+    await waitFor(() => expect(sent).toEqual([{ partySize: 3 }]));
+  });
+
+  it("does not leave the engine's refusal of one party next to another", async () => {
+    const { party, type, press } = await openChange({}, "en", "party_size_too_large");
+    await type("4");
+    await press("manage.save");
+    expect(warning()).toContain("The booking cannot be changed to that party size online.");
+    await type("3");
+    expect(party.value).toBe("3");
+    expect(warning()).toBe("");
+    await press("manage.save");
     expect(warning()).not.toBe("");
+    await press("manage.partyLess");
+    expect(warning()).toBe("");
   });
 
   it("steps with the buttons from what is typed, and not past the maximum", async () => {
@@ -118,6 +143,9 @@ describe("a party the venue does not take online", () => {
 
   it.each(Object.keys(CATALOGS) as Locale[])("says so in %s", async (locale) => {
     const { party, type, press, sent } = await openChange({}, locale);
+    await type("");
+    await press("manage.save");
+    expect(warning()).toBe(CATALOGS[locale]["manage.partyEmpty"]);
     await type("12");
     expect(party.value).toBe("12");
     expect(warning()).toMatch(/4.*910 000 000/);

@@ -143,7 +143,8 @@ function OpenBooking(props: {
   const tooMany = party > view.maxPartySize && party !== view.partySize;
   const partyFits = Number.isInteger(party) && party >= 1 && !tooMany;
   // An empty box is a guest about to type another number, so it is only refused on saving.
-  const partyWrong = !partyFits && typedParty !== "";
+  const [emptyRefused, setEmptyRefused] = useState(false);
+  const partyWrong = !partyFits && (typedParty !== "" || emptyRefused);
   const largestParty = Math.max(view.maxPartySize, view.partySize);
   const [note, setNote] = useState(view.commentary);
   const partyRef = useRef<HTMLInputElement>(null);
@@ -169,7 +170,17 @@ function OpenBooking(props: {
   const callVenue = view.venue.phone ? t("manage.callPhone", { phone: view.venue.phone }) : t("manage.call");
   const partyLabel = (n: number) => (n === 1 ? t("field.partyOptionOne") : t("field.partyOption", { n }));
 
-  const partyError = [t("manage.error.partySize"), tooMany && t("manage.partyMax", { n: view.maxPartySize }), callVenue].filter(Boolean).join(" ");
+  const partyError =
+    typedParty === ""
+      ? t("manage.partyEmpty")
+      : [t("manage.error.partySize"), tooMany && t("manage.partyMax", { n: view.maxPartySize }), callVenue].filter(Boolean).join(" ");
+
+  // What the page said was about the party before this one.
+  function changeParty(typed: string) {
+    setTypedParty(typed);
+    setEmptyRefused(false);
+    setNotice(null);
+  }
 
   async function reread(closedByEngine: boolean) {
     const result = await api.read();
@@ -190,7 +201,8 @@ function OpenBooking(props: {
     event.preventDefault();
     if (busy) return;
     if (!partyFits) {
-      setNotice(partyWrong ? null : { message: "manage.error.partySize" });
+      setNotice(null);
+      setEmptyRefused(typedParty === "");
       return partyRef.current?.focus();
     }
     if (noteTooLong(note)) {
@@ -253,7 +265,7 @@ function OpenBooking(props: {
                 aria-label={t("manage.partyLess")}
                 aria-controls={`${ids}-party`}
                 disabled={busy || party <= 1}
-                onClick={() => setTypedParty(String(party - 1))}
+                onClick={() => changeParty(String(party - 1))}
               >
                 −
               </button>
@@ -265,7 +277,7 @@ function OpenBooking(props: {
                 min={1}
                 max={largestParty}
                 value={typedParty}
-                onChange={(e) => setTypedParty(e.target.value)}
+                onChange={(e) => changeParty(e.target.value)}
                 aria-invalid={partyWrong || undefined}
                 aria-describedby={partyWrong ? `${ids}-party-error` : undefined}
                 className={`${inputClass} w-20 text-center`}
@@ -276,7 +288,7 @@ function OpenBooking(props: {
                 aria-label={t("manage.partyMore")}
                 aria-controls={`${ids}-party`}
                 disabled={busy || party >= largestParty}
-                onClick={() => setTypedParty(String(party + 1))}
+                onClick={() => changeParty(String(party + 1))}
               >
                 +
               </button>
