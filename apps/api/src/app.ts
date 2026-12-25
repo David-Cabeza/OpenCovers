@@ -120,7 +120,7 @@ import {
   upsertService,
   upsertTable,
 } from "./lib/catalog";
-import { asRecord, checkFields, checkNoFields, guestBody, parseBody, text, type FieldProblem } from "./lib/body";
+import { asRecord, checkFields, checkNoFields, fieldsWithNul, holdsNul, parseBody, text, type FieldProblem } from "./lib/body";
 import { CONFIG_FIELDS, checkErasure } from "./lib/admin-writes";
 import {
   ACKNOWLEDGE_LATE_FIELDS,
@@ -233,6 +233,15 @@ app.use("/v1/public/*", bodyLimit({ maxSize: 16 * 1024, onError: bodyTooLarge })
 const generalBodyLimit = bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge });
 app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
+
+// PostgreSQL cannot hold a NUL, so no route takes one in its query or its JSON body (C61). It is refused here, once and
+// before the caller is known, so a route cannot forget it. An id in the path that carries one names nothing: see below.
+app.use("/v1/*", async (c, next) => {
+  const body = LOGO_PATH.test(c.req.path) ? "" : await c.req.text().catch(() => "");
+  if (!holdsNul(c.req.url, body)) return next();
+  const fields = c.req.path.startsWith("/v1/public/") ? [] : fieldsWithNul(body);
+  return fields.length > 0 ? invalidBody(c, fields) : error(c, "invalid_request");
+});
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
 // Liveness above, readiness here (ADR-0057). For a monitor outside the instance. Public, so it says nothing but ok.
@@ -370,7 +379,7 @@ app.get("/v1/public/self-service", async (c) => {
 
 app.post("/v1/public/self-service/modify", async (c) => {
   const key = c.req.header("Idempotency-Key");
-  const input = parseSelfServiceModify(await guestBody(c.req));
+  const input = parseSelfServiceModify(await c.req.json().catch(() => null));
   if (!isPublicIdempotencyKey(key) || !input) return error(c, "invalid_request");
   const link = await findLink(db, selfServiceToken(c));
   if (!link || link.revokedAt) return error(c, "self_service_link_invalid");
@@ -462,7 +471,7 @@ app.get("/v1/public/:bookingKey", async (c) => {
 app.post("/v1/public/:bookingKey/self-service/resend", async (c) => {
   const target = await resolveBookingKey(db, c.req.param("bookingKey"));
   if (!target) return error(c, "venue_not_found");
-  const email = parseResendEmail(await guestBody(c.req));
+  const email = parseResendEmail(await c.req.json().catch(() => null));
   if (!email) return error(c, "invalid_request");
   setImmediate(() => void resendLinks(db, target, email, linkOrigin));
   return c.json({ accepted: true }, 202);
@@ -523,7 +532,7 @@ app.post("/v1/public/:bookingKey/reservations", async (c) => {
   const target = await resolveBookingKey(db, bookingKey, { key, kind: "create" });
   if (!target) return error(c, "venue_not_found");
   if (!isPublicIdempotencyKey(key)) return error(c, "invalid_request");
-  const input = parsePublicCreate(await guestBody(c.req), target);
+  const input = parsePublicCreate(await c.req.json().catch(() => null), target);
   if (!input) return error(c, "invalid_request");
   const venueId = target.venue.id;
   if (
@@ -580,7 +589,7 @@ app.post("/v1/public/:bookingKey/waitlist", async (c) => {
   const target = await resolveBookingKey(db, bookingKey, { key, kind: JOIN_KIND });
   if (!target) return error(c, "venue_not_found");
   if (!isPublicIdempotencyKey(key)) return error(c, "invalid_request");
-  const input = parseWaitlistJoin(await guestBody(c.req), target);
+  const input = parseWaitlistJoin(await c.req.json().catch(() => null), target);
   if (!input) return error(c, "invalid_request");
   const venueId = target.venue.id;
   const replay = await findKey(db, venueId, storedKey(key));

@@ -105,6 +105,11 @@ info:
     with `invalid_request` only a type a page can send without a CORS
     preflight.
 
+    A NUL character (U+0000) in the query, or in any text of a JSON body,
+    fails with `invalid_request` on every route under `/v1`, before the
+    caller is identified. Outside `/public/` the error names the body
+    fields that hold one in `details.fields` (C61).
+
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number
     out of range, a body that is not a JSON object, malformed JSON or a
