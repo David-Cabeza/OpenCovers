@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { errorMessage, isApiError } from "@/lib/error-message";
 import { ConflictNotice, StoredNow } from "@/components/reservation/conflict-notice";
 import { useReservationConflict } from "@/hooks/use-reservation-conflict";
 import { rememberReservation, sameTables } from "@/lib/reservation-cache";
+import { seatsMissing, seatsOf } from "@/lib/seats";
 
 /** The statuses whose tables the engine changes. */
 const ASSIGNABLE = ["booked", "seated"];
@@ -48,16 +49,9 @@ export function AssignTablesDialog({
     setSelected(reservation?.tables ?? []);
   }, [reservation]);
 
-  const totalSeats = useMemo(
-    () =>
-      tables
-        .filter((t) => selected.includes(t.id))
-        .reduce((sum, t) => sum + t.seats, 0),
-    [tables, selected],
-  );
-
+  const totalSeats = seatsOf(selected, tables);
   const partySize = base?.partySize ?? 0;
-  const tooSmall = selected.length > 0 && partySize > totalSeats;
+  const tooSmall = seatsMissing(partySize, selected, tables) > 0;
 
   function toggleTable(id: string) {
     setSelected((prev) =>
