@@ -155,6 +155,25 @@ describe("the kit and a server on another machine", () => {
   });
 });
 
+describe("the days the kit counts from today", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Each hour is one where 93 times 24 hours ends a day away from 93 days, because the clock changes in between.
+  it.each([
+    ["Europe/Madrid", "2026-12-25T23:30:00+01:00", "2026-12-25", "2027-03-28"],
+    ["Europe/Madrid", "2027-03-27T23:30:00+01:00", "2027-03-27", "2027-06-28"],
+    ["Europe/Madrid", "2027-10-31T00:30:00+02:00", "2027-10-31", "2028-02-01"],
+    ["Pacific/Auckland", "2027-01-05T00:30:00+13:00", "2027-01-05", "2027-04-08"],
+    ["Pacific/Auckland", "2027-09-25T23:30:00+12:00", "2027-09-25", "2027-12-27"],
+  ])("are calendar days in %s at %s", async (timezone, now, today, in93Days) => {
+    const { daysAhead } = await import("./contract/kit");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    expect([daysAhead(0, timezone), daysAhead(93, timezone)]).toEqual([today, in93Days]);
+  });
+});
+
 describe("a server a test starts", () => {
   it("ends with a parent that is killed, and removes the clock file", async () => {
     const orphanClock = join(tmpdir(), `opencovers-clock-${randomUUID()}`);
