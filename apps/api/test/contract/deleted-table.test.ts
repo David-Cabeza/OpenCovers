@@ -5,10 +5,10 @@ import { addDays, daysAhead, newVenue, type Venue } from "./kit";
 const DATE = daysAhead(20);
 const TIME = "21:00";
 
-const room = (tables: string[], config: Record<string, unknown> = {}) =>
+const room = (tables: (string | { id: string; zone: string })[], config: Record<string, unknown> = {}) =>
   newVenue({
     services: [{ name: "dinner", openStart: "19:00", openEnd: "23:00" }],
-    tables: tables.map((id) => ({ id, name: `Table ${id}`, seats: 4 })),
+    tables: tables.map((table) => (typeof table === "string" ? { id: table } : table)).map((table) => ({ name: `Table ${table.id}`, seats: 4, ...table })),
     config,
   });
 
@@ -113,6 +113,54 @@ describe("a booking whose table the venue deletes", () => {
     await drop(venue, "2");
     expect(await everyRead(venue, ana.id)).toEqual(inEveryRead(["3"]));
     expect(await ok(modify(venue, ana.id, { partySize: 3, version: ana.version }))).toMatchObject({ tables: ["3"] });
+  });
+
+  it("may be seated on the table that is left, too small as it is", async () => {
+    const venue = await room(["1", "2"]);
+    const ana = await book(venue, "Ana", { partySize: 8, tables: ["1", "2"] });
+    await drop(venue, "1");
+    expect(await ok(setStatus(venue, ana.id, "seated"))).toMatchObject({ status: "seated", partySize: 8, tables: ["2"] });
+  });
+
+  it("cannot grow a seated party left without tables until it has one, in the same modify if need be", async () => {
+    const venue = await room(["1", "2"]);
+    const ana = await book(venue, "Ana", { partySize: 3, tables: ["1"] });
+    const { version } = await ok(setStatus(venue, ana.id, "seated"));
+    await drop(venue, "1");
+    const refused = await modify(venue, ana.id, { partySize: 4, version });
+    expect([refused.status, refused.body.code]).toEqual([409, "no_suitable_table"]);
+    expect(await ok(modify(venue, ana.id, { partySize: 4, tables: ["2"], version }))).toMatchObject({ partySize: 4, tables: ["2"] });
+  });
+
+  it("is asked about from the tables it still holds, as its modify is", async () => {
+    const venue = await room([{ id: "1", zone: "Room" }, { id: "2", zone: "Terrace" }]);
+    const ana = await book(venue, "Ana", { zone: "Room" });
+    const joined = await ok(modify(venue, ana.id, { tables: ["1", "2"], version: ana.version }));
+    await drop(venue, "1");
+    // No table of its zone is left, so a party of 3 fits only on the one it holds outside it.
+    const why = await ok(venue.get(`/availability/explain?date=${DATE}&time=${TIME}&partySize=3&reservationId=${ana.id}`));
+    expect(why).toMatchObject({ available: true, reasons: [] });
+    expect(await ok(modify(venue, ana.id, { partySize: 3, version: joined.version }))).toMatchObject({ tables: ["2"] });
+  });
+
+  it("writes the tables it reads in the event of a late notice staff acknowledge, which only the export shows", async () => {
+    const venue = await room(["1", "2"]);
+    const ana = await book(venue, "Ana", { tables: ["1", "2"] });
+    const late = await ok(modify(venue, ana.id, { lateMinutes: 10, version: ana.version }));
+    await drop(venue, "1");
+    const seen = await ok(venue.asAdmin(`/reservations/${ana.id}/late/acknowledge`, { body: { version: late.version } }));
+    const { events } = await ok(venue.asAdmin("/export", { body: {} }));
+    const tables = (version: number) => events.find((e: any) => e.reservationId === ana.id && e.version === version).placement.to.tables;
+    expect([tables(late.version), tables(seen.version)]).toEqual([["1", "2"], ["2"]]);
+  });
+
+  it("gets no new version and no event from the delete", async () => {
+    const venue = await room(["1"]);
+    const ana = await book(venue, "Ana");
+    const before = await ok(venue.get("/events"));
+    await drop(venue, "1");
+    expect(await read(venue, ana.id)).toMatchObject({ version: ana.version, tables: [] });
+    expect(await ok(venue.get("/events"))).toEqual(before);
   });
 
   it("is not touched by the delete of another venue's table with the same id", async () => {
