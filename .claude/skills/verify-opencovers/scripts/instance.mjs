@@ -15,7 +15,7 @@ export const STATE_FILE = path.join(STATE, "instance.json");
 export const DB = `opencovers_verify_${FOLDER}`;
 // Its ports, all under 32768: neither system gives one of those out by itself.
 const slot = FOLDER % 4000;
-export const PORTS = { owner: 16000 + slot, api: Number(process.env.API_PORT ?? 20000 + slot), web: Number(process.env.WEB_PORT ?? 24000 + slot) };
+export const PORTS = { owner: 16000 + slot, api: Number(process.env.API_PORT ?? 20000 + slot), web: Number(process.env.WEB_PORT ?? 24000 + slot), site: 28000 + slot };
 
 /** `{ apiPort, webPort }`, or null when no servers are up. */
 export function readState() {

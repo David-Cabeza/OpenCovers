@@ -1,11 +1,11 @@
 ---
 name: verify-opencovers
-description: Drive the real OpenCovers app (staff app on a tablet, guest booking widget on a phone) with touch events, and its MCP server against the real API, and keep screenshots as proof. Use after changing apps/web, apps/widget, apps/mcp or an API behaviour they show, before saying the change works, and in a pull request that needs evidence.
+description: Drive the real OpenCovers app (staff app on a tablet, guest booking widget on a phone, public site) with touch events, and its HTTP API and MCP server, and write evidence a program can check (recorrido.json). Use after changing apps/web, apps/widget, apps/site, apps/mcp or an API behaviour someone sees or uses, before saying the change works, and in a pull request that needs evidence.
 ---
 
 # Verify OpenCovers
 
-Surfaces: the staff app (`apps/web`, the primary one, tablet first), the guest widget (`apps/widget`) and the MCP server (`apps/mcp`, [features/mcp.md](features/mcp.md)). The API and public site are not covered here; the API has its own tests (`pnpm --filter @opencovers/api test`).
+Surfaces: the staff app (`apps/web`, the primary one, tablet first), the guest widget (`apps/widget`), the public site (`apps/site`), the HTTP API and the MCP server (`apps/mcp`). The functions, which are walked and which are not, are in [features/README.md](features/README.md). The API's rules are proved by its own tests (`pnpm --filter @opencovers/api test`), not here.
 
 Needs, on macOS or Linux: Node from `.nvmrc`, `pnpm install` done in this worktree, Docker with the `opencovers-db-1` container created (`docker compose up -d` in the main checkout), and Google Chrome (or set `CHROME=` to another Chromium). Paths below are from the repository root.
 
@@ -15,7 +15,7 @@ Needs, on macOS or Linux: Node from `.nvmrc`, `pnpm install` done in this worktr
 .claude/skills/verify-opencovers/scripts/verify.sh run
 ```
 
-Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone. CI runs all of them on Linux (`.github/workflows/verify-screens.yml`).
+Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone, with all its passes. CI runs on Linux (`.github/workflows/verify-screens.yml`) the journeys that are not `"local": true` in `journeys.json`, and of those with `ci_passes` only the passes it names.
 
 ## Launch
 
@@ -35,7 +35,7 @@ until grep -q '^ready\.' .audit/verify-up.log; do kill -0 $! 2>/dev/null || brea
 
 The log is inside the worktree, so no other worktree's `ready.` line can stand for yours.
 
-It creates the database `opencovers_verify_<folder number>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one service, which it opens at every hour. The folder number is the one the disk gives the worktree, so the path can be written in any way. Each worktree has its own ports, worked out from that number (16000–19999 for `up` and `run` themselves, 20000–23999 for the API, 24000–27999 for the staff app), so two worktrees can verify at once. A taken port is an error that names it; `API_PORT=` and `WEB_PORT=` pick others. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C.
+It creates the database `opencovers_verify_<folder number>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one service, which it opens at every hour. The folder number is the one the disk gives the worktree, so the path can be written in any way. Each worktree has its own ports, worked out from that number (16000–19999 for `up` and `run` themselves, 20000–23999 for the API, 24000–27999 for the staff app, 28000–31999 for the site's build), so two worktrees can verify at once. A taken port is an error that names it; `API_PORT=` and `WEB_PORT=` pick others. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C.
 
 One `up` or `run` at a time in a worktree: the one that listens on the worktree's first port. A second one says in one line that another is running and touches nothing.
 
@@ -47,11 +47,11 @@ Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in t
 .claude/skills/verify-opencovers/scripts/verify.sh doctor
 ```
 
-Read-only. Run it first when anything looks wrong. All lines must say `ok`, and `head` must be the commit you mean to prove. The API does not reload on change: stop `up` and start it again after editing `apps/api`. The staff app reloads; the widget is served from its build, so rebuild it (`pnpm --filter @opencovers/widget build`) after editing `apps/widget`.
+Read-only. Run it first when anything looks wrong. All lines must say `ok`, and `head` must be the commit you mean to prove. The API does not reload on change: stop `up` and start it again after editing `apps/api`. The staff app reloads; the widget is served from its build, so rebuild it (`pnpm --filter @opencovers/widget build`) after editing `apps/widget`. That is for looking while you work: a walk after any edit says `limpio: false` until you commit and start `up` again.
 
 ## Drive
 
-Journeys are in `scripts/journeys/`, one per feature. See [features/README.md](features/README.md).
+Journeys are in `scripts/journeys/`, one per function. See [features/README.md](features/README.md).
 
 ```sh
 node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
@@ -59,16 +59,58 @@ node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
 
 A journey needs the worktree's `up` or `run` to be there and ready, and fails without one.
 
-For a new journey, copy one and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
+For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
 
 ## Evidence
 
-Each run writes `.audit/verify/<time>-<journey>/` (git-ignored): a numbered screenshot per step, `steps.log`, and `error.txt` if it failed. Open the screenshots; a PASS line alone does not show that the screen looks right.
+Each walk writes its own evidence; nobody writes any of it by hand. `verify.sh run` makes `.audit/verify/<time>-run/<function>/`, and a journey run alone `.audit/verify/<time>-<journey>/`. Both are git-ignored. A folder holds `recorrido.json`, one numbered file per step, `steps.log`, and `error.txt` if it failed.
+
+```json
+{"commit": "<40>", "limpio": true, "skill": "verify-opencovers", "funcion": "<name in mapa.json>", "empezado": "…", "acabado": "…",
+ "resultado": "pasa|falla", "pasos": [{"paso": "…", "resultado": "pasa|falla", "captura": "01-….png", "sha256": "…"}], "no_probado": [], "limites": ["…"]}
+```
+
+- `commit` and `limpio` come from git. `limpio` is false with uncommitted or untracked files at `up`, at the start or at the end of the walk, or when the servers were started from another commit. It is also false when any file of the repository, or of the build that is served, was written after `up` read the commit, even if it was put back: the line that the walk prints names it. So do not edit, rebuild or change branch in this folder during a walk. Such evidence proves nothing: commit, `up` again, walk again.
+- `captura` is a screenshot, or for what no screen shows a text file with what was answered. Each carries its sha256. A step fails when its screenshot cannot be taken, or when the page has no styles (`scripts/step.mjs`).
+- `no_probado` is what this walk was to do and did not, such as a pass that did not run. Whoever reads the evidence wants it empty. `limites` is what the walk never covers, from `limits` in `journeys.json`: only what it cannot do or what another function has, never something this walk should do.
+- `resultado` is `falla` until every step passed, so a walk that is killed reads as failed. The passes of a function (tablet, phone) share one `recorrido.json`.
+- The run prints a `recorrido <function>: … sha256 <hash>` line: that is the hash of `recorrido.json`.
+
+Open the screenshots; a PASS line alone does not show that the screen looks right.
 
 - Do what a user does (tap, type, drag). Do not call a write route to set up the state you are proving.
-- Read the result back from the server (reload, or a GET), not from the toast.
+- Read the result back from the server (reload, or `read`), not from the toast.
 - A change to what a screen shows needs the screenshot of that state in the pull request or the reply.
 - If a journey fails, find out whether the app or the script is wrong before changing either. Never weaken a journey to make it pass.
+
+## The map
+
+`mapa.json` has `funciones` (a function and the paths that are it) and `no_se_ve` (paths nobody sees or uses). Paths take `**`, `*` and `{a,b}`; a function name takes no commas. A path in both is a function, so a test inside the folder of a screen asks for the walk of that screen. `journeys.json` gives each function either `journey` or `without` with the reason. `passes` are the arguments the journey runs with, once for each.
+
+```sh
+node .claude/skills/verify-opencovers/scripts/map.mjs                          # fails on a path the map does not know
+node .claude/skills/verify-opencovers/scripts/map.mjs --changed origin/main    # the functions a branch touches
+```
+
+The first one runs before `pnpm test` (the root `pretest` script), with the tests of the evidence (`scripts/evidence.test.mjs`; the one of the styles needs Google Chrome and is skipped without it). The `checks` job of CI runs the map check too, so a pull request that forgets the map is red. The tests of the evidence run only on your machine. A path claimed by several functions is covered by walking one of them. The exception is `pnpm-lock.yaml` and the two files beside it: walk a function of each application whose libraries changed.
+
+## In a pull request
+
+Whoever did not write the change walks the functions it touches, on the exact commit of the pull request, and leaves this comment before the verdict:
+
+```markdown
+## Recorrido
+- Commit: <40>
+- Encargo: task_…
+- Skill: verify-opencovers
+- Funciones: a, b
+- Resultado: pasa
+- Evidencia: <sha256 of each recorrido.json>
+- Qué se vio: <one sentence per function>
+- No probado: ninguno, or what
+```
+
+The field names are Spanish because a program reads them. The repository is public: no paths of a computer, no machine names, no other projects. Keep the folders; whoever coordinates the work takes a copy.
 
 ## Cleanup
 

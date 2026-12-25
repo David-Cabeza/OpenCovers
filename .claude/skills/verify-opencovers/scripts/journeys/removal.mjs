@@ -26,7 +26,7 @@ if (!viewport || !say) throw new Error(`unknown mode ${mode} ${locale}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const SEARCH = "**/reservations/search?**";
 
-await run(`removal-${mode}-${locale}`, async ({ page, step, log }) => {
+await run(`removal-${mode}-${locale}`, async ({ page, step, log, read }) => {
   page.setDefaultTimeout(15_000);
   const api = (path, init) =>
     page.evaluate(async ([path, init]) => {
@@ -165,7 +165,7 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log }) => {
     await dialog.getByRole("button", { name: say.removeTable }).tap();
     await dialog.waitFor({ state: "detached" });
     const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-    const { reservations } = (await api(`${V}/reservations/search?dateStart=${day(10)}&dateEnd=${day(11)}`)).body;
+    const { reservations } = await read(`${V}/reservations/search?dateStart=${day(10)}&dateEnd=${day(11)}`);
     need(reservations.some((r) => r.partySize === 8 && r.time === "16:00" && r.tables.length === 0), "the server still lists a table");
   });
   await step("a service", async () => {
