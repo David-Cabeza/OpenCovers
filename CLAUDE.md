@@ -69,6 +69,7 @@ Trust comes from the environment, not from this file: a rule that a check can en
 - Put evidence in the pull request: the commands you ran and their output, not a summary of the diff.
 - Several agents can work at once, so each session works in its own worktree and branch, never on `main`: `git worktree add ../opencovers-<task> -b <branch> origin/main`, then `pnpm install` there.
 - Each worktree gets its own test databases by default. Two runs in the same checkout, or with the same `TEST_DATABASE_URL`, wipe each other's data.
+- `pnpm test` waits while another copy of the repository on the machine runs it (`CONTRIBUTING.md`). Let it wait; `OPENCOVERS_TEST_TURN=off` is for a person who decides to load the machine twice.
 - Do not touch files or branches that are not yours; tell the owner.
 - Never self-merge or enable auto-merge. Changes to erasure, guest data, venue isolation, auth or migrations always need the owner's review.
 

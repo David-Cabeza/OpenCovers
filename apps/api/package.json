@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "bench": "tsx scripts/bench.ts",
     "verify:seed": "tsx scripts/verify-seed.ts",
-    "test": "vitest run",
+    "test": "exec node ../../scripts/test-turn.mjs \"vitest run\"",
     "test:contract": "vitest run -c vitest.contract.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/run-migrate.ts",
