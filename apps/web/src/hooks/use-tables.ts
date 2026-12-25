@@ -12,10 +12,10 @@ export function useTables(venueId: string | null, { live = false }: { live?: boo
   });
 }
 
-/** Names tables the way the messages do, or nothing without tables. */
+/** Names tables the way the messages do, or nothing without tables or before their names are known. */
 export function useTablesText(venueId: string) {
   const t = useT();
   const tables = useTables(venueId).data?.tables;
   return (ids: string[] = []) =>
-    ids.length > 0 && `${t("reservation.tables")}: ${ids.map((id) => tables?.find((one) => one.id === id)?.name ?? id).join(", ")}`;
+    tables !== undefined && ids.length > 0 && `${t("reservation.tables")}: ${ids.map((id) => tables.find((one) => one.id === id)?.name ?? id).join(", ")}`;
 }

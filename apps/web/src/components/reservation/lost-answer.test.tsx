@@ -907,6 +907,35 @@ describe("two bookings without a name", () => {
   });
 });
 
+describe("when the list of tables did not load", () => {
+  afterEach(reset);
+
+  it.each(DIALOGS)("$what: the message names no table, not its internal id", async ({ path, button, done, Dialog }) => {
+    let sent = 0;
+    mockApi({
+      "GET /v1/venues/v1/tables": { status: 500, body: { code: "transient" } },
+      "GET /v1/venues/v1/agenda": { body: { reservations: [] } },
+      [`POST ${path}`]: () => {
+        if (++sent === 1) throw new TypeError("Failed to fetch");
+        return { body: { id: "r1", status: "booked", time: "21:40", tables: ["t1"] } };
+      },
+    });
+    renderWithApp(<Dialog open onOpenChange={() => {}} />);
+    const user = userEvent.setup();
+    const press = () => user.click(screen.getByRole("button", { name: button }));
+    await press();
+    await screen.findByText(LOST);
+    await press();
+    const confirmed = (await screen.findByText(/^Confirmed/)).closest("[data-sonner-toast]")!;
+    expect(confirmed).toHaveTextContent("2 guests");
+    expect(confirmed.textContent).not.toMatch(/Table|t1|Unassigned/i);
+    // The same without a doubt first.
+    await press();
+    const saved = (await screen.findByText(done)).closest("[data-sonner-toast]")!;
+    expect(saved.textContent).not.toMatch(/Table|t1|Unassigned/i);
+  });
+});
+
 describe("a lost answer, in Spanish", () => {
   beforeEach(() => useUiStore.setState({ locale: "es" }));
   afterEach(() => {

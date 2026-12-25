@@ -186,7 +186,7 @@ export function NewReservationDialog({
   };
 
   const tablesText = useTablesText(venueId);
-  const placed = (saved: Reservation) => tablesText(saved.tables) || t("agenda.unassigned");
+  const placed = (saved: Reservation) => (saved.tables?.length ? tablesText(saved.tables) : t("agenda.unassigned"));
   const what = (body: CreateReservationBody, _at: Date, saved?: Reservation) =>
     [
       body.guest?.name,
