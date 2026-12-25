@@ -52,7 +52,10 @@ it("starts and answers on a database that refuses writes, accepts none, and take
   expect(migrate.stderr).toBe("");
   expect(migrate.status).toBe(0);
   api = await startServer(env, { preload: false });
-  expect((await fetch(`${api.url}/health/ready`)).status).toBe(200);
+  // The container stays healthy, and a monitor is told that nobody can book.
+  expect((await fetch(`${api.url}/health`)).status).toBe(200);
+  const ready = await fetch(`${api.url}/health/ready`);
+  expect([ready.status, await ready.text()]).toEqual([503, '{"ok":false}']);
   expect((await book()).status).toBeGreaterThanOrEqual(500);
   expect(await booked()).toHaveLength(0);
 
@@ -61,4 +64,28 @@ it("starts and answers on a database that refuses writes, accepts none, and take
   await waitUntil(async () => (await fetch(`${api!.url}/health/ready`)).status === 200, "the API to reconnect", 10_000);
   expect((await book()).status).toBe(200);
   expect(await booked()).toHaveLength(1);
+});
+
+const tryBooking = (target: string) =>
+  spawnSync(process.execPath, ["--import", "tsx", "src/db/try-booking.ts", target], { cwd: apiDir, env, encoding: "utf8" });
+
+it("tries a booking on the copy it is told to, and on no other database", { timeout: 60_000 }, async () => {
+  const before = await db.$count(reservations);
+  for (const target of ["", "opencovers", "another_database"]) expect(tryBooking(target).status).toBe(2);
+  expect(await db.$count(reservations)).toBe(before);
+  const tried = tryBooking(name);
+  expect(tried.status, tried.stderr).toBe(0);
+  expect(tried.stdout).toContain("1 booking saved");
+  expect(await db.$count(reservations)).toBe(before + 1);
+});
+
+it("says so when the version cannot save a booking", { timeout: 60_000 }, async () => {
+  await admin.query("ALTER TABLE reservations ADD CONSTRAINT broken CHECK (guest_name <> 'Prueba') NOT VALID");
+  try {
+    const tried = tryBooking(name);
+    expect(tried.status).toBe(1);
+    expect(tried.stderr).toContain("try-booking failed: the API answered 500");
+  } finally {
+    await admin.query("ALTER TABLE reservations DROP CONSTRAINT broken");
+  }
 });

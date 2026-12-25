@@ -18,15 +18,20 @@ Two earlier drafts of the update lost accepted bookings on the way back. Both re
 
 1. The new version is built beside the running one.
 2. `opencovers` is renamed to `opencovers_antes`. PostgreSQL only renames a database nobody is connected to, so everything accepted is inside, and nothing that knows the usual name can write to it afterwards.
-3. An encrypted backup is taken from it, and that very file is restored as `opencovers_nueva` and compared with it, every table, row by row. The backup is also encrypted to a key made for this step and destroyed after it.
-4. The copy is migrated, set to `default_transaction_read_only = on`, and renamed to `opencovers`. The whole new version, with its own Caddyfile and web build, starts on the real addresses and is checked from outside. Whoever starts or uses it, PostgreSQL refuses the write.
-5. Removing that setting opens the application. **Before it, going back is a rename. After it, nothing goes back:** a later problem is fixed by a newer version.
+3. An encrypted backup is taken from it, and that very file is restored as `opencovers_nueva` and compared with it, every table, row by row. The backup is also encrypted to a key made for this step and destroyed after it. Which database it is of, its size and its SHA-256 are written down in `/etc/opencovers/copia-de-antes`, and `sync` puts both on the disk.
+4. The copy is migrated. The new version then saves one booking, through its own HTTP API, in a restaurant made up for it, inside another copy of that copy (`opencovers_ensayo`), which is thrown away (`pnpm db:try-booking`). It runs as a command, not as a server, so no webhook or email of the real data goes out.
+5. The copy is set to `default_transaction_read_only = on`, and renamed to `opencovers`. The whole new version, with its own Caddyfile and web build, starts on the real addresses and is checked from outside. Whoever starts or uses it, PostgreSQL refuses the write.
+6. Removing that setting opens the application. **Before it, going back is a rename. After it, nothing goes back:** a later problem is fixed by a newer version.
 
 What follows from the rule:
 
 - **Which database is the good one is read from PostgreSQL**, from the names, the read-only setting and a comment. There is no state file. A state that the script cannot have made stops it, and it touches nothing.
 - **Every run first repairs and opens**, before it looks at GitHub, the disk or the version. So the way out of any stop is the same command. An application that does not start does not keep a newer version from going in.
-- **No set-aside database stays.** The test copy is deleted when the update goes back, since nobody could write in it. The old database is deleted once the new one is open, since all of it is there and in the encrypted backup. So an erased guest cannot reappear, and the disk does not fill up. Nothing unique is ever deleted, which is why no person is asked.
+- **No set-aside database stays.** The test copy is deleted when the update goes back, since nobody could write in it. The old database is deleted once the new one is open and its encrypted backup is whole. So an erased guest cannot reappear, and the disk does not fill up. Nothing unique is ever deleted, which is why no person is asked.
+- **One function deletes the old database** (`borrar_antes`), on every path. The new database does not stand in for the old one, because a migration may have dropped something on purpose. So it deletes only if the backup written down is of this very database and still has the same size and SHA-256. If not, it makes and checks another backup. If that fails too, it deletes nothing, the application stays open, the screen says so, and the server is not updated again until it is solved.
+- **What the screen says about the server is asked at that moment**, not deduced from the step the script was on: whether the web answers from outside and whether the database in use saves what it is given (a write that is rolled back).
+- **`GET /health/ready` answers `503` while the database refuses writes** ([ADR-0057](0057-readiness-and-graceful-shutdown.md)), so an outside monitor sees an update cut half way that nobody has repeated. Compose's health check and Caddy read `/health`, so nothing restarts for it.
+- **A power cut must not lock anybody out or break the download.** The operator's key is on the disk, and has just been used for a new login, before root is closed. Git writes through to the disk, and a reference, index, configuration or object left empty or full of zeros is removed and fetched again, or the whole download is redone.
 - **Images are moved by name, never rebuilt while the application is closed.**
 
 The rest:
@@ -41,12 +46,13 @@ The rest:
 ## Consequences
 
 - Nobody can book or use the application from the rename until the opening: 20 to 40 seconds with a small database, about two minutes when a check from outside fails. It grows with the data.
-- During step 4 the pages load and every write fails with an error.
-- If the power goes in step 4, the server comes back with the new version up and refusing writes until somebody repeats the command.
+- During step 5 the pages load and every write fails with an error.
+- If the power goes in step 5, the server comes back with the new version up and refusing writes until somebody repeats the command. The monitor on `/health/ready` is what tells them.
 - If the power goes in the second between the opening and the deletion, the old database stays until the next run.
-- An update needs free disk for about three times the database, and 8 GB in all.
+- An update needs free disk for about four times the database, and 8 GB in all.
 - An instance can run a commit between two releases.
 - The backup made by the update stays on the server. The hourly job copies off the machine as always.
+- The test booking proves that the new version can save one, not that every restaurant's settings work with it. Its restaurant is made up.
 - A database administrator can still defeat this by hand: writing to `opencovers_antes`, or turning the setting off.
 - `update.sh` run by hand does none of this.
 - A server whose public address is not one of its own interfaces (NAT) fails the DNS check.

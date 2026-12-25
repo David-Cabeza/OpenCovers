@@ -16,7 +16,7 @@ The API had no handler for a stop signal. In the image it also never received on
 
 `/health` stays as it is: the process is up. The compose health check keeps asking it, so a database that is down does not turn the API unhealthy. Restarting the API would not bring a database back.
 
-`GET /health/ready` says whether the API can serve: the database answers within 2 seconds and holds the newest migration this build ships. It answers `200` `{"ok":true}` or `503` `{"ok":false}` and nothing else, since anyone can read it. The answer is reused for 2 seconds and only one probe runs at a time, so calling it often costs the database one query every 2 seconds at most. A probe the database does not answer closes its connection.
+`GET /health/ready` says whether the API can serve: the database answers within 2 seconds holds the newest migration this build ships, and accepts writes (an update leaves it refusing them until it opens, [ADR-0059](0059-one-command-installs-and-updates-an-instance.md)). It answers `200` `{"ok":true}` or `503` `{"ok":false}` and nothing else, since anyone can read it. The answer is reused for 2 seconds and only one probe runs at a time, so calling it often costs the database one query every 2 seconds at most. A probe the database does not answer closes its connection.
 
 `scripts/update.sh`, the demo deploy and the uptime workflow ask `/health/ready`.
 

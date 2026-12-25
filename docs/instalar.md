@@ -496,6 +496,8 @@ El plan gratuito mira cada 5 minutos y avisa por **correo** y por **notificació
 
    Las dos primeras van **sin barra al final**: `/health/ready/` devuelve la propia web con un `200`, y un vigilante que no exija `"ok":true` seguiría en verde con la base de datos caída.
 
+   El primero es el que más importa. También avisa si una actualización se quedó a mitad, por un apagón por ejemplo: la web se ve, pero nadie puede reservar. Se arregla lanzando otra vez la orden de instalar y actualizar.
+
 4. En un vigilante, usa **Test notification**.
 
 **Debes ver:** los cuatro en verde («Up») y la notificación de prueba en el móvil.

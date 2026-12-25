@@ -13,6 +13,7 @@
     "test:contract": "vitest run -c vitest.contract.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/run-migrate.ts",
+    "db:try-booking": "tsx src/db/try-booking.ts",
     "db:seed-demo": "tsx --env-file-if-exists=../../.env src/db/seed-demo.ts",
     "demo:seed": "tsx src/demo/seed-demo-venue.ts",
     "demo:cleanup": "tsx --env-file-if-exists=../../.env src/demo/cleanup-cli.ts",

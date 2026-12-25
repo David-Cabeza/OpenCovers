@@ -15,7 +15,7 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-/** Whether the database answers in time and holds every migration this build ships. */
+/** Whether the database answers in time, holds every migration this build ships and takes writes. */
 export function createReadiness(pool: Pool, expected: () => number = newestMigration) {
   let wanted: number | undefined;
   let answer: { ready: boolean; at: number } | undefined;
@@ -31,13 +31,16 @@ export function createReadiness(pool: Pool, expected: () => number = newestMigra
       const results = (await within(
         client.query(
           `begin; set local statement_timeout = ${READINESS_DEADLINE_MS};
-           select max(created_at) as applied from drizzle.__drizzle_migrations; commit`,
+           select max(created_at) as applied, current_setting('transaction_read_only') as read_only
+             from drizzle.__drizzle_migrations; commit`,
         ),
         READINESS_DEADLINE_MS,
-      )) as unknown as { rows: { applied: string | null }[] }[];
+      )) as unknown as { rows: { applied: string | null; read_only: string }[] }[];
       answered = true;
-      const applied = Number(results[2].rows[0].applied ?? 0);
-      if (applied < wanted) throw new Error(`the newest migration is not applied`);
+      const [state] = results[2].rows;
+      if (Number(state.applied ?? 0) < wanted) throw new Error(`the newest migration is not applied`);
+      // An update that stopped half way leaves it so (ADR-0059): pages load, and no booking can be saved.
+      if (state.read_only === "on") throw new Error("the database refuses writes");
       return true;
     } finally {
       // A connection that did not answer is closed, not returned to the pool.

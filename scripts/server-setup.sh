@@ -117,7 +117,7 @@ caller=${SUDO_USER:-root}
 caller_keys=$(getent passwd "$caller" | cut -d: -f6)/.ssh/authorized_keys
 user_keys=$(getent passwd "$user" | cut -d: -f6 || true)
 user_keys=${user_keys:+$user_keys/.ssh/authorized_keys}
-if [ -z "$user_keys" ] || [ ! -s "$user_keys" ]; then
+if [ -z "$user_keys" ] || ! ssh-keygen -l -f "$user_keys" > /dev/null 2>&1; then
   ssh-keygen -l -f "$caller_keys" > /dev/null 2>&1 \
     || fail "no encuentro tu llave SSH en $caller_keys. No se ha cambiado nada"
   ! grep -q 'command=' "$caller_keys" || fail "$caller_keys limita lo que puede hacer la llave. No se ha cambiado nada"
@@ -146,7 +146,7 @@ step "Usuario $user"
 id "$user" > /dev/null 2>&1 || adduser --disabled-password --gecos "" "$user"
 usermod -aG sudo "$user"
 home=$(getent passwd "$user" | cut -d: -f6)
-if [ ! -s "$home/.ssh/authorized_keys" ]; then
+if ! ssh-keygen -l -f "$home/.ssh/authorized_keys" > /dev/null 2>&1; then
   install -d -m 700 -o "$user" -g "$user" "$home/.ssh"
   install -m 600 -o "$user" -g "$user" "$caller_keys" "$home/.ssh/authorized_keys"
 fi
@@ -157,12 +157,17 @@ elif [ "$(passwd -S "$user" | awk '{ print $2 }')" != P ]; then
   passwd "$user" || fail "la contraseña no se guardó. Ejecuta el script otra vez"
 fi
 
+# Before root is closed below, the key and the password are on the disk: after a power cut they would be empty files, and
+# nobody could log in.
+sync
+
 step "SSH: solo con llave"
 # The first value wins in sshd_config, so this file has to sort before cloud-init's 50-*.conf.
 drop_in=/etc/ssh/sshd_config.d/00-opencovers.conf
 root_login=prohibit-password
 if [ "${SUDO_USER:-}" = "$user" ] || grep -qx 'PermitRootLogin no' "$drop_in" 2>/dev/null; then root_login=no; fi
 printf 'PubkeyAuthentication yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin %s\n' "$root_login" > "$drop_in"
+sync
 mkdir -p /run/sshd
 sshd -t || { rm -f "$drop_in"; fail "la configuración de SSH no es válida, se deja como estaba"; }
 systemctl try-reload-or-restart ssh
@@ -181,11 +186,15 @@ printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automa
 systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
 
 step "Docker: que los registros no llenen el disco"
-if [ ! -f /etc/docker/daemon.json ]; then
+# A power cut leaves this file empty or full of zeros, and Docker does not start with it, not even after a reboot.
+if ! grep -q '{' /etc/docker/daemon.json 2> /dev/null; then
   printf '{\n  "log-driver": "json-file",\n  "log-opts": { "max-size": "10m", "max-file": "5" }\n}\n' > /etc/docker/daemon.json
+  sync
+  systemctl reset-failed docker 2> /dev/null || true
   systemctl restart docker
 fi
 systemctl enable --now docker
+sync
 
 if [ "$root_login" != no ]; then
   cat <<TXT
