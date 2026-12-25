@@ -15,6 +15,7 @@ import { LoadError } from "@/components/load-error";
 import { NightGate } from "@/components/night-gate";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { StaleNotice } from "@/components/stale-notice";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import { longDate } from "@/lib/date";
 import { isAllergyRisk } from "@/lib/dietary";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
+import { bookingSeatsMissing } from "@/lib/seats";
 import { byStart, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, type ServiceFilter } from "@/lib/service";
 import { ReservationPanel } from "./reservation-panel";
 import { SwipeRow } from "./swipe-row";
@@ -217,6 +219,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               venueId={venueId}
               reservation={reservation}
               tableNames={tableNames}
+              seatsMissing={bookingSeatsMissing(reservation, tables)}
               canWrite={canWrite}
               saving={setStatus.isPending}
               onBack={() => setSelection(null)}
@@ -290,7 +293,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                               : []
                           }
                         >
-                          <Row reservation={r} tableNames={tableNames} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
+                          <Row reservation={r} tableNames={tableNames} seatsMissing={bookingSeatsMissing(r, tables)} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
                         </SwipeRow>
                       </li>
                     );
@@ -377,7 +380,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 }
 
 /** A line of the list. An allergy shows only as a mark: the screen can be read from the room. */
-function Row({ reservation: r, tableNames, onSelect }: { reservation: Reservation; tableNames: Map<string, string>; onSelect: () => void }) {
+function Row({ reservation: r, tableNames, seatsMissing, onSelect }: { reservation: Reservation; tableNames: Map<string, string>; seatsMissing: number; onSelect: () => void }) {
   const t = useT();
   const risk = r.dietary ? isAllergyRisk(r.dietary) : false;
   const Mark = risk ? TriangleAlertIcon : UtensilsIcon;
@@ -395,9 +398,10 @@ function Row({ reservation: r, tableNames, onSelect }: { reservation: Reservatio
         </span>
         {r.commentary && <span className="block truncate text-sm">{r.commentary}</span>}
         {/* Under the name, so a mark never shortens it on a tablet. */}
-        {(r.status !== "booked" || !!r.lateMinutes || r.dietary) && (
+        {(r.status !== "booked" || !!r.lateMinutes || r.dietary || seatsMissing > 0) && (
           <span className="mt-1 flex flex-wrap gap-1.5">
             {r.status !== "booked" && <StatusBadge status={r.status} />}
+            <SeatsMissing count={seatsMissing} />
             {r.status === "booked" && !!r.lateMinutes && (
               <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("service.lateShort", { minutes: r.lateMinutes })}</span>
             )}
