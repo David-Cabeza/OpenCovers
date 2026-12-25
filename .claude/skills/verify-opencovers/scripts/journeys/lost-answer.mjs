@@ -1,15 +1,17 @@
 // New reservation and walk-in on a tablet when the API saves and its answer never arrives. The request reaches the real
-// API; only the answer is cut or held. Every count is read back from the server. `VIEWPORT=390x844` runs it on a phone.
+// API; only the answer is cut or held. Every count is read back from the server. `node lost-answer.mjs [tablet|phone]`.
 import { run, WEB } from "../harness.mjs";
 
-const [width, height] = (process.env.VIEWPORT ?? "1180x820").split("x").map(Number);
+const mode = process.argv[2] ?? "tablet";
+const viewport = { tablet: { width: 1180, height: 820 }, phone: { width: 390, height: 844 } }[mode];
+if (!viewport) throw new Error(`unknown mode ${mode}`);
 
 const KINDS = [
   { what: "new reservation", open: "Nueva reserva", send: "Crear reserva", path: "/reservations" },
   { what: "walk-in", open: "Cliente sin reserva", send: "Sentar cliente", path: "/reservations/walk-in" },
 ];
 
-await run(`lost-answer-${width < 600 ? "phone" : "tablet"}`, async ({ page, step, log }) => {
+await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
   const dialog = page.getByRole("dialog");
   const message = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
   const unsure = message(/no sabemos si se ha guardado/i);
@@ -356,4 +358,4 @@ await run(`lost-answer-${width < 600 ? "phone" : "tablet"}`, async ({ page, step
       await cancelAll(guest);
     });
   }
-}, { viewport: { width, height } });
+}, { viewport });

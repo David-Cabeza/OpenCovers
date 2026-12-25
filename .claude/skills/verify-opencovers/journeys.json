@@ -16,6 +16,9 @@
       "tablet",
       "phone"
     ],
+    "ci_passes": [
+      "tablet"
+    ],
     "limits": [
       "the waitlist and API key dialogs, which use the same hook",
       "what a reload loses: the messages in doubt are not stored"
@@ -85,6 +88,9 @@
       "tablet en",
       "phone es",
       "phone en"
+    ],
+    "ci_passes": [
+      "tablet es"
     ],
     "limits": [
       "the keyboard",

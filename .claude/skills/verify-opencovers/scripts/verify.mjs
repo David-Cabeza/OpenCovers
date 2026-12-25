@@ -317,29 +317,28 @@ async function doctor() {
   return bad;
 }
 
-// A journey that needs more than one pass names them here; every other file in journeys/ runs once.
-const PASSES = { guests: ["tablet", "phone", "keyboard"] };
-
 async function run() {
   await up();
   const results = [];
   let failed = true;
   // One new folder for this run, with the evidence of each function in a folder of its own inside.
   const evidence = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-run`);
-  // CI runs the journeys it ran before the newer ones, which are walked on a contributor's machine: no minutes are added there.
-  const localOnly = process.env.CI ? Object.values(readMap().journeys).filter((entry) => entry.local).map((entry) => entry.journey) : [];
+  // CI runs the journeys and the passes it ran before the newer ones, which are walked on a contributor's machine: no
+  // minutes are added there.
+  const entries = Object.values(readMap().journeys);
   try {
     // `run NAME` runs that journey alone.
     const only = process.argv[3];
     const journeys = only ? [`${only}.mjs`] : readdirSync(path.join(scripts, "journeys")).filter((file) => file.endsWith(".mjs") && !file.startsWith("."));
     for (const file of journeys.sort()) {
       const name = file.replace(/\.mjs$/, "");
-      if (!only && localOnly.includes(file)) {
+      const { local, passes = [""], ci_passes: ciPasses = passes } = entries.find((entry) => entry.journey === file) ?? {};
+      if (!only && local && process.env.CI) {
         results.push(`skip ${name} (walked locally, not in CI)`);
         continue;
       }
-      for (const pass of PASSES[name] ?? [null]) {
-        const code = await step([path.join(scripts, "journeys", file), ...(pass ? [pass] : [])], { env: { VERIFY_EVIDENCE: evidence } });
+      for (const pass of process.env.CI ? ciPasses : passes) {
+        const code = await step([path.join(scripts, "journeys", file), ...pass.split(" ").filter(Boolean)], { env: { VERIFY_EVIDENCE: evidence } });
         results.push(`${code === 0 ? "ok  " : "FAIL"} ${name}${pass ? ` ${pass}` : ""}`);
       }
     }

@@ -15,7 +15,7 @@ Needs, on macOS or Linux: Node from `.nvmrc`, `pnpm install` done in this worktr
 .claude/skills/verify-opencovers/scripts/verify.sh run
 ```
 
-Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone. CI runs on Linux (`.github/workflows/verify-screens.yml`) the journeys that are not `"local": true` in `journeys.json`.
+Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone, with all its passes. CI runs on Linux (`.github/workflows/verify-screens.yml`) the journeys that are not `"local": true` in `journeys.json`, and of those with `ci_passes` only the passes it names.
 
 ## Launch
 
@@ -85,7 +85,7 @@ Open the screenshots; a PASS line alone does not show that the screen looks righ
 
 ## The map
 
-`mapa.json` has `funciones` (a function and the paths that are it) and `no_se_ve` (paths nobody sees or uses). Paths take `**`, `*` and `{a,b}`; a function name takes no commas. A path in both is a function, so a test inside the folder of a screen asks for the walk of that screen. `journeys.json` gives each function either `journey` or `without` with the reason.
+`mapa.json` has `funciones` (a function and the paths that are it) and `no_se_ve` (paths nobody sees or uses). Paths take `**`, `*` and `{a,b}`; a function name takes no commas. A path in both is a function, so a test inside the folder of a screen asks for the walk of that screen. `journeys.json` gives each function either `journey` or `without` with the reason. `passes` are the arguments the journey runs with, once for each.
 
 ```sh
 node .claude/skills/verify-opencovers/scripts/map.mjs                          # fails on a path the map does not know

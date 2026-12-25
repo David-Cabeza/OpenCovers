@@ -8,12 +8,12 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | --- | --- | --- | --- | --- |
 | `navigation`: sign in and out, every screen of the sidebar, dark theme, English, a server that does not answer, the phone menu | [navigation.md](navigation.md) | `navigation.mjs` | Tablet, phone | No |
 | `service-screen`: plan, zones, swipe, drag to a table, seat, no-show, walk-in | [service-screen.md](service-screen.md) | `service.mjs` | Tablet | Yes |
-| `new-reservation`: new reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet, phone | Yes |
+| `new-reservation`: new reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet, phone | Tablet |
 | `agenda`: note, move, change table, history, seat, no-show, cancel | [agenda.md](agenda.md) | `agenda.mjs` | Tablet | No |
 | `live-agenda`: agenda and floor plan kept current by the event feed | [live-agenda.md](live-agenda.md) | `live-agenda.mjs` | Two tablets | Yes |
 | `waitlist`: add, filter by day, seat, take off | [waitlist.md](waitlist.md) | `waitlist.mjs` | Tablet | No |
 | `guests`: search, record, merge and undo, erasure | [guests.md](guests.md) | `guests.mjs` | Tablet, phone, keyboard | Yes |
-| `removing-a-table`: removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English | Yes |
+| `removing-a-table`: removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English | Tablet in Spanish |
 | `venue-export`: venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet | Yes |
 | `widget-booking`: guest booking widget | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone | Yes |
 | `guest-link`: the guest changes and cancels from the private link | [guest-link.md](guest-link.md) | `guest-link.mjs` | Phone | No |
@@ -21,7 +21,7 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `mcp`: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet | Yes |
 | `site`: every page of the public website | [site.md](site.md) | `site.mjs` | Desktop, phone | No |
 
-A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` leaves it out when `CI` is set, so it adds no runner minutes. It runs on a contributor's machine.
+A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` leaves it out when `CI` is set, so it adds no runner minutes. Where the column names a pass, `ci_passes` leaves out the others in the same way. It runs on a contributor's machine.
 
 ## Visible and not walked
 
