@@ -1,6 +1,6 @@
 # ADR-0060: A mail that fails is sent later
 
-- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). Nothing is built yet
+- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). [Completed on 2026-12-25](#completed-in-the-first-delivery) with the contract, C146 to C154. No code is built yet
 - Date: 2026-12-25
 - Deciders: David Cabeza (owner)
 
@@ -44,8 +44,8 @@ Read on 2026-12-25 in [idempotency keys](https://resend.com/docs/dashboard/email
 - `POST /emails` takes an `Idempotency-Key` of up to 256 characters, kept for **24 hours**. The same key and body get the first answer again and send nothing.
 - The same key with another body gets `409 invalid_idempotent_request`. A key whose request has not ended gets `409 concurrent_idempotent_requests`.
 - The default limit is 10 requests a second for the whole team. Over it the answer is `429`, with `retry-after`.
-- `400` and `422` say that a field of the request is wrong. `400` also covers a malformed API key, with the message `API key is invalid`.
-- The documentation does not say whether a request that failed uses up its key. The rules below hold either way.
+- `400` and `422` say that a field of the request is wrong. A malformed API key and an unknown one get `401`, with the message `API key is invalid`. A wrong field and a wrong key carry the same `name`, `validation_error`.
+- The documentation does not say whether a request that failed uses up its key. In [the test against Resend](#how-to-build-it) no refusal did. The rules below hold either way.
 
 ## Decision
 
@@ -146,11 +146,11 @@ The end of the booking is read here and not stored, so a booking that staff move
 | `200` | It left. | Write `sent_emails` and delete the row. |
 | `409 invalid_idempotent_request` | A request with this key arrived before, with other content. We cannot tell whether it left. | Give up as `uncertain`. |
 | Nothing after three requests, a cut connection, or `409 concurrent_idempotent_requests` | It may have left. | Keep the key, `in_doubt`. Wait. |
-| `400` or `422` to a mail without its file | It will never be accepted. An address like `ana@gmail` ends here. | Give up now. |
-| Any other error, the row was not in doubt before, and every request of this attempt got an answer | It did not leave. | New `mail_key`, not in doubt. Wait. |
+| `400` or `422` to a mail without its file, unless the message names the `from` field or the API key | It will never be accepted. An address like `ana@gmail` ends here. | Give up now. It ends as `failed` or `uncertain` by [rule 2 of the first delivery](#completed-in-the-first-delivery). |
+| Any other error, a `401` included, the row was not in doubt before, and every request of this attempt got an answer | It did not leave. | New `mail_key`, not in doubt. Wait. |
 | Any other error | An earlier request may have left. | Keep the key, `in_doubt`. Wait. |
 
-A `400` or `422` whose message names the `from` field or the API key counts as "any other error": the account is wrong, not the mail.
+**The status decides, and the `name` only tells the two `409` apart.** A `401` means that the account is wrong, not the mail, so it counts as "any other error". So does a `400` or `422` whose message names the `from` field or the API key: for those two the message decides, and not the `name`. The `name` cannot tell them apart: Resend answers `validation_error` to a wrong `to`, a wrong `from` and a wrong key alike. Code that gives up on that `name` would drop every mail of a venue whose key is wrong.
 
 **Only a `200` ends a mail as sent.** (`sent_emails` also gets the row of a replaced mail in doubt, for the limit of section 3. A newer mail is already due there.) The key is random and new for each mail, so that `200` can only be about this mail, after a restore too. A process that dies in the middle has already written `in_doubt`, so it falls under "nothing". A `200` is recorded in `sent_emails` even if the row is gone. A link added for an attempt that did not leave (an error out of doubt, or a `409 invalid_idempotent_request`) is deleted. Any other stays, because the guest may have it.
 
@@ -169,7 +169,7 @@ We checked sections 3 to 8 with a throwaway model, posted on the pull request. T
 
 ### 6. When we stop, and who is told
 
-Giving up writes `finished_at` and turns the row `uncertain` if it is `in_doubt`, else `failed`. No request starts after `expires_at`. The 4 hours up to Resend's 24 are the margin for a paused machine.
+Giving up writes `finished_at` and turns the row `uncertain` if it is `in_doubt`, else `failed`. A refused mail follows [rule 2 of the first delivery](#completed-in-the-first-delivery) instead. No request starts after `expires_at`. The 4 hours up to Resend's 24 are the margin for a paused machine.
 
 **The team.** `GET /v1/venues/{venueId}/undelivered-emails` lists the venue's rows that are `failed`, `uncertain`, or `pending` for 30 minutes or more. It judges by age alone, so it needs no worker to be alive. Each entry has the reservation's id, date, time, party size and status, `recipient`, `kind`, `state` (`late`, `on_hold`, `failed` or `uncertain`) and `since`, which is `created_at`. It has no name and no contact: the app opens the booking for that. Any role reads it.
 
@@ -191,7 +191,7 @@ An alarm needs something that reads it. `docs/instalar.md` (step 23), `docs/depl
 
 | Meanwhile | The guest's mail | The venue's mail |
 | --- | --- | --- |
-| Date, time or party changes | One mail with the new data replaces the old one. It is a first confirmation, with its link, if that one never left. | The notice stays and tells the new data. |
+| Date, time or party changes | One mail with the new data replaces the old one. It is a first confirmation, with its link, if the old one was (`first`, section 3). | The notice stays and tells the new data. |
 | The same, with `notifyGuest: false` or past the guest's limit | The waiting mail stays and tells the new data. | The same. |
 | Staff cancel | The cancellation replaces it. | The notice is deleted. |
 | The guest cancels | The cancellation replaces it. | `cancellation_notice` replaces it. |
@@ -248,6 +248,19 @@ It fills nothing in. Mails lost before it are not sent. Creating the foreign key
 
 **Before anything else, the test against Resend.** It needs the owner's permission to use a key. With Resend's own test address, note the exact answer to a wrong `to`, a wrong `from` and a wrong key, and whether each uses up its idempotency key. Section 4 holds whatever the last answer is. If Resend words a wrong `to` and a wrong `from` alike, both end as `failed` at once. The first delivery writes the results in this record.
 
+**Results of the test against Resend, run by the owner on 2026-12-25.** `<address>` stands for the sample address in the message.
+
+| What is sent | Status | `name` | `message` | Does it use up the idempotency key? |
+| --- | --- | --- | --- | --- |
+| A wrong `to` | `422` | `validation_error` | ``Invalid `to` field. The email address needs to follow the `<address>` or `Name <address>` format.`` | No |
+| A wrong `from` | `422` | `validation_error` | The same, with ``Invalid `from` field.`` | No |
+| A malformed API key | `401` | `validation_error` | `API key is invalid` | No |
+| A well-formed API key that does not exist | `401` | `validation_error` | `API key is invalid` | No |
+| The same mail and the same idempotency key again | `200` | | | It sends nothing again |
+| The same idempotency key with another text | `409` | `invalid_idempotent_request` | | |
+
+"No" means that the same idempotency key, with the mail corrected, then got `200`. The message names the field, so section 4 can tell a wrong `to` from a wrong `from`. The test did not cover a refused calendar file, a `429` or a `500`.
+
 Then four pull requests. The owner reviews and merges each one. The second and the third touch migrations, erasure and guest mail.
 
 1. **The contract.** New cases as GAP for sections 3 to 7. Amend C4, C49, C61 and C112. `openapi.yaml` gains the two routes of section 6 and the capability `reportsUndeliveredEmail` ([ADR-0029](0029-contract-rules-for-writes.md), rule (d)) as planned entries.
@@ -268,6 +281,30 @@ The third is done when tests show each of these, with the stand-in provider of `
 - A new sandbox and a reset one leave no `pending` row, and the provider gets no request.
 - A refused address leaves `/health/mail` at `200`. With the worker stopped and a row waiting, it answers `503` after 30 minutes. So it does with a mail on hold that nobody takes.
 - The row, the log and `/health/mail` hold no name, address or link.
+
+## Completed in the first delivery
+
+Date: 2026-12-25. The last review of this record left three rules to complete before any code uses them, and the contract needed a fourth. The summary and the five decisions do not change. Where this section and sections 1 to 8 differ, this section holds.
+
+1. **"Hecho" names the mail it closes.** An entry of the list carries the `version` of its row, and `done` takes `{ reservationId, recipient, version }`. It deletes only a `failed` or `uncertain` row with that version. The row is reused, so without the version a tap on an old entry could delete a newer warning that nobody has seen (C153).
+2. **A refused address ends as `failed`.** The prepare step sets `in_doubt` before the request, so section 4 read to the letter would end it as `uncertain`. A `400` or `422` that gives up ends as `failed` when the row was not in doubt before this attempt and every request of the attempt got an answer. Else it ends as `uncertain` (C148).
+3. **A cancel always stops the confirmation that waits.** `cancelReservation` deletes a waiting `confirmation` and a waiting `notice` in its own transaction, whether or not it writes a new mail. With mail off nothing replaces the row, and a confirmation could still leave for a cancelled booking. If the deleted row was `in_doubt`, which includes a request on its way, its mail may have left. The same transaction then writes its `sent_emails` row, as section 3 does for a replaced mail. So the mail is remembered, counts for the guest's limit and is not sent again. A `200` that arrives later finds that row and adds none (C151).
+4. **What `done` answers.** `200` with the list as it is after the write. If no row has that version, it deletes nothing and answers the same. If the row is still `pending`, it fails with `invalid_transition` (`409`). There is no new error code (C153).
+
+**More cases contradict this record than the four it names.** C43 and C47 leave no place for the link of a late confirmation. C90 says that `notifyGuest: false` sends nothing, and section 7 lets a mail that already waited leave. C97 lists the capabilities. The four are amended too. C51 counts up to 4 working links. Its text stays, and C47 holds the exception. Every amendment binds only an instance that says `reportsUndeliveredEmail`, so an implementation that conforms today and does not say it still conforms.
+
+**Tests that the third delivery must have.** A case at a URL (ADR-0054) cannot check these rules. They are about how the work is done, need one part of the server stopped, or wait for a limit of the database's clock. The delivery is not done without a test of each name:
+
+| Test | What it shows |
+| --- | --- |
+| `mail alarm: rings with the sending part stopped` | With no worker, `/health/mail` answers `503` once a row is 30 minutes overdue, on hold or not. It reads the table and not the worker's memory. |
+| `mail row: saved with the booking or not at all` | The row is written in the transaction of the booking, after the idempotency key and before the events. A rollback leaves none. |
+| `mail row: holds no guest data` | No name, address, subject, text, link or key is in the row, and `last_error` never holds Resend's message. |
+| `mail pass: ten rows, two at a time, one pass at once` | A pass starts every 5 seconds unless one is running, and takes no more than that. |
+| `mail claim: one copy holds a row for two minutes` | Another copy skips a taken row, takes it after two minutes, and the first one then neither sends nor records an error. |
+| `mail time: each limit on both sides of its instant` | Each wait, the 30 minutes, the 20 hours and the end of the booking. A `retry-after` of 48 hours does not keep a mail waiting past the 20 hours. The clock of the contract kit does not move PostgreSQL's, so the test writes older times in the database. The fourth delivery adds the 30 minutes of the list. |
+| `mail clock: the database judges every limit` | The same limits hold when the server's clock is wrong. |
+| `mail transaction: none is open during a request` | No transaction and no row lock is held while Resend has not answered. |
 
 ## Consequences
 
