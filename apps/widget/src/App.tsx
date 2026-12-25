@@ -5,6 +5,7 @@ import { DayStrip } from "./DayStrip";
 import { addDays, formatDate, isoWeekday, todayLocal } from "./dates";
 import { explain, type Explanation } from "./errors";
 import { LostLink } from "./LostLink";
+import { NoteField } from "./NoteField";
 import type { Translate } from "./messages";
 import { solveInBackground } from "./pow";
 import { bookableSlots, slotKey, type BookableSlot } from "./slots";
@@ -15,7 +16,7 @@ import { watchTheme } from "./theme";
 import { Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
 import { groupSlots, hasZoneChoice, zonesToShow } from "./zones";
 import { WaitlistJoin, WaitlistJoined, WaitlistOffer } from "./WaitlistJoin";
-import { checkDetails, withoutError, type DetailErrors } from "./validate";
+import { checkDetails, NAME_MAX, noteTooLong, withoutError, type DetailErrors } from "./validate";
 
 type Phase =
   | { kind: "loading" }
@@ -158,6 +159,7 @@ function BookingForm(props: {
   const [tries, setTries] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const contactRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
 
   const { submit, takeTicket } = useMemo(() => {
     const tickets = createTicketSource({
@@ -282,6 +284,7 @@ function BookingForm(props: {
     setErrors(found);
     if (found.name) return nameRef.current?.focus();
     if (found.contact) return contactRef.current?.focus();
+    if (noteTooLong(note)) return noteRef.current?.focus();
     setNotice(null);
     setSending({ kind: "checking" });
     const result = await submit({ date: slot.date, time: slot.time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
@@ -514,14 +517,13 @@ function BookingForm(props: {
       </p>
       {alert}
       <form className="space-y-4" onSubmit={book} noValidate aria-busy={sending !== null}>
-        <Field id={`${ids}-name`} label={t("field.name")} error={errors.name && t(errors.name)}>
+        <Field id={`${ids}-name`} label={t("field.name")} error={errors.name && t(errors.name, { max: NAME_MAX })}>
           <input
             ref={nameRef}
             id={`${ids}-name`}
             type="text"
             autoComplete="name"
             required
-            maxLength={100}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -539,7 +541,6 @@ function BookingForm(props: {
             type="text"
             autoComplete="email"
             required
-            maxLength={254}
             value={contact}
             onChange={(e) => {
               setContact(e.target.value);
@@ -550,17 +551,7 @@ function BookingForm(props: {
             className={inputClass}
           />
         </Field>
-        <Field id={`${ids}-note`} label={t("field.note")} hint={t("field.noteHint")}>
-          <textarea
-            id={`${ids}-note`}
-            rows={3}
-            maxLength={500}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            aria-describedby={`${ids}-note-hint`}
-            className={inputClass}
-          />
-        </Field>
+        <NoteField id={`${ids}-note`} t={t} inputRef={noteRef} value={note} onChange={setNote} />
         <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
           <label htmlFor={`${ids}-extra`}>{t("field.honeypot")}</label>
           <input

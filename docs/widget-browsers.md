@@ -11,7 +11,9 @@
 | `mobile-webkit` | iPhone SE preset, 320 by 568 | |
 | `mobile-firefox` | 375 by 667 with touch | Playwright has no mobile mode for Firefox. This is desktop Firefox in a small window. |
 
-In every project a guest books a table (day strip and date field), changes it from the private link, cancels it, joins the waitlist of a full day and leaves it. A guest also books inside a frame on another site, through `embed.js`, through the `<iframe>` snippet the staff app offers and through an `<iframe>` with no clipboard grant. The mobile projects tap. The journeys read each result back from the server. Every step checks that nothing is wider than the window and that there is no page error, console error or CSP violation, and saves a screenshot. The desktop projects also tab through the first step, check the pixels of the focus ring on each kind of control, and time the proof of work.
+In every project a guest books a table (day strip and date field), changes it from the private link, cancels it, joins the waitlist of a full day and leaves it. A guest asks for another link, once with an old link that works and once with a dead one, and opens the old and the new. That journey also holds the reviewed sentences of the lost-link form, in each language, and of the link emails, so a change of wording fails there until a person has checked it against what the links do. A guest also books inside a frame on another site, through `embed.js`, through the `<iframe>` snippet the staff app offers and through an `<iframe>` with no clipboard grant. The mobile projects tap. The journeys read each result back from the server. Every step checks that nothing is wider than the window and that there is no page error, console error or CSP violation, and saves a screenshot. The desktop projects also tab through the first step, check the pixels of the focus ring on each kind of control, and time the proof of work.
+
+In every project a guest also pastes a 700 character note, on booking and on changing, and a name and emails that are too long. The page keeps every character, says that the text is too long and sends nothing until the guest shortens it.
 
 ## Run it
 

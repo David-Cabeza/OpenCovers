@@ -13,8 +13,11 @@ const KINDS = [
 
 await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
   const dialog = page.getByRole("dialog");
-  const message = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
-  const unsure = message(/no sabemos si se ha guardado/i);
+  // A dialog that closes raises its message again under a new id, and the one it replaces is still fading out.
+  const message = (text) => page.locator('[data-sonner-toast]:not([data-removed="true"])').filter({ hasText: text });
+  const UNSURE = /no sabemos si se ha guardado/i;
+  const unsure = (name) => message(name).filter({ hasText: UNSURE });
+  const row = (name) => page.locator("[data-slot=reservation-row]").filter({ hasText: name, hasNotText: "Cancelada" });
   const CLOSED = /pulsa «Enviar otra vez»/;
   const TWIN = /Ya hay otra guardada que puede ser la misma/;
   const sendAgain = () => page.getByRole("button", { name: "Enviar otra vez" }).tap();
@@ -85,11 +88,11 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
     await page.waitForTimeout(500);
     if (await page.getByRole("button", { name: "Enviar otra vez" }).count()) throw new Error("it still offers to send it again");
   };
-  const takeAway = async () => {
-    await unsure.first().getByRole("button", { name: "Cerrar" }).tap();
+  const takeAway = async (name) => {
+    await unsure(name).getByRole("button", { name: "Cerrar" }).tap();
     await nothingInDoubt();
   };
-  const nothingInDoubt = () => unsure.first().waitFor({ state: "detached" });
+  const nothingInDoubt = () => message(UNSURE).first().waitFor({ state: "detached" });
   /** A long dialog scrolls, and ends above the message on a phone. */
   const expectReachable = async (name) => {
     const button = dialog.getByRole("button", { name });
@@ -142,7 +145,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await open(kind, guest(2));
       await loseNext(kind);
       await send(kind);
-      await unsure.first().waitFor();
+      await unsure(guest(2)).waitFor();
       await dialog.getByLabel("Nombre del cliente").fill(guest(3));
       await send(kind);
       await closed();
@@ -151,7 +154,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       // Changed in the same window, the second may be the first one corrected, so a person has to look.
       await message(guest(2)).filter({ hasText: TWIN }).waitFor();
       await noButton();
-      await takeAway();
+      await takeAway(guest(2));
       await cancelAll(guest(2), guest(3));
     });
 
@@ -178,7 +181,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await open(kind, guest(5));
       await page.context().setOffline(true);
       await send(kind);
-      await unsure.waitFor();
+      await unsure(guest(5)).waitFor();
       await cancel();
       await closed();
       await message(guest(5)).filter({ hasText: CLOSED }).waitFor();
@@ -199,10 +202,10 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await open(kind, guest(7));
       await loseNext(kind);
       await send(kind);
-      await unsure.waitFor();
+      await unsure(guest(7)).waitFor();
       await cancel();
       await closed();
-      await page.getByText(guest(7)).first().waitFor();
+      await row(guest(7)).waitFor();
       await sendAgain();
       await confirmed(guest(7));
       await nothingInDoubt();
@@ -225,7 +228,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await open(kind, guest(12));
       await page.context().setOffline(true);
       await send(kind);
-      await unsure.waitFor();
+      await unsure(guest(12)).waitFor();
       await cancel();
       await closed();
       await message(guest(12)).filter({ hasText: CLOSED }).waitFor();
@@ -242,7 +245,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await send(kind);
       await closed();
       await expectSaved(guest(12), 2);
-      await takeAway();
+      await takeAway(guest(12));
       await cancelAll(guest(12));
     });
 
@@ -251,7 +254,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await open(kind, guest(9));
       const before = keys.length;
       await send(kind);
-      await message(/Está tardando y todavía no sabemos/).waitFor({ timeout: 7000 });
+      await message(guest(9)).filter({ hasText: /Está tardando y todavía no sabemos/ }).waitFor({ timeout: 7000 });
       await page.waitForTimeout(500);
       await expectReachable("Cancelar");
       if (keys.length !== before + 1) throw new Error("it was sent more than once");
@@ -277,7 +280,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
       await open(kind, guest(11));
       await page.context().setOffline(true);
       await send(kind);
-      await unsure.waitFor();
+      await unsure(guest(11)).waitFor();
       await page.context().setOffline(false);
       await dialog.getByLabel("Tamaño del grupo").fill("400");
       await send(kind);
@@ -353,7 +356,7 @@ await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
     });
     await step(`after ${how}, the booking is in the agenda once`, async () => {
       await signInAgain();
-      await page.getByText(guest).first().waitFor();
+      await row(guest).waitFor();
       await expectSaved(guest, 1);
       await cancelAll(guest);
     });

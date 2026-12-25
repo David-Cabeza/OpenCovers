@@ -7,7 +7,7 @@ import type { Translate } from "./messages";
 import { createSubmitter, type Ticket } from "./submit";
 import { PrivacyLayer } from "./PrivacyLayer";
 import { Field, inputClass, primaryButton, secondaryButton, Section } from "./ui";
-import { checkWaitlist, withoutError, type WaitlistErrors } from "./validate";
+import { checkWaitlist, NAME_MAX, withoutError, type WaitlistErrors } from "./validate";
 
 // The public waitlist join (ADR-0021 section 3, ADR-0040), offered on a full day.
 
@@ -105,14 +105,13 @@ export function WaitlistJoin(props: {
         {notice ? noticeText(notice) : null}
       </div>
       <form className="space-y-4" onSubmit={join} noValidate aria-busy={phase !== null}>
-        <Field id={`${ids}-name`} label={t("field.name")} error={errors.name && t(errors.name)}>
+        <Field id={`${ids}-name`} label={t("field.name")} error={errors.name && t(errors.name, { max: NAME_MAX })}>
           <input
             ref={nameRef}
             id={`${ids}-name`}
             type="text"
             autoComplete="name"
             required
-            maxLength={100}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -131,7 +130,6 @@ export function WaitlistJoin(props: {
             inputMode="email"
             autoComplete="email"
             required
-            maxLength={254}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);

@@ -50,7 +50,6 @@ export function LostLink({ api, t }: { api: Pick<PublicApi, "resendLink">; t: Tr
               inputMode="email"
               autoComplete="email"
               required
-              maxLength={254}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={invalid ? true : undefined}
