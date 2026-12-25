@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -57,6 +57,29 @@ describe("Toaster", () => {
     expect(unfolded()).toBe(3);
     await user.click(screen.getAllByRole("button", { name })[0]);
     expect(unfolded()).toBe(0);
+  });
+});
+
+describe("Toaster, with messages in two corners", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    act(() => void toast.dismiss());
+  });
+
+  it("gives the messages behind the front one the height of their own corner", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return { height: this.textContent?.includes("long") ? 180 : 60 } as DOMRect;
+    });
+    renderToaster();
+    act(() => {
+      toast.success("One");
+      toast.success("Two");
+    });
+    act(() => void toast.error("A long one", { position: "bottom-left" }));
+    await screen.findByText("A long one");
+    const corner = (x: string) => document.querySelector<HTMLElement>(`[data-sonner-toaster][data-x-position=${x}]`)!;
+    await waitFor(() => expect(corner("right").style.getPropertyValue("--front-toast-height")).toBe("60px"));
+    expect(corner("left").style.getPropertyValue("--front-toast-height")).toBe("180px");
   });
 });
 

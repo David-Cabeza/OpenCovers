@@ -21,10 +21,13 @@ export interface Party {
 
 export interface KeyedWrite<P, T> {
   send: (payload: P, key: string) => Promise<T>;
-  /** Names the payload: whose it is, how many, when. Once saved, also the tables it got. */
-  what: (payload: P, saved?: T) => string;
+  /**
+   * Names the payload: whose it is, how many, when, at what tables. `at` is when it was first sent, which tells apart
+   * two parties without a name. Once saved, as the screens show it.
+   */
+  what: (payload: P, at: Date, saved?: T) => string;
   /** The message of a write in doubt. It has to be true, and safe to follow to the letter, in each state. */
-  warn: (doubt: Doubt, payload: P) => string;
+  warn: (doubt: Doubt, what: string) => string;
   /** Where a person looks up whether it was saved. */
   where: () => string;
   /** What the sign-in screen says when the account leaves with one in doubt. It names nobody. */
@@ -47,6 +50,7 @@ export interface KeyedWrite<P, T> {
 interface Attempt<P, T> {
   write: KeyedWrite<P, T>;
   payload: P;
+  at: Date;
   key: string;
   opening: Opening<P, T>;
   toastId: string;
@@ -110,6 +114,7 @@ export function useKeyedWrite<P, T>(open: boolean, write: KeyedWrite<P, T>) { //
     const attempt: Attempt<P, T> = mine.attempts.get(details) ?? {
       write,
       payload,
+      at: new Date(),
       key: crypto.randomUUID(),
       opening: mine,
       toastId: crypto.randomUUID(),
@@ -162,12 +167,12 @@ async function run<P, T>(attempt: Attempt<P, T>): Promise<void> { // i18n-ok
     write.refresh();
     if (write.cancelled?.(saved)) {
       retell(attempt);
-      const what = write.what(payload);
+      const what = write.what(payload, attempt.at);
       if (other) toast.error(t("unsure.cancelledToo", { what, other: other.what, where: write.where() }));
       else toast.error(t("unsure.cancelledSince", { what }));
       return;
     }
-    const name = write.what(payload, saved);
+    const name = write.what(payload, attempt.at, saved);
     for (const one of unresolved) if (mayBeSame(one, attempt)) setTwin(one, name);
     const told = attempt.doubted && write.party !== null;
     if (told && other) {
@@ -199,14 +204,14 @@ async function run<P, T>(attempt: Attempt<P, T>): Promise<void> { // i18n-ok
     if (inDoubt && isApiError(err, "venue_busy")) return;
     if (inDoubt) toast.error(errorMessage(err, t("errors.api.unknown_outcome")));
     else if (opening.open) write.onRefused(err);
-    else toast.error(t("unsure.refused", { what: write.what(payload), reason: errorMessage(err, "") }).trim());
+    else toast.error(t("unsure.refused", { what: write.what(payload, attempt.at), reason: errorMessage(err, "") }).trim());
   }
 }
 
 /** Another one that may be the same party: saved since this one was sent, or without a known outcome. */
 function rival<P, T>(attempt: Attempt<P, T>): { what: string; saved: boolean } | null { // i18n-ok
   if (attempt.twin !== null) return { what: attempt.twin, saved: true };
-  for (const one of unresolved) if (mayBeSame(one, attempt)) return { what: one.write.what(one.payload), saved: false };
+  for (const one of unresolved) if (mayBeSame(one, attempt)) return { what: one.write.what(one.payload, one.at), saved: false };
   return null;
 }
 
@@ -260,7 +265,7 @@ function retell(changed: AnyAttempt) {
 
 function warn<P, T>(attempt: Attempt<P, T>) { // i18n-ok
   const { write, payload, opening } = attempt;
-  const what = write.what(payload);
+  const what = write.what(payload, attempt.at);
   const other = rival(attempt);
   attempt.doubted = true;
   attempt.message = "doubt";
@@ -279,7 +284,7 @@ function warn<P, T>(attempt: Attempt<P, T>) { // i18n-ok
       void run(attempt);
     },
   };
-  toast.error(write.warn(doubt, payload), place(attempt, doubt === "closed" && write.party ? again : undefined));
+  toast.error(write.warn(doubt, what), place(attempt, doubt === "closed" && write.party ? again : undefined));
 }
 
 const place = (attempt: AnyAttempt, action?: Action): ExternalToast => {

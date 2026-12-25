@@ -35,6 +35,14 @@ function useToastRoom(region: React.RefObject<HTMLElement | null>) {
       root.style.removeProperty("--toast-height")
     }
     const publish = () => {
+      // Sonner gives the messages behind the front one the height of the newest message on the page. With messages in
+      // two corners that is another corner's, and an empty box showed behind a shorter one.
+      for (const corner of node.querySelectorAll<HTMLElement>("[data-sonner-toaster]")) {
+        const front = corner.querySelector<HTMLElement>("[data-front=true]")?.style.getPropertyValue("--initial-height")
+        if (front && front !== corner.style.getPropertyValue("--front-toast-height")) {
+          corner.style.setProperty("--front-toast-height", front)
+        }
+      }
       const list = node.querySelector<HTMLElement>("[data-sonner-toaster]")
       if (!list) return clear()
       // Up to two older toasts stack behind the front one, and each shows 14 px above it.

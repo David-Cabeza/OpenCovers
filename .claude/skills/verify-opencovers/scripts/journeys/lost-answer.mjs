@@ -13,7 +13,7 @@ await run("lost-answer", async ({ page, step, log }) => {
   const dialog = page.getByRole("dialog");
   const message = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
   const unsure = message(/no sabemos si se ha guardado/i);
-  const CLOSED = /Pulsa «Enviar otra vez»/;
+  const CLOSED = /pulsa «Enviar otra vez»/;
   const TWIN = /Ya hay otra guardada que puede ser la misma/;
   const sendAgain = () => page.getByRole("button", { name: "Enviar otra vez" }).tap();
   const keys = [];
@@ -78,7 +78,7 @@ await run("lost-answer", async ({ page, step, log }) => {
   const send = (kind) => dialog.getByRole("button", { name: kind.send }).tap();
   const cancel = () => dialog.getByRole("button", { name: "Cancelar" }).tap();
   const closed = () => dialog.waitFor({ state: "detached" });
-  const confirmed = (name) => message(name).filter({ hasText: "Confirmado. Se ha guardado una sola vez." }).waitFor();
+  const confirmed = (name) => message(name).filter({ hasText: "Confirmado: se ha guardado." }).waitFor();
   const noButton = async () => {
     await page.waitForTimeout(500);
     if (await page.getByRole("button", { name: "Enviar otra vez" }).count()) throw new Error("it still offers to send it again");

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { liveQuery } from "@/lib/refresh";
 
@@ -9,4 +10,12 @@ export function useTables(venueId: string | null, { live = false }: { live?: boo
     enabled: Boolean(venueId),
     ...(live ? liveQuery : {}),
   });
+}
+
+/** Names tables the way the messages do, or nothing without tables. */
+export function useTablesText(venueId: string) {
+  const t = useT();
+  const tables = useTables(venueId).data?.tables;
+  return (ids: string[] = []) =>
+    ids.length > 0 && `${t("reservation.tables")}: ${ids.map((id) => tables?.find((one) => one.id === id)?.name ?? id).join(", ")}`;
 }

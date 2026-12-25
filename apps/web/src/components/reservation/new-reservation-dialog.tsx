@@ -20,7 +20,7 @@ import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fiel
 import { useAgenda } from "@/hooks/use-agenda";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useKeyedWrite } from "@/hooks/use-keyed-write";
-import { useTables } from "@/hooks/use-tables";
+import { useTables, useTablesText } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { ApiError, api, COMMENTARY_MAX, type CreateReservationBody, type Reservation } from "@/lib/api";
 import { longDate, minutesOf, shiftIso } from "@/lib/date";
@@ -185,24 +185,22 @@ export function NewReservationDialog({
     void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
   };
 
-  const placed = (saved: Reservation) => {
-    const held = (saved.tables ?? []).map((id) => tables.find((tbl) => tbl.id === id)?.name ?? id).join(", ");
-    return held ? `${t("reservation.tables")}: ${held}` : t("agenda.unassigned");
-  };
-  const what = (body: CreateReservationBody, saved?: Reservation) =>
+  const tablesText = useTablesText(venueId);
+  const placed = (saved: Reservation) => tablesText(saved.tables) || t("agenda.unassigned");
+  const what = (body: CreateReservationBody, _at: Date, saved?: Reservation) =>
     [
       body.guest?.name,
       t("common.guests", { count: body.partySize }),
       t("reservation.new.description", { date: longDate(body.date), time: body.time }),
-      saved && placed(saved),
+      saved ? placed(saved) : tablesText(body.tables),
     ]
       .filter(Boolean)
       .join(" · ");
   const create = useKeyedWrite<CreateReservationBody, Reservation>(open, {
     send: (body, key) => api.createReservation(venueId, body, key),
     what,
-    warn: (doubt, body) =>
-      t(`unsure.${doubt}`, { what: what(body), button: t("reservation.new.create"), where: t("unsure.agenda") }),
+    warn: (doubt, what) =>
+      t(`unsure.${doubt}`, { what, button: t("reservation.new.create"), where: t("unsure.agenda") }),
     where: () => t("unsure.agenda"),
     left: () => t("unsure.leftBooking"),
     party: ({ partySize, guest }) => ({ list: "bookings", venueId, size: partySize, name: guest?.name, contact: guest?.contact }),

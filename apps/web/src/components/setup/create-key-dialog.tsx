@@ -61,7 +61,7 @@ export function CreateKeyDialog({
       return key;
     },
     what: ({ principal }) => principal,
-    warn: (doubt, { principal }) => t(`setup.keys.unsure.${doubt}`, { name: principal }),
+    warn: (doubt, name) => t(`setup.keys.unsure.${doubt}`, { name }),
     where: () => t("setup.keys.title"),
     left: () => t("setup.keys.unsure.left"),
     // The key is shown once, in the dialog that made it.
