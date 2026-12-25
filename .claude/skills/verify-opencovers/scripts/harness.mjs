@@ -1,10 +1,11 @@
 // Shared driver: a tablet (or other) browser with real touch events, evidence folder, pass/fail steps.
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
+import { writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { openRecorrido } from "./evidence.mjs";
 import { findOwner, readState, ROOT, STATE } from "./instance.mjs";
 import { readMap } from "./map.mjs";
+import { stepper } from "./step.mjs";
 
 export { ROOT };
 // The state can be that of a killed `up`, whose servers still answer: only a live `up` or `run` vouches for its ports.
@@ -27,8 +28,9 @@ function walked() {
   return { funcion: found[0], ...found[1] };
 }
 
-export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true } = {}) {
-  const { funcion, passes = [], not_tested: notTested } = walked();
+/** `builds`: folders of built files that the journey itself serves, each with the time its build ended. */
+export async function run(journey, body, { viewport = { width: 1180, height: 820 }, touch = true, signIn = true, builds = {} } = {}) {
+  const { funcion, passes = [], limits } = walked();
   const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
   // `verify.sh run` gives all its journeys one folder, with one inside for each function.
   const dir = process.env.VERIFY_EVIDENCE
@@ -36,35 +38,14 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
     : path.join(ROOT, ".audit/verify", `${stamp()}-${journey}`);
   // `guests-phone` is the pass `phone` of `guests.mjs`.
   const pass = passes.find((name) => journey === `${path.basename(process.argv[1], ".mjs")}-${name.replace(" ", "-")}`);
-  const evidence = openRecorrido({ dir, root: ROOT, funcion, pass, passes, notTested, served: state });
+  const evidence = openRecorrido({ dir, root: ROOT, funcion, pass, passes, limits, served: { ...state, builds: { ...state.builds, ...builds } } });
   const log = (line) => { console.log(line); appendFileSync(path.join(dir, "steps.log"), `${line}\n`); };
   const browser = await launch();
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  // What a step was answered, for what no screen shows: then the answer is its evidence, and not a screenshot.
-  let answers = [];
-  const answer = (what, value) => answers.push(`${what}\n${typeof value === "string" ? value : JSON.stringify(value, null, 2)}\n`);
-  const keep = async (name, ok, why) => {
-    const text = [...answers, ...(why ? [why] : [])];
-    const image = answers.length ? null : await page.screenshot().catch(() => null);
-    if (image) evidence.step(name, ok, image, "png");
-    else evidence.step(name, ok, `${text.join("\n") || "no screen to show"}\n`, "txt");
-  };
-  const step = async (name, fn) => {
-    answers = [];
-    try {
-      await fn();
-      await keep(name, true);
-      log(`PASS ${name}`);
-    } catch (e) {
-      const why = e.message.split("\n")[0];
-      await keep(name, false, why);
-      log(`FAIL ${name}: ${why}`);
-      throw e;
-    }
-  };
+  const { step, answer } = stepper({ page, evidence, log });
 
   // With the signed-in browser's session. `read` is for the step that reads a result back: what it is answered is its
   // evidence.
@@ -118,6 +99,6 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
   }
   const result = evidence.close(!failed);
   log(`${failed ? "FAILED" : "PASSED"} ${journey} — evidence in ${dir}`);
-  log(`recorrido ${funcion}: ${result.resultado}${result.limpio ? "" : " (limpio: false, not evidence of any commit)"} sha256 ${result.sha256}`);
+  log(`recorrido ${funcion}: ${result.resultado}${result.limpio ? "" : ` (limpio: false, not evidence of any commit${result.written.length ? `; written since up: ${result.written.slice(0, 5).join(", ")}` : ""})`} sha256 ${result.sha256}`);
   process.exit(failed ? 1 : 0);
 }

@@ -1,17 +1,13 @@
 {
   "navigation": {
     "journey": "navigation.mjs",
-    "local": true,
-    "not_tested": [
-      "the dark theme and the English language",
-      "the server-unreachable and server banners"
-    ]
+    "local": true
   },
   "service-screen": {
     "journey": "service.mjs",
-    "not_tested": [
-      "Seat, No-show, walk-in, zones and the mouse hover preview",
-      "Scrolling and long press on a real iPad"
+    "limits": [
+      "the preview on mouse hover: hosts use tablets",
+      "scrolling and long press on a real iPad"
     ]
   },
   "new-reservation": {
@@ -20,7 +16,7 @@
       "tablet",
       "phone"
     ],
-    "not_tested": [
+    "limits": [
       "the waitlist and API key dialogs, which use the same hook",
       "what a reload loses: the messages in doubt are not stored"
     ]
@@ -28,10 +24,10 @@
   "agenda": {
     "journey": "agenda.mjs",
     "local": true,
-    "not_tested": [
-      "unclosed reservations of earlier nights",
-      "allergies and diets",
-      "the read role"
+    "limits": [
+      "unclosed reservations of earlier nights (unclosed-reservations)",
+      "allergies and diets (dietary)",
+      "the read role, which needs a second person (team)"
     ]
   },
   "late-notice": {
@@ -45,16 +41,16 @@
   },
   "live-agenda": {
     "journey": "live-agenda.mjs",
-    "not_tested": [
+    "limits": [
       "the drag of the floor plan, which needs a mouse"
     ]
   },
   "waitlist": {
     "journey": "waitlist.mjs",
     "local": true,
-    "not_tested": [
-      "the date filter and entries for another night",
-      "the allergy shortcut after seating"
+    "limits": [
+      "entries for another night: only a guest makes one, in the widget (public-waitlist)",
+      "the allergy shortcut after seating (dietary)"
     ]
   },
   "floor-plan": {
@@ -76,7 +72,7 @@
       "phone",
       "keyboard"
     ],
-    "not_tested": [
+    "limits": [
       "Cargar más: the seed holds fewer guests than a page",
       "the read and write roles",
       "English"
@@ -90,14 +86,14 @@
       "phone es",
       "phone en"
     ],
-    "not_tested": [
+    "limits": [
       "the keyboard",
       "a venue with no booking horizon"
     ]
   },
   "venue-export": {
     "journey": "export.mjs",
-    "not_tested": [
+    "limits": [
       "the busy, limit and incomplete messages"
     ]
   },
@@ -121,15 +117,15 @@
   },
   "widget-booking": {
     "journey": "widget.mjs",
-    "not_tested": [
-      "languages other than Spanish",
-      "the widget embedded in another page"
+    "limits": [
+      "a whole booking in a language other than Spanish: the walk opens the first screen in English",
+      "the widget embedded in another page (widget-embed)"
     ]
   },
   "guest-link": {
     "journey": "guest-link.mjs",
     "local": true,
-    "not_tested": [
+    "limits": [
       "a change refused near the booking time",
       "languages other than Spanish"
     ]
@@ -149,13 +145,13 @@
   "http-api": {
     "journey": "http-api.mjs",
     "local": true,
-    "not_tested": [
+    "limits": [
       "routes of app.ts other than availability and the life of one booking; other functions walk theirs"
     ]
   },
   "mcp": {
     "journey": "mcp.mjs",
-    "not_tested": [
+    "limits": [
       "the other 15 tools",
       "the built dist/ and the package on npm",
       "a real AI host"
@@ -185,11 +181,14 @@
   "site": {
     "journey": "site.mjs",
     "local": true,
-    "not_tested": [
+    "limits": [
       "whether the videos show what the product does today",
       "the scroll animations: the walk asks for reduced motion",
       "the live site and its legal data",
       "Safari and Firefox"
     ]
+  },
+  "production-pages": {
+    "without": "what Caddy serves in production: its pages for an address with nothing, and the headers that decide which pictures load. The verification instance has no Caddy; scripts/check-caddy-widget.sh and apps/api/test/caddyfile.test.ts read it"
   }
 }

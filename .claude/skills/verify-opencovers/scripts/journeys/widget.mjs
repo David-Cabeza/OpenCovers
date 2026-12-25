@@ -1,4 +1,4 @@
-// Guest booking on a phone: day, time, details, confirmation, then the booking as the staff see it.
+// Guest booking on a phone: the first screen in English, then in Spanish day, time, details, confirmation, then the booking as the staff see it.
 import { run, seedLog, WEB } from "../harness.mjs";
 
 const key = seedLog().match(/Booking widget: \S+\/w\/(\S+)/)[1];
@@ -6,6 +6,10 @@ const guest = `Verify ${Date.now() % 100000}`;
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 
 await run("widget", async ({ page, step, read }) => {
+  await step("open the widget in English", async () => {
+    await page.goto(`${WEB}/w/${key}?lang=en`);
+    await page.getByRole("heading", { name: "Choose a day, party size and time" }).waitFor();
+  });
   await step("open the widget", async () => {
     await page.goto(`${WEB}/w/${key}`);
     await page.getByRole("heading", { name: "Elige día, personas y hora" }).waitFor();

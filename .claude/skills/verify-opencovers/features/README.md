@@ -6,12 +6,12 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 
 | Function | Guide | Journey | Device | In CI |
 | --- | --- | --- | --- | --- |
-| `navigation`: sign in and out, every screen of the sidebar, the phone menu | [navigation.md](navigation.md) | `navigation.mjs` | Tablet, phone | No |
-| `service-screen`: plan, swipe, drag to a table | [service-screen.md](service-screen.md) | `service.mjs` | Tablet | Yes |
+| `navigation`: sign in and out, every screen of the sidebar, dark theme, English, a server that does not answer, the phone menu | [navigation.md](navigation.md) | `navigation.mjs` | Tablet, phone | No |
+| `service-screen`: plan, zones, swipe, drag to a table, seat, no-show, walk-in | [service-screen.md](service-screen.md) | `service.mjs` | Tablet | Yes |
 | `new-reservation`: new reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet, phone | Yes |
 | `agenda`: note, move, change table, history, seat, no-show, cancel | [agenda.md](agenda.md) | `agenda.mjs` | Tablet | No |
 | `live-agenda`: agenda and floor plan kept current by the event feed | [live-agenda.md](live-agenda.md) | `live-agenda.mjs` | Two tablets | Yes |
-| `waitlist`: add, seat, take off | [waitlist.md](waitlist.md) | `waitlist.mjs` | Tablet | No |
+| `waitlist`: add, filter by day, seat, take off | [waitlist.md](waitlist.md) | `waitlist.mjs` | Tablet | No |
 | `guests`: search, record, merge and undo, erasure | [guests.md](guests.md) | `guests.mjs` | Tablet, phone, keyboard | Yes |
 | `removing-a-table`: removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English | Yes |
 | `venue-export`: venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet | Yes |
@@ -19,7 +19,7 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `guest-link`: the guest changes and cancels from the private link | [guest-link.md](guest-link.md) | `guest-link.mjs` | Phone | No |
 | `http-api`: availability and the life of one booking, with a key | [http-api.md](http-api.md) | `http-api.mjs` | No screen | No |
 | `mcp`: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet | Yes |
-| `site`: the public website | [site.md](site.md) | `site.mjs` | Desktop, phone | No |
+| `site`: every page of the public website | [site.md](site.md) | `site.mjs` | Desktop, phone | No |
 
 A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` leaves it out when `CI` is set, so it adds no runner minutes. It runs on a contributor's machine.
 
@@ -49,6 +49,7 @@ A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` le
 | `blocklist` | no screen; contract tests cover it |
 | `reconfirmation` | a state set through the API only; contract tests cover it |
 | `rate-limits` | the verification instance runs with RATE_LIMIT=off |
+| `production-pages` | what Caddy serves in production: its pages for an address with nothing, and the headers that decide which pictures load. The verification instance has no Caddy; scripts/check-caddy-widget.sh and apps/api/test/caddyfile.test.ts read it |
 | `server-start` | how the server starts and stops; API tests cover it |
 | `operator-commands` | commands an operator runs on the server; API tests cover them |
 

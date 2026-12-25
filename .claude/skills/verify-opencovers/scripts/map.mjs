@@ -47,19 +47,17 @@ const matcher = (globs) => {
 export function classify(mapa, files) {
   const unseen = matcher(mapa.no_se_ve);
   const functions = Object.entries(mapa.funciones).map(([name, globs]) => [name, matcher(globs)]);
-  // `no_se_ve` wins: a test beside a screen is inside the screen's folder and nobody sees it.
+  // A function wins over `no_se_ve`: a path in both would otherwise change what is seen and ask for no walk.
   return files.map((file) => {
-    if (unseen(file)) return { file, functions: [], unseen: true };
-    return { file, functions: functions.filter(([, claims]) => claims(file)).map(([name]) => name), unseen: false };
+    const claimed = functions.filter(([, claims]) => claims(file)).map(([name]) => name);
+    return { file, functions: claimed, unseen: claimed.length === 0 && unseen(file) };
   });
 }
 
 /** What is wrong with the map, in the words that say what to add. */
 export function problems({ mapa, journeys, journeyFiles }, files) {
   const found = [];
-  const classified = classify(mapa, files);
-  const seen = classified.filter((path) => !path.unseen).map((path) => path.file);
-  for (const { file, functions, unseen } of classified) {
+  for (const { file, functions, unseen } of classify(mapa, files)) {
     if (functions.length || unseen) continue;
     found.push(
       `${file} is not in the map. If someone sees or uses it, add its path to a function under "funciones" in ${MAP} ` +
@@ -68,7 +66,7 @@ export function problems({ mapa, journeys, journeyFiles }, files) {
   }
   for (const [name, globs] of Object.entries(mapa.funciones)) {
     if (name.includes(",")) found.push(`function "${name}": a name takes no commas`);
-    for (const glob of globs) if (!seen.some(matcher([glob]))) found.push(`function "${name}": ${glob} matches no file. Fix or remove it in ${MAP}`);
+    for (const glob of globs) if (!files.some(matcher([glob]))) found.push(`function "${name}": ${glob} matches no file. Fix or remove it in ${MAP}`);
     const entry = journeys[name];
     if (!entry) found.push(`function "${name}" has no entry in journeys.json: give it {"journey": "<file>.mjs"} or {"without": "<why nobody walks it>"}`);
     else if (Boolean(entry.journey) === Boolean(entry.without)) found.push(`function "${name}": journeys.json needs exactly one of "journey" and "without"`);

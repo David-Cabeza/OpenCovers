@@ -47,7 +47,7 @@ Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in t
 .claude/skills/verify-opencovers/scripts/verify.sh doctor
 ```
 
-Read-only. Run it first when anything looks wrong. All lines must say `ok`, and `head` must be the commit you mean to prove. The API does not reload on change: stop `up` and start it again after editing `apps/api`. The staff app reloads; the widget is served from its build, so rebuild it (`pnpm --filter @opencovers/widget build`) after editing `apps/widget`.
+Read-only. Run it first when anything looks wrong. All lines must say `ok`, and `head` must be the commit you mean to prove. The API does not reload on change: stop `up` and start it again after editing `apps/api`. The staff app reloads; the widget is served from its build, so rebuild it (`pnpm --filter @opencovers/widget build`) after editing `apps/widget`. That is for looking while you work: a walk after any edit says `limpio: false` until you commit and start `up` again.
 
 ## Drive
 
@@ -59,7 +59,7 @@ node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
 
 A journey needs the worktree's `up` or `run` to be there and ready, and fails without one.
 
-For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
+For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
 
 ## Evidence
 
@@ -67,30 +67,32 @@ Each walk writes its own evidence; nobody writes any of it by hand. `verify.sh r
 
 ```json
 {"commit": "<40>", "limpio": true, "skill": "verify-opencovers", "funcion": "<name in mapa.json>", "empezado": "…", "acabado": "…",
- "resultado": "pasa|falla", "pasos": [{"paso": "…", "resultado": "pasa|falla", "captura": "01-….png", "sha256": "…"}], "no_probado": ["…"]}
+ "resultado": "pasa|falla", "pasos": [{"paso": "…", "resultado": "pasa|falla", "captura": "01-….png", "sha256": "…"}], "no_probado": [], "limites": ["…"]}
 ```
 
-- `commit` and `limpio` come from git. `limpio` is false with uncommitted or untracked files at `up`, at the start or at the end of the walk, or when the servers were started from another commit. Such evidence proves nothing: commit, `up` again, walk again.
-- `captura` is a screenshot, or for what no screen shows a text file with what was answered. Each carries its sha256.
-- `resultado` is `falla` until every step passed, so a walk that is killed reads as failed. The passes of a function (tablet, phone) share one `recorrido.json`, and a pass that did not run is listed in `no_probado`.
+- `commit` and `limpio` come from git. `limpio` is false with uncommitted or untracked files at `up`, at the start or at the end of the walk, or when the servers were started from another commit. It is also false when any file of the repository, or of the build that is served, was written after `up` read the commit, even if it was put back: the line that the walk prints names it. So do not edit, rebuild or change branch in this folder during a walk. Such evidence proves nothing: commit, `up` again, walk again.
+- `captura` is a screenshot, or for what no screen shows a text file with what was answered. Each carries its sha256. A step fails when its screenshot cannot be taken, or when the page has no styles (`scripts/step.mjs`).
+- `no_probado` is what this walk was to do and did not, such as a pass that did not run. Whoever reads the evidence wants it empty. `limites` is what the walk never covers, from `limits` in `journeys.json`: only what it cannot do or what another function has, never something this walk should do.
+- `resultado` is `falla` until every step passed, so a walk that is killed reads as failed. The passes of a function (tablet, phone) share one `recorrido.json`.
 - The run prints a `recorrido <function>: … sha256 <hash>` line: that is the hash of `recorrido.json`.
 
 Open the screenshots; a PASS line alone does not show that the screen looks right.
 
 - Do what a user does (tap, type, drag). Do not call a write route to set up the state you are proving.
 - Read the result back from the server (reload, or `read`), not from the toast.
+- A change to what a screen shows needs the screenshot of that state in the pull request or the reply.
 - If a journey fails, find out whether the app or the script is wrong before changing either. Never weaken a journey to make it pass.
 
 ## The map
 
-`mapa.json` has `funciones` (a function and the paths that are it) and `no_se_ve` (paths nobody sees or uses). Paths take `**`, `*` and `{a,b}`; a function name takes no commas. `no_se_ve` wins over `funciones`, so a test beside a screen is not seen. `journeys.json` gives each function either `journey` or `without` with the reason.
+`mapa.json` has `funciones` (a function and the paths that are it) and `no_se_ve` (paths nobody sees or uses). Paths take `**`, `*` and `{a,b}`; a function name takes no commas. A path in both is a function, so a test inside the folder of a screen asks for the walk of that screen. `journeys.json` gives each function either `journey` or `without` with the reason.
 
 ```sh
 node .claude/skills/verify-opencovers/scripts/map.mjs                          # fails on a path the map does not know
 node .claude/skills/verify-opencovers/scripts/map.mjs --changed origin/main    # the functions a branch touches
 ```
 
-The first one runs before `pnpm test` (the root `pretest` script), with the tests of the evidence (`scripts/evidence.test.mjs`). It runs on your machine and not in CI. A path claimed by several functions is covered by walking one of them.
+The first one runs before `pnpm test` (the root `pretest` script), with the tests of the evidence (`scripts/evidence.test.mjs`; the one of the styles needs Google Chrome and is skipped without it). It runs on your machine and not in CI. A path claimed by several functions is covered by walking one of them. The exception is `pnpm-lock.yaml` and the two files beside it: walk a function of each application whose libraries changed.
 
 ## In a pull request
 

@@ -5,7 +5,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { gitState, sha256 } from "./evidence.mjs";
+import { servedState, sha256 } from "./evidence.mjs";
 import { DB, DB_PORT, dbUrl, findOwner, FOLDER, listening, PORTS, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
 import { readMap } from "./map.mjs";
 
@@ -247,13 +247,14 @@ async function up() {
 
 async function create() {
   // Read before anything is built or started: what the servers run is what the evidence of a journey is about.
-  const served = gitState(ROOT);
+  const served = servedState(ROOT);
   const env = { DATABASE_URL: dbUrl(DB) };
   await ensureDatabaseServer();
   await query("postgres", `drop database if exists ${DB} with (force)`);
   await query("postgres", `create database ${DB}`);
   await mustStep("migrate", ["db:migrate"], { command: "pnpm", env });
   await mustStep("widget", ["--filter", "@opencovers/widget", "build"], { command: "pnpm", env });
+  served.builds["apps/widget/dist"] = Date.now();
 
   const { api: apiPort, web: webPort } = PORTS;
   // node, not `pnpm start`, so the pid is the server itself.

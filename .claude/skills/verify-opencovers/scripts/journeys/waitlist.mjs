@@ -32,6 +32,15 @@ await run("waitlist", async ({ page, step, get, read }) => {
     need((await waiting()).length === 2, "not both are waiting");
   });
 
+  await step("another day shows neither, and the filter comes off", async () => {
+    const later = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await page.getByLabel("Ver la lista de espera de un día").fill(later);
+    await row(SEATED).waitFor({ state: "detached" });
+    need((await row(LEFT).count()) === 0, "a party with no date shows on another day");
+    await page.getByRole("button", { name: "Volver a la lista actual", exact: true }).tap();
+    await row(SEATED).waitFor();
+    await row(LEFT).waitFor();
+  });
   await step("seat one", async () => {
     await row(SEATED).getByRole("button", { name: "Sentar", exact: true }).tap();
     await row(SEATED).waitFor({ state: "detached" });
