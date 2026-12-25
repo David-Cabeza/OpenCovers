@@ -69,6 +69,17 @@ pnpm dev
 
 `docker compose up -d` starts two PostgreSQL 16 servers: the development database `opencovers` on :5432 and a throwaway test server on :5433, with durability off. `pnpm db:migrate` applies the schema to the dev database. `pnpm test` runs one package at a time. It runs the API test files in parallel, each worker on its own database (`<base>_w1`, `<base>_w2`, and so on, created before the run and dropped after it); without `TEST_DATABASE_URL` the base lives on the test server and is named after the checkout, so two worktrees do not collide, and wipes them, so never point `TEST_DATABASE_URL` at data you care about. `TEST_WORKERS=<n>` sets how many files run at once (the cores, up to 8, by default). `TEST_SERIAL=1` runs one file at a time on the base database itself, for a debugger or to compare. `pnpm dev` starts the API on port 3000, the staff app on 5173 and the site on 5174. With it running, `pnpm demo:seed` loads an invented demo venue (local only; details in the [README](README.md)).
 
+**One run at a time.** A second battery does not fit on the same machine, so `pnpm test` takes a turn by itself. If another copy of the repository is running it, yours says for which folder and since when, repeats it every two minutes, and starts when that one ends. The turn is port 27433 on `127.0.0.1` (`scripts/test-turn.mjs`, which states the agreement for other programs), so it is freed however the run dies, and the run dies with it. `pnpm test` at the root and `pnpm --filter @opencovers/api test` take it, with any option (`--bail 1` included).
+
+These take no turn and start at once, even while another run has it:
+
+- the tests of `web`, `widget`, `mcp` or `site` run by themselves (`pnpm --filter @opencovers/widget test`); a root `pnpm test` runs them inside its turn
+- a run that names one to three test files that exist, by their path inside the package (`pnpm --filter @opencovers/api test test/auth.test.ts`); a folder, part of a name, a fourth file, or a lone file after an option without `=` (`--coverage test/auth.test.ts`) takes the turn
+- `vitest` run directly, `test:contract`, `test:exhaustive`, `test:browsers`, `test:scripts` and `bench`
+- CI (`CI` set to anything but `false` or `0`), and `OPENCOVERS_TEST_TURN=off pnpm test` when you mean to load the machine twice
+
+If another program owns the port, give every copy the same `OPENCOVERS_TEST_TURN_PORT`. Runs in a container or a VM with its own network do not see the ones outside it. With a global `pnpm` of another version than the pinned one, a plain `kill` of the `pnpm test` you started does nothing, because that `pnpm` holds the signal; use Ctrl-C, `kill -9`, or `kill` the pid that a waiting run names.
+
 Before you open a pull request run `pnpm typecheck`, `pnpm check:docs` and `pnpm check:publication`. CI runs them too.
 
 Fork the repository, clone your fork, and open the pull request against `main`. Use Linux, macOS, or Ubuntu under WSL2. `main` moves fast: rebase before you ask for review.
