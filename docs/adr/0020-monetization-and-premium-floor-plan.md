@@ -53,13 +53,13 @@ The owner decided this on 2026-12-24 and confirmed it on 2026-12-25. It adds to 
 1. **It is free and lives in this repository**, under the licence of the staff app ([ADR-0053](0053-licences-by-component.md)) and with no paid gate. The hosted demo shows it too.
 2. **Themed furniture is not part of it.** It goes in a paid pack, later (decision 3).
 3. **On a phone, the whole room is always drawn in "Plano".** A single zone can be drawn in "3D tenue".
-4. **It is only for seeing and running the room.** It has the table states of today: free, occupied, next booking and allergy, never told apart by color alone. Today only the Service screen draws the next booking. It has the same actions: open the booking's card, seat a walk-in, and move a booking by dragging it or with "Move to…". Decoration never blocks a tap on a table. The room turns in steps of 90 degrees.
+4. **It is only for seeing and running the room.** It has the table states of today: free, occupied, next booking, allergy, and a diet with no allergy. In this look, color alone must never tell them apart. Today only the Service screen draws the next booking. It has the same actions: open the booking's card, seat a walk-in, and move a booking by dragging it or with "Move to…". Decoration never blocks a tap on a table. The user can turn the view in steps of 90 degrees, which does not move the tables or change the saved plan.
 5. **It is drawn with SVG**, with no 3D library and no new dependency. The API, the contract, the migrations and the server do not change. Every drawing is our own.
 
 ### Why
 
 - Decision 1 names only "Plano" as a free look, and decision 3 puts the richer look in a pack that could be sold. This look needed a place. It shows what staff need to run a service, so it follows the rule of this record and is free. Themed furniture is decoration, so it can be sold without taking anything away from the floor.
-- A whole room is often too wide for a phone: shrunk to fit, its names are too small to read. One zone needs less space.
+- A room can be wider than a phone. Shrunk to fit, its tables can lose the party size and part of the name: "Mesa 3" can read "3". A single zone is drawn around its own tables, so it usually needs less space.
 
 ### What stays the same
 
