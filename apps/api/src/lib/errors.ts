@@ -92,14 +92,14 @@ const PROBLEM_TEXT: Record<Problem, string> = {
 };
 
 /** A name `checkFields` does not repeat reads `?`, so the sentence says that is meant and the answer is not broken. */
-function problemText({ path, problem }: FieldProblem, noun: "field" | "query parameter"): string {
+function problemText({ path, problem, allowed }: FieldProblem, noun: "field" | "query parameter"): string {
   if (problem === "unknown" && /(^|\.)\?$/.test(path)) {
     return `Unrecognized ${noun}, its name is not repeated here: ${path}`;
   }
-  return `${PROBLEM_TEXT[problem]} ${noun}: ${path}`;
+  return `${PROBLEM_TEXT[problem]} ${noun}: ${path}${allowed ? `, which takes ${allowed.join(", ")}` : ""}`;
 }
 
-/** `invalid_request` for an authenticated route, naming what is wrong (C94). It carries names, never a sent value. */
+/** `invalid_request` that names what is wrong (C94, C155). It carries names and the values taken, never a sent value. */
 export function invalidBodyError(fields: FieldProblem[], noun: "field" | "query parameter" = "field") {
   if (fields.length === 0) return { ...errorBody("invalid_request"), message: "The body must be a JSON object" };
   const message = fields.map((f) => problemText(f, noun)).join(". ");

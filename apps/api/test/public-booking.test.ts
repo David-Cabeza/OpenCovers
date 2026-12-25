@@ -126,6 +126,12 @@ async function staffSessionCookie(): Promise<string> {
 }
 
 const INVALID = JSON.stringify({ code: "invalid_request", message: "invalid_request", retryable: false });
+const refusedQuery = (path: string) => ({
+  code: "invalid_request",
+  message: `Invalid query parameter: ${path}`,
+  retryable: false,
+  details: { fields: [{ path, problem: "invalid" }] },
+});
 
 describe("C40 public surface and venue isolation", () => {
   it("returns the widget config with a fresh challenge, no ids and no-store", async () => {
@@ -248,7 +254,7 @@ describe("C42 public availability", () => {
       const res = await availability(v.key, SATURDAY, party);
       expect([party, res.status]).toEqual([party, 400]);
       expect(res.headers.get("cache-control")).toBe("no-store");
-      expect(await res.text()).toBe(INVALID);
+      expect(await res.json()).toEqual(refusedQuery("partySize"));
     }
     for (const party of [2, 4]) {
       expect((await availability(v.key, SATURDAY, party)).status).toBe(200);
@@ -285,10 +291,16 @@ describe("C42 public availability", () => {
 
   it("refuses a malformed date or party size", async () => {
     const v = await makeVenue();
-    for (const [date, party] of [["2030-02-30", 2], ["tomorrow", 2], [SATURDAY, 0], [SATURDAY, "2.5"], [SATURDAY, "x"]] as const) {
+    for (const [date, party, wrong] of [
+      ["2030-02-30", 2, "date"],
+      ["tomorrow", 2, "date"],
+      [SATURDAY, 0, "partySize"],
+      [SATURDAY, "2.5", "partySize"],
+      [SATURDAY, "x", "partySize"],
+    ] as const) {
       const res = await availability(v.key, date, party);
       expect(res.status).toBe(400);
-      expect(await res.text()).toBe(INVALID);
+      expect(await res.json()).toEqual(refusedQuery(wrong));
     }
   });
 
