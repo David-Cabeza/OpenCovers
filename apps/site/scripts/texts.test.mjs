@@ -103,6 +103,11 @@ describe("the list of what changes", () => {
   });
 });
 
+it("reads a tag that never ends in no time", () => {
+  const broken = `<p>Uno.</p><a ${"    b    =   ".repeat(400)}<p>Dos.</p>`;
+  expect(cut("a.html", broken).map((piece) => piece.raw).join("")).toBe(broken);
+}, 1000);
+
 // Random changes to the site's own files. A failure names the seed that repeats it.
 describe("no change is left out", () => {
   const root = path.resolve(import.meta.dirname, "..");

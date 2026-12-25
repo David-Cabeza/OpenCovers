@@ -97,8 +97,8 @@ const stylePieces = (css) => (css.match(/"[^"\n]*"|'[^'\n]*'|[;{}]|[^"';{}]+|["'
 const linePieces = (text) => (text.match(/[^\n]*\n|[^\n]+$/g) ?? []).map((raw) => legible(raw, clean(raw)));
 
 const COMMENT = /<!--[\s\S]*?-->|<[!?][^>]*>/y;
-const TAG = /<(\/?)([a-zA-Z][^\s/>]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?|\s+|\/(?!>))*)(\/?>)/y;
-const ATTRIBUTE = /(\s+)([^\s=>/]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s>"']+))?|\s+|\//g;
+const TAG_NAME = /<(\/?)([a-zA-Z][^\s/>]*)/y;
+const ATTRIBUTE = /(\s+)([^\s=>/]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s>"']+))?|\s+|\//y;
 
 /** HTML, XML and SVG: sentences as they read across inline tags, and the value of every attribute with its name. */
 function markupPieces(source) {
@@ -115,6 +115,15 @@ function markupPieces(source) {
     regex.lastIndex = at;
     return regex.exec(source);
   };
+  // One attribute after another, so that a broken tag costs no more than its length.
+  const readTag = (start) => {
+    const open = read(TAG_NAME, start);
+    if (!open) return null;
+    const attributes = [];
+    let end = start + open[0].length;
+    for (let attribute; (attribute = read(ATTRIBUTE, end)); end += attribute[0].length) attributes.push(attribute);
+    return source[end] === ">" ? { slash: open[1], name: open[2], attributes, end: end + 1 } : null;
+  };
   let at = 0;
   while (at < source.length) {
     const comment = read(COMMENT, at);
@@ -123,7 +132,7 @@ function markupPieces(source) {
       at += comment[0].length;
       continue;
     }
-    const tag = read(TAG, at);
+    const tag = readTag(at);
     if (!tag) {
       const next = source.indexOf("<", at + 1);
       const raw = source.slice(at, next < 0 ? undefined : next);
@@ -132,14 +141,14 @@ function markupPieces(source) {
       at += raw.length;
       continue;
     }
-    at += tag[0].length;
-    const [, slash, name, attributes, close] = tag;
+    at = tag.end;
+    const { slash, name, attributes } = tag;
     const own = [opaque(`<${slash}${name}`)];
-    for (const [raw, space, attribute, equals, value] of attributes.matchAll(ATTRIBUTE)) {
+    for (const [raw, space, attribute, equals, value] of attributes) {
       if (value === undefined) own.push(opaque(raw));
       else own.push(opaque(`${space}${attribute}${equals}`), legible(value, clean(decodeEntities(value.replace(/^(["'])([\s\S]*)\1$/, "$2"))), `${name} ${attribute}`));
     }
-    own.push(opaque(close));
+    own.push(opaque(">"));
     const element = name.toLowerCase();
     if (INLINE.has(element)) {
       // Two tags in a row with nothing between them, as in a menu, are two words for the reader.
@@ -149,7 +158,7 @@ function markupPieces(source) {
     }
     flush();
     pieces.push(...own);
-    if (slash || close === "/>" || (element !== "script" && element !== "style")) continue;
+    if (slash || attributes.at(-1)?.[0] === "/" || (element !== "script" && element !== "style")) continue;
     const end = source.toLowerCase().indexOf(`</${element}`, at);
     const body = source.slice(at, end < 0 ? undefined : end);
     pieces.push(...(element === "style" ? stylePieces(body) : codePieces(body, lang)));
@@ -228,10 +237,19 @@ function hunks(before, after) {
   }
 }
 
-const words = (text) => new Set(text.toLowerCase().match(/[\p{L}\d]+/gu) ?? []);
-function likeness(a, b) {
-  const [x, y] = [words(a), words(b)];
-  return (2 * [...x].filter((word) => y.has(word)).length) / (x.size + y.size || 1);
+/** The text of `texts` that shares most words with `text`, if it shares enough to be the same one written anew. */
+function closest(text, texts) {
+  const words = (one) => (one.words ??= new Set(one.shown.toLowerCase().match(/[\p{L}\d]+/gu)));
+  let [best, most] = [null, 0.4];
+  for (const other of texts) {
+    if (other.label !== text.label) continue;
+    if (other.shown === text.shown) return other;
+    let shared = 0;
+    for (const word of words(text)) if (words(other).has(word)) shared++;
+    const likeness = (2 * shared) / (words(text).size + words(other).size || 1);
+    if (likeness > most || (likeness === most && !best)) [best, most] = [other, likeness];
+  }
+  return best;
 }
 
 /** What changes in one file: the texts, and how many changes there are that no text explains. */
@@ -259,10 +277,11 @@ export function diffPieces(before, after) {
     const [was, is] = [gone, come].map((pieces) => pieces.map((piece) => (piece.text ? "" : piece.raw)).join(""));
     let unexplained = was !== is;
     const oneToOne = old.length === now.length && old.every((text, i) => text.label === now[i].label);
+    // A script rewritten whole has thousands of texts on each side. They are told as removed and added.
+    const comparable = old.length * now.length < 200_000;
     for (const [i, text] of now.entries()) {
-      const free = old.filter((t) => !told.has(t) && t.label === text.label);
-      const best = oneToOne ? old[i] : free.sort((a, b) => likeness(b.shown, text.shown) - likeness(a.shown, text.shown))[0];
-      if (!best || !(oneToOne || best.shown === text.shown || likeness(best.shown, text.shown) >= 0.4)) continue;
+      const best = oneToOne ? old[i] : comparable && closest(text, old.filter((one) => !told.has(one)));
+      if (!best) continue;
       told.add(best).add(text);
       if (best.shown === text.shown) unexplained = true;
       else push("changed", { text, old: best });
