@@ -505,6 +505,13 @@
       "when": 1798121724176,
       "tag": "0071_history_read_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798220470930,
+      "tag": "0072_email_outbox",
+      "breakpoints": true
     }
   ]
 }

@@ -29,6 +29,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 
 export const DEFAULT_RETENTION_DAYS = 400;
@@ -455,6 +456,58 @@ export const sentEmails = pgTable(
       t.kind,
       t.version,
     ),
+  ],
+);
+
+/**
+ * ADR-0060: a mail that is due and has not left, at most one per reservation and recipient. It holds no name, address,
+ * text, link or Resend key: each attempt reads those from the reservation and the venue.
+ */
+export const emailOutbox = pgTable(
+  "email_outbox",
+  {
+    reservationId: text("reservation_id")
+      .notNull()
+      .references(() => reservations.id, { onDelete: "cascade" }),
+    recipient: text("recipient").$type<"guest" | "venue">().notNull(),
+    venueId: text("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"confirmation" | "cancellation" | "notice" | "cancellation_notice">().notNull(),
+    /** The reservation's version in the write that asked for the mail. */
+    version: integer("version").notNull(),
+    /** The guest has had no confirmation of this booking yet. */
+    first: boolean("first").notNull().default(false),
+    state: text("state").$type<"pending" | "failed" | "uncertain">().notNull().default("pending"),
+    /** The `Idempotency-Key` of the next request. Random, so it names no one and no restore repeats it. */
+    mailKey: uuid("mail_key").notNull(),
+    /** A request with this key may have left. */
+    inDoubt: boolean("in_doubt").notNull().default(false),
+    /** New each time a worker takes the row. Null until one does. */
+    claim: uuid("claim"),
+    attempts: integer("attempts").notNull().default(0),
+    /** `no_answer`, `on_hold`, `restored`, or the HTTP status and error name. Never Resend's message: it can quote the mail. */
+    lastError: text("last_error"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.reservationId, t.recipient] }),
+    index("idx_email_outbox_due").on(t.nextAttemptAt).where(sql`${t.state} = 'pending'`),
+    index("idx_email_outbox_finished").on(t.finishedAt).where(sql`${t.state} <> 'pending'`),
+    check("email_outbox_recipient", sql`${t.recipient} IN ('guest', 'venue')`),
+    check(
+      "email_outbox_kind",
+      sql`(${t.recipient} = 'guest' AND ${t.kind} IN ('confirmation', 'cancellation')) OR (${t.recipient} = 'venue' AND ${t.kind} IN ('notice', 'cancellation_notice'))`,
+    ),
+    check("email_outbox_state", sql`${t.state} IN ('pending', 'failed', 'uncertain')`),
+    check("email_outbox_finished", sql`(${t.finishedAt} IS NULL) = (${t.state} = 'pending')`),
+    // Resend forgets an idempotency key after 24 hours, so no code may keep a mail waiting longer than this.
+    check("email_outbox_expires", sql`${t.expiresAt} - ${t.createdAt} <= interval '20 hours'`),
   ],
 );
 

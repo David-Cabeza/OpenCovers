@@ -205,6 +205,7 @@ export const EXPORT_PLAN: Readonly<Record<string, PlanEntry>> = {
   },
   idempotency_keys: { decision: "excluded", reason: "The engine's replay state, with no meaning outside it." },
   venue_sequences: { decision: "excluded", reason: "Two counters. The numbers they hand out are in `events` and `audit`." },
+  email_outbox: { decision: "excluded", reason: "The engine's queue of mails that are due. `sentEmails` holds what left (ADR-0060)." },
   self_service_links: { decision: "excluded", reason: "A secret's hash and the life of that secret." },
   waitlist_links: { decision: "excluded", reason: "A secret's hash and the life of that secret." },
   blocked_data: { decision: "excluded", reason: "Sealed values: only `blocked:export` opens them. `blocked` counts them." },

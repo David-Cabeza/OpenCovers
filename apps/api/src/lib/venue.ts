@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, ne, or } from "drizzle-orm";
 import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
+  emailOutbox,
   guests,
   reservations,
   services,
@@ -684,6 +685,10 @@ export async function eraseReservations(
     current.map(({ id, ...values }) => ({ subjectId: id, values })),
   );
   await deleteLinks(tx, venueId, rows.map((m) => m.id));
+  // Nothing to seal: a waiting mail holds no address (ADR-0060). After this no attempt finds it, so it never leaves.
+  await tx
+    .delete(emailOutbox)
+    .where(and(eq(emailOutbox.venueId, venueId), anyOf(emailOutbox.reservationId, rows.map((m) => m.id))));
   const erased: NewEvent[] = [];
   for (const m of rows) {
     const hash = await sha256Hex(m.id);

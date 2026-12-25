@@ -1,6 +1,6 @@
 # ADR-0060: A mail that fails is sent later
 
-- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). [Completed on 2026-12-25](#completed-in-the-first-delivery) with the contract, C146 to C154. No code is built yet
+- Status: Accepted (owner, 2026-12-25: the five decisions of the summary, as written). [Completed on 2026-12-25](#completed-in-the-first-delivery) with the contract, C146 to C154. The second delivery built the table, and nothing writes to it yet
 - Date: 2026-12-25
 - Deciders: David Cabeza (owner)
 

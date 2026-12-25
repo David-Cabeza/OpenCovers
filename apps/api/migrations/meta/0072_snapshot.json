@@ -1,6 +1,6 @@
 {
-  "id": "1f0d80cb-f5b0-4e33-a5ee-1c4f3255523a",
-  "prevId": "602083f1-ad7a-4ed1-8e8a-813c93ae2fe3",
+  "id": "0ceff3f6-a098-4410-aa46-9e0bd8fa55cd",
+  "prevId": "1f0d80cb-f5b0-4e33-a5ee-1c4f3255523a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -473,6 +473,209 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.email_outbox": {
+      "name": "email_outbox",
+      "schema": "",
+      "columns": {
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient": {
+          "name": "recipient",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first": {
+          "name": "first",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "mail_key": {
+          "name": "mail_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "in_doubt": {
+          "name": "in_doubt",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "claim": {
+          "name": "claim",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "idx_email_outbox_due": {
+          "name": "idx_email_outbox_due",
+          "columns": [
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"email_outbox\".\"state\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_email_outbox_finished": {
+          "name": "idx_email_outbox_finished",
+          "columns": [
+            {
+              "expression": "finished_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"email_outbox\".\"state\" <> 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "email_outbox_reservation_id_reservations_id_fk": {
+          "name": "email_outbox_reservation_id_reservations_id_fk",
+          "tableFrom": "email_outbox",
+          "tableTo": "reservations",
+          "columnsFrom": [
+            "reservation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "email_outbox_venue_id_venues_id_fk": {
+          "name": "email_outbox_venue_id_venues_id_fk",
+          "tableFrom": "email_outbox",
+          "tableTo": "venues",
+          "columnsFrom": [
+            "venue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "email_outbox_reservation_id_recipient_pk": {
+          "name": "email_outbox_reservation_id_recipient_pk",
+          "columns": [
+            "reservation_id",
+            "recipient"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "email_outbox_recipient": {
+          "name": "email_outbox_recipient",
+          "value": "\"email_outbox\".\"recipient\" IN ('guest', 'venue')"
+        },
+        "email_outbox_kind": {
+          "name": "email_outbox_kind",
+          "value": "(\"email_outbox\".\"recipient\" = 'guest' AND \"email_outbox\".\"kind\" IN ('confirmation', 'cancellation')) OR (\"email_outbox\".\"recipient\" = 'venue' AND \"email_outbox\".\"kind\" IN ('notice', 'cancellation_notice'))"
+        },
+        "email_outbox_state": {
+          "name": "email_outbox_state",
+          "value": "\"email_outbox\".\"state\" IN ('pending', 'failed', 'uncertain')"
+        },
+        "email_outbox_finished": {
+          "name": "email_outbox_finished",
+          "value": "(\"email_outbox\".\"finished_at\" IS NULL) = (\"email_outbox\".\"state\" = 'pending')"
+        },
+        "email_outbox_expires": {
+          "name": "email_outbox_expires",
+          "value": "\"email_outbox\".\"expires_at\" - \"email_outbox\".\"created_at\" <= interval '20 hours'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.events": {

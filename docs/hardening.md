@@ -212,8 +212,17 @@ oc stop api web
 oc exec db psql -U opencovers -d postgres -c "DROP DATABASE opencovers WITH (FORCE)"
 oc exec db psql -U opencovers -d postgres -c "CREATE DATABASE opencovers OWNER opencovers"
 age -d -i dump-private.key opencovers-2026-12-09T0800.dump.age | oc exec -T db pg_restore -U opencovers -d opencovers --no-owner
+oc exec -T db psql -U opencovers -d opencovers -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+  IF to_regclass('public.email_outbox') IS NOT NULL THEN
+    UPDATE public.email_outbox SET state = 'uncertain', last_error = 'restored', finished_at = now() WHERE state = 'pending';
+  END IF;
+END $$;
+SQL
 oc up -d
 ```
+
+The statement before `oc up -d` stops the mails that were waiting when the dump was made. One may have left since, or be for a guest erased since. If it fails, do not start the API. `scripts/restore.sh` runs the same statement. A dump from before the `email_outbox` table has nothing to stop, and the statement does nothing ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
 
 A restore brings back every guest value that was erased after the dump was taken, in clear. Before the venue uses the restored instance:
 

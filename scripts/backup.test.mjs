@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const backup = join(root, "scripts/backup.sh");
 const restore = join(root, "scripts/restore.sh");
 
-const { skip: skipRoundTrip, work, user: pgUser, shim, composeFile, envFile, pub, priv, psql } = pgHarness("backup-test-");
+const { skip: skipRoundTrip, work, url, user: pgUser, shim, composeFile, envFile, pub, priv, psql } = pgHarness("backup-test-");
 const suffix = String(process.pid);
 const srcDb = `oc_backup_src_${suffix}`;
 const newDb = `oc_backup_new_${suffix}`;
@@ -113,6 +113,121 @@ test("a failed dump leaves no file behind", { skip: skipRoundTrip }, () => {
   const r = run(backup, args(t), { DB_NAME: "no_such_database_here" });
   assert.notEqual(r.status, 0);
   assert.deepEqual(readdirSync(t), []);
+});
+
+// --- The mails that were waiting when the dump was made (ADR-0060) ------------------------------------------------
+
+const api = join(root, "apps/api");
+const OUTBOX = "0072_email_outbox";
+
+/** The API's migrations on `db`: all of them, or those of the release from before the table of waiting mails. */
+function migrate(db, { beforeOutbox = false } = {}) {
+  let cwd = api;
+  if (beforeOutbox) {
+    cwd = join(work, "release-before");
+    cpSync(join(api, "migrations"), join(cwd, "migrations"), { recursive: true });
+    const journal = join(cwd, "migrations/meta/_journal.json");
+    const { entries, ...rest } = JSON.parse(readFileSync(journal, "utf8"));
+    const at = entries.findIndex((e) => e.tag === OUTBOX);
+    assert.ok(at > 0);
+    writeFileSync(journal, JSON.stringify({ ...rest, entries: entries.slice(0, at) }));
+  }
+  const target = new URL(url);
+  target.pathname = `/${db}`;
+  const r = spawnSync(join(api, "node_modules/.bin/tsx"), [join(api, "src/db/run-migrate.ts")], {
+    cwd,
+    env: { ...process.env, DATABASE_URL: target.href, NODE_ENV: "test" },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+}
+
+const BOOKINGS = `INSERT INTO venues (id, timezone) VALUES ('v', 'UTC');
+  INSERT INTO reservations (id, venue_id, date, starts_at, ends_at, party_size, status)
+    SELECT 'r' || g, 'v', '2030-01-01', '2030-01-01T20:00Z', '2030-01-01T22:00Z', 2, 'booked' FROM generate_series(1, 2) g`;
+const MAILS = `INSERT INTO email_outbox (reservation_id, recipient, venue_id, kind, version, state, mail_key, in_doubt, last_error, next_attempt_at, expires_at, finished_at) VALUES
+  ('r1', 'guest', 'v', 'confirmation', 1, 'pending', gen_random_uuid(), true, 'no_answer', now(), now() + interval '20 hours', null),
+  ('r1', 'venue', 'v', 'notice', 1, 'pending', gen_random_uuid(), false, null, now(), now() + interval '20 hours', null),
+  ('r2', 'guest', 'v', 'cancellation', 2, 'failed', gen_random_uuid(), false, '422 validation_error', now(), now() + interval '20 hours', '2029-01-01T00:00Z'),
+  ('r2', 'venue', 'v', 'cancellation_notice', 2, 'uncertain', gen_random_uuid(), true, 'no_answer', now(), now() + interval '20 hours', '2029-01-01T00:00Z')`;
+const mails = (db) =>
+  psql(db, "SELECT reservation_id, recipient, state, last_error, finished_at = '2029-01-01T00:00Z' FROM email_outbox ORDER BY 1, 2").split("\n");
+const WAITING = ["r1|guest|pending|no_answer|", "r1|venue|pending||"];
+const STOPPED = ["r1|guest|uncertain|restored|f", "r1|venue|uncertain|restored|f"];
+const GIVEN_UP = ["r2|guest|failed|422 validation_error|t", "r2|venue|uncertain|no_answer|t"];
+
+/** Makes the source database with `fill`, dumps it and calls `check` with the encrypted dump. */
+function withDump(name, fill, check) {
+  const dir = join(work, `mail-${name}`);
+  psql("postgres", `CREATE DATABASE ${srcDb}`);
+  try {
+    fill();
+    const b = run(backup, args(dir));
+    assert.equal(b.status, 0, b.stderr);
+    check(join(dir, readdirSync(dir)[0]));
+  } finally {
+    for (const db of [newDb, srcDb]) psql("postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
+  }
+}
+const restoreTo = (dump, ...target) => run(restore, ["-f", composeFile, "-e", envFile, "-k", priv, "-i", dump, ...target]);
+
+/** What docs/hardening.md tells a person to run by hand: the restore, and the statement after it. */
+function restoreByHand(dump, { statement = true } = {}) {
+  const guide = readFileSync(join(root, "docs/hardening.md"), "utf8").split("Manual fallback:")[1];
+  const sql = /<<'SQL'\n([\s\S]*?)\nSQL\noc up -d/.exec(guide)?.[1];
+  assert.ok(sql, "docs/hardening.md has no statement between the manual restore and `oc up -d`");
+  psql("postgres", `CREATE DATABASE ${newDb}`);
+  const r = spawnSync("bash", ["-c", `age -d -i "$1" "$2" | "$3" compose -f x --env-file y exec -T db pg_restore -U ${pgUser} -d ${newDb} --no-owner`, "sh", priv, dump, shim], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  if (statement) psql(newDb, sql);
+}
+
+test("a restored dump with waiting mails has none left to send, by script, over the live database and by hand", { skip: skipRoundTrip }, () => {
+  withDump("waiting", () => { migrate(srcDb); psql(srcDb, BOOKINGS); psql(srcDb, MAILS); }, (dump) => {
+    // Without the statement the rows come back as they were, so it is what stops them.
+    restoreByHand(dump, { statement: false });
+    assert.deepEqual(mails(newDb), [...WAITING, ...GIVEN_UP]);
+    psql("postgres", `DROP DATABASE ${newDb}`);
+
+    restoreByHand(dump);
+    assert.deepEqual(mails(newDb), [...STOPPED, ...GIVEN_UP]);
+    psql("postgres", `DROP DATABASE ${newDb}`);
+
+    const beside = restoreTo(dump, "-n", newDb);
+    assert.equal(beside.status, 0, beside.stderr);
+    assert.deepEqual(mails(newDb), [...STOPPED, ...GIVEN_UP]);
+    assert.deepEqual(mails(srcDb), [...WAITING, ...GIVEN_UP]);
+
+    const live = restoreTo(dump, "-L");
+    assert.equal(live.status, 0, live.stderr);
+    assert.deepEqual(mails(srcDb), [...STOPPED, ...GIVEN_UP]);
+  });
+});
+
+test("a dump from before the table restores as before, and the new release then adds the table", { skip: skipRoundTrip }, () => {
+  withDump("before", () => { migrate(srcDb, { beforeOutbox: true }); psql(srcDb, BOOKINGS); }, (dump) => {
+    assert.equal(psql(srcDb, "SELECT to_regclass('public.email_outbox') IS NULL"), "t");
+    restoreByHand(dump);
+    assert.equal(psql(newDb, "SELECT count(*) FROM reservations"), "2");
+    psql("postgres", `DROP DATABASE ${newDb}`);
+
+    const r = restoreTo(dump, "-n", newDb);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /reservations 2/);
+    migrate(newDb);
+    assert.equal(psql(newDb, "SELECT (SELECT count(*) FROM reservations), (SELECT count(*) FROM email_outbox)"), "2|0");
+  });
+});
+
+test("a restore that cannot stop the waiting mails fails and says not to start the API", { skip: skipRoundTrip }, () => {
+  const refuse = `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END';
+    CREATE TRIGGER refuse BEFORE UPDATE ON email_outbox FOR EACH ROW EXECUTE FUNCTION refuse()`;
+  withDump("refused", () => { migrate(srcDb); psql(srcDb, BOOKINGS); psql(srcDb, MAILS); psql(srcDb, refuse); }, (dump) => {
+    const r = restoreTo(dump, "-n", newDb);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Do not start the API/);
+    assert.doesNotMatch(r.stdout, /restored in/);
+  });
 });
 
 // --- The calls that tell a monitor how a run ended ---------------------------------------------------------------

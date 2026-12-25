@@ -169,6 +169,17 @@ test("a row from before the database checks is a warning, not a failure", { skip
   assert.deepEqual(report.warnings, { res_status_unknown: 1 });
 });
 
+test("a mail left behind by an erasure of an earlier release is a warning, not a failure", { skip }, () => {
+  const { status, report } = drillBroken(
+    "mail",
+    `INSERT INTO email_outbox (reservation_id, recipient, venue_id, kind, version, state, mail_key, next_attempt_at, expires_at, finished_at)
+     SELECT id, 'guest', venue_id, 'confirmation', 1, 'failed', gen_random_uuid(), now(), now(), now() FROM reservations WHERE status IN ('booked', 'cancelled')`,
+  );
+  assert.equal(status, 0);
+  // The seed erases one booking. The others are owed a mail too, and that is no problem.
+  assert.deepEqual(report.warnings, { erased_with_waiting_mail: 1 });
+});
+
 test("an empty database fails", { skip }, () => {
   const db = `oc_drill_empty_${process.pid}`;
   createDb(db);
