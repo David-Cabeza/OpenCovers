@@ -39,6 +39,7 @@ import {
   mcpRemoteEnabled,
   mcpResourceUri,
 } from "./mcp-remote";
+import { loggable } from "./loggable";
 import { buildMagicLinkEmail, sendEmail } from "./mailer";
 import { LOCALE_CODES } from "./online-booking";
 import { decideSignup, isCreator, signupMode } from "./signup";
@@ -362,6 +363,12 @@ function refusal(reason: Refusal): APIError {
   return new APIError(status, REFUSALS[reason]);
 }
 
+/** Better Auth's own lines: the reason without the value it is about, and of the details only errors, through `loggable`. */
+function logAuth(level: "debug" | "info" | "warn" | "error", message: string, ...details: unknown[]) {
+  const line = `[Better Auth] ${message.replace(/^(Invalid \w+|Failed query): .*/s, "$1")}`;
+  console[level](line, ...details.filter((detail) => detail instanceof Error).map(loggable));
+}
+
 export interface AuthDeps {
   /** Delivers the magic link mail. Default: Resend through `sendEmail`. A test passes a capture. */
   sendMail?: (to: string, subject: string, text: string, html?: string) => Promise<void>;
@@ -401,7 +408,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
         throw refusal(error.reason);
       }
       // The sign-in stands. The next one builds the sandbox again, because provisioning is idempotent.
-      console.error("demo sandbox provisioning failed", error);
+      console.error("demo sandbox provisioning failed", loggable(error));
     }
   }
 
@@ -412,6 +419,9 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
     emailAndPassword: { enabled: !demo },
     // lib/rate-limit.ts limits /api/auth. Better Auth's own limiter would answer a second 429 in another shape.
     rateLimit: { enabled: false },
+    logger: { log: logAuth },
+    // An unexpected error goes on to the app's own handler, which logs it through `loggable`.
+    onAPIError: { throw: true },
     user: {
       additionalFields: {
         firstSignup: {
