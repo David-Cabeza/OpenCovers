@@ -316,7 +316,7 @@ test("asking for another link leaves a working link working and a dead one dead,
       const { page, panel } = await lostLink(locale);
       await guest.step(page, `lost link form ${locale}`);
       // The second paragraph is the answer, empty until the guest sends the form.
-      await expect.soft(panel.locator("p"), locale).toHaveText([REVIEWED_FORM[locale], ""]);
+      expect.soft(await panel.locator("p").allInnerTexts(), locale).toEqual([REVIEWED_FORM[locale], ""]);
       await page.close();
     });
   }
