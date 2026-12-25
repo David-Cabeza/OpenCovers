@@ -1,14 +1,12 @@
-import { readMigrationFiles } from "drizzle-orm/migrator";
 import type { Pool } from "pg";
 import { db } from "../db/client";
+import { newestMigration } from "../db/migrate";
 import { loggable } from "./loggable";
 
 /** How long the database has to answer. Well under the 5 seconds Docker and most monitors wait. */
 export const READINESS_DEADLINE_MS = 2_000;
 /** An answer is reused this long, so the route costs the database the same however often it is asked. */
 export const READINESS_CACHE_MS = 2_000;
-
-const newestMigration = () => Math.max(...readMigrationFiles({ migrationsFolder: "migrations" }).map((m) => m.folderMillis));
 
 function within<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {

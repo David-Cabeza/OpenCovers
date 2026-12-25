@@ -1,13 +1,13 @@
 // Tests for scripts/instalar.sh. Run with `pnpm test:scripts`.
 // The fake server is a directory (OC_RAIZ) and a stub `ssh` that runs each command here. docker, apt-get, sudo, curl,
-// getent and friends are stubs that keep their state in files, so a step is broken by naming it in FAIL. The script, the
-// real update.sh and the real env-prod-init.sh run unchanged.
+// getent and friends are stubs that keep their state in files, so a step is broken by naming it in FAIL. The script and
+// the real env-prod-init.sh run unchanged.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
@@ -45,6 +45,10 @@ falla huella && { echo "REMOTE HOST IDENTIFICATION HAS CHANGED" >&2; exit 255; }
 falla llave && { echo "Permission denied (publickey)." >&2; exit 255; }
 [ "$user" = root ] && [ -f "$EST/root_cerrado" ] && { echo "Permission denied (publickey)." >&2; exit 255; }
 [ "$user" = operador ] && { [ ! -f "$EST/usuario" ] || falla operador; } && { echo "Permission denied (publickey)." >&2; exit 255; }
+# Somebody puts another version by hand between the build and the update.
+if falla otra-a-mano && [[ "$*" == *"'actualizar'"* ]]; then
+  git -C "$OC_RAIZ/srv/opencovers" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m otra
+fi
 if falla "corte" && [[ "$*" == *"'actualizar'"* ]]; then
   SSH_USER=$user SSH_CONNECTION="10.0.0.9 1 10.0.0.2 22" bash -c "$*" > "$EST/perdido" 2>&1
   exit 255
@@ -67,95 +71,147 @@ SUDO_USER=$SSH_USER exec "$@"
 url=""
 for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
 echo "curl $*" >> "$EST/argv.log"
+nueva() { grep -qs nueva "$EST/corre-$1"; }
+# What the web server answers: CODE TYPE BODY. The script asks for the first two with -w.
+di() { case "$*" in *"$1"*) ;; esac; codigo=$1 tipo=$2 cuerpo=\${3:-}; }
 case "$url" in
   */check-runs*)
     falla ci-red && exit 22
     c='"success"'
     falla ci-rojo && c='"failure"'
     falla ci-pendiente && c=null
-    printf '{ "total_count": 1, "check_runs": [ { "name": "test", "conclusion": %s } ] }' "$c" ;;
-  */contents/*) falla sin-instalador && exit 22; printf '{}' ;;
-  */commits/*) falla version && exit 22; git -C "$REPO" rev-parse main | tr -d '\\n' ;;
-  */health) falla https && exit 35
-    falla https-nueva && [ -f "$EST/nueva_en_marcha" ] && exit 35
-    printf '{"ok":true}' ;;
-  */favicon.ico) if falla reservas; then printf 502; else printf 204; fi ;;
-  *) falla pantalla && exit 22; exit 0 ;;
+    printf '{ "total_count": 1, "check_runs": [ { "name": "test", "conclusion": %s } ] }' "$c"; exit 0 ;;
+  */contents/*) falla sin-instalador && exit 22; printf '{}'; exit 0 ;;
+  */commits/*) falla version && exit 22; git -C "$REPO" rev-parse main | tr -d '\\n'; exit 0 ;;
 esac
+if [ ! -f "$EST/corre-web" ] || falla https || { falla https-nueva && nueva web; }; then exit 7; fi
+case "$url" in
+  */health) di 200 application/json ;;
+  */favicon.ico) di 204 ""; falla reservas && codigo=502 ;;
+  */assets/*) di 200 text/javascript ;;
+  */api/auth/get-session) di 200 application/json ;;
+  */v1/venues) di 401 application/json; falla ruta-nueva && nueva web && di 200 text/html ;;
+  */r) di 200 text/html ;;
+  */w/embed.js) di 200 application/javascript ;;
+  */v1/public/*) di 404 application/json ;;
+  *) di 200 text/html '<script src="/assets/app.js">'; falla pantalla && codigo=502 ;;
+esac
+case " $* " in *" -w "*) printf '%s %s' "$codigo" "$tipo" ;; *) printf '%s' "$cuerpo" ;; esac
 `,
+  // The database server is $EST/db, one folder per database: `filas` (one line per row; the last \`ajuste=\` is the
+  // setting), `migraciones`, `comentario`, and `solo_lectura` when it refuses writes. An image is a file that says which
+  // version built it, and `corre-api` and `corre-web` say which one runs.
   docker: `${head}
 echo "docker $*" >> "$EST/argv.log"
+base="$EST/db"
+nd=$(($(cat "$EST/nd" 2>/dev/null || echo 0) + 1)); echo "$nd" > "$EST/nd"
+# Somebody outside books and changes a setting at every single step, whatever the script believes is closed. The
+# database decides: it takes the write or it refuses it.
+if [ -n "$FUERA" ] && [ -d "$base/opencovers" ] && [ ! -f "$base/opencovers/solo_lectura" ]; then
+  printf 'reserva-%s\\najuste=%s\\n' "$FUERA$nd" "$FUERA$nd" >> "$base/opencovers/filas"
+  printf 'reserva-%s\\n' "$FUERA$nd" >> "$EST/aceptadas"; echo "ajuste=$FUERA$nd" > "$EST/ajuste"
+fi
+# The power goes: everything of the script's on the server dies at once.
+if [ "$nd" = "\${LUZ:-}" ]; then
+  p=$PPID mata=""
+  while [ "$p" -gt 1 ]; do
+    case "$(ps -o command= -p "$p")" in *remoto.sh*) mata="$mata $p" ;; esac
+    p=$(ps -o ppid= -p "$p" | tr -d ' ')
+  done
+  if [ -n "$mata" ]; then touch "$EST/sin_luz"; kill -9 $mata; exit 1; fi
+fi
+version_de() { cat "$EST/img/$1" 2>/dev/null; }
 case "$1 $2" in
-  "volume ls") [ -f "$EST/volumen" ] && echo opencovers_pgdata; exit 0 ;;
-  "image ls"|"image rm") exit 0 ;;
+  "volume ls") [ -d "$base/opencovers" ] || [ -d "$base/opencovers_antes" ] && echo opencovers_pgdata; exit 0 ;;
+  "image rm") shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
+  "image inspect") version_de "$5"; exit 0 ;;
   "compose version") exit 0 ;;
 esac
-# The closed web container mounts the guard file; an open one mounts nothing.
-if [ "$1" = inspect ]; then [ ! -f "$EST/cerrada" ] || cat "$EST/cerrada"; exit 0; fi
+case "$1" in
+  inspect) cat "$EST/corre-\${4#id-}"; exit 0 ;;
+  tag) falla etiquetar && exit 1; [ -f "$EST/img/$2" ] || exit 1; cp "$EST/img/$2" "$EST/img/$3"; exit 0 ;;
+esac
 shift
-proyecto="" guardia=""
+proyecto=opencovers
 while :; do
   case "$1" in
     -p) proyecto=$2; shift 2 ;;
-    -f) case "$2" in *compose.prod.yaml) compose=$2 ;; *) guardia=\${2%.yaml}.Caddyfile ;; esac; shift 2 ;;
+    -f) case "$2" in *compose.prod.yaml) compose=$2 ;; esac; shift 2 ;;
     --env-file) shift 2 ;;
     *) break ;;
   esac
 done
-base="$EST/db"
 app=\${compose%/compose.prod.yaml}
-esquema() { cat "$app/migraciones.txt"; }
-es_nueva() { [ "$(esquema)" != "$(cat "$EST/esquema_viejo" 2>/dev/null)" ] || grep -q nueva "$app/version.txt"; }
-web() { if [ -n "$guardia" ]; then echo "$guardia" > "$EST/cerrada"; else rm -f "$EST/cerrada"; fi; }
+renombra() { [ -d "$base/$1" ] && [ ! -d "$base/$2" ] || exit 1; mv "$base/$1" "$base/$2"; }
 case "$1" in
   build)
-    if [ -n "$proyecto" ]; then falla construir-nueva && exit 1; else falla construir && exit 1; fi ;;
+    if [ "$proyecto" = opencovers ]; then falla construir && exit 1; else falla construir-nueva && exit 1; fi
+    mkdir -p "$EST/img"; paste -d' ' "$app/version.txt" "$app/migraciones.txt" > "$EST/img/$proyecto-$2" ;;
+  run)
+    falla migrar && exit 1
+    version_de opencovers-api | cut -d' ' -f2 > "$base/opencovers_nueva/migraciones" ;;
   up)
     case " $* " in
-      *" db ") falla base && exit 1 ;;
-      *" api "*)
+      *" db ") falla base && exit 1; falla base-bucle && [ ! -f "$EST/reiniciada" ] && exit 1; [ -d "$base" ] && ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; } ;;
+      *" api ")
         falla arrancar && exit 1
-        rm -f "$EST/nueva_en_marcha"
-        if es_nueva; then
-          echo "$(esquema)" > "$base/opencovers/migraciones"
-          if falla fila-nueva; then echo hecha-por-la-nueva >> "$base/opencovers/filas"; fi
-          falla api-nueva && exit 1
-          touch "$EST/nueva_en_marcha"
+        rm -f "$EST/corre-api"
+        [ -f "$EST/img/opencovers-api" ] || exit 1
+        ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; }
+        [ -d "$base/opencovers" ] || exit 1
+        read -r v esquema < "$EST/img/opencovers-api"
+        if [ "$(cat "$base/opencovers/migraciones")" != "$esquema" ]; then
+          [ ! -f "$base/opencovers/solo_lectura" ] || exit 1
+          echo "$esquema" > "$base/opencovers/migraciones"
         fi
-        mkdir -p "$base/opencovers"
-        [ -f "$base/opencovers/migraciones" ] || esquema > "$base/opencovers/migraciones"
-        [ -f "$base/opencovers/filas" ] || echo primera > "$base/opencovers/filas"
-        touch "$EST/volumen" "$EST/api" ;;
+        if falla api-nueva && [ "$v" = nueva ]; then exit 1; fi
+        cp "$EST/img/opencovers-api" "$EST/corre-api" ;;
       *) falla web && exit 1
-        [ -n "$guardia" ] && falla cerrar && exit 1
-        web; touch "$EST/volumen" ;;
+        rm -f "$EST/corre-web"
+        if falla web-nueva && grep -q nueva "$EST/img/opencovers-web"; then exit 1; fi
+        cp "$EST/img/opencovers-web" "$EST/corre-web" ;;
     esac ;;
-  stop) rm -f "$EST/api" ;;
-  start) touch "$EST/api" ;;
-  ps) echo web1 ;;
+  stop) falla parar && exit 1; shift; for i in "$@"; do rm -f "$EST/corre-$i"; done ;;
+  restart) touch "$EST/reiniciada" ;;
+  ps) echo "id-$3" ;;
   exec)
     case "$3" in
-      api) falla salud && exit 1
-        falla api-apagada && exit 1
-        [ -f "$EST/api" ] || exit 1 ;;
+      api) falla salud && exit 1; [ -f "$EST/corre-api" ] || exit 1 ;;
       db)
         d="" q=""
         shift 3
         while [ $# -gt 0 ]; do case "$1" in -d) d=$2; shift 2 ;; -c) q=$2; shift 2 ;; *) shift ;; esac; done
         falla sin-leer && exit 2
         if falla sin-leer-una && [ ! -f "$EST/leida" ]; then touch "$EST/leida"; exit 2; fi
+        [ "$d" = postgres ] || [ -d "$base/$d" ] || { echo "FATAL: database $d does not exist" >&2; exit 2; }
         case "$q" in
-          *string_agg\\(datname*) ls "$base" | grep '^opencovers_fallida_' | tr '\\n' ' ' ;;
+          "WITH b AS"*)
+            nuestra=0 cerrada=0
+            [ "$(cat "$base/opencovers/comentario" 2>/dev/null)" != "OpenCovers update copy" ] || nuestra=1
+            [ ! -f "$base/opencovers/solo_lectura" ] || cerrada=1
+            if [ ! -d "$base/opencovers_antes" ]; then [ -d "$base/opencovers" ] && echo normal || echo dudosa
+            elif [ ! -d "$base/opencovers" ] || [ $nuestra$cerrada = 11 ]; then echo a-medias
+            elif [ $nuestra = 1 ]; then echo abierta
+            else echo dudosa; fi ;;
+          *pg_terminate_backend*) ;;
+          *shobj_description*) cat "$base/opencovers_antes/comentario" ;;
           *"FROM pg_database"*) n=\${q##*datname = \\'}; [ -d "$base/\${n%\\'}" ] && echo 1; exit 0 ;;
-          *"DROP DATABASE"*) n=\${q#*\\"}; n=\${n%%\\"*}; falla borrar || rm -rf "\${base:?}/\${n:?}" ;;
-          *"RENAME TO"*) a=\${q#*\\"}; a=\${a%%\\"*}; b=\${q##*RENAME TO \\"}; mv "$base/$a" "$base/\${b%\\"}" ;;
-          *__drizzle_migrations*) cat "$base/$d/migraciones" ;;
-          *"FROM pg_tables"*) echo public.reservations ;;
+          *pg_database_size*) echo 1000 ;;
+          *"DROP DATABASE"*) set -- $q; falla borrar || rm -rf "\${base:?}/\${5:?}" ;;
+          ALTER*)
+            falla abrir && [[ "$q" == *RESET* ]] && exit 1
+            while IFS= read -r orden; do
+              set -- $orden
+              case "$orden" in
+                *"RENAME TO"*) falla renombrar && [ "$3" = opencovers ] && [ "$6" = opencovers_antes ] && exit 1; renombra "$3" "$6" ;;
+                *"SET default_transaction_read_only = on"*) touch "$base/$3/solo_lectura" ;;
+                *"RESET default_transaction_read_only"*) rm -f "$base/$3/solo_lectura" ;;
+                *"COMMENT ON DATABASE"*) n=$4; shift 5; t="$*"; t=\${t#\\'}; echo "\${t%\\'}" > "$base/$n/comentario" ;;
+              esac
+            done <<< "\${q//; /$'\\n'}" ;;
           *to_regclass*) echo t ;;
           *'EXISTS (SELECT 1 FROM public.'*) [ -f "$EST/cuentas" ] && echo t || echo f ;;
-          *string_agg\\(quote_ident*) echo id ;;
-          *"SELECT md5"*) cat "$base/$d/filas" ;;
-          *query_to_xml*) if falla filas && [ "$d" != opencovers ]; then echo "public.reservations 1"; else echo "public.reservations 3"; fi ;;
+          *query_to_xml*) cat "$base/$d/filas"; if falla filas && [ "$d" = opencovers_nueva ]; then echo otra; fi ;;
         esac ;;
     esac ;;
 esac
@@ -199,12 +255,14 @@ exit 0
 const backupSh = `${head}
 falla copia && exit 1
 while getopts "f:e:r:d:" o; do [ "$o" = d ] && dir=$OPTARG; done
-{ printf 'age-encryption.org/v1\\n'; head -c 400 /dev/zero | tr '\\0' x; } > "$dir/opencovers-$RANDOM$RANDOM.dump.age"
+f="$dir/opencovers-$RANDOM$RANDOM.dump.age"
+cp "$EST/db/$DB_NAME/filas" "$f"
+echo "2026 backup: wrote $f (400 bytes)"
 `;
 const restoreSh = `${head}
 falla restaurar && exit 1
-while getopts "f:e:k:i:n:" o; do [ "$o" = n ] && n=$OPTARG; done
-cp -R "$EST/db/opencovers" "$EST/db/$n"
+while getopts "f:e:k:i:n:" o; do case "$o" in n) n=$OPTARG ;; i) i=$OPTARG ;; esac; done
+mkdir "$EST/db/$n" && cp "$i" "$EST/db/$n/filas" && cp "$EST/db/opencovers_antes/migraciones" "$EST/db/$n/migraciones"
 `;
 
 const git = (cwd, ...args) => {
@@ -222,61 +280,79 @@ mkdirSync(bin);
 for (const [name, body] of Object.entries(stubs)) executable(join(bin, name), body);
 
 let n = 0;
-function server() {
+/** A new server, or a copy of the one given. */
+function server(like) {
   const dir = join(work, `s${++n}`);
   const repo = join(dir, "repo");
   const raiz = join(dir, "raiz");
   const est = join(dir, "estado");
-  for (const d of [join(repo, "scripts"), join(raiz, "etc"), join(raiz, "proc"), join(raiz, "var"), join(est, "db"), join(dir, "aqui")]) mkdirSync(d, { recursive: true });
-  writeFileSync(join(raiz, "etc/os-release"), 'ID=ubuntu\nVERSION_ID="24.04"\n');
-  writeFileSync(join(raiz, "proc/meminfo"), "MemTotal:        8000000 kB\n");
-  writeFileSync(join(est, "argv.log"), "");
-  git(repo, "init", "-q", "-b", "main");
-  for (const f of ["scripts/update.sh", "scripts/env-prod-init.sh", ".env.prod.example"]) copyFileSync(join(root, f), join(repo, f));
-  writeFileSync(join(repo, "scripts/server-setup.sh"), serverSetup);
-  writeFileSync(join(repo, "scripts/backup.sh"), backupSh);
-  writeFileSync(join(repo, "scripts/restore.sh"), restoreSh);
-  writeFileSync(join(repo, "compose.prod.yaml"), "services: {}\n");
-  writeFileSync(join(repo, "version.txt"), "1\n");
-  writeFileSync(join(repo, "migraciones.txt"), "70\n");
-  writeFileSync(join(repo, ".gitignore"), ".env.prod\n");
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", "one");
-  writeFileSync(join(est, "esquema_viejo"), "70\n");
+  if (like) {
+    cpSync(like.dir, dir, { recursive: true });
+    git(join(raiz, "srv/opencovers"), "remote", "set-url", "origin", repo);
+  } else {
+    for (const d of [join(repo, "scripts"), join(raiz, "etc"), join(raiz, "proc"), join(raiz, "var"), join(est, "db"), join(dir, "aqui")]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(raiz, "etc/os-release"), 'ID=ubuntu\nVERSION_ID="24.04"\n');
+    writeFileSync(join(raiz, "proc/meminfo"), "MemTotal:        8000000 kB\n");
+    writeFileSync(join(est, "argv.log"), "");
+    git(repo, "init", "-q", "-b", "main");
+    for (const f of ["scripts/env-prod-init.sh", ".env.prod.example"]) copyFileSync(join(root, f), join(repo, f));
+    writeFileSync(join(repo, "scripts/server-setup.sh"), serverSetup);
+    writeFileSync(join(repo, "scripts/backup.sh"), backupSh);
+    writeFileSync(join(repo, "scripts/restore.sh"), restoreSh);
+    writeFileSync(join(repo, "compose.prod.yaml"), "services: {}\n");
+    writeFileSync(join(repo, "version.txt"), "1\n");
+    writeFileSync(join(repo, "migraciones.txt"), "70\n");
+    writeFileSync(join(repo, ".gitignore"), ".env.prod\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "one");
+  }
 
-  const release = (migraciones = "70") => {
-    writeFileSync(join(repo, "version.txt"), "nueva\n");
+  const release = (migraciones = "71", name = "nueva") => {
+    writeFileSync(join(repo, "version.txt"), `${name}\n`);
     writeFileSync(join(repo, "migraciones.txt"), `${migraciones}\n`);
     git(repo, "commit", "-q", "-am", "two");
     return git(repo, "rev-parse", "HEAD");
   };
-  const run = (answers, { fail = "", args = ["servidor.test"], env = {} } = {}) => {
-    const r = spawnSync("bash", [script, ...args], {
-      cwd: join(dir, "aqui"),
-      input: answers.map((a) => `${a}\n`).join(""),
-      encoding: "utf8",
-      timeout: 60_000,
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
-        OPENCOVERS_REPO: repo,
-        OC_RAIZ: raiz,
-        OC_INTENTOS: "2",
-        OC_ESPERA: "0",
-        EST: est,
-        REPO: repo,
-        FAIL: fail,
-        ...env,
-      },
-    });
+  const options = ({ fail = "", env = {} }) => ({
+    cwd: join(dir, "aqui"),
+    encoding: "utf8",
+    timeout: 60_000,
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      OPENCOVERS_REPO: repo,
+      OC_RAIZ: raiz,
+      OC_SEGUNDOS: "0",
+      OC_ESPERA: "0",
+      FUERA: "",
+      EST: est,
+      REPO: repo,
+      FAIL: fail,
+      ...env,
+    },
+  });
+  const typed = (answers) => answers.map((a) => `${a}\n`).join("");
+  const run = (answers, { args = ["servidor.test"], ...how } = {}) => {
+    const r = spawnSync("bash", [script, ...args], { ...options(how), input: typed(answers) });
     return { ...r, out: `${r.stdout}${r.stderr}` };
   };
+  const runAsync = (answers, how = {}) =>
+    new Promise((done) => {
+      const child = spawn("bash", [script, "servidor.test"], options(how));
+      let stdout = "";
+      let out = "";
+      child.stdout.on("data", (chunk) => void ((stdout += chunk), (out += chunk)));
+      child.stderr.on("data", (chunk) => void (out += chunk));
+      child.on("close", (status) => done({ status, stdout, out }));
+      child.stdin.end(typed(answers));
+    });
   const at = (...p) => join(raiz, ...p);
   const read = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim() : null);
   const version = () => git(at("srv/opencovers"), "rev-parse", "HEAD");
   const databases = () => readdirSync(join(est, "db")).sort();
   const migrations = () => read(join(est, "db/opencovers/migraciones"));
-  return { dir, repo, raiz, est, at, read, run, release, version, databases, migrations, git: (...a) => git(repo, ...a) };
+  const running = () => read(join(est, "corre-api"))?.split(" ")[0] ?? null;
+  return { dir, repo, raiz, est, at, read, run, runAsync, release, version, databases, migrations, running };
 }
 
 const INSTALL = ["app.ejemplo.test", "book.ejemplo.test", BLOQUEO, RESEND, "Reservas <reservas@ejemplo.test>", COPIA];
@@ -307,13 +383,12 @@ test("installs a new server asking only for names, keys and the yes, and prints 
   const s = server();
   const r = install(s);
   assert.equal(r.status, 0, r.out);
-  assert.match(r.stdout, /HECHO\. OpenCovers [0-9a-f]{7} instalado y respondiendo/);
+  assert.match(r.stdout, /HECHO\. OpenCovers está instalado y funciona/);
   const env = readFileSync(s.at("srv/opencovers/.env.prod"), "utf8");
   assert.match(env, new RegExp(`^SITE_ADDRESS=${APP}$`, "m"));
   assert.match(env, new RegExp(`^RESEND_API_KEY=${RESEND}$`, "m"));
   assert.equal(s.read(s.at("etc/opencovers/backup-recipients.txt")), COPIA);
   assert.equal(s.read(join(s.est, "usuario")), CLAVE);
-  assert.ok(existsSync(s.at("etc/opencovers/instalado")));
   assert.ok(!existsSync(s.at("etc/opencovers/instalando")));
   const secrets = [CLAVE, RESEND, BLOQUEO, COPIA, /^POSTGRES_PASSWORD=(.+)$/m.exec(env)[1]];
   const places = { pantalla: r.out, argumentos: s.read(join(s.est, "argv.log")), registro: s.read(s.at("var/log/opencovers-instalar.log")) };
@@ -325,22 +400,22 @@ test("installs a new server asking only for names, keys and the yes, and prints 
   assert.deepEqual(readdirSync(join(s.dir, "aqui")), [], "something was written where it was run from");
 });
 
-const nothingChanged = /Esta orden no ha cambiado nada en el servidor/;
+const nothingChanged = /esta orden no ha cambiado nada en el servidor/;
 // [what is broken, step it must stop in, what it must say]
 const beforeTheYes = [
-  ["version", 2, /no puedo saber cuál es la última versión/],
-  ["ci-red", 2, /no puedo saber si la versión pasó las pruebas/],
-  ["ci-rojo", 2, /no pasa sus pruebas/],
-  ["ci-pendiente", 2, /todavía no han terminado/],
-  ["sin-instalador", 2, /todavía no trae este instalador/],
-  ["red", 3, /no llego al servidor/],
-  ["llave", 3, /no acepta tu llave SSH/],
-  ["huella", 3, /no es el mismo que la última vez/],
-  ["puertos", 4, /puertos web/],
-  ["disco", 4, /menos de 8 GB/],
-  ["dns", 5, /apunta a otro sitio/],
-  ["dns-falta", 5, /no existe todavía/],
-  ["aaaa", 5, /registro AAAA/],
+  ["version", 4, /no puedo saber cuál es la última versión/],
+  ["ci-red", 4, /no puedo saber si la última versión ha pasado sus pruebas/],
+  ["ci-rojo", 4, /no pasa sus pruebas/],
+  ["ci-pendiente", 4, /todavía no han terminado/],
+  ["sin-instalador", 4, /todavía no se puede poner con esta orden/],
+  ["red", 2, /no consigo llegar a tu servidor/],
+  ["llave", 2, /no reconoce la llave de este ordenador/],
+  ["huella", 2, /no es el mismo que la última vez/],
+  ["puertos", 3, /otra página web/],
+  ["disco", 3, /menos de 8 GB/],
+  ["dns", 5, /lleva a otro servidor/],
+  ["dns-falta", 5, /todavía no existe en internet/],
+  ["aaaa", 5, /de tipo AAAA/],
 ];
 for (const [fail, step, says] of beforeTheYes) {
   test(`stops at step ${step} and changes nothing when "${fail}" fails`, () => {
@@ -355,7 +430,7 @@ for (const [fail, step, says] of beforeTheYes) {
   });
 }
 
-test("stops at step 4 on a server that is not Ubuntu 24.04 or is too small", () => {
+test("stops at step 3 on a server that is not Ubuntu 24.04 or is too small", () => {
   for (const [file, body, says] of [
     ["etc/os-release", "ID=debian\nVERSION_ID=12\n", /no es Ubuntu 24\.04/],
     ["proc/meminfo", "MemTotal: 1000000 kB\n", /poca memoria/],
@@ -363,7 +438,7 @@ test("stops at step 4 on a server that is not Ubuntu 24.04 or is too small", () 
     const s = server();
     writeFileSync(s.at(file), body);
     const r = install(s);
-    assert.match(r.stdout, /PARADO en el paso 4:/);
+    assert.match(r.stdout, /PARADO en el paso 3:/);
     assert.match(r.stdout, says);
     assert.match(r.stdout, nothingChanged);
   }
@@ -395,23 +470,23 @@ test("stops at step 7 on anything but the whole word", () => {
     const s = server();
     const r = s.run([APP, BOOK, CLAVE, CLAVE, BLOQUEO, "", COPIA, answer]);
     assert.equal(r.status, 1, r.out);
-    assert.match(r.stdout, /No has escrito sí\. No se ha cambiado nada/);
+    assert.match(r.stdout, /No has escrito sí/);
     assert.ok(!existsSync(s.at("srv")));
   }
 });
 
 // The install after the yes. Each one, run again without the fault, finishes.
 const afterTheYes = [
-  ["apt", 8, /no ha podido instalar git/],
-  ["preparar", 8, /La preparación de Ubuntu ha fallado: ERROR: no hay sitio/],
-  ["ocupado", 8, /Ya hay otra instalación en marcha/],
-  ["operador", 9, /operador no puede entrar.*root sigue abierto/],
+  ["apt", 8, /no ha podido instalar los programas/],
+  ["preparar", 8, /La preparación del servidor ha fallado: ERROR: no hay sitio/],
+  ["ocupado", 8, /todavía está trabajando en una orden anterior/],
+  ["operador", 9, /todavía no puede entrar con tu llave/],
   ["repaso", 9, /ha encontrado algo mal:.*puerto 443/],
   ["construir", 11, /no se ha podido construir/],
   ["arrancar", 11, /La aplicación no arranca/],
-  ["web", 11, /La parte web no arranca/],
+  ["web", 11, /La aplicación no arranca/],
   ["salud", 12, /no está lista dentro del servidor/],
-  ["https", 12, /no responde desde fuera/],
+  ["https", 12, /no responde desde internet/],
   ["pantalla", 12, /pantalla del personal/],
   ["reservas", 12, /página de reservas/],
 ];
@@ -423,17 +498,17 @@ for (const [fail, step, says] of afterTheYes) {
     assert.match(first.stdout, new RegExp(`PARADO en el paso ${step}:`));
     assert.match(first.stdout, says);
     assert.match(first.stdout, /Qué hacer: \S/);
-    assert.match(first.stdout, /Ya hecho en el servidor:|Esta orden no ha cambiado nada en el servidor|Puede haber quedado algo a medias/);
+    assert.match(first.stdout, /Cómo queda: \S/);
     const secondRun = resume(s);
     assert.equal(secondRun.status, 0, secondRun.out);
-    assert.match(secondRun.stdout, /instalado y respondiendo/);
+    assert.match(secondRun.stdout, /está instalado y funciona/);
   });
 }
 
 test("stops at the clone when the server cannot download, and at the configuration when a key file cannot be written", () => {
   const s = server();
   const clone = install(s, { env: { OPENCOVERS_REPO: join(s.dir, "no-existe") } });
-  assert.match(clone.stdout, /PARADO en el paso 8:[\s\S]*no puede descargar OpenCovers/);
+  assert.match(clone.stdout, /PARADO en el paso 8:[\s\S]*no ha podido descargar OpenCovers/);
   const t = server();
   mkdirSync(t.at("etc/opencovers/backup-recipients.txt"), { recursive: true });
   const config = install(t);
@@ -458,18 +533,37 @@ test("a rehearsal asks everything and leaves the server as it was", () => {
   assert.equal(u.read(u.at("var/log/opencovers-instalar.log")), log);
 });
 
+/** What the guests and the owner were told was saved, looked up in the live database. */
+const nothingLost = (s, why = "") => {
+  const live = s.read(join(s.est, "db/opencovers/filas"))?.split("\n") ?? [];
+  const accepted = s.read(join(s.est, "aceptadas"))?.split("\n") ?? [];
+  assert.deepEqual(accepted.filter((row) => !live.includes(row)), [], `accepted bookings are missing ${why}`);
+  const setting = s.read(join(s.est, "ajuste"));
+  if (setting) assert.equal(live.findLast((row) => row.startsWith("ajuste=")), setting, `an accepted setting is missing ${why}`);
+  assert.ok(live.includes("primera"), `the data from before is missing ${why}`);
+};
+const closedFirst = /\nATENCIÓN: AHORA MISMO NADIE PUEDE RESERVAR[^\n]*\nPARADO en el paso/;
+/** One database that takes writes, the application running, and no copy with guest data left anywhere. */
+const healthy = (s, version, why = "") => {
+  assert.deepEqual(s.databases(), ["opencovers"], why);
+  assert.ok(!existsSync(join(s.est, "db/opencovers/solo_lectura")), `the database still refuses writes ${why}`);
+  assert.equal(s.running(), version, why);
+  assert.ok(existsSync(join(s.est, "corre-web")), `the web is down ${why}`);
+  assert.deepEqual(readdirSync(join(s.est, "img")).sort(), ["opencovers-api", "opencovers-web"], why);
+  assert.ok(!existsSync(s.at("srv/opencovers-nueva")), `the new version's folder was left behind ${why}`);
+  nothingLost(s, why);
+};
+
 test("updates an installed server, asking only the password and the yes", () => {
   const s = installed();
-  const next = s.release("71");
+  const next = s.release();
   const r = update(s);
   assert.equal(r.status, 0, r.out);
-  assert.match(r.stdout, /actualizado de [0-9a-f]{7} a [0-9a-f]{7}/);
+  assert.match(r.stdout, /HECHO\. OpenCovers está actualizado/);
   assert.equal(s.version(), next);
   assert.equal(s.migrations(), "71");
-  assert.deepEqual(s.databases(), ["opencovers"], "the working copy was left behind");
   assert.equal(readdirSync(s.at("var/backups/opencovers")).length, 1);
-  assert.ok(!existsSync(s.at("etc/opencovers/instalar.estado")));
-  assert.ok(!existsSync(s.at("srv/opencovers-nueva")));
+  healthy(s, "nueva");
 });
 
 test("does nothing when the server already has the latest version", () => {
@@ -479,98 +573,196 @@ test("does nothing when the server already has the latest version", () => {
   assert.match(r.stdout, /Nada que hacer/);
 });
 
-// Faults that stop an update with the old version untouched.
-const untouched = [
-  ["api-apagada", 4, /la aplicación actual no responde/],
+// [what is broken, step it must stop in, what it must say]. All of them leave the old version running with its data.
+const undone = [
   ["construir-nueva", 8, /versión nueva no se ha podido construir/],
-  ["llave-efimera", 9, /preparar la prueba de la copia/],
-  ["copia", 9, /copia de seguridad o su prueba han fallado/],
-  ["restaurar", 9, /copia de seguridad o su prueba han fallado/],
-  ["filas", 9, /copia de seguridad o su prueba han fallado/],
+  ["etiquetar", 9, /guardar la versión de ahora/],
+  ["llave-efimera", 9, /preparar la copia de seguridad/],
   ["base", 9, /La base de datos no arranca/],
+  ["parar", 9, /no se han podido apartar los datos/],
+  ["renombrar", 9, /no se han podido apartar los datos/],
+  ["copia", 9, /no se ha podido hacer la copia de seguridad/],
+  ["restaurar", 9, /la copia de seguridad no se ha podido recuperar/],
+  ["filas", 9, /no tiene los mismos datos/],
+  ["migrar", 9, /no ha sabido adaptar los datos/],
+  ["api-nueva", 9, /la versión nueva no arranca/],
+  ["web-nueva", 9, /la versión nueva no arranca/],
+  ["https-nueva", 9, /no responde desde internet/],
+  ["ruta-nueva", 9, /no llega a los datos/],
+  ["abrir", 9, /no se ha podido abrir la versión nueva/],
 ];
-for (const [fail, step, says] of untouched) {
-  test(`an update stops at step ${step} and keeps the old version when "${fail}" fails`, () => {
+for (const [fail, step, says] of undone) {
+  test(`an update keeps the old version and every write when "${fail}" fails, and a fixed version then goes in`, () => {
     const s = installed();
     const old = s.version();
-    s.release("71");
-    const r = update(s, { fail });
+    s.release();
+    const r = update(s, { fail, env: { FUERA: "a" } });
     assert.equal(r.status, 1, r.out);
     assert.match(r.stdout, new RegExp(`PARADO en el paso ${step}:`));
     assert.match(r.stdout, says);
+    assert.doesNotMatch(r.stdout, /NADIE PUEDE RESERVAR/, r.out);
     assert.equal(s.version(), old);
     assert.equal(s.migrations(), "70");
-    assert.ok(!existsSync(s.at("srv/opencovers-nueva")), "the new version's folder was left behind");
-    const again = update(s);
+    healthy(s, "1");
+    const fixed = s.release("71", "nueva-arreglada");
+    const again = update(s, { env: { FUERA: "b" } });
     assert.equal(again.status, 0, again.out);
-    assert.deepEqual(s.databases(), ["opencovers"]);
+    assert.equal(s.version(), fixed);
+    healthy(s, "nueva-arreglada");
   });
 }
 
-test("goes back on its own when the new version does not start, with the database from before, and drops the failed one", () => {
-  for (const fail of ["api-nueva", "https-nueva"]) {
+test("does not put an older version over one that somebody put by hand after the build", () => {
+  const s = installed();
+  s.release();
+  const r = update(s, { fail: "otra-a-mano", env: { FUERA: "a" } });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /PARADO en el paso 9:[\s\S]*tiene una versión más nueva que la publicada, o distinta/);
+  assert.equal(s.migrations(), "70");
+  healthy(s, "1");
+});
+
+test("the way back holds no trace of what was tried, so an erased guest does not come back", () => {
+  const s = installed();
+  s.release();
+  update(s, { fail: "api-nueva" });
+  // Erased between the two attempts: neither the live database nor another one may still hold it.
+  writeFileSync(join(s.est, "db/opencovers/filas"), "otra\n");
+  update(s);
+  assert.equal(s.read(join(s.est, "db/opencovers/filas")), "otra");
+  assert.deepEqual(s.databases(), ["opencovers"]);
+});
+
+// The rule of ADR-0059, at every point: a power cut before each Docker call, while somebody outside keeps booking.
+const cutEverywhere = async (fail) => {
+  const ready = installed();
+  ready.release();
+  rmSync(join(ready.est, "nd"));
+  const calls = (how) => {
+    const s = server(ready);
+    writeFileSync(join(s.est, "argv.log"), "");
+    update(s, { fail: how });
+    return s.read(join(s.est, "argv.log")).split("\n").filter((l) => l.startsWith("docker ")).map((l) => l.replace(/\/\S+/g, "PATH"));
+  };
+  const whole = calls(fail);
+  const count = whole.length;
+  // An update that goes back does the same as a good one until it stops, and those points are cut there.
+  const good = fail ? calls("") : [];
+  const from = fail ? whole.findIndex((call, i) => call !== good[i]) : 0;
+  const go = (s, how) => s.runAsync([CLAVE, "sí"], how);
+  const cutAt = async (point) => {
+    const s = server(ready);
+    const why = `(power cut at Docker call ${point} of ${count}, "${fail}")`;
+    const first = await go(s, { fail, env: { LUZ: String(point), FUERA: "a" } });
+    // The first calls only look at the server, before anything runs on it as a step.
+    if (!existsSync(join(s.est, "sin_luz"))) return false;
+    assert.notEqual(first.status, 0, `${why}\n${first.out}`);
+    nothingLostYet(s, why);
+    // The next run finds the tests of `main` red. Whatever the cut left, it opens the application before it stops.
+    const second = await go(s, { fail: "ci-rojo", env: { FUERA: "b" } });
+    assert.match(second.stdout, /PARADO en el paso 4:|Nada que hacer/, `${why}\n${second.out}`);
+    assert.doesNotMatch(second.stdout, closedFirst, `${why}\n${second.out}`);
+    openWithAll(s, why);
+    const third = await go(s);
+    assert.equal(third.status, 0, `${why}\n${third.out}`);
+    openWithAll(s, why);
+    assert.equal(s.running(), "nueva", why);
+    return true;
+  };
+  const points = Array.from({ length: count - from }, (_, i) => from + i + 1);
+  let cuts = 0;
+  await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, async () => {
+    while (points.length) if (await cutAt(points.shift())) cuts++;
+  }));
+  assert.ok(cuts > (fail ? 10 : 30), `only ${cuts} of ${count} points were cut, from ${from}`);
+};
+/** Between runs the good database may be the one set aside; nothing accepted may be missing from it. */
+const nothingLostYet = (s, why) => {
+  const good = s.databases().includes("opencovers_antes") && (!s.databases().includes("opencovers") || existsSync(join(s.est, "db/opencovers/solo_lectura")));
+  const live = s.read(join(s.est, "db", good ? "opencovers_antes" : "opencovers", "filas")).split("\n");
+  const accepted = s.read(join(s.est, "aceptadas"))?.split("\n") ?? [];
+  assert.deepEqual(accepted.filter((row) => !live.includes(row)), [], `accepted bookings are missing ${why}`);
+};
+const openWithAll = (s, why) => {
+  assert.deepEqual(s.databases(), ["opencovers"], why);
+  assert.ok(!existsSync(join(s.est, "db/opencovers/solo_lectura")), why);
+  assert.ok(s.running() && existsSync(join(s.est, "corre-web")), `the application is down ${why}`);
+  nothingLost(s, why);
+};
+for (const fail of ["", "ruta-nueva"]) {
+  test(`loses nothing and finds its way out of a power cut at any point of an update${fail ? " that goes back" : ""}`, { timeout: 600_000 }, () => cutEverywhere(fail));
+}
+
+test("opens a closed application before it looks at the version, the disk or GitHub, and says so on the first line if it cannot", () => {
+  for (const fail of ["version", "ci-rojo", "disco"]) {
     const s = installed();
-    const old = s.version();
-    s.release("71");
+    s.release();
+    rmSync(join(s.est, "corre-api"));
     const r = update(s, { fail });
     assert.equal(r.status, 1, r.out);
-    assert.match(r.stdout, /PARADO en el paso 9:/);
-    assert.match(r.stdout, /He vuelto a la versión de antes y responde/);
-    assert.match(r.stdout, /intento fallido no tenía nada nuevo y está borrada/);
-    assert.equal(s.version(), old);
-    assert.equal(s.migrations(), "70");
-    assert.deepEqual(s.databases(), ["opencovers"]);
-    assert.ok(!existsSync(s.at("etc/opencovers/instalar.estado")));
-    assert.ok(!existsSync(s.at("srv/opencovers-nueva")), "the new version's folder was left behind");
-    assert.ok(!existsSync(join(s.est, "cerrada")), "the web was left closed");
-    // The next run's failure shows its own errors, not this one's.
-    writeFileSync(s.at("var/log/opencovers-instalar.log"), "ERROR: de otra vez\n", { flag: "a" });
-    const own = update(s, { fail: "construir-nueva" });
-    assert.doesNotMatch(own.stdout, /de otra vez/, own.out);
-    const later = update(s);
-    assert.equal(later.status, 0, later.out);
+    assert.match(r.stdout, /AHORA MISMO NADIE PUEDE RESERVAR\. Intento abrir/);
+    assert.match(r.stdout, /está abierta/);
+    assert.doesNotMatch(r.stdout, closedFirst);
+    assert.equal(s.running(), "1");
+    rmSync(join(s.est, "corre-api"));
+    const stuck = update(s, { fail: `${fail},arrancar` });
+    assert.match(stuck.stdout, closedFirst, stuck.out);
   }
 });
 
-test("keeps a failed database that holds something the good one lacks, and says so on every run", () => {
+test("restarts a database that Docker has given up on, as after a full disk", () => {
   const s = installed();
-  const old = s.version();
-  s.release("71");
-  const r = update(s, { fail: "api-nueva,fila-nueva" });
-  assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /Queda apartada la base de datos del intento fallido \(opencovers_fallida_/);
-  assert.deepEqual(s.databases().map((d) => d.replace(/_\d+$/, "")), ["opencovers", "opencovers_fallida"]);
-  const rehearsal = s.run([CLAVE, "sí"], { args: ["ensayo"], env: {} });
-  assert.match(rehearsal.out, /AVISO: en el servidor hay una base de datos apartada|Dirección del servidor/);
-  git(s.repo, "reset", "-q", "--hard", old);
-  const nothing = s.run([CLAVE]);
-  assert.match(nothing.stdout, /Nada que hacer[\s\S]*AVISO: en el servidor hay una base de datos apartada/, nothing.out);
-});
-
-test("closes the web to everybody before the copy, and opens it again", () => {
-  const s = installed();
-  s.release("71");
-  writeFileSync(join(s.est, "argv.log"), "");
-  const r = update(s);
+  const next = s.release();
+  rmSync(join(s.est, "corre-api"));
+  const r = update(s, { fail: "base-bucle" });
   assert.equal(r.status, 0, r.out);
-  const calls = s.read(join(s.est, "argv.log")).split("\n");
-  const closed = calls.findIndex((l) => /guardia\.yaml .* up -d --no-build --no-deps web/.test(l));
-  assert.ok(closed >= 0 && closed < calls.findIndex((l) => / stop api/.test(l)), "the API stopped before the web was closed");
-  const opened = calls.findLastIndex((l) => /^docker compose -f \S+compose\.prod\.yaml --env-file \S+ up -d --no-build$/.test(l));
-  assert.ok(opened > closed);
-  assert.ok(!existsSync(join(s.est, "cerrada")), "the web was left closed");
+  assert.equal(s.version(), next);
+  healthy(s, "nueva");
 });
 
-test("does not update when the web cannot be closed", () => {
+test("replaces a version that does not start with a fixed one", () => {
   const s = installed();
-  const old = s.version();
-  s.release("71");
-  const r = update(s, { fail: "cerrar" });
+  const broken = s.release("71", "rota");
+  assert.equal(update(s).status, 0);
+  assert.equal(s.version(), broken);
+  // It worked, and then stopped working: the same version cannot fix it, and the screen says what will.
+  rmSync(join(s.est, "corre-api"));
+  const stuck = s.run([CLAVE, "sí"], { fail: "arrancar" });
+  assert.match(stuck.stdout, closedFirst, stuck.out);
+  assert.match(stuck.stdout, /Cuando haya una versión arreglada, esta misma orden la pone/);
+  rmSync(join(s.est, "img/opencovers-api"));
+  s.release("72", "arreglada");
+  const r = update(s, { fail: "construir" });
   assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /No he podido cerrar la web al público/);
-  assert.equal(s.version(), old);
-  assert.equal(s.migrations(), "70");
-  assert.ok(!existsSync(s.at("etc/opencovers/instalar.estado")));
+  const last = update(s);
+  assert.equal(last.status, 0, last.out);
+  healthy(s, "arreglada");
+});
+
+test("touches neither database when somebody made one by hand in the middle of an update", () => {
+  const s = installed();
+  s.release();
+  rmSync(join(s.est, "nd"));
+  mkdirSync(join(s.est, "db/opencovers_antes"));
+  const r = update(s);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, closedFirst);
+  assert.match(r.stdout, /hay dos bases de datos/);
+  assert.deepEqual(s.databases(), ["opencovers", "opencovers_antes"]);
+});
+
+test("says so when a copy with guest data cannot be deleted, and the next run deletes it", () => {
+  const s = installed();
+  s.release();
+  const r = update(s, { fail: "borrar" });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /No he podido borrar una copia de trabajo de los datos/);
+  assert.match(r.stdout, /Cómo queda: La versión nueva \([0-9a-f]{7}\) está puesta y abierta/);
+  const again = s.run([CLAVE]);
+  assert.equal(again.status, 0, again.out);
+  assert.match(again.stdout, /se cortó cuando ya estaba abierta/);
+  assert.doesNotMatch(again.stdout, /NADIE/, "it says that nobody can book, and they can");
+  assert.deepEqual(s.databases(), ["opencovers"]);
 });
 
 // An install that stopped at its last check, with the app already in use.
@@ -582,26 +774,25 @@ const halfInstalled = () => {
   return s;
 };
 
-test("treats an unfinished install with accounts as an update: copy first, and never says nothing would be lost", () => {
+test("treats an unfinished install with accounts as an update, with its copy first", () => {
   const s = halfInstalled();
   const old = s.version();
-  s.release("71");
-  const r = s.run([CLAVE, "sí"], { fail: "api-nueva" });
-  assert.match(r.stdout, /ya hay una instalación/, r.out);
-  assert.doesNotMatch(r.stdout, /no se pierde nada|reinstalar/);
-  assert.match(r.stdout, /He vuelto a la versión de antes y responde/);
+  s.release();
+  const r = update(s, { fail: "api-nueva" });
+  assert.match(r.stdout, /OpenCovers ya está instalado: se actualiza/, r.out);
+  assert.match(r.stdout, /He dejado la versión de antes, que funciona/);
   assert.equal(s.version(), old);
   assert.equal(readdirSync(s.at("var/backups/opencovers")).length, 1);
   const again = update(s);
   assert.equal(again.status, 0, again.out);
-  assert.ok(existsSync(s.at("etc/opencovers/instalado")) && !existsSync(s.at("etc/opencovers/instalando")));
+  assert.ok(!existsSync(s.at("etc/opencovers/instalando")));
 });
 
 test("does not redo an install over accounts it could not see at first, nor over a database it cannot read", () => {
-  for (const [fail, says] of [["sin-leer-una", /no es una instalación, es una actualización/], ["sin-leer", /No puedo leer la base de datos/]]) {
+  for (const [fail, says] of [["sin-leer-una", /hay que actualizarlo, no instalarlo/], ["sin-leer", /No puedo leer la base de datos/]]) {
     const s = halfInstalled();
     const old = s.version();
-    s.release("71");
+    s.release();
     // The first run could not ask the database, so it takes the server for a new one until it can.
     const r = s.run([CLAVE, "sí"], { fail });
     assert.equal(r.status, 1, r.out);
@@ -612,149 +803,73 @@ test("does not redo an install over accounts it could not see at first, nor over
   }
 });
 
-test("never goes back over a database the web was open on: the new version stays, and the next run moves forward", () => {
-  const s = installed();
-  const old = s.version();
-  const next = s.release("71");
-  git(s.at("srv/opencovers"), "fetch", "-q", "origin");
-  git(s.at("srv/opencovers"), "checkout", "-q", "--detach", next);
-  spawnSync("cp", ["-R", join(s.est, "db/opencovers"), join(s.est, "db/opencovers_previous")]);
-  writeFileSync(join(s.est, "db/opencovers/migraciones"), "71\n");
-  writeFileSync(s.at("etc/opencovers/instalar.estado"), `anterior=${old}\ndestino=${next}\nmigraciones=70\nfase=actualizando\n`);
-  // No closed web container: somebody may have booked since the copy.
-  const r = update(s, { fail: "api-nueva" });
-  assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /No puedo volver atrás/, r.out);
-  assert.match(r.stdout, /Cómo queda: El servidor se queda con la versión nueva/);
-  assert.doesNotMatch(r.stdout, /no se ha cambiado nada/);
-  assert.equal(s.version(), next);
-  assert.equal(s.migrations(), "71");
-  assert.deepEqual(s.databases(), ["opencovers"]);
-  // The version there does not answer: a newer one still goes on, with its copy.
-  writeFileSync(join(s.repo, "version.txt"), "nueva otra vez\n");
-  git(s.repo, "commit", "-q", "-am", "three");
-  rmSync(join(s.est, "api"), { force: true });
-  const forward = update(s);
-  assert.equal(forward.status, 0, forward.out);
-  assert.match(forward.stdout, /la versión actual no responde \(se quedó así/);
-  assert.equal(s.version(), git(s.repo, "rev-parse", "HEAD"));
-  assert.ok(!existsSync(s.at("etc/opencovers/adelante")));
-});
-
-test("goes back without touching the database when the new version changed nothing in it", () => {
-  const s = installed();
-  const old = s.version();
-  s.release("70");
-  const r = update(s, { fail: "api-nueva" });
-  assert.match(r.stdout, /He vuelto a la versión de antes/);
-  assert.equal(s.version(), old);
-  assert.deepEqual(s.databases(), ["opencovers"]);
-});
-
-test("says so when the working copy cannot be deleted", () => {
-  const s = installed();
-  s.release();
-  const r = update(s, { fail: "borrar" });
-  assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /No he podido borrar la copia temporal/);
-});
-
 test("an update cut off by the connection finishes on the server, and the next run agrees", () => {
   const s = installed();
-  const next = s.release("71");
+  const next = s.release();
   const r = update(s, { fail: "corte" });
   assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /PARADO en el paso 9:/);
+  assert.match(r.stdout, /\nATENCIÓN: PUEDE QUE AHORA MISMO NADIE PUEDA RESERVAR[^\n]*\nPARADO en el paso 9:/);
   assert.match(r.stdout, /se ha cortado la conexión/);
-  assert.match(r.stdout, /Todavía no sé cómo ha quedado/);
-  assert.doesNotMatch(r.stdout, /no se ha cambiado nada/);
   assert.equal(s.version(), next);
   const again = s.run([CLAVE]);
   assert.match(again.stdout, /Nada que hacer/, again.out);
 });
 
-test("says on the next run that an update cut off by the connection went back", () => {
+test("says on the next run that an update cut off by the connection went back, and forgets it after a good one", () => {
   const s = installed();
   const old = s.version();
-  s.release("71");
+  s.release();
   update(s, { fail: "corte,api-nueva" });
   assert.equal(s.version(), old);
   const again = s.run([CLAVE, "no"]);
-  assert.match(again.stdout, /AVISO del último intento: La actualización ha fallado/, again.out);
+  assert.match(again.stdout, /La última vez: La actualización no ha salido/, again.out);
+  assert.equal(update(s).status, 0);
+  assert.doesNotMatch(s.run([CLAVE]).stdout, /La última vez/);
+});
+
+test("a failure shows its own errors, not the ones of an earlier run", () => {
+  const s = installed();
+  s.release();
+  writeFileSync(s.at("var/log/opencovers-instalar.log"), "ERROR: de otra vez\n", { flag: "a" });
+  assert.doesNotMatch(update(s, { fail: "construir-nueva" }).stdout, /de otra vez/);
 });
 
 test("stops before asking for anything more while the server is still busy", () => {
   const s = installed();
-  s.release("71");
+  s.release();
   const r = update(s, { fail: "ocupado" });
-  assert.match(r.stdout, /PARADO en el paso 4:/, r.out);
-  assert.match(r.stdout, /Ya hay otra instalación en marcha/);
-});
-
-test("picks up an update the server stopped half way, keeping the copy from before it", () => {
-  const s = installed();
-  const old = s.version();
-  const next = s.release("71");
-  // As a power cut leaves it: the new code checked out and migrated, the copy taken, the note not yet removed.
-  git(s.at("srv/opencovers"), "fetch", "-q", "origin");
-  git(s.at("srv/opencovers"), "checkout", "-q", "--detach", next);
-  spawnSync("cp", ["-R", join(s.est, "db/opencovers"), join(s.est, "db/opencovers_previous")]);
-  writeFileSync(join(s.est, "db/opencovers/migraciones"), "71\n");
-  writeFileSync(s.at("etc/opencovers/instalar.estado"), `anterior=${old}\ndestino=${next}\nmigraciones=70\nfase=actualizando\n`);
-  // The closed web container is still there after the power cut.
-  writeFileSync(join(s.est, "cerrada"), `${s.at("etc/opencovers/guardia.Caddyfile")}\n`);
-  const r = update(s, { fail: "api-nueva" });
-  assert.match(r.stdout, /He vuelto a la versión de antes/, r.out);
-  assert.equal(s.version(), old);
-  assert.equal(s.migrations(), "70");
-});
-
-test("finishes a way back that was cut short", () => {
-  const s = installed();
-  const old = s.version();
-  const next = s.release("71");
-  git(s.at("srv/opencovers"), "fetch", "-q", "origin");
-  git(s.at("srv/opencovers"), "checkout", "-q", "--detach", next);
-  // Cut between the two renames: there is no live database.
-  spawnSync("cp", ["-R", join(s.est, "db/opencovers"), join(s.est, "db/opencovers_previous")]);
-  spawnSync("mv", [join(s.est, "db/opencovers"), join(s.est, "db/opencovers_fallida_1")]);
-  writeFileSync(s.at("etc/opencovers/instalar.estado"), `anterior=${old}\ndestino=${next}\nmigraciones=70\nfase=volviendo\n`);
-  const r = update(s);
-  assert.match(r.stdout, /ya está terminada/, r.out);
-  // The screen before the yes says what is about to happen: a way back, not an update.
-  assert.match(r.stdout, /Se termina de volver a la versión de antes/);
-  assert.match(r.stdout, /Termino primero la vuelta atrás/);
-  assert.doesNotMatch(r.stdout, /Se termina la actualización|pasa de la versión|copia cifrada y se prueba/);
-  assert.equal(s.version(), old);
-  assert.deepEqual(s.databases(), ["opencovers", "opencovers_fallida_1"]);
+  assert.match(r.stdout, /PARADO en el paso 3:/, r.out);
+  assert.match(r.stdout, /todavía está trabajando en una orden anterior/);
 });
 
 test("says the connection dropped, never that the password is wrong or the application is down", () => {
   const s = installed();
   s.release();
-  for (const at of ["sudo -n true", "sudo -k -S -p '' true", "-- mirar", "-- comprobar", "-- dns"]) {
+  for (const at of ["sudo -n true", "sudo -k -S -p '' true", "-- mirar", "-- dns"]) {
     const r = s.run([CLAVE, "sí"], { env: { CORTE: at } });
     assert.equal(r.status, 1, `${at}\n${r.out}`);
     assert.match(r.stdout, /se ha cortado la conexión con el servidor/, `${at}\n${r.out}`);
-    assert.doesNotMatch(r.stdout, /no entra|no es correcta|no responde|Reinicia el servidor|administrador del servidor/, `${at}\n${r.out}`);
+    assert.doesNotMatch(r.stdout, /no entra|no es correcta|no responde|Reinicia el servidor|NADIE/, `${at}\n${r.out}`);
   }
-});
-
-test("never reports an older attempt as the last one", () => {
-  const s = installed();
-  s.release("71");
-  assert.match(update(s, { fail: "api-nueva" }).stdout, /He vuelto a la versión de antes/);
-  // This attempt fails too, and records nothing of its own.
-  assert.equal(update(s, { fail: "cerrar" }).status, 1);
-  const r = update(s);
-  assert.equal(r.status, 0, r.out);
-  assert.doesNotMatch(r.stdout, /AVISO del último intento/);
 });
 
 test("refuses a wrong operator password before looking at the server", () => {
   const s = installed();
   s.release();
   const r = s.run(["mala", "mala", "mala"]);
-  assert.match(r.stdout, /PARADO en el paso 3:/);
+  assert.match(r.stdout, /PARADO en el paso 2:/);
   assert.match(r.stdout, /contraseña de operador no es correcta/);
+});
+
+// macOS's bash 3.2 reads `$name»` as a variable called `name»`, and stops.
+test("no variable touches a letter that bash 3.2 would take for part of its name", () => {
+  assert.doesNotMatch(readFileSync(script, "utf8"), /\$[A-Za-z_]+[^\x00-\x7f]/);
+});
+
+test("every message that asks for help says what to send, and none points at a file of the repository", () => {
+  const s = installed();
+  s.release();
+  assert.match(update(s, { fail: "copia" }).stdout, /copia esta pantalla desde «PARADO» y mándasela a quien te ayuda[\s\S]*No mandes nunca contraseñas/);
+  const text = readFileSync(script, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("#")).join("\n");
+  assert.doesNotMatch(text, /\(guía|[^/n]docs\/|pide que miren/);
 });

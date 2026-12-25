@@ -44,7 +44,7 @@ A new venue takes no booking from an API key or from the widget until an admin t
 
 The API image installs production dependencies only (`pnpm install --prod`), so the test runner, the bundler, `drizzle-kit` and `typescript` are not in it. The image still runs the API from source with `tsx`, which is why `tsx` is a production dependency of `apps/api`. We chose that over compiling the API to JavaScript because it is a smaller change and the one remaining `esbuild` is `tsx`'s own. Compiling would also drop `tsx` and `esbuild`, at the cost of a build stage and a compiled migrate script. `.pnpmfile.cjs` removes `drizzle-kit` and `vitest` from `better-auth`'s optional peer dependencies, because pnpm otherwise links them into the image through `better-auth`.
 
-Before you serve real guests, read the [hardening guide](hardening.md). It covers secrets, backups (`scripts/backup.sh`, encrypted, every hour, with `scripts/restore.sh`, and a weekly restore drill with `scripts/drill.sh`; the targets are at most 1 hour of data lost and a restore within 30 minutes), key rotation, updates and the known gaps. For one instance on an Ubuntu 24.04 server, [instalar.md](instalar.md) (in Spanish) goes through it one step at a time.
+Before you serve real guests, read the [hardening guide](hardening.md). It covers secrets, backups (`scripts/backup.sh`, encrypted, every hour, with `scripts/restore.sh`, and a weekly restore drill with `scripts/drill.sh`; the targets are at most 1 hour of data lost and a restore within 30 minutes), key rotation, updates and the known gaps. For one instance on an Ubuntu 24.04 server, [instalar.md](instalar.md) (in Spanish) goes through it one step at a time, or with one command.
 
 To use an external PostgreSQL instead, remove the `db` service and its `depends_on` entry, and set `DATABASE_URL` on the `api` service to your connection string.
 
@@ -52,7 +52,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Updating a pinned instance
 
-An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. The one exception is an instance that `scripts/instalar.sh` installs or updates ([install guide](instalar.md), [ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)): it runs a commit of `main` that passed CI.
+An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. The exception is an instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)): it runs a commit of `main` that passed CI, and the same command updates it.
 
 ```sh
 scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers v0.3.0
@@ -60,8 +60,8 @@ scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-re
 
 `-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
 
-1. Refuses a working tree with uncommitted changes, a ref that is neither `vX.Y.Z` nor a full commit id in `origin/main`, and a tag that does not exist after `git fetch --tags`. It does not check that a commit passed CI: look before you give it one. `scripts/instalar.sh` does that check.
-2. Runs `scripts/backup.sh`, then checks that it wrote a new, non-empty file with an `age` header. A failed backup, or none, ends the update before anything changes. There is no flag and no variable that skips this step. With `-k KEY_FILE`, an identity that the recipients file encrypts to, the API stops first and that very file is restored into a second database (`opencovers_previous`), whose row counts must equal the live ones.
+1. Refuses a working tree with uncommitted changes, a ref that is not `vX.Y.Z`, and a tag that does not exist after `git fetch --tags`.
+2. Runs `scripts/backup.sh`, then checks that it wrote a new, non-empty file with an `age` header. A failed backup, or none, ends the update before anything changes. There is no flag and no variable that skips this step.
 3. Checks out the tag (detached), then runs `docker compose build`, `up -d --no-build --wait api` and `up -d --no-build`, so the API is up again, migrations included, before Caddy is restarted. The API image applies the migrations when it starts.
 4. Waits for the API's `/health/ready` to answer ok inside the `api` container, which means the database is reached and the migrations are applied (30 tries, 2 seconds apart; `UPDATE_HEALTH_TRIES` and `UPDATE_HEALTH_INTERVAL` change that). If it never does, the script exits non-zero. A release from before that route answers `404` there, and its `/health` is asked instead.
 

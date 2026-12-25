@@ -1,42 +1,60 @@
 # ADR-0059: One command installs an instance and updates it
 
 - Status: Proposed
-- Date: 2026-12-24
+- Date: 2026-12-25
 - Deciders: David Cabeza
 
 ## Context
 
-The owner of an instance is not technical and installs from their own computer, Ubuntu or macOS, with their SSH key. Copy and paste guides failed them several times: a working folder that did not exist, a missing tool, the wrong Node version, a delete that deleted nothing without saying so, a normal warning read as an error, and a check that was skipped because nothing asked for it.
+The owner of an instance is not technical and installs from their own computer, Ubuntu or macOS, with their SSH key. Copy and paste guides failed them several times. No release holds the install scripts yet, and cutting one is the owner's decision.
 
-No release holds the install scripts yet, and cutting one is the owner's decision.
+Two earlier drafts of the update lost accepted bookings on the way back. Both rested on the same belief: that the script could find out afterwards whether anybody had written since the copy, by looking at whether the web was closed or by comparing keys. Somebody who starts the application from outside breaks that, and a changed setting leaves no new key.
 
 ## Decision
 
 `scripts/instalar.sh SERVER` installs a new Ubuntu 24.04 server or updates an installed one. It asks for names, keys and a final yes. The steps on the server are the project's scripts, taken from the version being installed.
 
-- **The version is the tip of `main` whose `test` check succeeded.** Not a release tag. `scripts/update.sh` takes a full commit id for this, and refuses one that is not in `origin/main`.
-- **Checks run before the yes**, and they only read: the version, the login, the operating system, memory, disk, the two names' DNS records, and on an installed server that the application answers.
-- **Keys** are read without echo and sent on standard input, never as arguments. On the server they go where the project already keeps them. `server-setup.sh` takes the operator's password the same way.
+**The rule for the data: PostgreSQL, not the script, decides who can write, and an opened database is never replaced.**
+
+1. The new version is built beside the running one.
+2. `opencovers` is renamed to `opencovers_antes`. PostgreSQL only renames a database nobody is connected to, so everything accepted is inside, and nothing that knows the usual name can write to it afterwards.
+3. An encrypted backup is taken from it, and that very file is restored as `opencovers_nueva` and compared with it, every table, row by row. The backup is also encrypted to a key made for this step and destroyed after it.
+4. The copy is migrated, set to `default_transaction_read_only = on`, and renamed to `opencovers`. The whole new version, with its own Caddyfile and web build, starts on the real addresses and is checked from outside. Whoever starts or uses it, PostgreSQL refuses the write.
+5. Removing that setting opens the application. **Before it, going back is a rename. After it, nothing goes back:** a later problem is fixed by a newer version.
+
+What follows from the rule:
+
+- **Which database is the good one is read from PostgreSQL**, from the names, the read-only setting and a comment. There is no state file. A state that the script cannot have made stops it, and it touches nothing.
+- **Every run first repairs and opens**, before it looks at GitHub, the disk or the version. So the way out of any stop is the same command. An application that does not start does not keep a newer version from going in.
+- **No set-aside database stays.** The test copy is deleted when the update goes back, since nobody could write in it. The old database is deleted once the new one is open, since all of it is there and in the encrypted backup. So an erased guest cannot reappear, and the disk does not fill up. Nothing unique is ever deleted, which is why no person is asked.
+- **Images are moved by name, never rebuilt while the application is closed.**
+
+The rest:
+
+- **The version is the tip of `main` whose `test` check succeeded**, not a release tag.
+- **Checks run before the yes**, and only read, except for opening an application found closed.
+- **Keys** are read without echo and sent on standard input, never as arguments.
 - **A new server's SSH key is accepted on first use.** A key that changed stops the script.
-- **The server decides between install and update, not a mark left by an earlier run.** A database with an account or a venue is updated, with its copy, even when the install never finished.
-- **An update builds the new version beside the running one first.** Then it closes the web: Caddy answers only the three health checks and turns everything else away, so no booking and no waitlist entry can arrive from outside. `update.sh -k` then stops the API, takes the encrypted backup, and restores that very file into a second database whose row counts must match. The backup is also encrypted to a key made for that step and destroyed after it. The web opens again only after the checks.
-- **A failed update goes back on its own**, to the previous commit and, when migrations ran, to the restored database. It goes back only while the web has stayed closed since the copy. Otherwise the new version stays, the run says so, and the next one moves forward. Counting rows or reading `events` is not used to decide this: neither sees a waitlist entry, or a change inside a row.
-- **The failed attempt's database is deleted in the same run**, once the previous version is ready and every row of it (by primary key) is known to be in the good database. When that cannot be shown, it is kept and every run says it is there.
-- **The server finishes its step when the connection drops**, and a note in `/etc/opencovers/instalar.estado` lets the next run continue or finish going back. A reboot stops the step; the next run picks it up.
+- **The server decides between install and update.** A database with an account or a venue is updated, even when the install never finished.
+- **The API starts on a read-only database that has nothing to migrate.** Before, it ran `CREATE SCHEMA IF NOT EXISTS` on every start.
 
 ## Consequences
 
-- An installed instance can run a commit between two releases. Its version reads as `git describe` prints it.
-- An update takes bookings from nobody, not even the staff app, from the copy until the checks pass. The build does not count.
-- The server needs room for the database a second time during an update.
-- A database that could not be shown to be redundant holds guest data, and erasure and retention do not reach it (ADR-0045). A person reviews and drops it.
-- The check on the failed database assumes that only the new version itself could write to it, which is what the closed web gives. A row the new version added on its own, for a migration for example, keeps the database.
-- `update.sh` run by hand does not close the web and does not check that a commit passed CI.
-- The off-machine backup, its monitors and the restore drill stay manual steps (`docs/instalar.md`, parts 4 to 6).
+- Nobody can book or use the application from the rename until the opening: 20 to 40 seconds with a small database, about two minutes when a check from outside fails. It grows with the data.
+- During step 4 the pages load and every write fails with an error.
+- If the power goes in step 4, the server comes back with the new version up and refusing writes until somebody repeats the command.
+- If the power goes in the second between the opening and the deletion, the old database stays until the next run.
+- An update needs free disk for about three times the database, and 8 GB in all.
+- An instance can run a commit between two releases.
+- The backup made by the update stays on the server. The hourly job copies off the machine as always.
+- A database administrator can still defeat this by hand: writing to `opencovers_antes`, or turning the setting off.
+- `update.sh` run by hand does none of this.
 - A server whose public address is not one of its own interfaces (NAT) fails the DNS check.
 
 ## Alternatives considered
 
-- **Install the latest release tag.** No tag holds these scripts.
-- **Restore into the live database on rollback** (`restore.sh -L`). It needs the private backup key, which does not belong on the server, and it drops the failed data.
+- **Close the web while the update runs** (the earlier drafts). Anybody who runs `docker compose up -d` opens it again.
+- **Keep the old database until a person deletes it.** Guests who asked to be erased would stay in it, out of reach of erasure and retention (ADR-0045).
+- **Set `default_transaction_read_only` on the good database.** A failed update would have to change it back, and a session can turn it off. The rename needs neither.
 - **Copy the database with `CREATE DATABASE ... TEMPLATE`.** Faster, and it proves nothing about the backup file.
+- **Install the latest release tag.** No tag holds these scripts.
