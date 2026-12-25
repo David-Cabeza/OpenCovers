@@ -65,8 +65,8 @@ const said = ({ status, body }: Reply) => ({ status, body });
 
 /** What lets another website read an answer, and what forbids to keep it. */
 const policy = ({ headers }: Reply) => ({
-  readableFrom: headers.get("access-control-allow-origin"),
-  neverStored: headers.get("cache-control") === "no-store",
+  readableFrom: headers.allowOrigin,
+  neverStored: headers.cacheControl === "no-store",
 });
 
 describe("every operation of the contract", () => {
