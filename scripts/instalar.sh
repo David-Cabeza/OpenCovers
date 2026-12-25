@@ -38,6 +38,10 @@ prueba=opencovers_nueva
 reserva=opencovers_ensayo
 marca="OpenCovers update copy"
 trabajo="" dicho=0 tocado=0 limpia=0 vigila=0 guardada=0
+# No step counts as done because its program ended well: an empty program does too, and a power cut makes them. Each step
+# is followed by something that is only true if it happened: a last line of the program, or what PostgreSQL, Docker or git
+# answer when asked. An empty answer is never a yes.
+#
 # What git writes reaches the disk before git goes on, so a power cut leaves no empty reference behind.
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.fsync GIT_CONFIG_VALUE_0=all GIT_CONFIG_KEY_1=core.fsyncMethod GIT_CONFIG_VALUE_1=fsync
 
@@ -95,8 +99,22 @@ al_salir() {
   [ "$vigila" = 0 ] || como_queda
   [ "$dicho" = 1 ] || say "@MOTIVO|El servidor no ha podido terminar este paso|$(lleno)Vuelve a lanzar la misma orden: sigue desde donde quedó. Si se repite, pide ayuda."
 }
+# What a script of the project complained of in this run, or that it did not get to its last line.
+queja() {
+  local q
+  q=$(tail -n "+$((desde + 1))" "$log" | grep -E '^(ERROR| +MAL)' | tail -n 1 | tr '|' ' ' || true)
+  say "${q:-no ha llegado hasta el final}"
+}
 hecho() { say "@HECHO|$1"; }
 quiet() { "$@" >> "$log" 2>&1 < /dev/null; }
+# Runs a program that has to say PATTERN, a whole line, when its work is done.
+dice() {
+  local linea=$1 salida r=0
+  shift
+  salida=$("$@" 2>&1) || r=$?
+  printf '%s\n' "$salida" >> "$log"
+  [ "$r" = 0 ] && grep -qxE -- "$linea" <<< "$salida"
+}
 # How an update that failed ended. The connection may be gone when it does, so the next run says it.
 recordar() { printf '%s\n' "$1" > "$ultimo" || true; motivo "$1" "$2"; }
 otra_vez="Vuelve a lanzar la misma orden. Si se repite, pide ayuda."
@@ -125,10 +143,11 @@ ocupado() {
 }
 
 sql() { oc exec -T db psql -U opencovers -d "$1" -v ON_ERROR_STOP=1 -qAt -c "$2" < /dev/null; }
-existe_base() { [ "$(sql postgres "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1 ]; }
+# 1, 0, or nothing when PostgreSQL does not answer.
+cuantas() { sql postgres "SELECT count(*) FROM pg_database WHERE datname = '$1'" 2>> "$log" || true; }
 borrar_base() {
   sql postgres "DROP DATABASE IF EXISTS $1 WITH (FORCE)" >> "$log" 2>&1 || true
-  if existe_base "$1"; then motivo "No he podido borrar una copia de trabajo de los datos" "$otra_vez Esa copia tiene datos de clientes, por eso hay que quitarla."; fi
+  if [ "$(cuantas "$1")" != 0 ]; then motivo "No he podido borrar una copia de trabajo de los datos" "$otra_vez Esa copia tiene datos de clientes, por eso hay que quitarla."; fi
 }
 # Which database is the good one, read from PostgreSQL and never from a note:
 #   normal    `opencovers`; there is no other.
@@ -148,11 +167,13 @@ situacion() {
 }
 # PostgreSQL renames a database only while nobody is connected to it. So each rename is a clean cut: what was accepted
 # before it is inside, and nothing gets in afterwards. Copying one has the same condition.
+# renombrar SQL NAMES [NEW]: which of the three databases of an update there are afterwards, and the one it made.
 renombrar() {
   local i
   for i in 1 2 3 4 5; do
     sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('opencovers', '$antes', '$prueba')" >> "$log" 2>&1 || true
-    if sql postgres "$1" >> "$log" 2>&1; then return 0; fi
+    sql postgres "$1" >> "$log" 2>&1 || true
+    [ "$(sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname IN ('opencovers', '$antes', '$prueba')" 2>> "$log")" != "$2" ] || { [ -n "${3:-}" ] && [ "$(cuantas "$3")" != 1 ]; } || return 0
   done
   return 1
 }
@@ -161,16 +182,18 @@ tiene_datos() {
   local t hay
   for t in '"user"' venues; do
     hay=$(sql opencovers "SELECT to_regclass('public.$t') IS NOT NULL" 2> /dev/null) || return 2
-    [ "$hay" = t ] || continue
+    case "$hay" in t) ;; f) continue ;; *) return 2 ;; esac
     hay=$(sql opencovers "SELECT EXISTS (SELECT 1 FROM public.$t)" 2> /dev/null) || return 2
-    [ "$hay" != t ] || return 0
+    case "$hay" in t) return 0 ;; f) ;; *) return 2 ;; esac
   done
   return 1
 }
 hay_volumen() {
   local v nuevo=""
   command -v docker > /dev/null 2>&1 || return 1
-  if ! v=$(timeout 60 docker volume ls -q 2> /dev/null); then
+  # The heading comes even when there is no volume.
+  v=$(timeout 60 docker volume ls 2> /dev/null) || v=""
+  if [[ "$v" != DRIVER* ]]; then
     # Without a configuration the application never ran, so there is no data: the install goes on, and mends Docker.
     if [ -f "$instalando" ]; then
       [ -f "$app_dir/.env.prod" ] || return 1
@@ -178,19 +201,24 @@ hay_volumen() {
     fi
     motivo "El programa que hace funcionar OpenCovers en el servidor (Docker) no responde" "Reinicia el servidor desde el panel de tu proveedor, espera 5 minutos y vuelve a lanzar la orden. Si después vuelve a salir esto, reiniciar no lo arregla: pide ayuda.$nuevo"
   fi
-  grep -qx 'opencovers_pgdata' <<< "$v"
+  grep -qE ' opencovers_pgdata$' <<< "$v"
 }
 
 # Inside the server only: the database is reached and the migrations are applied. A version from before /health/ready
 # answers 404 there, and its /health is asked instead.
 lista() {
-  local probe="const g = (p) => fetch('http://localhost:3000' + p); g('/health/ready').then(r => r.status === 404 ? g('/health') : r).then(r => r.json()).then(j => process.exit(j.ok === true ? 0 : 1)).catch(() => process.exit(1))"
-  oc exec -T api node -e "$probe" < /dev/null > /dev/null 2>&1
+  local probe="const g = (p) => fetch('http://localhost:3000' + p); g('/health/ready').then(r => r.status === 404 ? g('/health') : r).then(r => r.json()).then(j => console.log(j.ok === true ? 'lista' : 'no')).catch(() => process.exit(1))"
+  [ "$(oc exec -T api node -e "$probe" < /dev/null 2> /dev/null)" = lista ]
 }
-respuesta() { curl -s --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$1" 2> /dev/null < /dev/null || true; }
+# CODE TYPE, or only the code when a page that should have something comes empty.
+respuesta() {
+  local r
+  r=$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{size_download} %{content_type}' "$1" 2> /dev/null < /dev/null || true)
+  case "$r" in "200 0 "*) say 200 ;; *) awk '{ $2 = ""; sub("  ", " "); print }' <<< "$r" ;; esac
+}
 # Whether the database in use saves what it is given, with room to spare. Nothing of it stays.
 guarda() {
-  sql opencovers "BEGIN; CREATE TABLE opencovers_prueba_de_escritura AS SELECT repeat('x', 1000) AS x FROM generate_series(1, 2000); ROLLBACK" > /dev/null 2>&1
+  [ "$(sql opencovers "BEGIN; CREATE TABLE opencovers_prueba_de_escritura AS SELECT repeat('x', 1000) AS x FROM generate_series(1, 2000); SELECT count(*) FROM opencovers_prueba_de_escritura; ROLLBACK" 2> /dev/null)" = 2000 ]
 }
 # What fails first, or nothing. Every route of the web server is asked from outside; `toda` adds the ones that an old
 # version may lack. `prueba` is `toda` on the copy that refuses writes, where the API says that it is not ready.
@@ -328,6 +356,16 @@ sanar_git() {
   git_app ls-files > /dev/null 2>&1 || rm -f "$git/index"
 }
 # The version is here, whole, and so is the one in place.
+contiene() { local base; base=$(git_app merge-base "$1" "$2" 2> /dev/null) && [ -n "$base" ] && [ "$base" = "$(git_app rev-parse "$1")" ]; }
+puesta_en() { [ "$(git_app rev-parse HEAD 2> /dev/null)" = "$1" ] && [ -z "$(git_app status --porcelain --untracked-files=no 2>&1)" ]; }
+# igual_que VERSION FOLDER. Without its own index, git would write over the one in use.
+igual_que() {
+  local arbol
+  arbol=$(GIT_INDEX_FILE=$2.index git -C "$2" --git-dir="$app_dir/.git" --work-tree=. add -A -f . >> "$log" 2>&1 \
+    && GIT_INDEX_FILE=$2.index git --git-dir="$app_dir/.git" write-tree 2>> "$log") || arbol=""
+  rm -f "$2.index"
+  [ -n "$arbol" ] && [ "$arbol" = "$(git_app rev-parse "$1^{tree}" 2>> "$log")" ]
+}
 bajada() {
   quiet git_app fetch --tags "$3" "+refs/heads/$2:refs/remotes/origin/$2" && quiet git_app fsck --connectivity-only --no-dangling "$1" HEAD
 }
@@ -359,7 +397,7 @@ traer() {
   if [ ! -f "$instalando" ] && [ -n "$(git_app status --porcelain)" ]; then
     motivo "Alguien ha cambiado a mano archivos del programa en el servidor" "No los toco, porque no sé si hacen falta. Pide ayuda. Los cambios están en /srv/opencovers."
   fi
-  git_app merge-base --is-ancestor "$sha" "origin/$rama" 2> /dev/null \
+  contiene "$sha" "origin/$rama" \
     || motivo "La versión elegida ya no es la última" "Vuelve a lanzar la misma orden."
 }
 
@@ -400,12 +438,13 @@ preparar() {
   fi
   traer "$sha" "$rama" "$repo"
   # Forced: a checkout cut short, on a full disk for one, leaves files half written, and nobody works in them yet.
-  quiet git_app checkout -f --detach "$sha" || motivo "No he podido colocar OpenCovers en el servidor" "$otra_vez"
+  { quiet git_app checkout -f --detach "$sha" && puesta_en "$sha"; } || motivo "No he podido colocar OpenCovers en el servidor" "$otra_vez"
   sync
   hecho "OpenCovers descargado"
   say "  Preparando Ubuntu (varios minutos)..."
-  printf '%s\n' "$clave" | bash "$app_dir/scripts/server-setup.sh" >> "$log" 2>&1 \
-    || motivo "La preparación del servidor ha fallado: $(grep -E '^(ERROR| +MAL)' "$log" | tail -n 1 | tr '|' ' ')" "$otra_vez"
+  # The second line is of the first run, as root, which stays open until operador has got in.
+  printf '%s\n' "$clave" | dice 'Todo bien\.|Preparado, menos ese paso\.' bash "$app_dir/scripts/server-setup.sh" \
+    || motivo "La preparación del servidor ha fallado: $(queja)" "$otra_vez"
   command -v age-keygen > /dev/null && docker compose version > /dev/null 2>&1 \
     || motivo "Faltan programas en el servidor (Docker o age)" "$otra_vez"
   hecho "Servidor al día, con el usuario operador y las puertas que no se usan cerradas"
@@ -414,14 +453,14 @@ preparar() {
 cerrar_root() {
   solo_uno
   say "  Cerrando la entrada con el usuario inicial (root) y repasando..."
-  bash "$app_dir/scripts/server-setup.sh" >> "$log" 2>&1 < /dev/null \
-    || motivo "El repaso del servidor ha encontrado algo mal: $(grep -E '^(ERROR| +MAL)' "$log" | tail -n 1 | tr '|' ' ')" "$otra_vez"
+  dice 'Todo bien\.' bash "$app_dir/scripts/server-setup.sh" < /dev/null \
+    || motivo "El repaso del servidor ha encontrado algo mal: $(queja)" "$otra_vez"
   hecho "Al servidor solo se entra ya con el usuario operador y tu llave"
 }
 
 # The backup of an update is also encrypted to a key that dies with it, which would hide that the owner has none: nobody
 # could open that backup afterwards. `age` itself judges the file. What it says is not kept: it can quote a private key.
-clave_vale() { age -R "${1:-$llaves}" < /dev/null > /dev/null 2>&1; }
+clave_vale() { [ "$(age -R "${1:-$llaves}" < /dev/null 2> /dev/null | head -n 1)" = age-encryption.org/v1 ]; }
 # Without `age` nobody can judge the file yet: the update installs it first, and then does.
 clave_parece_valer() { clave_vale || { ! command -v age > /dev/null && grep -qsE '^(age1|ssh-)' "$llaves"; }; }
 # KEY is what was typed, or nothing. The file that did not work is kept aside: it may hold somebody else's key.
@@ -431,9 +470,13 @@ guardar_llave() {
   printf '%s\n' "$1" > "$llaves.nueva"
   clave_vale "$llaves.nueva" || { rm -f "$llaves.nueva"; false; } \
     || motivo "La clave pública de copias que has pegado no es correcta: le falta, le sobra o le cambia alguna letra" "Cópiala entera de tu gestor de contraseñas y vuelve a lanzar la misma orden. @PONER_CLAVE@"
-  if [ -s "$llaves" ]; then chmod 600 "$llaves" && mv -f "$llaves" "$llaves.no-vale"; fi
+  if [ -s "$llaves" ]; then
+    chmod 600 "$llaves" && mv -f "$llaves" "$llaves.no-vale"
+    say "  El archivo de claves que había no servía entero. Lo he apartado en $llaves.no-vale, por si dentro hay la clave de otra persona."
+  fi
   mv -f "$llaves.nueva" "$llaves"
   sync
+  clave_vale || motivo "No he podido guardar la clave pública de copias en el servidor" "$otra_vez"
 }
 
 # stdin: staff host, booking host, blocking key, Resend key, sender, backup key. Empty lines when .env.prod exists.
@@ -449,28 +492,59 @@ config() {
   fi
   { printf '%s\n' "$app" "$book" "$bloqueo" "$resend"; [ -z "$resend" ] || printf '%s\n' "$remitente"; } \
     | bash "$app_dir/scripts/env-prod-init.sh" -o "$app_dir/.env.prod" >> "$log" 2>&1 \
-    || motivo "No se ha podido escribir la configuración: $(grep '^ERROR' "$log" | tail -n 1 | tr '|' ' ')" "Vuelve a lanzar la misma orden y revisa lo que escribes."
+    && [ "$(dominio SITE_ADDRESS) $(dominio WIDGET_ADDRESS)" = "$app $book" ] && [ -n "$(valor POSTGRES_PASSWORD "$app_dir/.env.prod")" ] \
+    || motivo "No se ha podido escribir la configuración: $(queja)" "Vuelve a lanzar la misma orden y revisa lo que escribes."
   sync
   hecho "Configuración escrita"
 }
 
-# One image at a time: together they need more memory than a small server has.
-sin_cache=""
+# construir_imagenes FOLDER PREFIX [FLAG]. One image at a time: together they need more memory than a small server has.
 construir_imagenes() {
   local servicio
   for servicio in api web; do
-    quiet "$@" build ${sin_cache:+--no-cache} "$servicio" || return 1
+    quiet docker compose -p "$2" -f "$1/compose.prod.yaml" --env-file "$app_dir/.env.prod" build ${3:+"$3"} "$servicio" || return 1
   done
 }
+# The images carry the version in FOLDER, file by file, and not only its name. A version from before this check has none:
+# it can only be the one that already ran here.
+lleva_la_version() {
+  local guion=$1/scripts/check-images.sh
+  if [ ! -e "$guion" ] && [ "$1" = "$app_dir" ]; then return 0; fi
+  dice 'check-images: [1-9][0-9]* files are the ones of this version' bash "$guion" "$1" "$2-api" "$2-web" < /dev/null && sync
+}
+# Builds the version in FOLDER as PREFIX-api and PREFIX-web. A power cut leaves Docker's cache with empty files, which
+# every later build takes for good, so when the images are not the version, the cache goes and they are built again.
+construir_version() {
+  local carpeta=$1 prefijo=$2
+  FALLO="no se ha podido construir"
+  if construir_imagenes "$carpeta" "$prefijo" && lleva_la_version "$carpeta" "$prefijo"; then return 0; fi
+  [ "$(libre_kb)" -ge 500000 ] || return 1
+  say "  Lo construido no ha salido bien. Suele pasar tras un apagón. Lo construyo otra vez desde cero..."
+  # An image keeps its layers out of the clean-up. The ones in use stay: the way back starts them.
+  if [ "$prefijo" != opencovers ] || [ -f "$instalando" ]; then quiet docker image rm -f "$prefijo-api" "$prefijo-web" || true; fi
+  quiet docker builder prune -af || true
+  construir_imagenes "$carpeta" "$prefijo" --no-cache || return 1
+  FALLO="se construye, pero lo construido no es esa versión"
+  lleva_la_version "$carpeta" "$prefijo"
+}
+imagen() { docker image inspect -f '{{.Id}}' "$1" 2> /dev/null || true; }
 # Image names are moved, never rebuilt, while the application is closed.
 imagenes() {
   local servicio
   for servicio in api web; do
     quiet docker tag "$1-$servicio" "$2-$servicio" || return 1
+    [ -n "$(imagen "$1-$servicio")" ] && [ "$(imagen "$1-$servicio")" = "$(imagen "$2-$servicio")" ] || return 1
   done
 }
 # The API first: Caddy holds the requests that arrive while it restarts (ADR-0057).
-levantar() { quiet oc up -d --no-build --wait api && quiet oc up -d --no-build --wait; }
+levantar() { quiet oc up -d --no-build --wait api && quiet oc up -d --no-build --wait && en_marcha opencovers; }
+# The containers that run are of the images PREFIX-api and PREFIX-web.
+en_marcha() {
+  local servicio
+  for servicio in api web; do
+    [ -n "$(imagen "$1-$servicio")" ] && [ "$(docker inspect -f '{{.Image}}' "$(oc ps -q "$servicio")" 2>> "$log")" = "$(imagen "$1-$servicio")" ] || return 1
+  done
+}
 quitar_nueva() {
   rm -rf "$nueva"
   docker image rm opencovers-nueva-{api,web} > /dev/null 2>&1 || true
@@ -484,7 +558,7 @@ recoger() {
 arrancar() {
   solo_uno
   say "  Construyendo la aplicación (la primera vez, unos 10 minutos)..."
-  construir_imagenes oc || motivo "La aplicación no se ha podido construir" "$otra_vez"
+  construir_version "$app_dir" opencovers || motivo "La aplicación $FALLO" "$otra_vez"
   say "  Arrancando..."
   levantar || motivo "La aplicación no arranca" "$otra_vez"
   hecho "Aplicación construida y en marcha"
@@ -497,7 +571,7 @@ comprobar_instalacion() {
 }
 
 solo_adelante() {
-  git_app merge-base --is-ancestor HEAD "$1" 2> /dev/null \
+  contiene HEAD "$1" \
     || motivo "El servidor tiene una versión más nueva que la publicada, o distinta" "No la cambio por una más antigua. Pide ayuda."
 }
 # The install puts it. A server prepared by hand may lack it, and without it there is no backup.
@@ -524,21 +598,9 @@ construir() {
   solo_adelante "$sha"
   borrar "$nueva"
   mkdir -p "$nueva"
-  git_app archive "$sha" | tar -x -C "$nueva" || motivo "No he podido preparar la versión nueva" "$otra_vez"
+  git_app archive "$sha" | tar -x -C "$nueva" && igual_que "$sha" "$nueva" || motivo "No he podido preparar la versión nueva" "$otra_vez"
   say "  Construyendo la versión nueva aparte, sin tocar la que está puesta..."
-  construir_nueva || motivo "La versión nueva no se ha podido construir" "Vuelve a lanzar la misma orden más tarde. Si se repite, pide ayuda."
-  if ! arranca_nueva; then
-    say "  Lo construido está estropeado, quizá por un apagón. Lo construyo otra vez desde cero..."
-    sin_cache=1
-    construir_nueva && arranca_nueva \
-      || motivo "La versión nueva se construye, pero no arranca" "Vuelve a lanzar la misma orden más tarde. Si se repite, pide ayuda."
-  fi
-}
-construir_nueva() { construir_imagenes docker compose -p opencovers-nueva -f "$nueva/compose.prod.yaml" --env-file "$app_dir/.env.prod"; }
-# A power cut can leave Docker's build cache with empty files, and the next build takes them for good. An empty program
-# ends well and does nothing, so it has to answer.
-arranca_nueva() {
-  [ "$(docker run --rm --network none opencovers-nueva-api pnpm exec tsx -e 'console.log("arranca")' 2>> "$log" < /dev/null)" = arranca ]
+  construir_version "$nueva" opencovers-nueva || motivo "La versión nueva $FALLO" "Vuelve a lanzar la misma orden más tarde. Si se repite, pide ayuda."
 }
 
 # --no-recreate: with the new version's files in place, the database must not be replaced by theirs.
@@ -556,15 +618,15 @@ arreglar_datos() {
       version=$(sql postgres "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = '$antes'")
       sanar_git "$version"
       # The old code before the old data: from the rename on, whoever starts the application starts that code.
-      quiet git_app checkout -f --detach "$version" && { imagenes opencovers-antes opencovers || construir_imagenes oc; } \
+      quiet git_app checkout -f --detach "$version" && puesta_en "$version" && { imagenes opencovers-antes opencovers || construir_version "$app_dir" opencovers; } \
         && quiet oc up -d --no-build --wait db && quiet oc stop api \
         || motivo "No he podido volver a la versión de antes" "Vuelve a lanzar la misma orden: sigue desde aquí, y tus datos están a salvo. Si se repite, pide ayuda."
       borrar_base "$prueba"
-      if existe_base opencovers; then
-        renombrar "ALTER DATABASE opencovers RENAME TO $prueba; ALTER DATABASE $antes RENAME TO opencovers"
-      else
-        renombrar "ALTER DATABASE $antes RENAME TO opencovers"
-      fi || motivo "No he podido devolver los datos a su sitio" "Vuelve a lanzar la misma orden: sigue desde aquí, y tus datos están a salvo. Si se repite, pide ayuda." ;;
+      case "$(cuantas opencovers)" in
+        1) renombrar "ALTER DATABASE opencovers RENAME TO $prueba; ALTER DATABASE $antes RENAME TO opencovers" "opencovers $prueba" ;;
+        0) renombrar "ALTER DATABASE $antes RENAME TO opencovers" opencovers ;;
+        *) false ;;
+      esac || motivo "No he podido devolver los datos a su sitio" "Vuelve a lanzar la misma orden: sigue desde aquí, y tus datos están a salvo. Si se repite, pide ayuda." ;;
     dudosa)
       DETALLE="    | bases «opencovers» y «${antes}»: no las ha dejado así este script; hay que ver cuál tiene los datos"
       motivo "Los datos del servidor no están como los deja esta orden, y no puedo saber cuáles son los buenos" "No borres ni reinstales nada. Repetir la orden no lo arregla: manda esta pantalla a quien te ayuda con OpenCovers." ;;
@@ -582,7 +644,7 @@ recuperar() {
   vigila=1
   arreglar_datos
   say "  Arrancando la aplicación..."
-  if levantar || { construir_imagenes oc && levantar; }; then recoger; fi
+  if levantar || { construir_version "$app_dir" opencovers && levantar; }; then recoger; fi
   avisar_guardada
 }
 
@@ -593,7 +655,8 @@ huella() {
 preparar_llave() {
   poner_age || return 1
   [ -n "$trabajo" ] || trabajo=$(mktemp -d) || return 1
-  [ -s "$trabajo/llave" ] || quiet age-keygen -o "$trabajo/llave"
+  [ -s "$trabajo/llave" ] || quiet age-keygen -o "$trabajo/llave" || return 1
+  [ -s "$trabajo/llave" ]
 }
 # The dump is also encrypted to a key that lives only for this step, to restore that very file. What it is gets written
 # down, and both reach the disk before anything relies on them.
@@ -608,15 +671,17 @@ copia_probada() {
   clave_vale || return 1
   FALLO="no se ha podido hacer la copia de seguridad"
   # The empty line: a file written by hand may lack its last line break, and the two keys would become one.
-  { cat "$llaves"; echo; age-keygen -y "$trabajo/llave"; } > "$trabajo/destinatarios" 2>> "$log" || return 1
+  { cat "$llaves"; echo; age-keygen -y "$trabajo/llave"; } > "$trabajo/destinatarios" 2>> "$log" && clave_vale "$trabajo/destinatarios" || return 1
   fichero=$(DB_NAME=$antes bash "$guiones/backup.sh" -f "$app_dir/compose.prod.yaml" -e "$app_dir/.env.prod" -r "$trabajo/destinatarios" -d "$copias" \
     2>> "$log" < /dev/null | tee -a "$log" | sed -n 's/.* wrote \(.*\.dump\.age\) (.*/\1/p') || return 1
+  # One lock per key in the header of the file: the owner's, and the one of this step.
+  [ -s "$fichero" ] && [ "$(sed -n '/^---/q; /^-> /p' "$fichero" | wc -l)" -ge "$(grep -cE '^[[:space:]]*(age1|ssh-)' "$trabajo/destinatarios")" ] || return 1
   FALLO="la copia de seguridad no se ha podido recuperar"
   quiet bash "$guiones/restore.sh" -f "$app_dir/compose.prod.yaml" -e "$app_dir/.env.prod" -k "$trabajo/llave" -i "$fichero" -n "$prueba" || return 1
   FALLO="la copia de seguridad no tiene los mismos datos que el original"
   buena=$(huella "$antes" 2>> "$log") && [ -n "$buena" ] && [ "$buena" = "$(huella "$prueba" 2>> "$log")" ] || return 1
   FALLO="no se ha podido guardar la copia de seguridad en el disco"
-  sync && printf 'base=%s\nfichero=%s\nbytes=%s\nsha256=%s\n' "$(numero_de "$antes")" "$fichero" "$(peso "$fichero")" "$(suma "$fichero")" > "$nota" && sync
+  sync && printf 'base=%s\nfichero=%s\nbytes=%s\nsha256=%s\n' "$(numero_de "$antes")" "$fichero" "$(peso "$fichero")" "$(suma "$fichero")" > "$nota" && sync && copia_en_regla
 }
 numero_de() { sql postgres "SELECT oid FROM pg_database WHERE datname = '$1'"; }
 peso() { wc -c < "$1" | tr -d ' '; }
@@ -625,15 +690,15 @@ suma() { sha256sum < "$1" | cut -d ' ' -f 1; }
 copia_en_regla() {
   local fichero
   fichero=$(valor fichero "$nota")
-  [ -n "$fichero" ] && [ -f "$fichero" ] && [ "$(valor base "$nota")" = "$(numero_de "$antes")" ] \
-    && [ "$(valor bytes "$nota")" = "$(peso "$fichero")" ] && [ "$(valor sha256 "$nota")" = "$(suma "$fichero")" ]
+  [ -n "$fichero" ] && [ -s "$fichero" ] && [ -n "$(valor base "$nota")" ] && [ "$(valor base "$nota")" = "$(numero_de "$antes")" ] \
+    && [ "$(valor bytes "$nota")" = "$(peso "$fichero")" ] && [ -n "$(valor sha256 "$nota")" ] && [ "$(valor sha256 "$nota")" = "$(suma "$fichero")" ]
 }
 # The only place that deletes the database from before an update, and only with a good backup of it. A migration may
 # have dropped something on purpose, so what the open one holds does not replace it.
 borrar_antes() {
   local bien=0
   borrar_base "$reserva"
-  existe_base "$antes" || return 0
+  case "$(cuantas "$antes")" in 0) return 0 ;; 1) ;; *) return 1 ;; esac
   if ! copia_en_regla; then
     say "  La copia de seguridad de la última actualización no está o está estropeada. Hago otra..."
     borrar_base "$prueba"
@@ -652,37 +717,42 @@ avisar_guardada() {
     say "@AVISO|Los datos de antes de la última actualización siguen guardados en el servidor. No los borro sin una copia de seguridad que tú puedas abrir, y no hay ninguna clave tuya que sirva para cerrarla. @PONER_CLAVE@"
   fi
 }
-# Runs a command of the new version against DATABASE instead of the one in use.
+# con_base DATABASE LINE COMMAND: runs a command of the new version against DATABASE instead of the one in use. It counts
+# only if it says LINE.
 con_base() {
-  local base=$1
-  shift
+  local base=$1 linea=$2
+  shift 2
   printf 'services:\n  api:\n    environment:\n      DATABASE_URL: postgres://opencovers:${POSTGRES_PASSWORD}@db:5432/%s\n      RESEND_API_KEY: ""\n' "$base" > "$trabajo/prueba.yaml"
-  quiet docker compose -f "$app_dir/compose.prod.yaml" -f "$trabajo/prueba.yaml" --env-file "$app_dir/.env.prod" run --rm --no-deps -T api "$@"
+  dice "$linea" docker compose -f "$app_dir/compose.prod.yaml" -f "$trabajo/prueba.yaml" --env-file "$app_dir/.env.prod" run --rm --no-deps -T api "$@" < /dev/null
 }
+# The number of the newest migration of the version in place.
+ultima_migracion() { grep -oE '"when": *[0-9]+' "$app_dir/apps/api/migrations/meta/_journal.json" 2>> "$log" | grep -oE '[0-9]+$' | sort -n | tail -n 1; }
 # The new version, whole, on its real addresses, over a copy that refuses every write.
 probar_nueva() {
-  local sha=$1 app=$2 book=$3 servicio
+  local sha=$1 app=$2 book=$3 ultima
   FALLO="no se ha podido colocar la versión nueva"
-  quiet git_app checkout --detach "$sha" && sync && imagenes opencovers-nueva opencovers || return 1
+  quiet git_app checkout --detach "$sha" && sync && puesta_en "$sha" && imagenes opencovers-nueva opencovers \
+    && ultima=$(ultima_migracion) && [ -n "$ultima" ] || return 1
   FALLO="la versión nueva no ha sabido adaptar los datos"
-  con_base "$prueba" pnpm db:migrate || return 1
+  con_base "$prueba" "migrate: done, the database is at $ultima" pnpm db:migrate || return 1
   FALLO="no se ha podido hacer la copia para la reserva de prueba"
-  renombrar "CREATE DATABASE $reserva TEMPLATE $prueba STRATEGY FILE_COPY" || return 1
+  renombrar "CREATE DATABASE $reserva TEMPLATE $prueba STRATEGY FILE_COPY" "$antes $prueba" "$reserva" || return 1
   FALLO="la versión nueva no ha podido guardar una reserva de prueba"
-  con_base "$reserva" pnpm db:try-booking "$reserva" || return 1
+  con_base "$reserva" "try-booking: 1 booking saved" pnpm db:try-booking "$reserva" || return 1
   # Never a reason to stop here, with the application closed: `borrar_antes` insists once it is open.
   sql postgres "DROP DATABASE IF EXISTS $reserva WITH (FORCE)" >> "$log" 2>&1 || true
   FALLO="la versión nueva no ha sabido adaptar los datos"
   sql "$prueba" "ANALYZE" >> "$log" 2>&1 || return 1
   sql postgres "ALTER DATABASE $prueba SET default_transaction_read_only = on; COMMENT ON DATABASE $prueba IS '$marca'" >> "$log" 2>&1 || return 1
-  renombrar "ALTER DATABASE $prueba RENAME TO opencovers" || return 1
+  # Asked to the copy itself: opened without this, it would take bookings before anybody has tried it.
+  [ "$(sql "$prueba" "SHOW default_transaction_read_only" 2>> "$log")" = on ] || return 1
+  renombrar "ALTER DATABASE $prueba RENAME TO opencovers" "opencovers $antes" || return 1
+  [ "$(situacion 2>> "$log")" = a-medias ] || return 1
   FALLO="la versión nueva no arranca"
   levantar || return 1
   salud "$app" "$book" "${OC_SEGUNDOS:-60}" prueba || return 1
   FALLO="alguien ha cambiado la aplicación durante la actualización"
-  for servicio in api web; do
-    [ "$(docker inspect -f '{{.Image}}' "$(oc ps -q "$servicio")")" = "$(docker image inspect -f '{{.Id}}' "opencovers-nueva-$servicio")" ] || return 1
-  done
+  en_marcha opencovers-nueva
 }
 # Closes the connections made while the copy refused writes, so that the application opens new ones. Twice, because one
 # may have been starting.
@@ -710,16 +780,17 @@ actualizar() {
   solo_adelante "$sha"
   mkdir -p "$copias" && chmod 700 "$copias"
   preparar_llave || motivo "No he podido preparar la copia de seguridad" "$otra_vez"
-  imagenes opencovers opencovers-antes || { construir_imagenes oc && imagenes opencovers opencovers-antes; } \
+  imagenes opencovers opencovers-antes || { construir_version "$app_dir" opencovers && imagenes opencovers opencovers-antes; } \
     || motivo "No he podido guardar la versión de ahora para poder volver a ella" "$otra_vez"
   [ "$(libre_kb)" -gt "$(sql postgres "SELECT pg_database_size('opencovers') / 1024 * 4 + 1000000")" ] \
     || motivo "No queda sitio en el disco del servidor para copiar los datos" "Pon un disco más grande desde el panel de tu proveedor, o pide ayuda, y repite la orden."
 
   say "  Desde ahora y hasta que acabe nadie puede reservar. Copiando los datos y comprobando la copia..."
   FALLO="no se han podido apartar los datos"
-  if quiet oc stop api && renombrar "ALTER DATABASE opencovers RENAME TO $antes; COMMENT ON DATABASE $antes IS '$actual'" \
-    && copia_probada && say "  Copia comprobada. Probando la versión nueva antes de abrirla..." && probar_nueva "$sha" "$app" "$book"; then
-    sql postgres "ALTER DATABASE opencovers RESET default_transaction_read_only" >> "$log" 2>&1 || FALLO="no se ha podido abrir la versión nueva"
+  if quiet oc stop api && renombrar "ALTER DATABASE opencovers RENAME TO $antes; COMMENT ON DATABASE $antes IS '$actual'" "$antes" \
+    && [ "$(situacion 2>> "$log")" = a-medias ] && copia_probada && say "  Copia comprobada. Probando la versión nueva antes de abrirla..." && probar_nueva "$sha" "$app" "$book"; then
+    FALLO="no se ha podido abrir la versión nueva"
+    sql postgres "ALTER DATABASE opencovers RESET default_transaction_read_only" >> "$log" 2>&1 || true
   fi
   if [ "$(situacion 2>> "$log" || true)" != abierta ]; then
     fallo=$FALLO DETALLE=$(detalle)
@@ -902,7 +973,7 @@ mirar_servidor() {
   local fichero=$1 r=0 m
   shift
   { con_clave; guion_remoto; } | conectar "$(como_root) bash -s -- $*" > "$fichero" 2> "$tmp/ssh.err" || r=$?
-  [ "$r" != 0 ] || return 0
+  if [ "$r" = 0 ] && grep -qx '@FIN' "$fichero"; then return 0; fi
   corte_si "$r"
   m=$(sed -n 's/^@MOTIVO|//p' "$fichero")
   [ -z "$m" ] || parar "${m%%|*}" "${m#*|}"
@@ -983,7 +1054,7 @@ probar_entrada() {
 # A login from scratch, not one more session on a connection that is already open.
 entrada_nueva() {
   usuarios_vistos="$usuarios_vistos $1"
-  ssh -o ControlPath=none "${ssh_opciones[@]}" "$1@$direccion" true < /dev/null > /dev/null 2> "$tmp/ssh.err"
+  ssh -o ControlPath=none "${ssh_opciones[@]}" "$1@$direccion" 'echo dentro' < /dev/null 2> "$tmp/ssh.err" | grep -qx dentro
 }
 
 # A key with a passphrase is asked for once: an agent made for this run holds it, and dies with the run. Someone whose

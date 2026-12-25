@@ -202,6 +202,8 @@ if [ "$root_login" != no ]; then
 FALTA UN PASO. La entrada como root sigue abierta, con llave, hasta que compruebes que $user entra:
   1. No cierres esta ventana. Abre OTRA y entra con:  ssh $user@TU-SERVIDOR   (la misma dirección que acabas de usar)
   2. En esa otra ventana, ejecuta:  sudo bash /srv/opencovers/scripts/server-setup.sh
+
+Preparado, menos ese paso.
 TXT
   exit 0
 fi

@@ -28,6 +28,8 @@ const BOOK = "book.ejemplo.test";
 const head = `#!/usr/bin/env bash
 falla() { case ",$FAIL," in *",$1,"*) return 0 ;; esac; return 1; }
 `;
+// A program that ends well and does nothing, as an empty one does. Its names in FAIL are `mudo-STEP`.
+const real = (name) => spawnSync("bash", ["-c", `type -P ${name}`], { encoding: "utf8" }).stdout.trim();
 
 const stubs = {
   ssh: `${head}
@@ -103,7 +105,9 @@ case "$url" in
   */v1/public/*) di 404 application/json ;;
   *) di 200 text/html '<script src="/assets/app.js">'; falla pantalla && codigo=502 ;;
 esac
-case " $* " in *" -w "*) printf '%s %s' "$codigo" "$tipo" ;; *) printf '%s' "$cuerpo" ;; esac
+bytes=100
+case "$codigo $url" in 204*) bytes=0 ;; *assets*) falla pantalla-vacia && nueva web && bytes=0 ;; esac
+case " $* " in *" -w "*) printf '%s %s %s' "$codigo" "$bytes" "$tipo" ;; *) printf '%s' "$cuerpo" ;; esac
 `,
   // The database server is $EST/db, one folder per database: `filas` (one line per row; the last \`ajuste=\` is the
   // setting), `migraciones`, `comentario`, and `solo_lectura` when it refuses writes. An image is a file that says which
@@ -129,17 +133,17 @@ apagon() {
 }
 [ "$nd" != "\${LUZ:-}" ] || apagon
 version_de() { cat "$EST/img/$1" 2>/dev/null; }
+falla mudo-docker && exit 0
 case "$1 $2" in
-  "volume ls") falla docker-mudo && exit 1; [ -d "$base/opencovers" ] || [ -d "$base/opencovers_antes" ] && echo opencovers_pgdata; exit 0 ;;
+  "volume ls") falla docker-mudo && exit 1; echo "DRIVER    VOLUME NAME"; [ -d "$base/opencovers" ] || [ -d "$base/opencovers_antes" ] && echo "local     opencovers_pgdata"; exit 0 ;;
   "image rm") shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
   "image inspect") version_de "$5"; exit 0 ;;
   "compose version") exit 0 ;;
 esac
 case "$1" in
-  run) [[ "$*" == "run --rm --network none opencovers-nueva-api pnpm exec tsx -e "* ]] || exit 1
-    falla imagen-rota && exit 1; falla cache-rota && [ ! -f "$EST/desde-cero" ] && exit 0; echo arranca; exit 0 ;;
   inspect) cat "$EST/corre-\${4#id-}"; exit 0 ;;
-  tag) falla etiquetar && exit 1; [ -f "$EST/img/$2" ] || exit 1; cp "$EST/img/$2" "$EST/img/$3"; exit 0 ;;
+  builder) exit 0 ;;
+  tag) falla etiquetar && exit 1; falla mudo-etiquetar && exit 0; [ -f "$EST/img/$2" ] || exit 1; cp "$EST/img/$2" "$EST/img/$3"; exit 0 ;;
 esac
 shift
 proyecto=opencovers
@@ -157,17 +161,22 @@ case "$1" in
   build)
     if [ "$2" = --no-cache ]; then shift; touch "$EST/desde-cero"; fi
     if [ "$proyecto" = opencovers ]; then falla construir && exit 1; else falla construir-nueva && exit 1; fi
-    mkdir -p "$EST/img"; paste -d' ' "$app/version.txt" "$app/migraciones.txt" > "$EST/img/$proyecto-$2" ;;
+    falla mudo-construir && [ "$proyecto" != opencovers ] && exit 0
+    mkdir -p "$EST/img"; paste -d' ' "$app/version.txt" "$app/migraciones.txt" > "$EST/img/$proyecto-$2"
+    # What a power cut leaves in the cache: an image whose programs are empty, under the right name.
+    if { falla cache-rota && [ ! -f "$EST/desde-cero" ]; } || { falla imagen-rota && [ "$proyecto" != opencovers ]; }; then echo "vacia vacia" > "$EST/img/$proyecto-$2"; fi ;;
   run)
     # The version says which database it is on, and that is the one it touches. One migration drops the waiting list.
     b=$(sed -n 's|.*5432/||p' "$extra")
     [ -d "$base/$b" ] || exit 1
+    [ "$(version_de opencovers-api)" != "vacia vacia" ] || exit 0
     case "$*" in
       *db:migrate)
-        falla migrar && exit 1
+        falla migrar && exit 1; falla mudo-migrar && exit 0
         version_de opencovers-api | cut -d' ' -f2 > "$base/$b/migraciones"
-        ! grep -q sin-espera "$base/$b/migraciones" || { grep -v '^espera-' "$base/$b/filas" > "$EST/f"; mv "$EST/f" "$base/$b/filas"; } ;;
-      *"db:try-booking $b") echo reserva-de-prueba >> "$base/$b/filas"; falla reserva-nueva && exit 1 ;;
+        ! grep -q sin-espera "$base/$b/migraciones" || { grep -v '^espera-' "$base/$b/filas" > "$EST/f"; mv "$EST/f" "$base/$b/filas"; }
+        echo "migrations applied"; echo "migrate: done, the database is at $(sed 's/[^0-9].*//' "$base/$b/migraciones")" ;;
+      *"db:try-booking $b") falla mudo-reserva && exit 0; echo reserva-de-prueba >> "$base/$b/filas"; falla reserva-nueva && exit 1; echo "try-booking: 1 booking saved" ;;
       *) exit 1 ;;
     esac ;;
   up)
@@ -175,8 +184,9 @@ case "$1" in
       *" db ") falla base && exit 1; falla base-bucle && [ ! -f "$EST/reiniciada" ] && exit 1; [ -d "$base" ] && ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; } ;;
       *" api ")
         falla arrancar && exit 1
+        falla mudo-arrancar && exit 0; falla mudo-api && grep -q nueva "$EST/img/opencovers-api" && exit 0
         rm -f "$EST/corre-api"
-        [ -f "$EST/img/opencovers-api" ] || exit 1
+        [ -f "$EST/img/opencovers-api" ] && [ "$(version_de opencovers-api)" != "vacia vacia" ] || exit 1
         ls "$base" | grep -q . || { mkdir -p "$base/opencovers"; echo primera > "$base/opencovers/filas"; echo 0 > "$base/opencovers/migraciones"; }
         [ -d "$base/opencovers" ] || exit 1
         read -r v esquema < "$EST/img/opencovers-api"
@@ -191,9 +201,9 @@ case "$1" in
         if falla web-nueva && grep -q nueva "$EST/img/opencovers-web"; then exit 1; fi
         cp "$EST/img/opencovers-web" "$EST/corre-web" ;;
     esac ;;
-  stop) falla parar && exit 1; shift; for i in "$@"; do rm -f "$EST/corre-$i"; done ;;
+  stop) falla parar && exit 1; falla mudo-parar && exit 0; shift; for i in "$@"; do rm -f "$EST/corre-$i"; done ;;
   restart) touch "$EST/reiniciada" ;;
-  ps) echo "id-$3" ;;
+  ps) [ ! -f "$EST/corre-$3" ] || echo "id-$3" ;;
   exec)
     case "$3" in
       api)
@@ -204,12 +214,14 @@ case "$1" in
         if falla sin-ready; then
           node -e "globalThis.fetch = async (u) => (u.endsWith('/health') ? { status: 200, json: async () => ({ ok: true }) } : { status: 404, json: async () => ({ error: 'x' }) }); $6"
           exit
-        fi ;;
+        fi
+        falla mudo-lista || echo lista ;;
       db)
         d="" q=""
         shift 3
         while [ $# -gt 0 ]; do case "$1" in -d) d=$2; shift 2 ;; -c) q=$2; shift 2 ;; *) shift ;; esac; done
         falla sin-leer && exit 2
+        falla mudo-psql && exit 0
         falla sin-leer-abierta && [ -f "$EST/corre-web" ] && exit 2
         if falla sin-leer-una && [ ! -f "$EST/leida" ]; then touch "$EST/leida"; exit 2; fi
         [ "$d" = postgres ] || [ -d "$base/$d" ] || { echo "FATAL: database $d does not exist" >&2; exit 2; }
@@ -223,15 +235,22 @@ case "$1" in
             elif [ $nuestra = 1 ]; then echo abierta
             else echo dudosa; fi ;;
           *pg_terminate_backend*) ;;
-          *opencovers_prueba_de_escritura*) falla sin-escribir && exit 1; [ ! -f "$base/$d/solo_lectura" ] || exit 1 ;;
+          *opencovers_prueba_de_escritura*) falla sin-escribir && exit 1; falla mudo-guarda && exit 0; [ ! -f "$base/$d/solo_lectura" ] || exit 1; echo 2000 ;;
+          "SHOW default_transaction_read_only") [ -f "$base/$d/solo_lectura" ] && echo on || echo off ;;
+          *string_agg*) (cd "$base" && ls -d opencovers opencovers_antes opencovers_nueva 2> /dev/null) | tr '\\n' ' ' | sed 's/ $//' ;;
           "SELECT oid FROM"*) n=\${q##*datname = \\'}; ls -di "$base/\${n%\\'}" | awk '{ print $1 }' ;;
-          "CREATE DATABASE"*) falla plantilla && exit 1; set -- $q; [ ! -e "$base/$3" ] && cp -R "$base/$5" "$base/$3" ;;
+          "CREATE DATABASE"*) falla plantilla && exit 1; falla mudo-plantilla && exit 0; set -- $q; [ ! -e "$base/$3" ] && cp -R "$base/$5" "$base/$3" ;;
           *shobj_description*) cat "$base/opencovers_antes/comentario" ;;
-          *"FROM pg_database"*) n=\${q##*datname = \\'}; [ -d "$base/\${n%\\'}" ] && echo 1; exit 0 ;;
+          *"FROM pg_database"*) n=\${q##*datname = \\'}; [ -d "$base/\${n%\\'}" ] && echo 1 || echo 0 ;;
           *pg_database_size*) echo 1000 ;;
           *"DROP DATABASE"*) set -- $q; falla borrar || rm -rf "\${base:?}/\${5:?}" ;;
           ALTER*)
             falla abrir && [[ "$q" == *RESET* ]] && exit 1
+            falla mudo-abrir && [[ "$q" == *RESET* ]] && exit 0
+            falla mudo-cerrar && [[ "$q" == *"read_only = on"* ]] && exit 0
+            falla mudo-apartar && [[ "$q" == "ALTER DATABASE opencovers RENAME TO opencovers_antes"* ]] && exit 0
+            falla mudo-poner && [[ "$q" == "ALTER DATABASE opencovers_nueva RENAME TO opencovers"* ]] && exit 0
+            falla mudo-volver && [[ "$q" == *"opencovers_antes RENAME TO opencovers"* ]] && exit 0
             while IFS= read -r orden; do
               set -- $orden
               case "$orden" in
@@ -256,6 +275,15 @@ exit 0
 [ "$1" = -R ] && [ -f "$2" ] || { echo "age: error: failed to open recipient file" >&2; exit 1; }
 claves=$(grep -vE '^(#|$)' "$2") || { echo "age: error: no recipients found" >&2; exit 1; }
 ! grep -qvE '^age1[0-9a-z]+$' <<< "$claves" && ! grep -q '^age1x*$' <<< "$claves" || { echo "age: error: malformed recipient" >&2; exit 1; }
+falla mudo-age || echo age-encryption.org/v1
+`,
+  git: `${head}
+falla mudo-colocar && [[ " $* " == *" checkout "* ]] && exit 0
+exec ${real("git")} "$@"
+`,
+  tar: `${head}
+falla mudo-tar && { cat > /dev/null; exit 0; }
+exec ${real("tar")} "$@"
 `,
   sync: `${head}exit 0\n`,
   dpkg: `${head}exit 0\n`,
@@ -276,6 +304,7 @@ fi
 if falla disco; then printf 'h\\nx 1 1 1000 1%% /\\n'; else printf 'h\\nx 1 1 50000000 1%% /\\n'; fi
 `,
   "age-keygen": `${head}
+falla mudo-llave && exit 0
 if [ "$1" = -y ]; then echo age1efimera; else falla llave-efimera && exit 1; echo AGE-SECRET-KEY-PRUEBA > "$2"; fi
 `,
 };
@@ -283,26 +312,40 @@ if [ "$1" = -y ]; then echo age1efimera; else falla llave-efimera && exit 1; ech
 // The scripts of the version being installed, as far as the fake server needs them.
 const serverSetup = `${head}
 falla preparar && { echo "ERROR: no hay sitio" >&2; exit 1; }
+falla mudo-preparar && exit 0
 pw=""
 if [ ! -t 0 ]; then IFS= read -r pw || true; fi
 [ -z "$pw" ] || printf '%s\\n' "$pw" > "$EST/usuario"
 if [ "\${SUDO_USER:-}" = operador ]; then
+  falla mudo-repaso && exit 0
   falla repaso && { echo "  MAL   cortafuegos: falta el puerto 443"; exit 1; }
   touch "$EST/root_cerrado"
+  echo "Todo bien."
+else
+  echo "Preparado, menos ese paso."
 fi
-exit 0
+`;
+// Says that the images are the version of FOLDER only when they are.
+const checkImagesSh = `${head}
+falla mudo-huellas && exit 0
+for i in "$2" "$3"; do
+  [ "$(cat "$EST/img/$i" 2> /dev/null)" = "$(paste -d' ' "$1/version.txt" "$1/migraciones.txt")" ] || { echo "check-images: ERROR: $i" >&2; exit 1; }
+done
+echo "check-images: 7 files are the ones of this version"
 `;
 const backupSh = `${head}
 falla copia && exit 1
+falla mudo-copia && exit 0
 while getopts "f:e:r:d:" o; do case "$o" in d) dir=$OPTARG ;; r) cp "$OPTARG" "$EST/destinatarios" ;; esac; done
 f="$dir/opencovers-$RANDOM$RANDOM.dump.age"
-cp "$EST/db/$DB_NAME/filas" "$f"
+{ echo age-encryption.org/v1; grep '^age1' "$EST/destinatarios" | sed 's/.*/-> X25519/' | if falla sin-dueno; then tail -n 1; else cat; fi; echo "--- mac"; cat "$EST/db/$DB_NAME/filas"; } > "$f"
 echo "2026 backup: wrote $f (400 bytes)"
 `;
 const restoreSh = `${head}
 falla restaurar && exit 1
+falla mudo-restaurar && exit 0
 while getopts "f:e:k:i:n:" o; do case "$o" in n) n=$OPTARG ;; i) i=$OPTARG ;; esac; done
-mkdir "$EST/db/$n" && cp "$i" "$EST/db/$n/filas" && cp "$EST/db/opencovers_antes/migraciones" "$EST/db/$n/migraciones"
+mkdir "$EST/db/$n" && sed '1,/^---/d' "$i" > "$EST/db/$n/filas" && cp "$EST/db/opencovers_antes/migraciones" "$EST/db/$n/migraciones"
 `;
 
 const git = (cwd, ...args) => {
@@ -318,6 +361,12 @@ const executable = (file, body) => {
 const bin = join(work, "bin");
 mkdirSync(bin);
 for (const [name, body] of Object.entries(stubs)) executable(join(bin, name), body);
+
+const migrationsOf = (repo, name) => {
+  writeFileSync(join(repo, "migraciones.txt"), `${name}\n`);
+  const entries = [{ idx: 0, when: 9, tag: "first" }, { idx: 1, when: Number.parseInt(name, 10), tag: "last" }];
+  writeFileSync(join(repo, "apps/api/migrations/meta/_journal.json"), JSON.stringify({ entries }, null, 2));
+};
 
 let n = 0;
 /** A new server, or a copy of the one given. */
@@ -335,13 +384,17 @@ function server(like) {
     writeFileSync(join(raiz, "proc/meminfo"), "MemTotal:        8000000 kB\n");
     writeFileSync(join(est, "argv.log"), "");
     git(repo, "init", "-q", "-b", "main");
-    for (const f of ["scripts/env-prod-init.sh", ".env.prod.example"]) copyFileSync(join(root, f), join(repo, f));
+    copyFileSync(join(root, ".env.prod.example"), join(repo, ".env.prod.example"));
+    const init = readFileSync(join(root, "scripts/env-prod-init.sh"), "utf8");
+    writeFileSync(join(repo, "scripts/env-prod-init.sh"), init.replace("\n", '\n[[ ",$FAIL," != *,mudo-config,* ]] || exit 0\n'));
     writeFileSync(join(repo, "scripts/server-setup.sh"), serverSetup);
     writeFileSync(join(repo, "scripts/backup.sh"), backupSh);
     writeFileSync(join(repo, "scripts/restore.sh"), restoreSh);
+    writeFileSync(join(repo, "scripts/check-images.sh"), checkImagesSh);
     writeFileSync(join(repo, "compose.prod.yaml"), "services: {}\n");
+    mkdirSync(join(repo, "apps/api/migrations/meta"), { recursive: true });
     writeFileSync(join(repo, "version.txt"), "1\n");
-    writeFileSync(join(repo, "migraciones.txt"), "70\n");
+    migrationsOf(repo, "70");
     writeFileSync(join(repo, ".gitignore"), ".env.prod\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "one");
@@ -349,7 +402,7 @@ function server(like) {
 
   const release = (migraciones = "71", name = "nueva") => {
     writeFileSync(join(repo, "version.txt"), `${name}\n`);
-    writeFileSync(join(repo, "migraciones.txt"), `${migraciones}\n`);
+    migrationsOf(repo, migraciones);
     git(repo, "commit", "-q", "-am", "two");
     return git(repo, "rev-parse", "HEAD");
   };
@@ -529,6 +582,14 @@ const afterTheYes = [
   ["https", 12, /no responde desde internet/],
   ["pantalla", 12, /pantalla del personal/],
   ["reservas", 12, /página de reservas/],
+  ["mudo-preparar", 8, /La preparación del servidor ha fallado/],
+  ["mudo-repaso", 9, /El repaso del servidor ha encontrado algo mal/],
+  ["mudo-age", 10, /La clave pública de copias que has pegado no es correcta/],
+  ["mudo-config", 10, /No se ha podido escribir la configuración/],
+  ["mudo-huellas", 11, /lo construido no es esa versión/],
+  ["mudo-arrancar", 11, /La aplicación no arranca/],
+  ["mudo-lista", 12, /no está lista dentro del servidor/],
+  ["mudo-guarda", 12, /no puede guardar reservas/],
 ];
 for (const [fail, step, says] of afterTheYes) {
   test(`stops at step ${step} when "${fail}" fails, says what was done, and a second run finishes`, () => {
@@ -617,7 +678,7 @@ test("does nothing when the server already has the latest version", () => {
 // [what is broken, step it must stop in, what it must say]. All of them leave the old version running with its data.
 const undone = [
   ["construir-nueva", 8, /versión nueva no se ha podido construir/],
-  ["imagen-rota", 8, /se construye, pero no arranca/],
+  ["imagen-rota", 8, /se construye, pero lo construido no es esa versión/],
   ["etiquetar", 9, /guardar la versión de ahora/],
   ["llave-efimera", 9, /preparar la copia de seguridad/],
   ["base", 9, /La base de datos no arranca/],
@@ -634,6 +695,25 @@ const undone = [
   ["plantilla", 9, /no se ha podido hacer la copia para la reserva de prueba/],
   ["reserva-nueva", 9, /no ha podido guardar una reserva de prueba/],
   ["abrir", 9, /no se ha podido abrir la versión nueva/],
+  ["pantalla-vacia", 9, /sale en blanco/],
+  ["sin-dueno", 9, /no se ha podido hacer la copia de seguridad/],
+  // One for each step: its program ends well and does nothing.
+  ["mudo-tar", 8, /preparar la versión nueva/],
+  ["mudo-construir", 8, /lo construido no es esa versión/],
+  ["mudo-huellas", 8, /lo construido no es esa versión/],
+  ["mudo-llave", 9, /preparar la copia de seguridad/],
+  ["mudo-etiquetar", 9, /guardar la versión de ahora/],
+  ["mudo-apartar", 9, /no se han podido apartar los datos/],
+  ["mudo-copia", 9, /no se ha podido hacer la copia de seguridad/],
+  ["mudo-restaurar", 9, /la copia de seguridad no se ha podido recuperar|no tiene los mismos datos/],
+  ["mudo-colocar", 9, /no se ha podido colocar la versión nueva/],
+  ["mudo-migrar", 9, /no ha sabido adaptar los datos/],
+  ["mudo-plantilla", 9, /no se ha podido hacer la copia para la reserva de prueba/],
+  ["mudo-reserva", 9, /no ha podido guardar una reserva de prueba/],
+  ["mudo-cerrar", 9, /no ha sabido adaptar los datos/],
+  ["mudo-poner", 9, /no ha sabido adaptar los datos/],
+  ["mudo-api", 9, /la versión nueva no arranca/],
+  ["mudo-abrir", 9, /no se ha podido abrir la versión nueva/],
 ];
 for (const [fail, step, says] of undone) {
   test(`an update keeps the old version and every write when "${fail}" fails, and a fixed version then goes in`, () => {
@@ -935,14 +1015,56 @@ test("closes the backup for the owner and for the update when the key file has n
   assert.deepEqual(s.read(join(s.est, "destinatarios")).split("\n").filter(Boolean), [COPIA, "age1efimera"]);
 });
 
-test("builds again from nothing when what it built does not start, before closing anything", () => {
+test("builds again from nothing, in the same run, when the cache left empty programs in the image", () => {
   const s = installed();
   s.release();
   const r = update(s, { fail: "cache-rota" });
   assert.equal(r.status, 0, r.out);
   assert.match(r.stdout, /Lo construyo otra vez desde cero/);
+  assert.equal(s.migrations(), "71");
   healthy(s, "nueva");
 });
+
+test("the install does the same with its first images", () => {
+  const s = server();
+  const r = install(s, { fail: "cache-rota" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /Lo construyo otra vez desde cero/);
+  assert.equal(s.running(), "1");
+});
+
+test("does not stop the update for an application that was not stopped, since nobody can write to the renamed database", () => {
+  const s = installed();
+  s.release();
+  const r = update(s, { fail: "mudo-parar", env: { FUERA: "a" } });
+  assert.equal(r.status, 0, r.out);
+  healthy(s, "nueva");
+});
+
+test("a way back that does nothing is not taken for done, and the next run finishes it", () => {
+  const s = installed();
+  s.release();
+  const r = update(s, { fail: "migrar,mudo-volver", env: { FUERA: "a" } });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, closedFirst);
+  assert.match(r.stdout, /No he podido devolver los datos a su sitio/);
+  const again = update(s);
+  assert.equal(again.status, 0, again.out);
+  healthy(s, "nueva");
+});
+
+for (const mute of ["mudo-psql", "mudo-docker"]) {
+  test(`never takes a server for an empty one because ${mute.slice(5)} ends well and says nothing`, () => {
+    const s = installed();
+    s.release();
+    const r = update(s, { fail: mute });
+    assert.equal(r.status, 1, r.out);
+    assert.doesNotMatch(r.stdout, /todavía no hay cuentas|se puede reservar\./);
+    const again = update(s);
+    assert.equal(again.status, 0, again.out);
+    healthy(s, "nueva");
+  });
+}
 
 test("does not guess the version in place when the whole download is gone", () => {
   const s = installed();

@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { db } from "../src/db/client";
-import { migrateDb } from "../src/db/migrate";
+import { migrateDb, newestMigration } from "../src/db/migrate";
 import { reservations, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { waitUntil } from "./event-park";
@@ -51,6 +51,8 @@ it("starts and answers on a database that refuses writes, accepts none, and take
   const migrate = spawnSync(process.execPath, ["--import", "tsx", "src/db/run-migrate.ts"], { cwd: apiDir, env, encoding: "utf8" });
   expect(migrate.stderr).toBe("");
   expect(migrate.status).toBe(0);
+  // instalar.sh takes the migration for done only with this last line, and with this number.
+  expect(migrate.stdout.trimEnd().split("\n").at(-1)).toBe(`migrate: done, the database is at ${newestMigration()}`);
   api = await startServer(env, { preload: false });
   // The container stays healthy, and a monitor is told that nobody can book.
   expect((await fetch(`${api.url}/health`)).status).toBe(200);
