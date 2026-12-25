@@ -1,6 +1,6 @@
 # ADR-0020: Monetization and the premium floor plan
 
-- Status: Accepted. The Apache-2.0 licence of the engine and the staff app is superseded by [ADR-0053](0053-licences-by-component.md)
+- Status: Accepted. The Apache-2.0 licence of the engine and the staff app is superseded by [ADR-0053](0053-licences-by-component.md). Amended on 2026-12-26 (a free "3D tenue" look, see [Amendment](#amendment-2026-12-26-a-free-3d-tenue-look))
 - Date: 2026-11-18
 - Deciders: David Cabeza
 
@@ -41,3 +41,30 @@ Accepted on 2026-11-18:
 - **Paid features inside the repository (open core with licence checks).** Rejected: forkable and removable under Apache-2.0, and it invites a contributor fight over what counts as premium.
 - **Relicense to a source-available licence (BSL or similar).** Rejected for now: it breaks the open-source claim the launch is built on, and it needs a contributor agreement we do not have.
 - **Use stock vectors or AI-generated floor images as the premium look.** Rejected: licences forbid redistributing the files, and the images would not follow the venue's real layout.
+
+## Amendment 2026-12-26: a free "3D tenue" look
+
+The staff app gets a third look for the floor plan, "3D tenue", free for everyone, next to "Plano", which stays the default.
+
+The owner decided this on 2026-12-24 and confirmed it on 2026-12-25. It adds to decisions 1, 3 and 5, whose text stays as it was decided. It is not built yet.
+
+### What changes
+
+1. **It is free and lives in this repository**, under the licence of the staff app ([ADR-0053](0053-licences-by-component.md)) and with no paid gate. The hosted demo shows it too.
+2. **Themed furniture is not part of it.** It goes in a paid pack, later (decision 3).
+3. **On a phone, the whole room is always drawn in "Plano".** A single zone can be drawn in "3D tenue".
+4. **It is only for seeing and running the room.** It has the table states of today: free, occupied, next booking and allergy, never told apart by color alone. Today only the Service screen draws the next booking. It has the same actions: open the booking's card, seat a walk-in, and move a booking by dragging it or with "Move to…". Decoration never blocks a tap on a table. The room turns in steps of 90 degrees.
+5. **It is drawn with SVG**, with no 3D library and no new dependency. The API, the contract, the migrations and the server do not change. Every drawing is our own.
+
+### Why
+
+- Decision 1 names only "Plano" as a free look, and decision 3 puts the richer look in a pack that could be sold. This look needed a place. It shows what staff need to run a service, so it follows the rule of this record and is free. Themed furniture is decoration, so it can be sold without taking anything away from the floor.
+- A whole room is often too wide for a phone: shrunk to fit, its names are too small to read. One zone needs less space.
+
+### What stays the same
+
+- "Ambiente" does not change, and the hosted demo still does not offer it (decision 5).
+- The look is chosen per user and stored in the browser (decision 4).
+- The managed cloud is the first paid offer, and nothing paid is built into this repository (decisions 2 and 5).
+- The editor in Settings and the Service screen do not get this look. For someone who chose it, both draw "Plano".
+- Measurements in metres and a furniture catalogue are not part of this.
