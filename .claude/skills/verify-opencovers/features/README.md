@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | Service screen: plan, swipe, drag to a table | [service-screen.md](service-screen.md) | `service.mjs` | Tablet |
 | New reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet |
+| Agenda and floor plan kept current by the event feed | [live-agenda.md](live-agenda.md) | `live-agenda.mjs` | Two tablets |
 | Guest booking widget | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone |
 | MCP server: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet |
 | Venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet |
