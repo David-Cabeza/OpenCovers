@@ -52,9 +52,9 @@ jobs:
       - run: .claude/skills/verify-opencovers/scripts/verify.sh run
       - name: A second checkout, to verify two folders at once
         run: |
-          git worktree add "$RUNNER_TEMP/second" HEAD
-          pnpm --dir "$RUNNER_TEMP/second" install
-      - run: node .claude/skills/verify-opencovers/scripts/lifecycle.mjs "$RUNNER_TEMP/second"
+          git worktree add "$RUNNER_TEMP/a second folder, año" HEAD
+          pnpm --dir "$RUNNER_TEMP/a second folder, año" install
+      - run: node .claude/skills/verify-opencovers/scripts/lifecycle.mjs "$RUNNER_TEMP/a second folder, año"
       # Screenshots of invented data. The export journey's file is left out.
       - uses: actions/upload-artifact@v7
         if: failure()

@@ -1,15 +1,16 @@
-// Proves that verify.sh leaves nothing behind when a port is taken, when it fails, when it is interrupted or killed, and
-// when two folders verify at once. `node lifecycle.mjs [OTHER_CHECKOUT]`: the two folder cases need a second checkout
+// Proves that verify.sh leaves nothing behind when a port is taken, when it fails or is interrupted, that `down` never
+// says all is stopped unless it is, and that it stops nothing of another folder or of an `up` that was killed.
+// `node lifecycle.mjs [OTHER_CHECKOUT]`: the two folder cases need a second checkout
 // with its dependencies installed. Where there is a Docker daemon it also proves that verify never stops a database
 // container, on a throwaway one of its own. Exit 0 pass, 1 fail.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import * as here from "./instance.mjs";
 
 const SKILL = ".claude/skills/verify-opencovers/scripts";
@@ -25,8 +26,8 @@ const table = () =>
 const launched = [];
 
 /** Starts verify.sh and remembers every process and port it used. */
-function launch(instance, command, env = {}) {
-  const child = spawn("bash", [path.join(instance.ROOT, SKILL, "verify.sh"), command], {
+function launch(instance, command, env = {}, root = instance.ROOT) {
+  const child = spawn("bash", [path.join(root, SKILL, "verify.sh"), command], {
     env: { ...process.env, ...env },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
@@ -139,16 +140,6 @@ exit $rc`),
     up.code = await exit(up);
     return up;
   };
-  /** An instance left up by a kill -9, and then its database container removed, as `docker compose down` does. */
-  const killedAndRemoved = async (start) => {
-    await startIt();
-    const up = start(here, "up", env);
-    await until(up, () => here.readState()?.webPort, "the staff app");
-    up.child.kill("SIGKILL");
-    await exit(up);
-    docker("rm", "-f", "-v", name);
-    return up;
-  };
   const noTrace = (used) => need(!/^\s+at |no such (object|container)/im.test(used.output), "it printed a raw error");
   const serverLeftAlone = async (...uses) => {
     for (const used of uses) await stopped(used);
@@ -164,23 +155,19 @@ exit $rc`),
 
   await scenario("a stopped server is started and left running", async (start) => {
     stopIt();
-    const up = await command(start, "up");
-    need(up.code === 0, `exit ${up.code}`);
+    const up = await ready(start, here, env);
     need(up.output.includes(said), "it did not say that it leaves the server running");
-    const down = await command(start, "down");
-    need(down.code === 0, `down: exit ${down.code}`);
-    await serverLeftAlone(up, down);
+    await downStops(start, up, here, env);
+    await serverLeftAlone(up);
     return "running";
   });
 
   await scenario("a server already running is used and left running", async (start) => {
     await startIt();
-    const up = await command(start, "up");
-    need(up.code === 0, `exit ${up.code}`);
+    const up = await ready(start, here, env);
     need(!up.output.includes(said), "it says that it started a running server");
-    const down = await command(start, "down");
-    need(down.code === 0, `down: exit ${down.code}`);
-    await serverLeftAlone(up, down);
+    await downStops(start, up, here, env);
+    await serverLeftAlone(up);
     return "running";
   });
 
@@ -204,19 +191,16 @@ exit $rc`),
     const killed = await cutWhileStarting(start, "SIGKILL");
     stopIt();
     await startIt();
-    const up = await command(start, "up");
-    need(up.code === 0, `exit ${up.code}`);
-    const down = await command(start, "down");
-    need(down.code === 0, `down: exit ${down.code}`);
-    await serverLeftAlone(killed, up, down);
+    const up = await ready(start, here, env);
+    await downStops(start, up, here, env);
+    await serverLeftAlone(killed, up);
     return "their server is still running";
   });
 
   await scenario("others hold every connection", async (start) => {
     // verify is the one that starts it.
     stopIt();
-    const up = await command(start, "up");
-    need(up.code === 0, `exit ${up.code}`);
+    const up = await ready(start, here, env);
     const { Client } = createRequire(path.join(here.ROOT, "apps/api/package.json"))("pg");
     const clients = [];
     const connect = async () => {
@@ -243,16 +227,17 @@ exit $rc`),
       need(running(), "the database container was stopped");
       await Promise.all(clients.map((client) => client.query("select 1")));
       need(down.code === 1 && down.output.includes("could not drop"), `down: exit ${down.code}`);
+      need((await exit(up)) === 1, `up: exit ${await exit(up)}`);
       noTrace(down);
     } finally {
       filling = false;
       await fill;
       await Promise.all(clients.map((client) => client.end().catch(() => {})));
     }
-    const down = await command(start, "down");
-    need(down.code === 0, `second down: exit ${down.code}`);
-    await serverLeftAlone(up, down);
-    return "their connections kept, database dropped by the next down";
+    const next = await ready(start, here, env);
+    await downStops(start, next, here, env);
+    await serverLeftAlone(up, next);
+    return "down exits 1 and says why, their connections kept, database dropped by the next up";
   });
 
   await scenario("the server goes away while up starts", async (start) => {
@@ -264,19 +249,21 @@ exit $rc`),
     need((await exit(up)) === 1, `exit ${await exit(up)}`);
     noTrace(up);
     await startIt();
-    const down = await command(start, "down");
-    need(down.code === 0, `down: exit ${down.code}`);
-    await serverLeftAlone(up, down);
-    return "no stack lines, the next down drops the database";
+    const next = await ready(start, here, env);
+    await downStops(start, next, here, env);
+    await serverLeftAlone(up, next);
+    return "no stack lines, the next up drops the database";
   });
 
   await scenario("down after the container is removed", async (start) => {
-    const killed = await killedAndRemoved(start);
+    await startIt();
+    const up = await ready(start, here, env);
+    docker("rm", "-f", "-v", name);
     try {
-      const down = await command(start, "down");
-      need(down.code === 0 && down.output.includes("no database server on"), `down: exit ${down.code}`);
-      noTrace(down);
-      await stopped(killed);
+      await downStops(start, up, here, env);
+      need(up.output.includes("no database server on"), "it did not say that the database stays");
+      noTrace(up);
+      await stopped(up);
       return "it says so and cleans the rest";
     } finally {
       create();
@@ -284,13 +271,13 @@ exit $rc`),
   });
 
   await scenario("up after the container is removed", async (start) => {
-    const killed = await killedAndRemoved(start);
+    docker("rm", "-f", "-v", name);
     try {
       const up = await command(start, "up");
       need(up.code === 1 && up.output.includes(`no container ${name} to start`), `up: exit ${up.code}`);
       noTrace(up);
-      await stopped(killed);
-      return "it cleans up, then says what is missing";
+      await stopped(up);
+      return "it says what is missing";
     } finally {
       create();
     }
@@ -303,17 +290,40 @@ exit $rc`),
   });
 }
 
-async function until(used, ready, what) {
+async function until(used, met, what) {
   for (let i = 0; i < 1200; i++) {
-    if (ready()) return;
+    if (met()) return;
     need(used.child.exitCode === null, `ended before ${what}`);
     await sleep(100);
   }
   throw new Error(`never reached ${what}`);
 }
 
+const isReady = (up) => /^ready\./m.test(up.output);
+
+/** An `up` that has said that it is ready. */
+async function ready(start, instance = here, env = {}) {
+  const up = start(instance, "up", env);
+  await until(up, () => isReady(up), "ready");
+  return up;
+}
+
+async function down(start, instance = here, env = {}, root) {
+  const used = start(instance, "down", env, root);
+  used.code = await exit(used);
+  return used;
+}
+
+/** A `down` that exits 0. It is looked at as soon as it does, so nothing has had time to end on its own. */
+async function downStops(start, up, instance = here, env = {}, root) {
+  const used = await down(start, instance, env, root);
+  need(used.code === 0, `down: exit ${used.code}: ${used.output.trim()}`);
+  for (const port of up.ports) need(!(await instance.listening(port)), `port ${port} answers after down`);
+  await exit(up);
+}
+
 async function stopped({ instance, pids, ports }) {
-  const { ROOT, STATE_FILE, readState, listening } = instance;
+  const { ROOT, STATE_FILE, PORTS, readState, listening } = instance;
   const mine = [`${ROOT}/apps/`, `${ROOT}/${SKILL}/web.mjs`, `${ROOT}/${SKILL}/journeys/`];
   let alive;
   for (let i = 0; i < 100; i++) {
@@ -322,7 +332,7 @@ async function stopped({ instance, pids, ports }) {
     await sleep(100);
   }
   need(alive.length === 0, `processes left: ${alive.map((p) => `${p.pid} ${p.command.slice(0, 80)}`).join("; ")}`);
-  for (const port of ports) need(!(await listening(port)), `port ${port} still answers`);
+  for (const port of [...ports, PORTS.owner]) need(!(await listening(port)), `port ${port} still answers`);
   need(readState() === null, `${STATE_FILE} left`);
 }
 
@@ -355,24 +365,42 @@ async function scenario(name, body) {
         } catch {}
       }
       await used.done;
-      spawnSync("bash", [path.join(used.instance.ROOT, SKILL, "verify.sh"), "down"], { env: { ...process.env, ...used.env }, timeout: 120_000, killSignal: "SIGKILL" });
     }
   }
 }
 
 await scenario("a port already taken", async (start) => {
-  const holder = createServer().listen(0);
-  await new Promise((resolve) => holder.once("listening", resolve));
-  try {
-    const { port } = holder.address();
-    const up = start(here, "up", { API_PORT: String(port) });
-    need((await exit(up)) === 1, `exit ${await exit(up)}`);
-    need(up.output.includes(`port ${port} is taken`), "no message about the port");
+  // One asked for by name, and the worktree's own.
+  for (const [port, env] of [[await freePort(), "API_PORT"], [here.PORTS.web]]) {
+    const holder = createServer().listen(port, "127.0.0.1");
+    await once(holder, "listening");
+    const up = start(here, "up", env ? { [env]: String(port) } : {});
+    try {
+      need((await exit(up)) === 1, `exit ${await exit(up)}`);
+      need(up.output.trim().split("\n").length === 1 && up.output.includes(`port ${port} is taken`), "not one line about the port");
+      need(holder.listening, "the other program was touched");
+    } finally {
+      holder.close();
+    }
     await leftNothing(up);
-    return `refused port ${port}`;
+  }
+  return "one line, the other program left alone";
+});
+
+await scenario("the worktree's own port held by another program", async (start) => {
+  const holder = createServer((socket) => socket.on("error", () => {}).end("hello\n")).listen(here.PORTS.owner, "127.0.0.1");
+  await once(holder, "listening");
+  const up = start(here, "up");
+  try {
+    need((await exit(up)) === 1 && up.output.includes(`port ${here.PORTS.owner}, which this worktree needs, is taken`), "up did not say so");
+    const used = await down(start);
+    need(used.code === 1 && used.output.includes("cannot know"), `down: exit ${used.code}`);
+    need(holder.listening, "the other program was touched");
   } finally {
     holder.close();
   }
+  await leftNothing(up);
+  return "up refuses, down says that it cannot know";
 });
 
 // The demo seed signs up with this password, which is too short: it fails with the API and the staff app already up.
@@ -421,34 +449,8 @@ await scenario("journeys that fail", async (start) => {
   }
 });
 
-// Node's own option, so that the real pnpm step hangs: nothing stands in for the command line a later run reads.
-await scenario("killed during a step that does not end", async (start) => {
-  const dir = scratch();
-  const hung = path.join(dir, "pid");
-  writeFileSync(
-    path.join(dir, "hang.mjs"),
-    `import { writeFileSync } from "node:fs";
-if (process.argv[1]?.endsWith("seed-demo-venue.ts")) {
-  writeFileSync(${JSON.stringify(hung)}, String(process.pid));
-  await new Promise((resolve) => setTimeout(resolve, 600_000));
-}
-`,
-  );
-  const up = start(here, "up", { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(path.join(dir, "hang.mjs"))}` });
-  await until(up, () => existsSync(hung), "the seed");
-  // Long enough for the watch to have seen the processes of the step.
-  await sleep(500);
-  up.child.kill("SIGKILL");
-  await exit(up);
-  const down = start(here, "down");
-  need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
-  await leftNothing(up);
-  return "the next down stopped it";
-});
-
 await scenario("Ctrl-C again and again during the cleanup", async (start) => {
-  // `ps` lingers, so that the later signals arrive while the cleanup waits for it.
-  const up = start(here, "up", shim("ps", `"$REAL" "$@"\nrc=$?\nsleep 1\nexit $rc`));
+  const up = start(here, "up");
   await until(up, () => here.readState()?.webPort, "the staff app");
   while (up.child.exitCode === null) {
     try {
@@ -456,173 +458,146 @@ await scenario("Ctrl-C again and again during the cleanup", async (start) => {
     } catch {
       break;
     }
-    await sleep(100);
+    await sleep(20);
   }
   need((await exit(up)) === 130, `exit ${await exit(up)}`);
   await leftNothing(up);
   return "exit 130";
 });
 
-/**
- * An `up` that waits at its first TCP connection until `release()`: after it has read the state, before it writes it.
- * Node's own option, so that verify.mjs runs as it is.
- */
-function heldBeforeItWrites() {
-  const dir = scratch();
-  const [held, go] = ["held", "go"].map((name) => path.join(dir, name));
-  writeFileSync(
-    path.join(dir, "hold.mjs"),
-    `import { existsSync, writeFileSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import net from "node:net";
-if (process.argv[1]?.endsWith("verify.mjs")) {
-  const connect = net.connect;
-  net.connect = (options, then) => {
-    if (existsSync(${JSON.stringify(go)})) return connect(options, then);
-    writeFileSync(${JSON.stringify(held)}, "");
-    const socket = new net.Socket();
-    const wait = setInterval(() => {
-      if (!existsSync(${JSON.stringify(go)})) return;
-      clearInterval(wait);
-      socket.connect(options, then);
-    }, 50);
-    return socket;
-  };
-  syncBuiltinESMExports();
-}
-`,
-  );
-  const env = { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(path.join(dir, "hold.mjs"))}` };
-  return { env, reached: () => existsSync(held), release: () => writeFileSync(go, "") };
-}
+await scenario("Ctrl-C, SIGTERM and down each stop an up that is ready", async (start) => {
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+    const up = await ready(start);
+    process.kill(signal === "SIGINT" ? -up.child.pid : up.child.pid, signal);
+    need((await exit(up)) === code, `${signal}: exit ${await exit(up)}`);
+    await leftNothing(up);
+  }
+  const up = await ready(start);
+  await downStops(start, up);
+  need((await exit(up)) === 0, `up after down: exit ${await exit(up)}`);
+  await leftNothing(up);
+  return "exit 130, 143 and 0, nothing left";
+});
 
-/** The same at its second `ps`: after it has read what an earlier run left, before it acts on it. */
-function heldBeforeItCleans() {
-  const dir = scratch();
-  const [first, held, go] = ["first", "held", "go"].map((name) => path.join(dir, name));
-  const env = shim("ps", `if ! mkdir '${first}' 2>/dev/null; then : > '${held}'; while [ ! -e '${go}' ]; do sleep 0.05; done; fi\nexec "$REAL" "$@"`);
-  return { env, reached: () => existsSync(held), release: () => writeFileSync(go, "") };
-}
-
-/** An environment whose first `ps` waits for another process like it: two that look only once both are there. */
-function seeingEachOther() {
-  const dir = scratch();
-  // With a limit: a process that is left alone here, such as the cleanup of a failed case, must still end.
-  return shim("ps", `if mkdir '${dir}'/met-$PPID 2>/dev/null; then i=0; while [ $(ls -d '${dir}'/met-* | wc -l) -lt 2 ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi\nexec "$REAL" "$@"`);
-}
-
-/** Exactly one of two `up` went on, untouched; the other one said so in one line. */
-async function oneWentOn(start, both) {
-  for (const up of both) up.code = await exit(up);
-  need(both.map((up) => up.code).sort().join() === "0,1", `exits ${both.map((up) => up.code).join(" and ")}`);
-  const [winner, loser] = both.toSorted((a, b) => a.code - b.code);
+await scenario("two up at once in one folder", async (start) => {
+  const both = [start(here, "up"), start(here, "up")];
+  const loser = await Promise.race(both.map((up) => up.done.then(() => up)));
+  const winner = both.find((up) => up !== loser);
   const said = loser.output.trim().split("\n");
-  need(said.length === 1 && said[0].startsWith("another verify.sh is running"), `the other one said ${said.length} lines: ${said.slice(-3).join(" / ")}`);
+  need(loser.child.exitCode === 1 && said.length === 1 && said[0].startsWith("another verify.sh is running"), `the other one said: ${said.slice(-3).join(" / ")}`);
+  await until(winner, () => isReady(winner), "ready");
   const doctor = start(here, "doctor");
   need((await exit(doctor)) === 0, "the one that went on was touched");
-  need((await exit(start(here, "down"))) === 0, "down failed");
-  for (const up of [winner, loser]) await leftNothing(up);
+  await downStops(start, winner);
+  for (const up of both) await leftNothing(up);
   return "one went on untouched, the other said so in one line";
-}
+});
 
-/** Two `up` in this folder, the second while `hold` keeps the first half way. One goes on; the other one only says so. */
-async function twoUps(start, hold) {
-  const first = start(here, "up", hold.env);
-  let second;
-  try {
-    await until(first, hold.reached, "the point where it is held");
-    second = start(here, "up");
-    await exit(second);
-  } finally {
-    // Also after a failure: the cleanup that follows runs with the same environment.
-    hold.release();
-  }
-  return oneWentOn(start, [first, second]);
-}
-
-await scenario("two up at once in one folder", (start) => twoUps(start, heldBeforeItWrites()));
-
-await scenario("two up at once over what a killed run left", async (start) => {
-  const killed = start(here, "up");
-  await until(killed, () => here.readState()?.webPort, "the staff app");
+await scenario("an up killed with kill -9", async (start) => {
+  const killed = await ready(start);
   killed.child.kill("SIGKILL");
   await exit(killed);
-  const evidence = await twoUps(start, heldBeforeItCleans());
-  await leftNothing(killed);
-  return evidence;
+  const alive = () => table().filter((p) => killed.pids.has(p.pid)).length;
+  const orphans = alive();
+  need(orphans >= 2, "its servers went with it");
+  const used = await down(start);
+  need(used.code === 1 && used.output.includes("cannot know") && used.output.includes(`-iTCP:${here.PORTS.api}`), `down: exit ${used.code}: ${used.output}`);
+  const refused = start(here, "up");
+  need((await exit(refused)) === 1 && refused.output.includes("is taken"), "the next up did not say that the port is taken");
+  need(alive() === orphans, "something of the killed up was stopped");
+  // By hand, as the message asks.
+  for (const pid of killed.pids) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+  for (let i = 0; i < 100 && alive(); i++) await sleep(100);
+  const next = await ready(start);
+  await downStops(start, next);
+  for (const up of [killed, refused, next]) await leftNothing(up);
+  return `down and up stop nothing and say so, ${orphans} processes left for a person`;
 });
-
-await scenario("two up at once that see each other", (start) => {
-  const env = seeingEachOther();
-  return oneWentOn(start, [start(here, "up", env), start(here, "up", env)]);
-});
-
-await scenario("up with Docker off", async (start) => {
-  // Nothing on the port, and a Docker address where nothing listens: the daemon of this machine is left as it is.
-  const up = start(here, "up", {
-    VERIFY_DB_PORT: String(await freePort()),
-    DOCKER_HOST: `unix://${path.join(scratch(), "none.sock")}`,
-    DOCKER_CONTEXT: "default",
-  });
-  need((await exit(up)) === 1, `exit ${await exit(up)}`);
-  need(up.output.includes("Docker does not answer") && !up.output.includes("no container"), "it did not say that Docker is off");
-  await leftNothing(up);
-  return "says that Docker does not answer";
-});
-
-/** `down` at a moment of `up` or `run`: once both have ended, nothing of either is left. */
-async function downDuring(start, moment, { command = "up", env = {} } = {}) {
-  // Logs that an earlier case left would stand for the moment.
-  rmSync(here.STATE, { recursive: true, force: true });
-  const up = start(here, command);
-  await until(up, () => moment(up), "the moment");
-  const down = start(here, "down", env);
-  need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
-  await exit(up);
-  await leftNothing(up);
-}
 
 const logged = (name) => () => existsSync(path.join(here.STATE, `${name}.log`));
 
-// A `ps` that lingers on its second call: `down` then acts on what it read long after it read it.
-await scenario("down while up starts, with a slow ps", async (start) => {
-  const dir = scratch();
-  const [first, second] = ["first", "second"].map((name) => path.join(dir, name));
-  const env = shim("ps", `if ! mkdir '${first}' 2>/dev/null && mkdir '${second}' 2>/dev/null; then sleep 6; fi\nexec "$REAL" "$@"`);
-  await downDuring(start, logged("api"), { env });
-  return "nothing left";
-});
-
 await scenario("down at any moment of an up", async (start) => {
   const moments = [() => true, logged("migrate"), logged("api"), logged("web"), logged("seed"), (up) => up.output.includes("staff app")];
-  for (const moment of moments) await downDuring(start, moment);
-  return `${moments.length} moments, nothing left`;
+  let early = 0;
+  for (const moment of moments) {
+    // Logs that an earlier case left would stand for the moment.
+    rmSync(here.STATE, { recursive: true, force: true });
+    const up = start(here, "up");
+    await until(up, () => moment(up), "the moment");
+    const used = await down(start);
+    // Before the up listens there is nobody to ask, and down has to say so.
+    if (used.code !== 0) {
+      need(used.code === 1 && used.output.includes("cannot know"), `down: exit ${used.code}: ${used.output}`);
+      early++;
+      await until(up, () => isReady(up), "ready");
+      await downStops(start, up);
+    }
+    for (const port of up.ports) need(!(await here.listening(port)), `port ${port} answers after down`);
+    await exit(up);
+    await leftNothing(up);
+  }
+  return `${moments.length} moments, ${early} before there was anyone to ask, nothing left`;
 });
 
 await scenario("down during a run", async (start) => {
-  // A journey under way, and the last one reported, which is while the run cleans up.
-  for (const line of ["PASS sign in", "ok   widget"]) await downDuring(start, (run) => run.output.includes(line), { command: "run" });
-  return "in a journey and in its cleanup, nothing left";
+  const run = start(here, "run");
+  await until(run, () => run.output.includes("PASS sign in"), "a journey");
+  await downStops(start, run);
+  need((await exit(run)) === 1, `run: exit ${await exit(run)}`);
+  await leftNothing(run);
+  // While the run cleans up: down stops it, or finds it gone and says that it cannot know.
+  const last = start(here, "run");
+  await until(last, () => last.output.includes("ok   widget"), "the last journey");
+  const used = await down(start);
+  need(used.code === 0 || used.output.includes("cannot know"), `down: exit ${used.code}: ${used.output}`);
+  await exit(last);
+  await leftNothing(last);
+  return `in a journey and in its cleanup (exit ${used.code}), nothing left`;
 });
 
-await scenario("up stops what it started with its state folder gone", async (start) => {
-  const up = start(here, "up", { PASSWORD: "short" });
-  await until(up, () => here.readState()?.webPort, "the staff app");
-  rmSync(here.STATE, { recursive: true, force: true });
-  need((await exit(up)) === 1, `exit ${await exit(up)}`);
+await scenario("a server that dies", async (start) => {
+  const up = await ready(start);
+  process.kill(table().find((p) => up.pids.has(p.pid) && p.command.includes("apps/api/src/index.ts")).pid, "SIGKILL");
+  need((await exit(up)) === 1 && up.output.includes("api exited"), `exit ${await exit(up)}`);
   await leftNothing(up);
-  return "both servers stopped";
+  return "up stops the rest and exits 1";
 });
 
-await scenario("down ends an up that is suspended", async (start) => {
-  const up = start(here, "up");
-  await until(up, () => here.readState()?.webPort, "the staff app");
+await scenario("down to a suspended up", async (start) => {
+  const up = await ready(start);
   up.child.kill("SIGSTOP");
-  const down = start(here, "down");
-  need((await exit(down)) === 0, `down: exit ${await exit(down)}`);
+  try {
+    const used = await down(start);
+    need(used.code === 1 && used.output.includes("cannot know"), `down: exit ${used.code}: ${used.output}`);
+  } finally {
+    up.child.kill("SIGCONT");
+  }
+  await downStops(start, up);
   await leftNothing(up);
-  return "killed after its time to stop";
+  return "exit 1 while suspended, 0 after it wakes";
 });
+
+// A disk that ignores capitals, as on macOS, takes the same folder under another path.
+const upper = here.ROOT.toUpperCase();
+if (upper !== here.ROOT && existsSync(path.join(upper, SKILL))) {
+  await scenario("the folder written with other capitals", async (start) => {
+    for (const [from, to] of [[here.ROOT, upper], [upper, here.ROOT]]) {
+      const up = start(here, "up", {}, from);
+      await until(up, () => isReady(up), "ready");
+      const second = start(here, "up", {}, to);
+      need((await exit(second)) === 1 && second.output.includes("another verify.sh is running"), "a second up went on");
+      await downStops(start, up, here, {}, to);
+      await leftNothing(up);
+    }
+    return "one folder for up and down, both ways round";
+  });
+} else {
+  console.log("skip  the folder written with other capitals (this disk tells them apart)");
+}
 
 // A port that takes one connection and closes: there when verify looks, gone when it asks.
 await scenario("the database goes away right after it is found", async (start) => {
@@ -640,29 +615,23 @@ await scenario("the database goes away right after it is found", async (start) =
 const other = process.argv[2];
 const there = other ? await import(path.resolve(other, SKILL, "instance.mjs")) : null;
 
-await scenario("killed with the servers up", async (start) => {
-  const neighbour = there ? start(there, "up") : null;
-  if (neighbour) need((await exit(neighbour)) === 0, "the other folder did not start");
-  const run = start(here, "run");
-  await until(run, () => run.output.includes("PASS sign in"), "a journey");
-  run.child.kill("SIGKILL");
-  const up = start(here, "up");
-  need((await exit(up)) === 0, `the next up: exit ${await exit(up)}`);
-  need(up.output.includes("cleaning up what an earlier run left"), "it did not say that it cleaned up");
-  await exit(run);
-  if (neighbour) {
-    const doctor = start(there, "doctor");
-    need((await exit(doctor)) === 0, "the other folder was touched");
-    need((await exit(start(there, "down"))) === 0, "the other folder's down failed");
-    await leftNothing(neighbour);
-  }
-  need((await exit(start(here, "down"))) === 0, "down failed");
-  await leftNothing(run);
-  await leftNothing(up);
-  return `the next up started clean${neighbour ? ", the other folder untouched" : ""}`;
-});
-
 if (there) {
+  // CI puts a space and a ñ in the second folder's path: in the C locale a process table garbles such a path.
+  await scenario("down in one folder leaves the other alone", async (start) => {
+    const env = { LC_ALL: "C" };
+    const mine = await ready(start);
+    const theirs = await ready(start, there, env);
+    await downStops(start, mine);
+    const doctor = start(there, "doctor", env);
+    need((await exit(doctor)) === 0, "the other folder was touched");
+    const second = start(there, "up", env);
+    need((await exit(second)) === 1 && second.output.includes("another verify.sh is running"), "a second up went on there");
+    await downStops(start, theirs, there, env);
+    await leftNothing(mine);
+    await leftNothing(theirs);
+    return "each down stops its own";
+  });
+
   await scenario("two folders verify at once", async (start) => {
     need(there.DB !== here.DB, "both folders use the same database");
     const runs = [start(here, "run"), start(there, "run")];
@@ -673,7 +642,7 @@ if (there) {
     return `both passed, ports ${a.join("/")} and ${b.join("/")}`;
   });
 } else {
-  console.log("skip  two folders verify at once (no second checkout given)");
+  console.log("skip  the two folder cases (no second checkout given)");
 }
 
 await databaseContainer();

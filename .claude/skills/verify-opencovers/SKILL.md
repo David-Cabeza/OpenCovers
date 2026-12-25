@@ -19,15 +19,22 @@ Starts an instance, runs every journey, and takes the instance down, also when a
 
 ## Launch
 
-To keep an instance up while you work:
+To keep an instance up while you work, give `up` a terminal of its own:
 
 ```sh
 .claude/skills/verify-opencovers/scripts/verify.sh up
 ```
 
-It creates the database `opencovers_verify_<worktree>_<hash>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. It takes under a minute and is ready when it prints the two addresses. It takes the first free ports from :3100 and :5183, so two worktrees can verify at once. `API_PORT=` and `WEB_PORT=` pick them, and then a taken port is an error. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C. A kill -9 cannot clean up: the next `up` or `run` in the same worktree removes what it left, and so does `down`.
+It does not return: it stays in front of the API and the staff app it started, and stops them on Ctrl-C, on SIGTERM, when `verify.sh down` asks, or when one of them dies. It is ready when it prints a line that starts with `ready.`, under a minute after you start it. An agent runs it in the background, with its output in a file, and waits for that line:
 
-One `up` or `run` at a time in a worktree: a second one says in one line that another is running and touches nothing. `down` first stops an `up` or `run` that is still working, waits for it to end, and then removes what is left, so it can be run at any moment. The commands find each other in the process table, by the path of `verify.mjs`: run them through `verify.sh`. With the database server stopped and Docker not answering, it says that Docker does not answer.
+```sh
+.claude/skills/verify-opencovers/scripts/verify.sh up > /tmp/verify-up.log 2>&1 &
+until grep -q '^ready\.' /tmp/verify-up.log; do kill -0 $! 2>/dev/null || break; sleep 1; done; cat /tmp/verify-up.log
+```
+
+It creates the database `opencovers_verify_<folder number>`, migrates it, builds the widget, starts the API and the staff app, and seeds the demo restaurant with one all-day service. The folder number is the one the disk gives the worktree, so the path can be written in any way. Each worktree has its own ports, worked out from that number (16000–19999 for `up` and `run` themselves, 20000–23999 for the API, 24000–27999 for the staff app), so two worktrees can verify at once. A taken port is an error that names it; `API_PORT=` and `WEB_PORT=` pick others. It never uses :3000, :5173 or the `opencovers` dev database, so it can run beside another session's `pnpm dev`. A launch that fails or is interrupted leaves no process, port or database, however many times you press Ctrl-C.
+
+One `up` or `run` at a time in a worktree: the one that listens on the worktree's first port. A second one says in one line that another is running and touches nothing.
 
 Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in the source). Every guest is invented.
 
@@ -37,7 +44,7 @@ Sign in: `demo@opencovers.test` / `demo-password-123` (local values, public in t
 .claude/skills/verify-opencovers/scripts/verify.sh doctor
 ```
 
-Read-only. Run it first when anything looks wrong. All lines must say `ok`, and `head` must be the commit you mean to prove. The API does not reload on change: run `down` and `up` after editing `apps/api`. The staff app reloads; the widget is served from its build, so rebuild it (`pnpm --filter @opencovers/widget build`) after editing `apps/widget`.
+Read-only. Run it first when anything looks wrong. All lines must say `ok`, and `head` must be the commit you mean to prove. The API does not reload on change: stop `up` and start it again after editing `apps/api`. The staff app reloads; the widget is served from its build, so rebuild it (`pnpm --filter @opencovers/widget build`) after editing `apps/widget`.
 
 ## Drive
 
@@ -64,11 +71,15 @@ Each run writes `.audit/verify/<time>-<journey>/` (git-ignored): a numbered scre
 .claude/skills/verify-opencovers/scripts/verify.sh down
 ```
 
-Stops only what this worktree started, drops its database and removes its logs. Evidence in `.audit/verify/` stays. The database container stays as it is: verify never stops or removes one. If it is there and stopped, verify starts it, says so in one line and leaves it running.
+Asks the `up` or `run` of this worktree to stop, and waits for it. Only that process stops anything: what it started, then its database and logs. `down` exits 0 only when it answers that all it started is stopped. In every other case it exits 1 and says why. Evidence in `.audit/verify/` stays. The database container stays as it is: verify never stops or removes one. If it is there and stopped, verify starts it, says so in one line and leaves it running.
 
-With no database server, `down` stops the processes and says which database is left. With a server that does not answer, for example with no free connection, it stops the processes and then fails. In both cases run `down` again once the server is back.
+With no `up` or `run` to ask, also after one that ended well, `down` stops nothing and exits 1: it cannot know whether servers are running. It prints the `lsof` command that shows them.
 
-After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C, a kill -9 and two folders at once leave nothing behind, that of two `up` in one folder only one goes on and, where there is a Docker daemon, that verify never stops a database container.
+A `kill -9` of `up` or `run` cannot clean up. `down` then says that it cannot know, and the next `up` says which port is taken. Look with the `lsof` command that they print and end those processes yourself. The next `up` drops the database that was left. An `up` killed while it migrates or seeds leaves that step running, with no port to show it.
+
+With no database server, the processes stop and `up` prints which database is left. With a server that does not answer, for example with no free connection, they stop and both `up` and `down` exit 1. The next `up` drops the database.
+
+After a change to `verify.sh` or its scripts, run `node .claude/skills/verify-opencovers/scripts/lifecycle.mjs [other-checkout]`. It proves that a taken port, a failure, a Ctrl-C and two folders at once leave nothing behind, that `down` never says all is stopped unless it is, that it stops nothing of another folder or of a killed `up` and, where there is a Docker daemon, that verify never stops a database container.
 
 ## Gotchas
 

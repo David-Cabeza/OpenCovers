@@ -1,7 +1,6 @@
 // The verification instance of one worktree: its names, and the state file that `verify.mjs` writes and journeys read.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,13 +8,16 @@ import path from "node:path";
 
 export const ROOT = execFileSync("git", ["-C", import.meta.dirname, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 
-// The hash keeps two folders with the same name apart.
-const id = `${path.basename(ROOT).replace(/[^a-zA-Z0-9]/g, "_").slice(0, 30)}_${createHash("sha1").update(ROOT).digest("hex").slice(0, 6)}`;
-export const STATE = path.join(tmpdir(), `verify-${id}`);
+// The folder by its number on disk, not by the text of its path, which can be written in more than one way.
+export const FOLDER = statSync(ROOT).ino;
+export const STATE = path.join(tmpdir(), `verify-${FOLDER}`);
 export const STATE_FILE = path.join(STATE, "instance.json");
-export const DB = `opencovers_verify_${id.toLowerCase()}`;
+export const DB = `opencovers_verify_${FOLDER}`;
+// Its ports, all under 32768: neither system gives one of those out by itself.
+const slot = FOLDER % 4000;
+export const PORTS = { owner: 16000 + slot, api: Number(process.env.API_PORT ?? 20000 + slot), web: Number(process.env.WEB_PORT ?? 24000 + slot) };
 
-/** `{ apiPort, webPort, pids: { api, web } }`, or null when nothing was started. */
+/** `{ apiPort, webPort }`, or null when no servers are up. */
 export function readState() {
   try {
     return JSON.parse(readFileSync(STATE_FILE, "utf8"));

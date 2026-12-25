@@ -2,14 +2,13 @@
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DB, DB_PORT, dbUrl, listening, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
+import { DB, DB_PORT, dbUrl, FOLDER, listening, PORTS, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
 
 const scripts = import.meta.dirname;
-const SELF = import.meta.filename;
 const DB_CONTAINER = process.env.VERIFY_DB_CONTAINER ?? "opencovers-db-1";
-const IN_ROOT = ["--dir", `${ROOT}/`];
 const DOWN = ".claude/skills/verify-opencovers/scripts/verify.sh down";
 
 class Failure extends Error {
@@ -18,7 +17,6 @@ class Failure extends Error {
     this.log = log;
   }
 }
-class PortTaken extends Failure {}
 class Interrupted extends Error {}
 
 // A closed terminal or pipe must not stop the cleanup half way.
@@ -26,8 +24,10 @@ process.stdout.on("error", () => {});
 process.stderr.on("error", () => {});
 
 let interrupted = null;
+let stopAsked;
+const toStop = new Promise((resolve) => (stopAsked = resolve));
 const running = new Set();
-// What this process started and has not stopped, by pid. Also kept here, so cleaning up never depends on the state file.
+// What this process started and has not stopped, by pid. It never signals any other process.
 const children = new Map();
 const signalGroup = (pid, signal) => {
   try {
@@ -37,26 +37,28 @@ const signalGroup = (pid, signal) => {
     return false;
   }
 };
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  process.on(signal, () => {
-    if (interrupted) return;
-    interrupted = signal;
-    // SIGINT whatever arrived: on it Playwright closes its browser and exits.
-    for (const pid of running) signalGroup(pid, "SIGINT");
-    setTimeout(() => running.forEach((pid) => signalGroup(pid, "SIGKILL")), 10_000).unref();
-  });
+function interrupt(by) {
+  if (interrupted) return;
+  interrupted = by;
+  stopAsked();
+  // SIGINT whatever arrived: on it Playwright closes its browser and exits.
+  for (const pid of running) signalGroup(pid, "SIGINT");
+  setTimeout(() => running.forEach((pid) => signalGroup(pid, "SIGKILL")), 10_000).unref();
 }
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, interrupt);
 const check = () => {
   if (interrupted) throw new Interrupted(interrupted);
 };
 
 async function stopGroup(pid) {
-  if (!signalGroup(pid, "SIGTERM")) return;
-  for (let i = 0; i < 150; i++) {
-    await sleep(100);
-    if (!signalGroup(pid, 0)) return;
+  for (const [signal, tries] of [["SIGTERM", 150], ["SIGKILL", 50]]) {
+    if (!signalGroup(pid, signal)) return;
+    for (let i = 0; i < tries; i++) {
+      await sleep(100);
+      if (!signalGroup(pid, 0)) return;
+    }
   }
-  signalGroup(pid, "SIGKILL");
+  throw new Failure(`process group ${pid} does not end`);
 }
 
 // Every child leads its own process group: stopping it stops what it spawned, and a Ctrl-C reaches it only through here.
@@ -69,7 +71,6 @@ function start(name, args, { cwd = ROOT, env, log, command = process.execPath })
     child.on("exit", (code, signal) => resolve(code ?? signal));
   });
   children.set(child.pid, name);
-  record(name, child.pid);
   return child;
 }
 
@@ -91,16 +92,6 @@ async function mustStep(name, args, options) {
   if (code !== 0) throw new Failure(`${name} failed (${code})`, log);
 }
 
-async function choosePort(name, first) {
-  const asked = process.env[name];
-  if (asked) {
-    if (await listening(Number(asked))) throw new Failure(`port ${asked} is taken by another process; set ${name} to a free one`);
-    return Number(asked);
-  }
-  for (let port = first; port < first + 100; port++) if (!(await listening(port))) return port;
-  throw new Failure(`no free port from ${first}; set ${name}`);
-}
-
 // Ready is our own process saying so. A port that answers can belong to another instance that started first.
 async function startServer(name, args, ready, options) {
   const log = path.join(STATE, `${name}.log`);
@@ -110,25 +101,17 @@ async function startServer(name, args, ready, options) {
   for (let i = 0; i < 600; i++) {
     check();
     const out = readFileSync(log, "utf8");
-    if (out.includes(ready)) return child.unref();
-    if (ended !== undefined) {
-      if (/EADDRINUSE|already in use/.test(out)) throw new PortTaken(`${name}: port taken`, log);
-      throw new Failure(`${name} exited (${ended})`, log);
+    if (out.includes(ready)) {
+      child.unref();
+      return child;
     }
+    if (ended !== undefined) throw new Failure(`${name} exited (${ended})`, log);
     await sleep(100);
   }
   throw new Failure(`${name} not ready after 60 s`, log);
 }
 
-const save = (values) => writeFileSync(STATE_FILE, JSON.stringify({ ...readState(), ...values }));
-
-/** Noted so that a later run can stop it, should this one be killed. */
-const record = (name, pid) => {
-  const state = readState();
-  if (state) save({ pids: { ...state.pids, [name]: pid } });
-};
-
-// For docker and ps, also while cleaning up: in its own group, so a Ctrl-C at the terminal cannot cut it short.
+// For docker, also while cleaning up: in its own group, so a Ctrl-C at the terminal cannot cut it short.
 function capture(command, args) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -141,60 +124,7 @@ function capture(command, args) {
   });
 }
 
-/** The process is one of this worktree's: its command line carries the path, so a recycled pid is never mistaken. */
-async function ours(pid, needle = `${ROOT}/`) {
-  if (!pid) return false;
-  return capture("ps", ["-ww", "-o", "command=", "-p", String(pid)]).then(
-    (command) => command.includes(needle),
-    () => false,
-  );
-}
-
 const docker = (...args) => capture("docker", args);
-
-// Who starts and who stops agree through the process table, not through a file: a command is in it from its first
-// instant to its last. `up` and `run` go on only when no other command of this worktree is there. `down` first stops
-// every `up` and `run`, waits until they have ended, and only then reads what was left.
-async function others() {
-  const table = await capture("ps", ["-ww", "-A", "-o", "pid=,command="]);
-  return table.split("\n").flatMap((line) => {
-    const [, pid, program, rest] = line.match(/^\s*(\d+)\s+(\S+) (.*)$/) ?? [];
-    if (!/(^|\/)node$/.test(program) || !rest.startsWith(`${SELF} `) || Number(pid) === process.pid) return [];
-    const command = rest.slice(SELF.length + 1).split(" ")[0];
-    return ["up", "run", "down"].includes(command) ? [{ pid: Number(pid), command }] : [];
-  });
-}
-
-async function takeTurn() {
-  for (let i = 0; ; i++) {
-    const alive = await others();
-    check();
-    if (alive.length === 0) return;
-    // Two that start at once see each other: the higher pid leaves at once and the lower one gives it 5 s to do so.
-    if (i === 50 || alive.some((other) => other.command === "down" || other.pid < process.pid)) {
-      throw new Failure(`another verify.sh is running in this worktree (pid ${alive[0].pid}). Wait for it, or run: ${DOWN}`);
-    }
-    await sleep(100);
-  }
-}
-
-async function stopOthers() {
-  const told = new Set();
-  for (let i = 0; ; i++) {
-    const alive = (await others()).filter((other) => other.command !== "down");
-    if (alive.length === 0) return;
-    for (const { pid, command } of alive) {
-      // On SIGTERM it stops what it started and ends. One that has not after 30 s, such as a suspended one, is killed.
-      if (told.has(pid) && i < 300) continue;
-      if (!told.has(pid)) console.log(`stopping the ${command} that is running (pid ${pid})`);
-      told.add(pid);
-      try {
-        process.kill(pid, i < 300 ? "SIGTERM" : "SIGKILL");
-      } catch {}
-    }
-    await sleep(100);
-  }
-}
 
 /** Some errors, such as a refused connection to both addresses of localhost, come with an empty message. */
 const why = (e) => e.message || e.errors?.[0]?.message || e.code || String(e);
@@ -231,11 +161,51 @@ async function ensureDatabaseServer() {
   await serverAnswers(check);
 }
 
+// The one `up` or `run` of a folder is the one that listens on the folder's port: the system gives it to one process
+// and frees it when that process dies, however it dies. Only it stops what it started, and `down` asks it to.
+const askers = new Set();
+const owner = createServer((socket) => {
+  askers.add(socket.unref());
+  socket.on("error", () => {});
+  socket.on("close", () => askers.delete(socket));
+  socket.on("data", (data) => String(data) === "stop\n" && interrupt("down"));
+  socket.write(`verify ${FOLDER} ${process.pid}\n`);
+});
+// A `down` that waits is told "done" only when `clean`: this process knows that it leaves nothing running.
+let clean = false;
+let failure = "";
+const look = (...ports) => `lsof -nP ${ports.map((port) => `-iTCP:${port}`).join(" ")} -sTCP:LISTEN`;
+
+/** The `up` or `run` of this folder, `{ pid, socket, closed }`, or null when none answers. */
+function findOwner() {
+  let said = "";
+  const socket = connect(PORTS.owner, "127.0.0.1");
+  socket.on("error", () => {});
+  socket.setTimeout(5000, () => socket.destroy());
+  return new Promise((resolve) => {
+    const closed = new Promise((ended) => socket.on("close", () => ended(said.slice(said.indexOf("\n") + 1))));
+    closed.then(() => resolve(null));
+    socket.on("data", (data) => {
+      const pid = (said += data).match(`^verify ${FOLDER} (\\d+)\n`)?.[1];
+      if (!pid) return;
+      socket.setTimeout(0);
+      resolve({ pid, socket, closed });
+    });
+  });
+}
+
+async function takeFolder() {
+  const refused = await new Promise((resolve) => owner.once("error", resolve).listen(PORTS.owner, "127.0.0.1", () => resolve()));
+  if (!refused) return;
+  const other = await findOwner();
+  other?.socket.destroy();
+  if (other) throw new Failure(`another verify.sh is running in this worktree (pid ${other.pid}). Wait for it, or run: ${DOWN}`);
+  throw new Failure(`port ${PORTS.owner}, which this worktree needs, is taken (${refused.code}) and no verify.sh of it answers there: ${look(PORTS.owner)}`);
+}
+
 async function teardown({ keepLogs = false } = {}) {
-  // Its own children from memory. Those of a run that was killed from the state file, checked, as a pid can be reused.
-  const left = new Map(children);
-  for (const [name, pid] of Object.entries(readState()?.pids ?? {})) if (!left.has(pid) && (await ours(pid))) left.set(pid, name);
-  for (const [pid, name] of left) {
+  clean = false;
+  for (const [pid, name] of children) {
     if (!signalGroup(pid, 0)) continue;
     await stopGroup(pid);
     console.log(`stopped ${name}`);
@@ -247,13 +217,13 @@ async function teardown({ keepLogs = false } = {}) {
       await query("postgres", `drop database if exists ${DB} with (force)`);
       console.log(`dropped ${DB}`);
     } catch (e) {
-      // The state file stays, so `down` can be run again.
-      throw new Failure(`could not drop ${DB}: ${why(e)}. Once the server answers, run: ${DOWN}`);
+      throw new Failure(`could not drop ${DB}: ${why(e)}. Its processes are stopped; the next up drops it`);
     }
   } else {
-    console.log(`no database server on :${DB_PORT}: ${DB}, if it is there, stays until you start the server and run: ${DOWN}`);
+    console.log(`no database server on :${DB_PORT}: ${DB}, if it is there, stays until the next up drops it`);
   }
   rmSync(keepLogs ? STATE_FILE : STATE, { recursive: true, force: true });
+  clean = true;
 }
 
 // The end of a step's log, without the stack frames: the file has them.
@@ -267,28 +237,23 @@ function tail(log) {
 }
 
 async function up() {
-  await takeTurn();
-  const before = readState();
-  if (before) {
-    if (before.kept && (await ours(before.pids.api)) && (await ours(before.pids.web))) throw new Failure(`already up. To stop it, run: ${DOWN}`);
-    console.log("cleaning up what an earlier run left");
-    await teardown();
+  await takeFolder();
+  // A taken port stops here, before anything is created or removed: behind it can be the server of a killed `up`.
+  for (const [name, port] of [["API_PORT", PORTS.api], ["WEB_PORT", PORTS.web]]) {
+    if (await listening(port)) throw new Failure(`port ${port} is taken, by a server that a killed up left or by another program (${look(port)}). Set ${name} to a free one`);
   }
-  // A port asked for and taken stops here, before anything is created.
-  await choosePort("API_PORT", 3100);
-  await choosePort("WEB_PORT", 5183);
+  clean = true;
   check();
+  rmSync(STATE, { recursive: true, force: true });
   mkdirSync(STATE, { recursive: true });
-  writeFileSync(STATE_FILE, JSON.stringify({ pids: {} }));
   try {
-    await create();
+    const servers = await create();
     check();
+    return servers;
   } catch (e) {
     if (e.log) console.error(tail(e.log));
-    await teardown({ keepLogs: true }).then(
-      () => console.error(`nothing left running; logs stay in ${STATE}`),
-      (problem) => console.error(`cleanup failed: ${problem.message}. Run: ${DOWN}`),
-    );
+    await teardown({ keepLogs: true });
+    console.error(`nothing left running; logs stay in ${STATE}`);
     throw e;
   }
 }
@@ -298,54 +263,43 @@ async function create() {
   await ensureDatabaseServer();
   await query("postgres", `drop database if exists ${DB} with (force)`);
   await query("postgres", `create database ${DB}`);
-  await mustStep("migrate", [...IN_ROOT, "db:migrate"], { command: "pnpm", env });
-  await mustStep("widget", [...IN_ROOT, "--filter", "@opencovers/widget", "build"], { command: "pnpm", env });
+  await mustStep("migrate", ["db:migrate"], { command: "pnpm", env });
+  await mustStep("widget", ["--filter", "@opencovers/widget", "build"], { command: "pnpm", env });
 
-  let apiPort = 3099;
-  let webPort = 5182;
-  // Two instances that start at once can choose the same port: the one that loses looks further on.
-  for (let attempt = 1; ; attempt++) {
-    apiPort = await choosePort("API_PORT", apiPort + 1);
-    webPort = await choosePort("WEB_PORT", webPort + 1);
-    try {
-      // node, not `pnpm start`, so the pid is the server itself.
-      await startServer("api", ["--import", "tsx", path.join(ROOT, "apps/api/src/index.ts")], `listening on port ${apiPort} `, {
-        cwd: path.join(ROOT, "apps/api"),
-        env: {
-          ...env,
-          PORT: String(apiPort),
-          RATE_LIMIT: "off",
-          DIETARY: "on",
-          BETTER_AUTH_URL: `http://localhost:${apiPort}`,
-          TRUSTED_ORIGINS: `http://localhost:${webPort},http://localhost:5173,http://localhost:${apiPort}`,
-        },
-      });
-      await startServer("web", [path.join(scripts, "web.mjs")], `web ready on ${webPort}`, {
-        env: { ROOT, API_PORT: String(apiPort), WEB_PORT: String(webPort) },
-      });
-      // Only now are the ports ours: a journey, `doctor` and the lifecycle check believe what the state says.
-      save({ apiPort, webPort });
-      break;
-    } catch (e) {
-      if (!(e instanceof PortTaken) || attempt === 5) throw e;
-      for (const pid of children.keys()) await stopGroup(pid);
-      children.clear();
-    }
-  }
+  const { api: apiPort, web: webPort } = PORTS;
+  // node, not `pnpm start`, so the pid is the server itself.
+  const api = await startServer("api", ["--import", "tsx", path.join(ROOT, "apps/api/src/index.ts")], `listening on port ${apiPort} `, {
+    cwd: path.join(ROOT, "apps/api"),
+    env: {
+      ...env,
+      PORT: String(apiPort),
+      RATE_LIMIT: "off",
+      DIETARY: "on",
+      BETTER_AUTH_URL: `http://localhost:${apiPort}`,
+      TRUSTED_ORIGINS: `http://localhost:${webPort},http://localhost:5173,http://localhost:${apiPort}`,
+    },
+  });
+  const web = await startServer("web", [path.join(scripts, "web.mjs")], `web ready on ${webPort}`, {
+    env: { ROOT, API_PORT: String(apiPort), WEB_PORT: String(webPort) },
+  });
+  // Only now are the ports ours: a journey and `doctor` believe what the state says.
+  writeFileSync(STATE_FILE, JSON.stringify({ apiPort, webPort }));
 
-  await mustStep("seed", [...IN_ROOT, "--filter", "@opencovers/api", "demo:seed"], { command: "pnpm", env: { ...env, ALLDAY: "1", BASE: `http://localhost:${apiPort}` } });
+  await mustStep("seed", ["--filter", "@opencovers/api", "demo:seed"], { command: "pnpm", env: { ...env, ALLDAY: "1", BASE: `http://localhost:${apiPort}` } });
   const widget = readFileSync(path.join(STATE, "seed.log"), "utf8").match(/Booking widget: \S+/)?.[0];
   console.log(widget?.replace("http://localhost:5173", `http://localhost:${webPort}`));
   console.log(`staff app: http://localhost:${webPort}  (demo@opencovers.test / demo-password-123)`);
   console.log(`state and logs: ${STATE}`);
+  return [api, web];
 }
 
 async function doctor() {
-  const state = readState() ?? { pids: {} };
+  const state = readState() ?? {};
   const web = `http://localhost:${state.webPort}`;
+  const other = await findOwner();
+  other?.socket.destroy();
   const checks = {
-    "api process is ours": () => ours(state.pids.api),
-    "web process is ours": () => ours(state.pids.web),
+    "its up or run is there": () => other !== null,
     [`api health on ${state.apiPort}`]: async () => (await fetch(`http://localhost:${state.apiPort}/health`)).ok,
     [`staff app on ${state.webPort}`]: async () => (await fetch(`${web}/`)).ok,
     "demo sign-in through the proxy": async () =>
@@ -395,15 +349,29 @@ async function run() {
   return failed ? 1 : 0;
 }
 
-// An instance brought up by hand outlives this process. One that `run` brought up belongs to the run.
-const keep = async () => {
-  await up();
-  save({ kept: true });
-};
-const down = async () => {
-  await stopOthers();
-  await teardown();
-};
+// `up` stays in front of what it started, until Ctrl-C, a signal, `down`, or the end of one of its servers.
+async function keep() {
+  const servers = await up();
+  console.log(`ready. Ctrl-C here, or ${DOWN}, stops it`);
+  const died = await Promise.race([toStop, ...servers.map((server) => server.done.then((code) => `${children.get(server.pid)} exited (${code})`))]);
+  await teardown({ keepLogs: Boolean(died) });
+  if (died) throw new Failure(`${died}; the rest is stopped, logs stay in ${STATE}`);
+}
+
+async function down() {
+  const other = await findOwner();
+  const { apiPort, webPort } = readState() ?? { apiPort: PORTS.api, webPort: PORTS.web };
+  const unknown = `so down cannot know whether its servers are running; look with: ${look(PORTS.owner, apiPort, webPort)}`;
+  if (!other) throw new Failure(`nothing was stopped: no up or run of this worktree answers, ${unknown}`);
+  console.log(`asking the verify.sh that is running (pid ${other.pid}) to stop, and waiting for it`);
+  other.socket.write("stop\n");
+  const said = await Promise.race([other.closed, sleep(120_000, null, { ref: false })]);
+  other.socket.destroy();
+  if (said === "done") return console.log("it has stopped everything it started");
+  if (said === null) throw new Failure(`pid ${other.pid} is still stopping after 120 s; run down again to wait for it`);
+  throw new Failure(said || `pid ${other.pid} ended without saying that all stopped, ${unknown}`);
+}
+
 const commands = { up: keep, doctor, down, run };
 const command = commands[process.argv[2]];
 if (!command) {
@@ -414,10 +382,16 @@ try {
   process.exitCode = (await command()) ?? 0;
 } catch (e) {
   if (!(e instanceof Interrupted)) console.error(e instanceof Failure ? e.message : e);
+  failure = why(e);
   process.exitCode = 1;
 }
-// Whatever the interrupted step made of it, the exit code says who stopped us.
-if (interrupted) {
+if (owner.listening) {
+  owner.close();
+  for (const socket of askers) socket.end(clean ? "done" : failure);
+}
+// Whatever the interrupted step made of it, the exit code says which signal stopped us.
+if (interrupted === "down") console.error("stopped by down");
+else if (interrupted) {
   console.error(`interrupted by ${interrupted}`);
   process.exitCode = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }[interrupted];
 }
