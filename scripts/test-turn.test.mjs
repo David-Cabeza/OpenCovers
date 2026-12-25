@@ -1,0 +1,523 @@
+// scripts/test-turn.mjs, run through the real `pnpm test` lines of the root and of apps/api, in two or three throwaway
+// copies of a workspace whose battery only sleeps. Every case has a port and a log of its own, so they run side by side.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const manifest = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
+
+// HOLD keeps the battery going until the case releases it (or a minute, should the case die).
+const BATTERY = `
+import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+const { LOG, NAME = "?", HOLD, EXIT = "0", STRAY, NESTED } = process.env;
+const alive = (pid) => /^[^Z]/.test(spawnSync("ps", ["-o", "state=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
+const events = () => { try { return readFileSync(LOG, "utf8").trim().split("\\n").map(JSON.parse); } catch { return []; } };
+const idle = (detached) => spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached });
+const log = (event, more) => appendFileSync(LOG, JSON.stringify({ event, name: NAME, at: Date.now(), ...more }) + "\\n");
+const others = events().filter((e) => e.event === "start").flatMap((e) => e.pids).filter(alive);
+const worker = idle(false);
+worker.unref();
+let stray;
+if (STRAY) { stray = idle(STRAY === "detached"); stray.unref(); }
+log("start", { pids: [process.pid, worker.pid], others, stray: stray?.pid, args: process.argv.slice(2) });
+console.log("battery output");
+console.error("battery warning");
+if (NESTED) {
+  // A run inside this one, while whoever has the turn cannot answer.
+  const holder = Number(process.env.TEST_TURN_HOLDER);
+  process.kill(holder, "SIGSTOP");
+  spawnSync("pnpm", ["test"], { cwd: NESTED, stdio: "inherit", timeout: 20000, env: { ...process.env, NESTED: "", NAME: "inside" } });
+  process.kill(holder, "SIGCONT");
+}
+const started = Date.now();
+const end = () => { worker.kill(); log("end"); process.exit(Number(EXIT)); };
+if (HOLD) setInterval(() => (existsSync(LOG + "." + NAME) || Date.now() - started > 60000) && end(), 50);
+else setTimeout(end, 500);
+`;
+
+const work = mkdtempSync(join(tmpdir(), "oc-test-turn-"));
+
+function makeCopy(name) {
+  const dir = join(work, name);
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  mkdirSync(join(dir, "apps/api"), { recursive: true });
+  copyFileSync(join(ROOT, "scripts/test-turn.mjs"), join(dir, "scripts/test-turn.mjs"));
+  const { packageManager, scripts } = manifest("package.json");
+  // `outer` is a pnpm that runs another, with a shell that stays between them.
+  const own = { test: scripts.test, outer: "pnpm test; exit $?" };
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name, private: true, packageManager, scripts: own }));
+  writeFileSync(join(dir, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\n');
+  const api = manifest("apps/api/package.json").scripts.test.replace("vitest run", "node battery.mjs");
+  writeFileSync(join(dir, "apps/api/package.json"), JSON.stringify({ name: "api", scripts: { test: api } }));
+  writeFileSync(join(dir, "apps/api/battery.mjs"), BATTERY);
+  mkdirSync(join(dir, "apps/api/sub"));
+  for (const file of ["one", "two", "three", "four"]) writeFileSync(join(dir, `apps/api/${file}.test.ts`), "");
+  return dir;
+}
+
+const [a, b, c] = ["copy-a", "copy-b", "copy-c"].map(makeCopy);
+
+// What a global pnpm of another version does to run the pinned one: it starts the copy it keeps (under `.tools` for pnpm
+// 10, `links` for 11) as a child and blocks until that one ends. The copy here hands over to the pnpm of this machine.
+const blocksOn = (command) => `process.exit(require("node:child_process").spawnSync(${command}, { stdio: "inherit" }).status ?? 1);\n`;
+function switching(store, name) {
+  const pinned = join(work, store, "pinned/bin/pnpm");
+  mkdirSync(join(pinned, ".."), { recursive: true });
+  writeFileSync(pinned, blocksOn('"pnpm", process.argv.slice(2)'));
+  const other = join(work, name, "pnpm.cjs");
+  mkdirSync(join(other, ".."), { recursive: true });
+  writeFileSync(other, blocksOn(`process.execPath, [${JSON.stringify(pinned)}, ...process.argv.slice(2)]`));
+  return other;
+}
+const otherPnpm = switching(".tools/pnpm", "global-10");
+const otherPnpm11 = switching("links/@/pnpm", "global-11");
+const otherStandalone = switching("links/@pnpm/exe", "global-standalone");
+
+// A `ps` that takes its time, to widen the gap in which a run is reading who launched it.
+const slowPs = join(work, "slow-ps");
+mkdirSync(slowPs);
+writeFileSync(join(slowPs, "ps"), '#!/bin/sh\nsleep 0.3\nexec /bin/ps "$@"\n', { mode: 0o755 });
+
+// A shell that takes its time to start, to keep a run's own shell from starting while the case kills.
+const slowSh = join(work, "slow-sh");
+mkdirSync(slowSh);
+writeFileSync(join(slowSh, "sh"), '#!/bin/sh\nsleep 1\nexec /bin/sh "$@"\n', { mode: 0o755 });
+
+// A `ps` that cannot see PID 1, as with `hidepid`, and says the top pnpm hangs from it.
+const blindPs = join(work, "blind-ps");
+mkdirSync(blindPs);
+writeFileSync(join(blindPs, "ps"), `#!/bin/sh\n/bin/ps "$@" | awk '/corepack pnpm/ && NF > 2 { $2 = 1 } !(NF > 1 && $1 == 1)'\n`, { mode: 0o755 });
+
+// Holds a run as it starts, before it reads who launched it, so a case can kill that one first: no race with a clock.
+const holdAtStart = join(work, "hold-at-start.mjs");
+writeFileSync(
+  holdAtStart,
+  `
+import { existsSync, writeFileSync } from "node:fs";
+const at = process.env.HOLD_AT_START;
+if (at && process.argv[1]?.endsWith("test-turn.mjs") && process.argv[2] !== "--hold") {
+  writeFileSync(at, String(process.ppid));
+  const nap = new Int32Array(new SharedArrayBuffer(4));
+  while (!existsSync(at + ".go")) Atomics.wait(nap, 0, 0, 20);
+}
+`,
+);
+// The same switch under corepack, whose process list shows `corepack pnpm`.
+const corepack = join(work, "corepack");
+writeFileSync(corepack, blocksOn('"pnpm", process.argv.slice(3)'));
+
+const freePort = () =>
+  new Promise((done) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+
+const table = () =>
+  spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,state=,command="], { encoding: "utf8" })
+    .stdout.split("\n")
+    .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/))
+    .filter(Boolean)
+    .map(([, pid, ppid, state, command]) => ({ pid: Number(pid), ppid: Number(ppid), state, command }));
+
+const alive = (pid) => table().some((p) => p.pid === pid && !p.state.startsWith("Z"));
+
+function tree(pid) {
+  const all = table();
+  const found = all.filter((p) => p.pid === pid);
+  for (let i = 0; i < found.length; i++) found.push(...all.filter((p) => p.ppid === found[i].pid));
+  return found;
+}
+
+let cases = 0;
+
+/** One case: its port, its log and the runs it started, all killed when it ends. */
+async function stand(t) {
+  const port = await freePort();
+  const log = join(work, `case-${++cases}.log`);
+  const runs = [];
+
+  const events = () => {
+    try {
+      return readFileSync(log, "utf8").trim().split("\n").map(JSON.parse);
+    } catch {
+      return [];
+    }
+  };
+  const find = (event, name) => events().find((e) => e.event === event && e.name === name);
+
+  async function until(what, check, ms = 30_000) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const value = check();
+      if (value) return value;
+      await sleep(50);
+    }
+    assert.fail(`timed out waiting for ${what}\n${runs.map((r) => `--- ${r.name}\n${r.stdout}${r.stderr}`).join("\n")}`);
+  }
+
+  /** `pnpm test` (or another command) in a copy, as its own process group so that a signal to the group is what a terminal's Ctrl-C does. */
+  function test(dir, { name, env = {}, command = "pnpm", args = ["test"] }) {
+    const base = { ...process.env };
+    for (const key of ["CI", "OPENCOVERS_TEST_TURN", "TEST_TURN_HOLDER"]) delete base[key];
+    const child = spawn(command, args, {
+      cwd: dir,
+      detached: true,
+      env: { ...base, pnpm_config_verify_deps_before_run: "false", OPENCOVERS_TEST_TURN_PORT: String(port), LOG: log, NAME: name, ...env },
+    });
+    const run = { name, child, stdout: "", stderr: "" };
+    child.stdout.on("data", (chunk) => (run.stdout += chunk));
+    child.stderr.on("data", (chunk) => (run.stderr += chunk));
+    child.on("close", (code, signal) => (run.result = { code, signal }));
+    runs.push(run);
+    return run;
+  }
+
+  t.after(() => {
+    // The group takes what `pnpm test` left behind if it was killed; the holder then ends its own.
+    for (const run of runs) {
+      for (const p of tree(run.child.pid)) spawnSync("kill", ["-9", String(p.pid)]);
+      spawnSync("kill", ["-9", "--", `-${run.child.pid}`]);
+    }
+    for (const event of events()) {
+      for (const pid of [...(event.pids ?? []), event.stray].filter(Boolean)) if (alive(pid)) process.kill(pid, "SIGKILL");
+    }
+  });
+
+  const started = (name) => until(`${name} to start`, () => find("start", name));
+  const said = (run, text) => until(`${run.name} to say "${text}"`, () => run.stderr.includes(text));
+  const dead = (pids) => until(`${pids} to die`, () => pids.every((pid) => !alive(pid)), 10_000);
+  const ended = (run) => until(`${run.name} to end`, () => run.result);
+  return {
+    port,
+    log,
+    find,
+    events,
+    until,
+    test,
+    started,
+    said,
+    dead,
+    ended,
+    waiting: (run) => said(run, "test turn: waiting for"),
+    release: (name) => writeFileSync(`${log}.${name}`, ""),
+    async passes(run) {
+      assert.deepEqual(await ended(run), { code: 0, signal: null }, run.stdout + run.stderr);
+    },
+    /** The run of `name` was cut short: its battery is gone and never got to its end. */
+    async stopped(name) {
+      await dead(find("start", name).pids);
+      assert.equal(find("end", name), undefined, `the battery of ${name} ran to its end`);
+    },
+    /** `second` started after `first` ended, and found none of the earlier batteries' processes alive. */
+    oneAfterTheOther(first, second) {
+      assert.ok(find("start", second).at >= find("end", first).at, `${second} started before ${first} ended`);
+      assert.deepEqual(find("start", second).others, []);
+    },
+  };
+}
+
+/** A battery held in copy-a, a second run waiting in copy-b. */
+async function twoRuns(t, first = {}, second = {}) {
+  const s = await stand(t);
+  const running = s.test(a, { name: "first", ...first, env: { HOLD: "1", ...first.env } });
+  await s.started("first");
+  const waiter = s.test(b, { name: "second", ...second });
+  await s.waiting(waiter);
+  return { ...s, first: running, second: waiter };
+}
+
+const launched = { command: process.execPath, args: [otherPnpm, "test"] };
+const runner = (p) => /test-turn\.mjs (?!--hold)/.test(p.command) && p.command.includes("pnpm -r");
+const holderOfTheTurn = (p) => p.command.includes("test-turn.mjs --hold pnpm");
+
+const kills = {
+  "kill -9 of `pnpm test` itself": { pick: (all, top) => [all.find((p) => p.pid === top)] },
+  "kill -9 of the runner": { pick: (all) => [all.find(runner)] },
+  "kill -9 of the holder of the turn": { pick: (all) => [all.find(holderOfTheTurn)] },
+  // By parentage: what `pnpm` looks like in a process list depends on how it was installed.
+  "kill -9 of the inner `pnpm -r`": { pick: (all) => [all.find((p) => p.ppid === all.find(holderOfTheTurn)?.pid)] },
+  "kill -9 of the runner and the holder at once (`pkill -9 -f test-turn`)": { pick: (all) => [all.find(runner), all.find(holderOfTheTurn)] },
+  "kill -9 of a pnpm that started another and blocks, as a version switch does": { first: launched, pick: (all, top) => [all.find((p) => p.pid === top)] },
+  "kill -9 of a `corepack pnpm` that started another": { first: { command: process.execPath, args: [corepack, "pnpm", "test"] }, pick: (all, top) => [all.find((p) => p.pid === top)] },
+  "kill -9 of a pnpm whose script runs `pnpm test`": { first: { args: ["outer"] }, pick: (all, top) => [all.find((p) => p.pid === top)] },
+  // The pnpm that runs the script, not the top: a global pnpm that switched version holds a plain `kill` and does nothing.
+  "kill of a pnpm whose script runs `pnpm test`": {
+    first: { args: ["outer"] },
+    pick: (all) => [all.find((p) => p.pid === all.find((s) => s.command.includes("-c pnpm test; exit"))?.ppid)],
+    signal: "SIGTERM",
+  },
+};
+
+describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
+  before(async () => {
+    // The first `pnpm test` of a copy writes pnpm's state file; do it outside the cases.
+    const s = await stand({ after() {} });
+    for (const dir of [a, b, c]) await s.passes(s.test(dir, { name: dir }));
+  });
+  after(() => rmSync(work, { recursive: true, force: true }));
+
+  it("makes the second wait, says for whom, since when and how to get out, again and again, and both pass", async (t) => {
+    const s = await twoRuns(t, {}, { env: { OPENCOVERS_TEST_TURN_REMIND_MS: "200" } });
+    await s.said(s.second, "test turn: still waiting for the run in copy-a");
+    assert.match(s.second.stderr, /still waiting for the run in copy-a \(pid \d+\), going since \d\d:\d\d:\d\d \(\d+ s\)\. To stop waiting: Ctrl-C\. To run without a turn/);
+    s.release("first");
+    await s.passes(s.first);
+    await s.passes(s.second);
+    s.oneAfterTheOther("first", "second");
+    t.diagnostic(`the second battery started ${s.find("start", "second").at - s.find("end", "first").at} ms after the first ended`);
+  });
+
+  it("serialises two that arrive at the same instant, and three", async (t) => {
+    const s = await stand(t);
+    await Promise.all([a, b, c].map((dir, i) => s.passes(s.test(dir, { name: `run-${i}` }))));
+    const order = s.events().filter((e) => e.event === "start");
+    assert.equal(order.length, 3);
+    for (let i = 1; i < order.length; i++) s.oneAfterTheOther(order[i - 1].name, order[i].name);
+  });
+
+  for (const [what, { first, pick, signal = "SIGKILL" }] of Object.entries(kills)) {
+    it(`frees the turn, with nothing left running, after ${what}`, async (t) => {
+      const s = await twoRuns(t, first);
+      const targets = pick(tree(s.first.child.pid), s.first.child.pid);
+      assert.ok(targets.every(Boolean), `no process found for ${what}`);
+      const killed = Date.now();
+      for (const target of targets) process.kill(target.pid, signal);
+      await s.passes(s.second);
+      await s.stopped("first");
+      assert.deepEqual(s.find("start", "second").others, []);
+      t.diagnostic(`the second battery started ${s.find("start", "second").at - killed} ms after the kill, found none of the first alive, and passed`);
+    });
+  }
+
+  const goneAtStart = {
+    "the pnpm right above it": { victim: (run, parent) => parent },
+    "the pnpm that switched version and started that one": { victim: (run) => run.child.pid, options: launched },
+    "the pnpm 11 that switched version and started that one": { victim: (run) => run.child.pid, options: { command: process.execPath, args: [otherPnpm11, "test"] } },
+    "the standalone pnpm 11 that switched version and started that one": { victim: (run) => run.child.pid, options: { command: process.execPath, args: [otherStandalone, "test"] } },
+  };
+  for (const [what, { victim, options }] of Object.entries(goneAtStart)) {
+    it(`runs nothing and takes no turn when ${what} was gone as it started`, async (t) => {
+      const s = await stand(t);
+      const at = `${s.log}.at`;
+      const run = s.test(a, { ...options, name: "first", env: { HOLD_AT_START: at, NODE_OPTIONS: `--import=${pathToFileURL(holdAtStart)}` } });
+      const parent = Number(await s.until("the run to start", () => existsSync(at) && readFileSync(at, "utf8")));
+      const killed = victim(run, parent);
+      process.kill(killed, "SIGKILL");
+      await s.dead([killed]);
+      writeFileSync(`${at}.go`, "");
+      await s.said(run, "test turn: the pnpm that started this run is gone");
+      await s.ended(run);
+      assert.equal(s.find("start", "first"), undefined);
+      await s.passes(s.test(b, { name: "second" }));
+    });
+  }
+
+  it("leaves nothing running when the runner and the holder die before the run's shell has started", async (t) => {
+    const s = await stand(t);
+    const first = s.test(a, { name: "first", env: { HOLD: "1", PATH: `${slowSh}:${process.env.PATH}` } });
+    const [run, holder, shell] = await s.until("the run's shell", () => {
+      const all = tree(first.child.pid);
+      const holding = all.find(holderOfTheTurn);
+      const child = all.find((p) => p.ppid === holding?.pid);
+      return child && [all.find(runner), holding, child];
+    });
+    for (const target of [run, holder]) process.kill(target.pid, "SIGKILL");
+    await s.dead([shell.pid]);
+    assert.equal(s.find("end", "first"), undefined);
+  });
+
+  it("takes a launcher that `ps` hides and another user owns for alive", { skip: process.getuid() === 0 && "PID 1 is our own" }, async (t) => {
+    const s = await stand(t);
+    await s.passes(s.test(a, { name: "first", command: process.execPath, args: [corepack, "pnpm", "test"], env: { PATH: `${blindPs}:${process.env.PATH}` } }));
+  });
+
+  it("does not let a waiter whose outer pnpm was killed take the turn later", async (t) => {
+    const s = await twoRuns(t, {}, { ...launched, env: { PATH: `${slowPs}:${process.env.PATH}` } });
+    const left = tree(s.second.child.pid).map((p) => p.pid);
+    process.kill(s.second.child.pid, "SIGKILL");
+    await s.dead(left);
+    s.release("first");
+    await s.passes(s.first);
+    assert.equal(s.find("start", "second"), undefined);
+  });
+
+  it("stops the running one on Ctrl-C and hands the turn over", async (t) => {
+    const s = await twoRuns(t);
+    process.kill(-s.first.child.pid, "SIGINT");
+    // No claim on its exit code: pnpm versions differ on it, with this script or without it.
+    await s.ended(s.first);
+    await s.passes(s.second);
+    await s.stopped("first");
+  });
+
+  it("stops the waiting one on Ctrl-C and leaves the running one alone", async (t) => {
+    const s = await twoRuns(t);
+    const left = tree(s.second.child.pid).map((p) => p.pid);
+    process.kill(-s.second.child.pid, "SIGINT");
+    await s.dead(left);
+    s.release("first");
+    await s.passes(s.first);
+    assert.equal(s.find("start", "second"), undefined);
+  });
+
+  for (const stray of ["same-group", "detached"]) {
+    it(`is not kept by a ${stray} child that outlives the run`, async (t) => {
+      const s = await stand(t);
+      await s.passes(s.test(a, { name: "first", env: { STRAY: stray } }));
+      const second = s.test(b, { name: "second" });
+      await s.passes(second);
+      assert.ok(!second.stderr.includes("waiting"), second.stderr);
+      // A child that left the group is out of reach; it lives on, without the turn.
+      assert.equal(alive(s.find("start", "first").stray), stray === "detached");
+    });
+  }
+
+  it("keeps the exit code and the output of the tests", async (t) => {
+    const s = await stand(t);
+    const results = [];
+    for (const env of [{}, { OPENCOVERS_TEST_TURN: "off" }]) {
+      const run = s.test(a, { name: "first", env: { EXIT: "3", ...env } });
+      const { code } = await s.ended(run);
+      const same = (text) => text.replace(/\d+(\.\d+)?m?s\b/g, "_");
+      results.push({ code, stdout: same(run.stdout), stderr: same(run.stderr) });
+    }
+    assert.deepEqual(results[0], results[1]);
+    assert.notEqual(results[0].code, 0);
+    assert.match(results[0].stdout, /battery output/);
+    assert.match(results[0].stdout + results[0].stderr, /battery warning/);
+  });
+
+  it("does not wait with CI, with the turn off, or when a few files that exist are named", async (t) => {
+    const s = await stand(t);
+    s.test(a, { name: "first", env: { HOLD: "1" } });
+    await s.started("first");
+    const three = ["one.test.ts", "two.test.ts", "three.test.ts"];
+    const free = {
+      "CI=true": { env: { CI: "true" } },
+      "OPENCOVERS_TEST_TURN=off": { env: { OPENCOVERS_TEST_TURN: "off" } },
+      "a file of one package": { args: ["--filter", "api", "test", "one.test.ts"] },
+      "three files": { args: ["--filter", "api", "test", ...three] },
+      "a file after an option with `=`": { args: ["--filter", "api", "test", "--reporter=dot", "one.test.ts"] },
+      "a file after an option and its value": { args: ["--filter", "api", "test", "-t", "name", "one.test.ts"] },
+    };
+    await Promise.all(
+      Object.entries(free).map(async ([name, options]) => {
+        const run = s.test(b, { ...options, name });
+        await s.passes(run);
+        assert.ok(!run.stderr.includes("test turn:"), run.stderr);
+        const named = options.args?.filter((arg) => arg.endsWith(".test.ts")) ?? [];
+        assert.deepEqual(s.find("start", name).args.filter((arg) => arg.endsWith(".test.ts")), named, name);
+      }),
+    );
+  });
+
+  it("takes the turn in every doubtful case", async (t) => {
+    const s = await stand(t);
+    s.test(a, { name: "first", env: { HOLD: "1" } });
+    await s.started("first");
+    const gone = spawnSync("true").pid;
+    const doubtful = {
+      "CI=false": { env: { CI: "false" } },
+      "CI=0": { env: { CI: "0" } },
+      "--reporter dot": { args: ["test", "--reporter", "dot"] },
+      "--bail 1": { args: ["test", "--bail", "1"] },
+      "--shard 1/3": { args: ["test", "--shard", "1/3"] },
+      "-t name": { args: ["test", "-t", "name"] },
+      // The package's own run does not find that path from its folder.
+      "a file named from the root": { args: ["test", "apps/api/one.test.ts"] },
+      "a folder": { dir: join(b, "apps/api"), args: ["test", "sub/"] },
+      "this folder": { dir: join(b, "apps/api"), args: ["test", "."] },
+      "part of a name": { dir: join(b, "apps/api"), args: ["test", "one"] },
+      "a file that is not there": { dir: join(b, "apps/api"), args: ["test", "gone.test.ts"] },
+      "a folder beside a file": { dir: join(b, "apps/api"), args: ["test", "one.test.ts", "sub"] },
+      "a folder after an option": { dir: join(b, "apps/api"), args: ["test", "--coverage", "sub", "one.test.ts"] },
+      "four files": { dir: join(b, "apps/api"), args: ["test", "one.test.ts", "two.test.ts", "three.test.ts", "four.test.ts"] },
+      "only a file that an option may own": { dir: join(b, "apps/api"), args: ["test", "--exclude", "one.test.ts"] },
+      "a holder long gone": { env: { TEST_TURN_HOLDER: String(gone) } },
+      "a package's whole battery": { dir: join(b, "apps/api") },
+    };
+    await Promise.all(Object.entries(doubtful).map(([name, { dir = b, ...options }]) => s.waiting(s.test(dir, { ...options, name }))));
+    assert.deepEqual(
+      s.events().map((e) => e.name),
+      ["first"],
+    );
+  });
+
+  it("never waits for itself, even while whoever has the turn does not answer", async (t) => {
+    const s = await stand(t);
+    const run = s.test(a, { name: "first", env: { NESTED: join(b, "apps/api") } });
+    await s.passes(run);
+    assert.ok(s.find("end", "inside"), run.stdout + run.stderr);
+    assert.ok(!run.stderr.includes("test turn:"), run.stderr);
+  });
+
+  it("waits, and says again and again how to get out, when another program has the port", async (t) => {
+    const s = await stand(t);
+    const sockets = [];
+    const stranger = createServer((socket) => sockets.push(socket));
+    await new Promise((done) => stranger.listen(s.port, "127.0.0.1", done));
+    const leave = () => {
+      for (const socket of sockets) socket.destroy();
+      stranger.close();
+    };
+    // A case that fails must not keep the port: an open server keeps this process alive.
+    t.after(() => stranger.listening && leave());
+    const run = s.test(a, { name: "first", env: { OPENCOVERS_TEST_TURN_REMIND_MS: "200" } });
+    await s.said(run, "test turn: still waiting for port");
+    assert.match(run.stderr, /does not answer as a test turn.*To stop waiting: Ctrl-C\. To run without a turn/);
+    assert.equal(s.find("start", "first"), undefined);
+    leave();
+    await s.passes(run);
+  });
+
+  it("looks at most twice a second at a holder that closes each connection after answering", async (t) => {
+    const s = await stand(t);
+    let looks = 0;
+    const hasty = createServer((socket) => {
+      looks++;
+      socket.end(`${JSON.stringify({ app: "test-turn", folder: "elsewhere", pid: process.pid, since: Date.now() })}\n`);
+    });
+    await new Promise((done) => hasty.listen(s.port, "127.0.0.1", done));
+    t.after(() => hasty.listening && hasty.close());
+    const run = s.test(a, { name: "first" });
+    await s.waiting(run);
+    const [from, before] = [Date.now(), looks];
+    await sleep(1500);
+    const [elapsed, seen] = [Date.now() - from, looks - before];
+    assert.ok(seen <= elapsed / 500 + 1, `${seen} looks in ${elapsed} ms`);
+    hasty.close();
+    await s.passes(run);
+  });
+
+  const flock = spawnSync("flock", ["--version"]).status === 0;
+  it("asks nothing of a lock taken outside with flock", { skip: !flock && "flock is not installed" }, async (t) => {
+    const s = await stand(t);
+    const outside = join(work, "outside.lock");
+    const wrapped = (dir, name) => s.test(dir, { name, command: "flock", args: [outside, "pnpm", "test"] });
+    const other = s.test(work, { name: "other", command: "flock", args: [outside, "sleep", "60"] });
+    await sleep(300);
+    await s.passes(s.test(a, { name: "unwrapped" }));
+    process.kill(-other.child.pid, "SIGKILL");
+    await s.ended(other);
+
+    const bare = s.test(a, { name: "bare", env: { HOLD: "1" } });
+    await s.started("bare");
+    const under = wrapped(b, "under-flock");
+    await s.waiting(under);
+    const queued = wrapped(c, "queued-on-flock");
+    s.release("bare");
+    await Promise.all([bare, under, queued].map((run) => s.passes(run)));
+    s.oneAfterTheOther("bare", "under-flock");
+    s.oneAfterTheOther("under-flock", "queued-on-flock");
+  });
+});
