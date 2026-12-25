@@ -14,6 +14,6 @@ Sidebar "Agenda", then "Nueva reserva" or "Cliente sin reserva". The connection 
 
 ## Gotchas
 
-- The seeded restaurant is closed from 23:45 to 09:00, and then every booking is refused. At night, move the venue of your own verify database to a time zone where it is open.
+- The hours of the demo close from 23:45 to 09:00, and then every booking and walk-in is refused. `verify.sh` opens its own venue at every hour, from one day change to the next.
 - A walk-in needs a free table now. The journey first cancels what a run that stopped halfway left ("Prueba ...").
 - Not covered: the waitlist and API key dialogs, which use the same hook, and what a reload of the page loses: the messages in doubt are not stored.

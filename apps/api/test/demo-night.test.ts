@@ -76,6 +76,21 @@ describe.each(INSTANTS)("the demo restaurant built at $at", ({ now, night, late,
     }
   });
 
+  it("puts a booking to arrive first in this night and in the next when there is one service all day", () => {
+    const plan = planReservations(DEMO_TEMPLATE, instant, true);
+    const settled = new Set(settle(DEMO_TEMPLATE, plan, instant).map((s) => s.index));
+    const { name, partySize } = DEMO_TEMPLATE.allDayArrival;
+    for (const day of [0, 1]) {
+      const [first] = plan.filter((p) => p.day === day).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+      expect([first!.guestName, first!.partySize]).toEqual([name, partySize]);
+      if (day === 0) expect(settled.has(plan.indexOf(first!))).toBe(false);
+      // Inside the all-day service, or the API would refuse to take it.
+      expect(first!.time >= DEMO_TEMPLATE.allDayService.openStart).toBe(true);
+    }
+    expect(DEMO_TEMPLATE.tables.some((t) => t.seats >= partySize)).toBe(true);
+    expect(plan.length).toBe(planReservations(DEMO_TEMPLATE, instant).length + 2);
+  });
+
   describe("provisioned", () => {
     let venueId: string;
     let bookingKey: string;
