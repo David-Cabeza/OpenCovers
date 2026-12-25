@@ -137,14 +137,21 @@ function OpenBooking(props: {
   };
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
-  const maxParty = Math.max(view.maxPartySize, view.partySize);
-  const [party, setParty] = useState(view.partySize);
+  const [typedParty, setTypedParty] = useState(String(view.partySize));
+  const party = Number(typedParty);
+  // A party the venue booked itself may be over the online maximum, and stays while the guest does not change it.
+  const tooMany = party > view.maxPartySize && party !== view.partySize;
+  const partyFits = Number.isInteger(party) && party >= 1 && !tooMany;
+  // An empty box is a guest about to type another number, so it is only refused on saving.
+  const partyWrong = !partyFits && typedParty !== "";
+  const largestParty = Math.max(view.maxPartySize, view.partySize);
   const [note, setNote] = useState(view.commentary);
+  const partyRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
-    setParty(view.partySize);
+    setTypedParty(String(view.partySize));
     setNote(view.commentary);
   }, [view]);
 
@@ -161,6 +168,8 @@ function OpenBooking(props: {
 
   const callVenue = view.venue.phone ? t("manage.callPhone", { phone: view.venue.phone }) : t("manage.call");
   const partyLabel = (n: number) => (n === 1 ? t("field.partyOptionOne") : t("field.partyOption", { n }));
+
+  const partyError = [t("manage.error.partySize"), tooMany && t("manage.partyMax", { n: view.maxPartySize }), callVenue].filter(Boolean).join(" ");
 
   async function reread(closedByEngine: boolean) {
     const result = await api.read();
@@ -180,6 +189,10 @@ function OpenBooking(props: {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (!partyFits) {
+      setNotice(partyWrong ? null : { message: "manage.error.partySize" });
+      return partyRef.current?.focus();
+    }
     if (noteTooLong(note)) {
       setNotice(null);
       return noteRef.current?.focus();
@@ -240,21 +253,21 @@ function OpenBooking(props: {
                 aria-label={t("manage.partyLess")}
                 aria-controls={`${ids}-party`}
                 disabled={busy || party <= 1}
-                onClick={() => setParty((n) => Math.max(1, n - 1))}
+                onClick={() => setTypedParty(String(party - 1))}
               >
                 −
               </button>
               <input
+                ref={partyRef}
                 id={`${ids}-party`}
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={maxParty}
-                value={party}
-                onChange={(e) => {
-                  const n = Number.parseInt(e.target.value, 10);
-                  if (Number.isInteger(n)) setParty(Math.min(maxParty, Math.max(1, n)));
-                }}
+                max={largestParty}
+                value={typedParty}
+                onChange={(e) => setTypedParty(e.target.value)}
+                aria-invalid={partyWrong || undefined}
+                aria-describedby={partyWrong ? `${ids}-party-error` : undefined}
                 className={`${inputClass} w-20 text-center`}
               />
               <button
@@ -262,12 +275,17 @@ function OpenBooking(props: {
                 className={secondaryButton}
                 aria-label={t("manage.partyMore")}
                 aria-controls={`${ids}-party`}
-                disabled={busy || party >= maxParty}
-                onClick={() => setParty((n) => Math.min(maxParty, n + 1))}
+                disabled={busy || party >= largestParty}
+                onClick={() => setTypedParty(String(party + 1))}
               >
                 +
               </button>
             </div>
+            {partyWrong && (
+              <p id={`${ids}-party-error`} role="alert" className="text-sm text-danger">
+                {partyError}
+              </p>
+            )}
           </div>
           <NoteField id={`${ids}-note`} t={t} inputRef={noteRef} value={note} onChange={setNote} />
           <p className="text-sm text-muted">{t("manage.moveHint")}</p>
@@ -281,7 +299,7 @@ function OpenBooking(props: {
               disabled={busy}
               onClick={() => {
                 setNotice(null);
-                setParty(view.partySize);
+                setTypedParty(String(view.partySize));
                 setNote(view.commentary);
                 setMode("view");
               }}

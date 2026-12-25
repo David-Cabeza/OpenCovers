@@ -16,7 +16,7 @@ import { watchTheme } from "./theme";
 import { Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
 import { groupSlots, hasZoneChoice, zonesToShow } from "./zones";
 import { WaitlistJoin, WaitlistJoined, WaitlistOffer } from "./WaitlistJoin";
-import { checkDetails, NAME_MAX, noteTooLong, withoutError, type DetailErrors } from "./validate";
+import { checkDetails, CONTACT_MAX, NAME_MAX, noteTooLong, withoutError, type DetailErrors } from "./validate";
 
 type Phase =
   | { kind: "loading" }
@@ -534,7 +534,7 @@ function BookingForm(props: {
             className={inputClass}
           />
         </Field>
-        <Field id={`${ids}-contact`} label={t("field.contact")} error={errors.contact && t(errors.contact)}>
+        <Field id={`${ids}-contact`} label={t("field.contact")} error={errors.contact && t(errors.contact, { max: CONTACT_MAX })}>
           <input
             ref={contactRef}
             id={`${ids}-contact`}
