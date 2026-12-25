@@ -41,6 +41,8 @@ await run("service", async ({ page, step, log, finger, center }) => {
     const row = rows.first();
     const id = await row.getAttribute("data-drag-reservation");
     const name = (await row.locator("button span.truncate.font-medium").innerText()).trim();
+  // Without a name, the message below would be looked for by its ending alone, and any name would pass.
+  if (!/\p{L}/u.test(name)) throw new Error(`the row shows no guest name: "${name}"`);
     const count = await tables.count();
     for (let i = 0; i < count; i++) {
       const tableName = (await tables.nth(i).innerText()).split("\n")[0].trim();

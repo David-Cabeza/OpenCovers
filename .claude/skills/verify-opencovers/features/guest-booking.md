@@ -6,7 +6,7 @@ Day, party size, time, summary, details with the data protection notice, confirm
 
 ## How to get to it (user POV)
 
-The restaurant's booking link, `/w/{bookingKey}`. `verify.sh up` prints it.
+The restaurant's booking link, `/w/{bookingKey}`. `verify.sh up` prints it before its `ready.` line.
 
 ## Driving it with Playwright
 
