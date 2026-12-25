@@ -146,11 +146,11 @@ The end of the booking is read here and not stored, so a booking that staff move
 | `200` | It left. | Write `sent_emails` and delete the row. |
 | `409 invalid_idempotent_request` | A request with this key arrived before, with other content. We cannot tell whether it left. | Give up as `uncertain`. |
 | Nothing after three requests, a cut connection, or `409 concurrent_idempotent_requests` | It may have left. | Keep the key, `in_doubt`. Wait. |
-| `400` or `422` to a mail without its file | It will never be accepted. An address like `ana@gmail` ends here. | Give up now. |
+| `400` or `422` to a mail without its file, unless the message names the `from` field or the API key | It will never be accepted. An address like `ana@gmail` ends here. | Give up now. It ends as `failed` or `uncertain` by [rule 2 of the first delivery](#completed-in-the-first-delivery). |
 | Any other error, a `401` included, the row was not in doubt before, and every request of this attempt got an answer | It did not leave. | New `mail_key`, not in doubt. Wait. |
 | Any other error | An earlier request may have left. | Keep the key, `in_doubt`. Wait. |
 
-**The status decides first, then the message, and never the `name`.** A `401` means that the account is wrong, not the mail, so it counts as "any other error". So does a `400` or `422` whose message names the `from` field or the API key. The `name` cannot tell them apart: Resend answers `validation_error` to a wrong `to`, a wrong `from` and a wrong key alike. Code that gives up on that `name` would drop every mail of a venue whose key is wrong.
+**The status decides, and the `name` only tells the two `409` apart.** A `401` means that the account is wrong, not the mail, so it counts as "any other error". So does a `400` or `422` whose message names the `from` field or the API key: for those two the message decides, and not the `name`. The `name` cannot tell them apart: Resend answers `validation_error` to a wrong `to`, a wrong `from` and a wrong key alike. Code that gives up on that `name` would drop every mail of a venue whose key is wrong.
 
 **Only a `200` ends a mail as sent.** (`sent_emails` also gets the row of a replaced mail in doubt, for the limit of section 3. A newer mail is already due there.) The key is random and new for each mail, so that `200` can only be about this mail, after a restore too. A process that dies in the middle has already written `in_doubt`, so it falls under "nothing". A `200` is recorded in `sent_emails` even if the row is gone. A link added for an attempt that did not leave (an error out of doubt, or a `409 invalid_idempotent_request`) is deleted. Any other stays, because the guest may have it.
 
@@ -169,7 +169,7 @@ We checked sections 3 to 8 with a throwaway model, posted on the pull request. T
 
 ### 6. When we stop, and who is told
 
-Giving up writes `finished_at` and turns the row `uncertain` if it is `in_doubt`, else `failed`. No request starts after `expires_at`. The 4 hours up to Resend's 24 are the margin for a paused machine.
+Giving up writes `finished_at` and turns the row `uncertain` if it is `in_doubt`, else `failed`. A refused mail follows [rule 2 of the first delivery](#completed-in-the-first-delivery) instead. No request starts after `expires_at`. The 4 hours up to Resend's 24 are the margin for a paused machine.
 
 **The team.** `GET /v1/venues/{venueId}/undelivered-emails` lists the venue's rows that are `failed`, `uncertain`, or `pending` for 30 minutes or more. It judges by age alone, so it needs no worker to be alive. Each entry has the reservation's id, date, time, party size and status, `recipient`, `kind`, `state` (`late`, `on_hold`, `failed` or `uncertain`) and `since`, which is `created_at`. It has no name and no contact: the app opens the booking for that. Any role reads it.
 
@@ -191,7 +191,7 @@ An alarm needs something that reads it. `docs/instalar.md` (step 23), `docs/depl
 
 | Meanwhile | The guest's mail | The venue's mail |
 | --- | --- | --- |
-| Date, time or party changes | One mail with the new data replaces the old one. It is a first confirmation, with its link, if that one never left. | The notice stays and tells the new data. |
+| Date, time or party changes | One mail with the new data replaces the old one. It is a first confirmation, with its link, if the old one was (`first`, section 3). | The notice stays and tells the new data. |
 | The same, with `notifyGuest: false` or past the guest's limit | The waiting mail stays and tells the new data. | The same. |
 | Staff cancel | The cancellation replaces it. | The notice is deleted. |
 | The guest cancels | The cancellation replaces it. | `cancellation_notice` replaces it. |
@@ -302,7 +302,7 @@ Date: 2026-12-25. The last review of this record left three rules to complete be
 | `mail row: holds no guest data` | No name, address, subject, text, link or key is in the row, and `last_error` never holds Resend's message. |
 | `mail pass: ten rows, two at a time, one pass at once` | A pass starts every 5 seconds unless one is running, and takes no more than that. |
 | `mail claim: one copy holds a row for two minutes` | Another copy skips a taken row, takes it after two minutes, and the first one then neither sends nor records an error. |
-| `mail time: each limit on both sides of its instant` | Each wait, the 30 minutes, the 20 hours and the end of the booking. The clock of the contract kit does not move PostgreSQL's, so the test writes older times in the database. The fourth delivery adds the 30 minutes of the list. |
+| `mail time: each limit on both sides of its instant` | Each wait, the 30 minutes, the 20 hours and the end of the booking. A `retry-after` of 48 hours does not keep a mail waiting past the 20 hours. The clock of the contract kit does not move PostgreSQL's, so the test writes older times in the database. The fourth delivery adds the 30 minutes of the list. |
 | `mail clock: the database judges every limit` | The same limits hold when the server's clock is wrong. |
 | `mail transaction: none is open during a request` | No transaction and no row lock is held while Resend has not answered. |
 

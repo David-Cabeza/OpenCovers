@@ -234,7 +234,7 @@ A public create for a listed time, with a contact that holds no booking, a valid
 
 Amended by ADR-0043 (C123): a public create takes no `lateMinutes`, and no public answer carries any of the three late fields.
 
-Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C146, C150), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, the mail of a later change carries a link in one situation: the widget made the booking and the provider has accepted no `confirmation` of it. That mail is then the first `confirmation`. Its link is one more link of the booking and not the token that the create returned.
+Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C146, C150), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, the `confirmation` of a later change carries a link in one situation: the widget made the booking, and that mail takes the place of the first `confirmation`, which still waited or had been given up. It is then the first `confirmation` itself (C147). Its link is one more link of the booking and not the token that the create returned, and a booking that is already `seated` gets none (C150).
 
 ## C44. Public idempotency
 
@@ -252,7 +252,7 @@ Each config read returns a new challenge. A public create fails with `invalid_re
 
 A token is `<linkId>.<secret>`: a lower-case UUID, a dot, and 43 base64url characters from 32 random bytes. No two links share a link id or a secret. The database stores, for a link, the link id, the venue, the reservation, the SHA-256 hex hash of the secret, and the creation, expiry and revocation times. A scan of every table, and of the API's log output, after a create, a read, a modify, a cancel, a reissue and failed lookups finds neither a token nor a secret. A reservation has at most one link that is not revoked, except after a lost-link resend (C51), which adds a link and leaves the others working. The token is read only from `X-Self-Service-Token`. It names exactly one reservation: a read returns that booking, a modify or cancel changes only it, and no public route takes a reservation id or a venue id, so no token reaches another booking or another venue. A missing header, a malformed token, an unknown link id, a known link id with a wrong secret, an expired link, a revoked link, and a link of an erased booking all give `404` with `self_service_link_invalid`, byte-identical bodies and the same headers, on read, modify and cancel. The one exception is the cancel replay of C50. The lookup goes by link id and compares hashes with a constant-time compare, and an unknown link id runs the same compare against a dummy hash, which a test pins by counting the compares. A link expires 48 hours after the booking ends, its start plus its turn time, by the database clock: a read just before that instant works and one just after fails. Every self-service answer, a failure included, sends `Cache-Control: no-store`. Retention deletes a link row 30 days after it expires.
 
-Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C150), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, a first `confirmation` that does not leave at the first attempt can add a link and leaves the others working, as a lost-link resend does. The booking can then hold more working links than C51 counts.
+Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C150), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, a first `confirmation` that does not leave at the attempt that the create itself starts can add a link and leaves the others working, as a lost-link resend does. The booking can then hold more working links than C51 counts.
 
 ## C48. Self-service read and the guest view
 
@@ -264,7 +264,7 @@ Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C150), no
 
 Amended by ADR-0043 (C123): the guest's modify takes no `lateMinutes`, and the guest view carries none of the three late fields.
 
-Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C147, C150), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, the `confirmation` of the guest's change carries a link when the widget made the booking and the provider has accepted no `confirmation` of it. A change past the limit of C61 asks for no mail, and a mail that already waited leaves and tells the new party size.
+Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C147, C150), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, the `confirmation` of the guest's change carries a link only in the situation of C43: it takes the place of the first `confirmation`, which still waited or had been given up. A change past the limit of C61 asks for no mail, and a mail that already waited leaves and tells the new party size.
 
 ## C50. Guest cancel and revocation
 
@@ -330,7 +330,7 @@ A public repeat of the create key of a booking that erasure or retention blanked
 
 An `allowedOrigins` entry is accepted only when it equals, in lower case, the origin of the URL it names, with a host of letters, digits, hyphens and dots. `https://a.example;`, `https://a.example,https://b.example`, `https://a'b.example`, `https://a.example:443`, `https://a.example/`, `https://a_b.example` and a port above 65535 fail with `invalid_request`. `https://Shop.Example:8443` reads back as `https://shop.example:8443`. The widget page's `frame-ancestors` leaves out any stored entry that does not pass this check, so a value saved before it was enforced never reaches the header, and a list with no valid entry gives `'none'`.
 
-Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C147), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, C147 says which `confirmation` emails count toward the 3 and toward the 15 minutes. One that a newer mail replaced and that did not leave does not count. The booking's first `confirmation` is still not counted when it leaves late.
+Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C147), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, C147 says which `confirmation` emails count toward the 3 and toward the 15 minutes. One that a newer mail replaced and that did not leave does not count. The `confirmation` that the create asked for is still not counted when it leaves late. One that a change asked for counts, also when it takes the place of that one and is the first that the guest gets.
 
 ## C62. The public channel never takes a start in the past
 
@@ -697,7 +697,7 @@ Any role and a session read it. A `PUT` that sends it, with any value, ignores i
 
 A mail that finds no account (`none`), or a recipient the venue may not mail, is not sent and not recorded as sent. It counts against no limit of C51 or C61, so with an account in place later the same call for the same version sends it. A lost-link resend that cannot send rotates no link. An attempt the provider refuses, or that fails to reach it, still counts against those two limits, because both are claimed before the send and a failed request does not prove that nothing left. A `confirmation`, `cancellation` or `notice` outside those limits that fails this way is not recorded.
 
-Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C146, C148, C149), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, three sentences change for the four mails of C146. Under `on`, a mail that finds no account waits and leaves by itself once there is one. An attempt that the provider refuses, or that does not reach it, is made again and does not lose the mail. A `confirmation` that did not leave stops counting against the limit of C61 once a newer one replaces it. The limits of C51 and every other mail read as above.
+Amended by [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md) (C146, C148, C149), not built, for an instance that says `capabilities.reportsUndeliveredEmail` (C97). Without it, this case reads as above. With it, the paragraph above changes for the four mails of C146. Under `on`, a mail that finds no account waits and leaves by itself once there is one. An attempt that does not reach the provider, or that the provider refuses for a reason other than the mail itself, such as a wrong key, is made again. When the provider refuses the mail itself, as it does with a wrong address of the guest, the mail is given up at once, is not tried again and is in the list of C152 (C148). C147 says which `confirmation` emails count against the limit of C61, one that waits included, and C149 which mails are recorded as sent. The limits of C51 and every other mail read as above.
 
 ## C113. The explanation through MCP
 
@@ -967,7 +967,7 @@ It counts as a booking without tables toward `overbookingCeiling`, in a create, 
 
 Specified in [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md), not built. C146 to C154 bind an instance that says `capabilities.reportsUndeliveredEmail` (C97). An instance without it holds to C4, C43, C47, C49, C61, C90, C97 and C112 as they read before their amendment by ADR-0060, and none of these nine cases judges it. "The provider" is the service that the instance sends mail through.
 
-These cases cover four mails: the guest's `confirmation` and `cancellation`, and the venue's `notice` and `cancellation_notice`. Once the write that asks for one of them has answered `200`, the mail is due. It leaves later when the provider refuses the first request or does not answer it, and when the API stops or is killed right after the answer (C148). The first attempt starts right after the write. The answer of the write does not wait for the attempt and does not show how it ended.
+These cases cover four mails: the guest's `confirmation` and `cancellation`, and the venue's `notice` and `cancellation_notice`. Once the write that asks for one of them has answered `200`, the mail is due. It leaves later when the provider does not answer the first request or refuses it for a reason other than the mail itself, and when the API stops or is killed right after the answer (C148). The first attempt starts right after the write. The answer of the write does not wait for the attempt and does not show how it ended.
 
 Which write asks for which mail does not change (C4, C43, C49, C50, C90). A refused write and a repeat of a key ask for none. A write asks for a mail only when all of these hold at that moment:
 
@@ -986,9 +986,9 @@ Specified in [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md), not bui
 
 A booking has at most one mail pending for the guest and one for the venue. A newer mail for the same recipient takes the place of the one that waited, or that was given up. The older mail is not tried again and leaves the list of C152. The newer one has its own 20 hours (C148). So two changes made while the provider is down send one `confirmation`, with the second change.
 
-A `confirmation` that takes the place of the booking's first one, when the provider never accepted that one, is itself a first `confirmation`: it has the text of a new booking, and its link when C150 gives it one.
+The `confirmation` asked for by the write that makes the booking is its first one. A `confirmation` that takes the place of a first one is itself a first `confirmation`, also when the older one may have left: it has the text of a new booking, and its link when C150 gives it one. No other `confirmation` is a first one. So the mail of a change is an ordinary one, with no link, when the provider accepted the first, when the team marked the first as done (C153), and when that write asked for none because email was off.
 
-The guest's own changes keep the limit of C61: at most 3 `confirmation` emails for versions after the first, each at least 15 minutes after the one before. Three kinds count: those that left, the one that the booking still has pending or given up, and one that was replaced or cancelled when it may already have left. A `confirmation` that was replaced and did not leave does not count. Past the limit the modify answers as always and asks for no mail. A mail that already waited stays and tells the new data.
+The guest's own changes keep the limit of C61: at most 3 `confirmation` emails for versions after the first, each at least 15 minutes after the one before. The version decides, so a first `confirmation` that a change asked for counts, and the one that the create asked for does not. Three kinds count: those that left, the one that the booking still has pending or given up, and one that was replaced or cancelled when it may already have left. A `confirmation` that was replaced and did not leave does not count, and neither does one that the team marked as done. Past the limit the modify answers as always and asks for no mail. A mail that already waited stays and tells the new data.
 
 ## C148. A mail that fails is tried again for 20 hours, with the booking as it is then
 
@@ -998,11 +998,11 @@ Specified in [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md), not bui
 
 **One attempt** makes up to three requests, with one idempotency key and one body, while the provider does not answer or says that the key is still in flight. Each request waits at most 10 seconds. When the provider refuses the calendar file, the same attempt sends the mail without it. While a request has no answer, a change, a cancel and an erasure of that booking answer as usual and do not wait for the provider.
 
-**When it is tried again.** The waits after each attempt are 10 seconds, 1 minute, 5 minutes, 15 minutes and 1 hour, and then 2 hours each time. A longer `Retry-After` of the provider wins. An attempt whose process died is made again two minutes after it began, or when the API runs again if that is later. A mail can leave some seconds after its wait ends, and never before.
+**When it is tried again.** The waits after each attempt are 10 seconds, 1 minute, 5 minutes, 15 minutes and 1 hour, and then 2 hours each time. A longer `Retry-After` of the provider wins, and no wait goes past the 20 hours: a mail told to wait longer is given up when they end, and does not stay `late`. An attempt whose process died is made again two minutes after it began, or when the API runs again if that is later. A mail can leave some seconds after its wait ends, and never before.
 
 **When it waits on hold.** The mail waits when email stops being effective for a reason other than `off`, such as a confirmation of the identity that went stale (C115), and when no account can send. The engine looks again every 15 minutes, which counts as no attempt, and the mail leaves once the cause is gone.
 
-**When it is given up.** No request starts later than 20 hours after the write that asked for the mail. A `confirmation` or a `notice` is also given up when the booking ends, by the end that the booking has at that moment. A mail is given up at once when the provider refuses the mail itself, as it does with an address such as `ana@gmail`. At its next attempt, a mail is given up when the venue has chosen `off`, when the recipient is no longer an email address, and when the venue may no longer mail it. When the provider refuses the sender address or the key, the account is wrong and not the mail, so the mail is tried again. ADR-0060 records which answers of Resend mean each.
+**When it is given up.** No request starts later than 20 hours after the write that asked for the mail. No request for a `confirmation` or a `notice` starts once the booking has ended, by the end that the booking has at that moment, and the mail is given up at its next attempt at the latest. A mail is given up at once when the provider refuses the mail itself, as it does with an address such as `ana@gmail`, and when it says that the key came with other content (C149). At its next attempt, a mail is also given up when the venue has chosen `off`, when the recipient is no longer an email address, and when the venue may no longer mail it. When the provider refuses the sender address or the key, the account is wrong and not the mail, so the mail is tried again. ADR-0060 records which answers of Resend mean each.
 
 A mail that is given up is in the list of C152, as `failed` when it did not leave and as `uncertain` when it may have left. A refused mail is `failed` when no earlier attempt was in doubt and the provider answered every request of this one, and otherwise `uncertain`.
 
@@ -1010,9 +1010,9 @@ A mail that is given up is in the list of C152, as `failed` when it did not leav
 
 Specified in [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md), not built. For an instance that says `capabilities.reportsUndeliveredEmail` (C146).
 
-A mail ends as sent only when the provider accepts it. It is not sent again after that. The venue's export (C137) lists it in `sentEmails`. Of the four mails of C146, `sentEmails` lists none that did not leave. A mail that may have left is listed too when a newer one replaces it or the booking is cancelled.
+A mail ends as sent only when the provider accepts it. It is not sent again after that. The venue's export (C137) lists it in `sentEmails`. A mail that may have left is listed too when a newer one replaces it or when a cancel drops it (C151). `sentEmails` lists no other of the four mails of C146.
 
-An attempt is in doubt when a request got no answer, its connection was cut, its key was still in flight, or its process died. The next attempt then carries the same idempotency key, so a provider that has the mail does not send it twice. When every request of an attempt got an error answer and no earlier attempt was in doubt, the mail did not leave, and the next attempt carries a new key. When the provider says that the key already came with other content, the mail is given up as `uncertain`, is not tried again and is not listed as sent.
+An attempt is in doubt when a request got no answer, its connection was cut, its key was still in flight, or its process died. The next attempt then carries the same idempotency key, so a provider that has the mail does not send it twice. When neither this attempt nor an earlier one is in doubt, an error answer means that the mail did not leave, and the next attempt carries a new key. When the provider says that the key already came with other content, the mail is given up as `uncertain` and is not tried again. `sentEmails` lists it only if a newer mail then takes its place.
 
 The key is new and random for each mail. It is not made from the booking or its version, so a change made after a backup was restored sends its mail even when it repeats a version number.
 
@@ -1024,9 +1024,9 @@ A guest can get the same mail twice in two situations only: the provider sends i
 
 Specified in [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md), not built. For an instance that says `capabilities.reportsUndeliveredEmail` (C146).
 
-The first `confirmation` of a booking that the widget made carries a link that works, whichever attempt sends it, on an instance that serves the widget (C43). The first attempt after the create carries the link that the create returned. Any other attempt carries a link added for it, and the links that the guest already has keep working. A booking that is already `seated` gets no new link, and its mail leaves without one. A booking that staff made gets none, as in C43.
+The first `confirmation` of a booking that the widget made carries a link that works, whichever attempt sends it, on an instance that serves the widget (C43). The attempt that the create itself starts carries the link that the create returned. Any other attempt, the first one after a wait on hold included, carries a link added for it, and the links that the guest already has keep working. A booking that is already `seated` gets no new link, and its mail leaves without one. A booking that staff made gets none, as in C43.
 
-An added link follows C47: the database holds its hash only, and it expires 48 hours after the booking ends. When the attempt that carried it did not leave, or was given up because its key had come with other content, the link stops working and fails with `self_service_link_invalid`. When the mail may have left, the link keeps working, because the guest may have it. A guest cancel through any link ends all of them (C50), and so do a rotation (C51) and an erasure (C53).
+An added link follows C47: the database holds its hash only, and it expires 48 hours after the booking ends. When the attempt that carried it did not leave (C149), or got the answer that its key had come with other content, the link stops working and fails with `self_service_link_invalid`. In every other case it keeps working, because the guest may have it. A guest cancel through any link ends all of them (C50), and so do a rotation (C51) and an erasure (C53).
 
 ## C151. The booking changes, is cancelled or is erased before the mail leaves
 
@@ -1036,7 +1036,7 @@ While a mail waits:
 
 | Meanwhile | The guest's mail | The venue's mail |
 | --- | --- | --- |
-| The date, the time or the party size changes | One mail with the new data takes its place. It is a first `confirmation` if that one never left (C147). | The `notice` stays and tells the new data. |
+| The date, the time or the party size changes | One mail with the new data takes its place. It is a first `confirmation` if the old one was (C147). | The `notice` stays and tells the new data. |
 | The same, with `notifyGuest: false` or past the guest's limit | It stays and tells the new data. | The same. |
 | Staff cancel | The `cancellation` takes its place. | The `notice` is dropped. |
 | The guest cancels | The `cancellation` takes its place. | The `cancellation_notice` takes its place. |
@@ -1048,13 +1048,13 @@ While a mail waits:
 
 A dropped mail is not sent and is not in the list of C152. A cancel and an erasure take effect with their own answer. The other rows take effect when the next attempt starts, at the latest.
 
-A cancel drops the waiting `confirmation` and `notice` whether or not it asks for a mail of its own, so with email off no `confirmation` of a cancelled booking starts to leave. When the dropped or replaced mail may already have left, the engine keeps that fact: `sentEmails` lists it (C149), it counts toward the limit of C61, and it is not sent again.
+A cancel drops the waiting `confirmation` and `notice` whether or not it asks for a mail of its own, so with email off no `confirmation` of a cancelled booking starts to leave. When the mail that a cancel drops, or that a newer mail replaces, may already have left, the engine keeps that fact: `sentEmails` lists it (C149), it is not sent again, and a `confirmation` counts toward the limit of C61 as C147 says.
 
 An erasure answers the same counts as before (C5), seals nothing more (C129), and does not wait for a request on its way. No request for that booking starts after the erasure has answered, except one that made its last check just before.
 
 A mail whose request had already started can arrive next to the newer one. The calendar file has a sequence number, so the calendar keeps the newer.
 
-A mail already given up stays in the list when the booking is later cancelled or `attended`. A newer mail or an erasure takes it away.
+A mail already given up stays in the list when the booking is later cancelled or `attended`, until one of the things that C152 names takes it away.
 
 ## C152. The team sees the mails that did not leave
 
@@ -1079,7 +1079,7 @@ The staff app that ships with this engine shows a strip on every screen while th
 
 Specified in [ADR-0060](../adr/0060-a-mail-that-fails-is-sent-later.md), not built. For an instance that says `capabilities.reportsUndeliveredEmail` (C146).
 
-`POST /v1/venues/{venueId}/undelivered-emails/done` with `{ reservationId, recipient, version }` and an `Idempotency-Key` takes a `failed` or `uncertain` entry out of the list, for when someone has told the guest another way. It answers `200` with the list as it is after the write, in the shape of C152. It sends no mail, does not touch the reservation or its version, and writes no event.
+`POST /v1/venues/{venueId}/undelivered-emails/done` with `{ reservationId, recipient, version }` and an `Idempotency-Key` takes a `failed` or `uncertain` entry out of the list, for when someone has told the guest another way. It answers `200` with the list as it is after the write, in the shape of C152. It sends no mail, does not touch the reservation or its version, and writes no event. The engine then forgets that mail, an `uncertain` one too: it does not count toward the limit of C61, and a later `confirmation` does not take its place (C147).
 
 The three fields name one mail. When the venue has no such mail, because someone marked it first, a newer mail took its place, or the reservation is unknown or of another venue, nothing is deleted and the answer is `200` with the list. So a person who marks an old entry never deletes a newer warning, and sees it in the answer. When that mail still waits, listed as `late` or `on_hold` or not listed yet, the call fails with `invalid_transition` and changes nothing.
 

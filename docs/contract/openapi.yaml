@@ -6331,9 +6331,11 @@ components:
               type: boolean
               description: |
                 A booking's `confirmation`, `cancellation`, `notice` and
-                `cancellation_notice` are tried again when they fail, and the
-                ones that did not leave are in
-                `GET /venues/{venueId}/undelivered-emails` (C146 to C154).
+                `cancellation_notice` are tried again when they fail, unless
+                the provider refused the mail itself, and the ones that did
+                not leave are in `GET /venues/{venueId}/undelivered-emails`
+                (C146 to C154). The `confirmation` of a change, the guest's
+                own included, can then carry a link (C43, C49).
                 The same for every venue of the instance. It does not say
                 that this venue sends mail: read `mailSender` for that. On an
                 engine without it a mail that fails is lost, and nothing says
