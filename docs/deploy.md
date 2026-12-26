@@ -55,7 +55,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one.
 
 ```sh
-scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers v0.3.0
+scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z
 ```
 
 `-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
@@ -80,7 +80,7 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 **Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
 
-**There is nothing to pin to yet.** The engine's latest tag is `v0.2.0` and `main` is far ahead of it. Cutting the next engine release, and so the tag a customer's instance would run, is the owner's decision. This change does not create a tag or a release.
+**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.2` has no `scripts/drill.sh` and no install scripts, so [instalar.md](instalar.md) needs a later release.
 
 ### Upgrading past migration 0069: allocations follow their reservation
 

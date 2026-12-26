@@ -40,6 +40,29 @@ Feature PRs append their entries here. The release PR moves them under a version
 - A venue exports everything it holds, step 2 of [ADR-0047](docs/adr/0047-a-venue-exports-everything-it-holds.md) (C137 to C140, issue #692). `POST /v1/venues/{venueId}/export`, from the staff session of a venue admin only, answers one JSON document (`format` `opencovers-venue-export`, `formatVersion` 1) read in one snapshot and streamed in pages: settings, online booking, the logo in base64, services, tables, floor items, members, invitations, the keys granted the venue, webhooks, guests and their history, reservations with `dietary`, allocations, waitlist, blocklist, tombstones, sent emails, the audit log and the events, then `blocked`, `counts` and `complete: true`. It leaves out secrets, the blocklist's keyed hash and sealed values. An API key of any role, an `admin` key included, gets `forbidden`, and no MCP tool exports. Each export writes a `venue_exported` audit entry before it reads; a client that holds the list of audit actions closed has to accept the new one. Bounds: one export per venue and `EXPORT_CONCURRENCY` (2) at once, else `503` `venue_busy`; 10 per venue in 24 hours (`RATE_LIMIT_VENUE_EXPORT`), else `429`; a snapshot of 10 minutes at most and a reader dropped after 60 seconds without reading, which leaves a file that is not valid JSON. The operator command `pnpm --filter @opencovers/api venue:export -- --venue VENUE_ID --reason "REFERENCE"` writes the same document. The contract is `0.14.0` and has 137 conformance cases: 128 pass and 9 are partial. Migration `0067_venue_exported_audit` widens the check of the audit action and moves no data. Upgrade note: the API no longer starts when `EXPORT_CONCURRENCY`, plus `DEMO_PROVISION_CONCURRENCY` in demo mode, leaves fewer than 3 connections of `DATABASE_POOL_MAX`; the defaults pass. This changes `apps/api` and the database, so it redeploys the demo and runs the migration on its database. The Export card of the staff app is a later step.
 - The API no longer stops when a database connection fails while it waits in the pool or while it closes, as on a database restart: the pool logs the failure, with no value, and drops the connection. A cut export made this likely, since the server's own timeout can land on the connection the engine is closing.
 
+## 0.3.2 - engine and apps
+
+Tag `v0.3.2`, 2026-12-26. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the three fixes below. The MCP package is not part of this release.
+
+### What is new since 0.3.1
+
+- **Stricter checks on malformed requests.** The API answers `400 invalid_request` to a `Host` header that names no valid host, and to an address over 1,024 characters with percent escapes that are not UTF-8. It ignores cookies it did not set. A `GET` under `/api/auth` other than the session read has a limit per address, `RATE_LIMIT_AUTH_READ`, 300 per 15 minutes by default ([ADR-0007](docs/adr/0007-rate-limiting.md), amendment).
+- **Breaking (HTTP API): sign-in takes JSON only.** The routes under `/api/auth` answer `415` with the new code `unsupported_media_type` to a body of another type, such as a form (C156). The staff app sends JSON, so nothing changes for it. **If a script of yours signs in with a form**, send `Content-Type: application/json`. With `MCP_REMOTE=experimental` the OAuth routes that take a form keep taking it, up to 8 KB.
+- **Shorter logs with less in them.**
+  - The compose files keep at most 30 MB of log per container ([size of the logs](docs/deploy.md#size-of-the-logs)).
+  - What the API, Caddy and PostgreSQL log of an error is shorter and leaves out more values. A request that its client does not finish is not logged as an error of the API.
+  - Caddy no longer writes guest data to its log. A request that failed, such as a `502` while the API restarted, was logged with its whole address, so a guest search left a name, email or phone there. Now the query and the request headers are removed, in the production, demo and tunnel stacks; the path, status, error and client address stay. `cloudflared` in the tunnel stack and proxies of your own still need care ([Guest searches and proxy logs](docs/deploy.md#guest-searches-and-proxy-logs)).
+- The contract version is `0.13.1`, for the new error code and its case. It has 134 conformance cases: 125 pass and 9 are partial. The 4 cases of the export, specified and not built, are no longer counted.
+
+### Upgrading from 0.3.1
+
+No database migration and no new required setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
+
+- This update creates every container again, the database's too, with its data kept. The instance does not answer for some seconds, 8 to 15 in our tests, and requests fail until it is back. Update outside service hours. Docker deletes the logs of the old containers: copy them first if you need them.
+- A stack whose logs went to another Docker log driver now uses `json-file`, unless you set `logging` for it in a compose file of your own.
+- To go back, run `scripts/update.sh` with `v0.3.1`. There is no migration to undo.
+- If your checkout follows `main`, do not move it to 0.3.2: its database can be newer. Update `main` instead, which has the same fixes.
+
 ## 0.3.1 - engine and apps
 
 Tag `v0.3.1`, 2026-12-11. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.0` of 2026-12-10. The MCP package is not part of this release.
