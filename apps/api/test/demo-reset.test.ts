@@ -1,5 +1,5 @@
 // "Reset my demo" (ADR-0022, amendment of 2026-12-05): POST /api/demo/reset swaps the caller's sandbox for a fresh one.
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
@@ -22,8 +22,9 @@ const demoAuth = createAuth(demoSettings({ DEMO_MODE: "1" }), {
 });
 
 /**
- * One of each thing the template writes by `lateTonight`. The lock-order check reads the locks after every statement, so
- * a build of the full template takes about twice as long.
+ * The template with fewer of everything. Built at `lateTonight` it takes every step of a build and makes every kind of
+ * change `settle` makes. The lock-order check reads the locks after every statement, so a build of the full template
+ * takes about twice as long.
  */
 const SMALL_TEMPLATE: DemoTemplate = {
   ...DEMO_TEMPLATE,
@@ -34,8 +35,8 @@ const SMALL_TEMPLATE: DemoTemplate = {
   slots: ["13:00", "13:30", "15:00", "20:00", "20:30"],
   parties: [2],
   bookingDays: 2,
-  fullDay: { ...DEMO_TEMPLATE.fullDay, times: [] },
-  lateTonight: [],
+  fullDay: { ...DEMO_TEMPLATE.fullDay, times: DEMO_TEMPLATE.fullDay.times.slice(0, 1) },
+  lateTonight: DEMO_TEMPLATE.lateTonight.filter((b) => b.time === "00:15"),
   unclosed: DEMO_TEMPLATE.unclosed.filter((u) => u.seated),
   lateNotices: [{ day: DEMO_TEMPLATE.fullService.day, time: DEMO_TEMPLATE.fullService.time, minutes: 10, acknowledged: true }],
   waitlist: DEMO_TEMPLATE.waitlist.slice(0, 1),
@@ -142,7 +143,7 @@ async function held(venueId: string): Promise<Record<string, number>> {
   return out;
 }
 
-/** What a build wrote for `venueId`, without the amounts: the tables, the event types and the reservation statuses. */
+/** The tables of `held` that have rows of `venueId`, and the event types and reservation statuses in them. */
 async function kinds(venueId: string) {
   const types = await db.selectDistinct({ type: events.type }).from(events).where(eq(events.venueId, venueId));
   const statuses = await db.selectDistinct({ status: reservations.status }).from(reservations).where(eq(reservations.venueId, venueId));
@@ -411,7 +412,7 @@ describe("POST /api/demo/reset", () => {
     await resetOk(v);
   });
 
-  it("builds from the small template of the test above everything the real one writes", async () => {
+  it("fills the same tables from the small template as from the real one, with the same events and statuses", async () => {
     vi.useFakeTimers({ now: lateTonight(), toFake: ["Date"] });
     const v = await visitor();
     const real = await kinds(v.venueId);
@@ -419,6 +420,10 @@ describe("POST /api/demo/reset", () => {
     buildFrom(SMALL_TEMPLATE);
     const small = await resetOk(v);
     expect(await kinds(small.venueId)).toEqual(real);
+    // A build ignores a change the engine refuses, so look at the party that `settle` makes one larger.
+    const at = toTimestamp(nightAhead(DEMO_TEMPLATE, 1), "13:30", DEMO_TEMPLATE.venue.timezone);
+    const changed = and(eq(reservations.venueId, small.venueId), eq(reservations.startsAt, at));
+    expect(await db.select({ partySize: reservations.partySize }).from(reservations).where(changed)).toEqual([{ partySize: 3 }]);
   });
 
   it("works when the demo holds its most live sandboxes, because it adds none", async () => {
