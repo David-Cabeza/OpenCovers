@@ -75,9 +75,9 @@ The staff app gets a third look for the floor plan, "3D tenue", next to "Plano" 
 The details are decided there, with the screen in front: the shapes of the borders, where the time and the seats go, loading, turning, dragging, slow WebGL and types. No solution may break these principles:
 
 1. The time and the seats of a free table with a later booking are always seen, also when tables are joined. The only exception is when the person taps "Show all" on a phone held upright. A small room that opens already shrunk is not that exception.
-2. The next booking of a table is its first one from the time being looked at on the floor plan. One that was due by that time, and that nobody has seated or closed, counts too and does not hide the first.
+2. The next booking of a table is the first one, not cancelled, that starts at the time being looked at on the floor plan or later. When that time is now, one that should already have arrived, and that nobody has seated or closed, counts too and does not hide the first. When looking ahead to another time, the bookings before that time do not count.
 3. In "3D tenue" and in "Show all", color alone never tells a state. The usual "Plano" is not redesigned for this.
-4. Nothing that this work adds covers the name, the party size, the guest or the allergy or diet mark of any table.
+4. Nothing that this work adds covers the name, the seats, the party size, the guest or the allergy or diet mark of any table, or takes from any table the place where it is tapped.
 5. If it is not known whether a table has a later booking, the plan says so. The table is not drawn as if it had none.
 6. Everything that can be done in "Plano" can be done in "3D tenue", with a finger, with the keyboard and with a screen reader.
 7. Going back to "Plano" is always one tap, and the app never changes anyone's look in the middle of an action.
