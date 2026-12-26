@@ -1,4 +1,4 @@
-# ADR-0062: The last status change of a visit can be undone
+# ADR-0063: The last status change of a visit can be undone
 
 - Status: Accepted
 - Date: 2026-12-26

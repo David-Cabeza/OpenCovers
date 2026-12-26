@@ -526,7 +526,7 @@ In `GET /v1/venues/{venueId}/reservations/{reservationId}/trace`, the entry of a
 
 Amended by ADR-0043 (C123 and C124 built): a late notice and its acknowledgement each write one `modified` event with `changed: []`. The set of names in `changed` does not gain a value, and no new event type exists.
 
-Amended by [ADR-0062](../adr/0062-undo-a-status-change.md) (C158): undoing a status change writes one `modified` event whose `changed` names `status`, last in the order. In the trace, `from` and `to` of that entry also carry `status`. No other `modified` event names it, and the moves to `seated`, `attended` and `no_show` keep their own types.
+Amended by [ADR-0063](../adr/0063-undo-a-status-change.md) (C158): undoing a status change writes one `modified` event whose `changed` names `status`, last in the order. In the trace, `from` and `to` of that entry also carry `status`. No other `modified` event names it, and the moves to `seated`, `attended` and `no_show` keep their own types.
 
 ## C92. Checking a move before sending it
 
@@ -1136,13 +1136,13 @@ With `MCP_REMOTE=experimental` ([ADR-0014](../adr/0014-remote-mcp-oauth.md)) the
 
 ## C157. A no-show is marked from the hour of the booking on
 
-Specified in [ADR-0062](../adr/0062-undo-a-status-change.md).
+Specified in [ADR-0063](../adr/0063-undo-a-status-change.md).
 
 A move to `no_show` before the start of the reservation fails with `invalid_transition` (`409`). Nothing is written, no event is emitted, and the same idempotency key works once the hour has come. From the first instant of the start on it is taken, whatever the night: a booking at 00:30 is refused at 00:29 and taken at 00:30, also where that night began the day before. It binds every caller, keys and MCP included.
 
 ## C158. The last status change can be undone
 
-Specified in [ADR-0062](../adr/0062-undo-a-status-change.md).
+Specified in [ADR-0063](../adr/0063-undo-a-status-change.md).
 
 `POST /v1/venues/{venueId}/reservations/{reservationId}/status/undo` with `{ "version" }` and an `Idempotency-Key` gives the reservation the status it had before its last status change: a `no_show` or a `seated` one goes back to `booked`, and an `attended` one to `seated`. Party, hours, zone, note and tables are as they were, the version goes up by one, and one `modified` event says it (C91). It sends no email. There is no time limit.
 

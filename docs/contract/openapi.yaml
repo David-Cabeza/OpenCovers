@@ -999,7 +999,7 @@ paths:
       operationId: reservation.undoStatus
       summary: Undo the last status change of a reservation
       description: |
-        From `0.19.0` (C158, ADR-0062). Gives the reservation the status in
+        From `0.19.0` (C158, ADR-0063). Gives the reservation the status in
         its `undoTo`: `no_show` and `seated` go back to `booked`, and
         `attended` to `seated`. It holds its tables again, all of them or
         the call fails, and nothing else of it changes. `version` is the one

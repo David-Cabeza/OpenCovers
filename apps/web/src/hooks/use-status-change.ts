@@ -51,7 +51,7 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     onSuccess: (saved, { lateMinutes }) => {
       dropMessages(saved.id);
       const done = t(saved.status === "seated" ? "reservation.undo.seated" : "reservation.undo.booked");
-      // The engine deletes the notice when the booking leaves `booked`, so only this screen still knows of it (ADR-0062).
+      // The engine deletes the notice when the booking leaves `booked`, so only this screen still knows of it (ADR-0063).
       const lost = lateMinutes ? t("reservation.undo.lateLost", { minutes: lateMinutes }) : null;
       toast.success(lost ? `${done} ${lost}` : done, { id: messageId(saved.id), ...(lost && { duration: UNDO_MS }) });
       rememberReservation(queryClient, venueId, saved);
