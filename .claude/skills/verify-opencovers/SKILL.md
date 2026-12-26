@@ -59,7 +59,7 @@ node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
 
 A journey needs the worktree's `up` or `run` to be there and ready, and fails without one.
 
-For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
+For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `person()` (the page of someone else, with a session of their own; give it to a step with `{ on }`), `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. A journey that changes the settings of a restaurant makes one of its own with `scripts/own-venue.mjs`. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
 
 ## Evidence
 
@@ -71,7 +71,7 @@ Each walk writes its own evidence; nobody writes any of it by hand. `verify.sh r
 ```
 
 - `commit` and `limpio` come from git. `limpio` is false with uncommitted or untracked files at `up`, at the start or at the end of the walk, or when the servers were started from another commit. It is also false when any file of the repository, or of the build that is served, was written after `up` read the commit, even if it was put back: the line that the walk prints names it. So do not edit, rebuild or change branch in this folder during a walk. Such evidence proves nothing: commit, `up` again, walk again.
-- `captura` is a screenshot, or for what no screen shows a text file with what was answered. Each carries its sha256. A step fails when its screenshot cannot be taken, or when the page has no styles (`scripts/step.mjs`).
+- `captura` is a screenshot, or for what no screen shows a text file with what was answered. Each carries its sha256. API keys, invitations and private links are covered in every file, also when a step fails (`scripts/secrets.mjs` knows them by their shape: add one there if the product gets another). A step fails when its screenshot cannot be taken, or when the page has no styles (`scripts/step.mjs`).
 - `no_probado` is what this walk was to do and did not, such as a pass that did not run. Whoever reads the evidence wants it empty. `limites` is what the walk never covers, from `limits` in `journeys.json`: only what it cannot do or what another function has, never something this walk should do.
 - `resultado` is `falla` until every step passed, so a walk that is killed reads as failed. The passes of a function (tablet, phone) share one `recorrido.json`.
 - The run prints a `recorrido <function>: … sha256 <hash>` line: that is the hash of `recorrido.json`.

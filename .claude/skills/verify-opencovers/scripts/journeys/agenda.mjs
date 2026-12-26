@@ -3,7 +3,8 @@
 import { run, WEB } from "../harness.mjs";
 
 const RUN = Date.now().toString(36).slice(-4);
-const [MAIN, ABSENT, GONE] = ["mesa", "ausente", "baja"].map((what) => `Prueba ${what} ${RUN}`);
+// No guest is called "mesa": with a run of 3xxx, "Prueba mesa 3xxx" also reads as the table "Mesa 3".
+const [MAIN, ABSENT, GONE] = ["cambios", "ausente", "baja"].map((what) => `Prueba ${what} ${RUN}`);
 // Past what the other journeys and the seed's own nights use.
 const night = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
 // The end of a range is not in it.
@@ -79,12 +80,14 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     wanted = tables.find((t) => !taken.includes(t.id) && t.seats >= before.partySize);
     need(wanted, "no table of the night is free to change to");
     await menu(MAIN, "Cambiar mesas");
-    for (const id of before.tables) await dialog.getByRole("button", { name: tables.find((t) => t.id === id).name }).tap();
-    await dialog.getByRole("button", { name: wanted.name }).tap();
+    // The button reads "Mesa 1 · 2": the whole name, so that "Mesa 1" is not also "Mesa 10".
+    const toggle = (table) => dialog.getByRole("button", { name: `${table.name} · ${table.seats}`, exact: true }).tap();
+    for (const id of before.tables) await toggle(tables.find((t) => t.id === id));
+    await toggle(wanted);
     await dialog.getByRole("button", { name: "Guardar mesas" }).tap();
     await dialog.waitFor({ state: "detached" });
     await reload();
-    await row(MAIN).getByText(wanted.name).waitFor();
+    await row(MAIN).getByText(wanted.name, { exact: true }).waitFor();
   });
   await step("the server has the new table", async () => {
     before = await saved(MAIN, "table", (r) => r.tables.join() === wanted.id);
