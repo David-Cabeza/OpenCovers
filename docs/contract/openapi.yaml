@@ -675,8 +675,13 @@ paths:
         ceiling, so it holds a table or fails: an auto-assigned walk-in with
         no free combination fails with `no_suitable_table`. A table where a
         seated party still is counts as taken (C156). A walk-in is here now:
-        one whose `date` and `time` fall on a later night than the current
-        one, and more than 30 minutes ahead, fails with `not_today`.
+        one whose `date` and `time` fall on an earlier night than the current
+        one (C100), or on a later one and more than 30 minutes ahead, fails
+        with `not_today`. Leave both out for a guest who has just arrived.
+        `date` is the calendar date: at 23:50, a `time` of `00:10` without
+        `date` names the small hours that went by, and after midnight the
+        date of the evening before does too. To record a visit of an earlier
+        night, create the reservation and move it to `seated` and `attended`.
 
         A walk-in is not held to the slot grid, the lead time, the booking
         horizon, the blocked dates, or the party limits of the service. It is
@@ -938,7 +943,7 @@ paths:
 
         Seating happens now, so a reservation of a later night than the
         current one (C100) fails with `not_today`, writes nothing and is
-        checked before its tables. Move it to today with a modify first. One
+        checked before its tables. Move it to the current night first. One
         that starts within 30 minutes can be seated although its night has
         not begun, and holds its tables at once. One of an earlier night can
         still be moved to `seated` and `attended`, to close the list, and

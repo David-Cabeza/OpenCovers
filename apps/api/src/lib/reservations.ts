@@ -77,6 +77,8 @@ export interface CreateReservationInput {
   guestLocale?: string | null;
   /** The walk-in of now only: the instant it arrives, which `date` and `time` cannot name in a repeated hour. */
   startsAt?: Date;
+  /** The walk-in only: the clock as `startsAt` was read, so both speak of one moment. */
+  now?: Date;
   channel?: Channel;
   origin?: Origin | null;
 }
@@ -517,6 +519,7 @@ export function applyChannel(
 interface SlotRequest {
   /** The start, when it is known as an instant and not only as `date` and `time`. */
   startsAt?: Date;
+  now?: Date;
   date: string;
   time: string;
   partySize: number;
@@ -921,7 +924,7 @@ type OverbookRoom = (startsAt: Date, endsAt: Date, covers: number, exceptId?: st
 async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: ServiceRow[], request: SlotRequest) {
   const { partySize, zone, tableIds, exceptId } = request;
   const { startsAt, endsAt } = bookingWindow(venue, request);
-  const now = new Date();
+  const now = request.now ?? new Date();
   const slot: Slot = {
     startsAt,
     endsAt,
@@ -932,7 +935,7 @@ async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: Servic
     : timeReasons(venue, serviceRows, request, startsAt, now.getTime());
   reasons.push(...serviceReasons(service, request));
   let refusal: WriteErrorCode | null = reasons[0]?.code ?? (service || request.keeps ? null : "outside_hours");
-  if (request.walkIn && seating(startsAt, venue, now) === "ahead") refusal = "not_today";
+  if (request.walkIn && seating(startsAt, venue, now) !== "here") refusal = "not_today";
   if (!refusal && tableIds?.length) {
     if (!(await knownDistinctTables(db, venue.id, tableIds))) {
       refusal = "invalid_request";
@@ -1235,6 +1238,7 @@ export async function createReservation(
     durationMinutes: input.durationMinutes,
     tableIds: input.tableIds,
     startsAt: input.startsAt,
+    now: input.now,
   };
   // A refusal binds a first attempt only. The key is looked up first, so a replay of a create that succeeded
   // returns the stored answer whatever the rules or the clock say now (C2, C58).
@@ -1385,7 +1389,9 @@ export async function walkIn(
 ): Promise<WriteResult> {
   const venue = await venueOf(db, venueId);
   if (!venue) return { ok: false, code: "venue_not_found" };
-  const { date, time, at } = instantOrNow(input.date, input.time, venue.timezone);
+  // One reading of the clock, so a guest who sits as the day changes is not of the night that has just ended.
+  const now = new Date();
+  const { date, time, at } = instantOrNow(input.date, input.time, venue.timezone, now);
   return createReservation(
     db,
     venueId,
@@ -1393,6 +1399,7 @@ export async function walkIn(
       date,
       time,
       startsAt: at,
+      now,
       partySize: input.partySize,
       tableIds: input.tableIds,
       zone: input.zone,
