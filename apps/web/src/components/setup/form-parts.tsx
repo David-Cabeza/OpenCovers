@@ -5,9 +5,15 @@ import { Pill } from "@/components/pill";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
-/** Checks a text as the API counts it, in UTF-16 units, and says so when that is not the number of characters seen. */
+// An emoji beyond U+FFFF, or one drawn as an emoji by U+FE0F. The rest, such as ☕, count as one.
+const LONG_EMOJI = /(?=[\u{10000}-\u{10FFFF}])\p{Emoji}|\p{Emoji}\uFE0F/u;
+
+/**
+ * Checks a text as the API counts it, in UTF-16 units. The message explains the count only for an emoji that takes two
+ * or more: a letter written with a separate accent, or a rare one such as 𠮷, takes two as well and gets the limit alone.
+ */
 export const atMost = (max: number, message: string) => (text: string) =>
-  text.length <= max || (/[\u{10000}-\u{10FFFF}\uFE0F]/u.test(text) ? `${message} ${translate("setup.form.emojiCount")}` : message);
+  text.length <= max || (LONG_EMOJI.test(text) ? `${message} ${translate("setup.form.emojiCount")}` : message);
 
 /** A titled block inside a settings card, with one line saying what it is for. */
 export function Group({

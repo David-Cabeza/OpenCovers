@@ -75,6 +75,16 @@ describe("TableFormDialog limits", () => {
     ["Seats", "201", SEATS_MESSAGE],
     ["Seats", "2.5", SEATS_MESSAGE],
     ["Zone", "z".repeat(81), "Zone can be up to 80 characters."],
+    ...["𠮷".repeat(41), "𝗩𝗜𝗣".repeat(14), "e\u0301".repeat(41), "…".repeat(81), "€".repeat(81), "☕".repeat(81), "1".repeat(81)].map((name) => [
+      "Name",
+      name,
+      "Name can be up to 80 characters.",
+    ]),
+    ...["🇪🇸".repeat(21), "1️⃣".repeat(27), "✊🏽".repeat(27), "🌶".repeat(41)].map((name) => [
+      "Name",
+      name,
+      "Name can be up to 80 characters. An emoji counts as two or more.",
+    ]),
     ["Zone", "❤️".repeat(41), "Zone can be up to 80 characters. An emoji counts as two or more."],
   ])("says what is wrong with %s %j and sends nothing", async (label, value, message) => {
     const posts = await submitNew({ [label]: value });
@@ -100,14 +110,14 @@ describe("TableFormDialog limits", () => {
     await fill(user, "ID", "mesa 1");
     await fill(user, "Nombre", "n".repeat(81));
     await fill(user, "Plazas", "201");
-    await fill(user, "Zona", "🌿".repeat(41));
+    await fill(user, "Zona", "z".repeat(81));
     await user.click(screen.getByRole("button", { name: "Añadir mesa" }));
 
     for (const message of [
       "Usa como máximo 64 caracteres: letras sin acentos, números, punto, guion bajo o guion. Empieza por una letra o un número.",
       "El nombre admite como máximo 80 caracteres.",
       "Las plazas deben ser un número entero del 1 al 200.",
-      "La zona admite como máximo 80 caracteres. Un emoji cuenta como dos o más.",
+      "La zona admite como máximo 80 caracteres.",
     ]) {
       expect(await screen.findByText(message)).toBeInTheDocument();
     }

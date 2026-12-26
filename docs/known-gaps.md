@@ -6,7 +6,7 @@ Facts that no test enforces, so someone has to know them. Each was checked again
 
 The owner decides these.
 
-- **Text length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`, `text` in `lib/body.ts`), and `maxLength` in `openapi.yaml` counts characters. A note or a table name with emoji is refused before it reaches the documented limit. The staff app says that an emoji counts as two or more when the text has one.
+- **Text length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`, `text` in `lib/body.ts`), and `maxLength` in `openapi.yaml` counts characters. A note or a table name with emoji is refused before it reaches the documented limit. In the staff app only the name and zone of a table and the name of a service say that an emoji counts as two or more, and only when the text has one that does. The note boxes show the count and the limit and do not explain it.
 - **Minimum Node version.** The repository says 22.9. The Hono release the API uses declares 22.12.
 - **ADR-0021 and ADR-0022** still say Proposed, although what they describe is built.
 - **Hono updates from Dependabot.** A `@dependabot ignore this major version` comment on pull request #741 was made against Hono 5. It is stored on GitHub, not in `.github/dependabot.yml`, and may still hold back 5.x updates. `@dependabot unignore` lifts it.
@@ -30,7 +30,7 @@ The owner decides these.
 - `/health` does not report which version or commit is running.
 - `/health/retention` reads a status the API keeps in memory (`lib/retention-status.ts`). A restart clears a failure until the next pass, an hour later. An API restarted more often than hourly never runs retention and never reports it. A failure that the next pass clears can fall between two probes.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
-- In the floor plan editor, a table or an element whose move cannot be saved because the server fails stays drawn at the new place until the plan is opened again. A message says that the change was not saved.
+- In the floor plan editor, a table or an element whose move cannot be saved because the server fails stays drawn at the new place until the plan is opened again. A message says that it failed.
 - In the staff app, a click made up to about 140 ms after a list (venue, zone, consent) closes is lost: Radix keeps the page from taking clicks until the closing animation ends. The menus do not have this.
 - The dialog that removes a table or a service counts the bookings of the next 1,000 nights, the furthest horizon a venue can set, and says so. A venue with no horizon can hold later ones. If one does, an API read that counts by table or service, with no date limit, would close it.
 
