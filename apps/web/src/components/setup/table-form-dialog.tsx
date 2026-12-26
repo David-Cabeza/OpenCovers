@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, type Table } from "@/lib/api";
+import { atMost } from "./form-parts";
 
 interface TableFormValues {
   id: string;
@@ -146,7 +147,7 @@ export function TableFormDialog({
                 {...register("name", {
                   required: t("setup.form.nameRequired"),
                   pattern: { value: /\S/, message: t("setup.form.nameRequired") },
-                  maxLength: { value: MAX_TEXT, message: t("setup.table.nameMax", { max: MAX_TEXT }) },
+                  validate: atMost(MAX_TEXT, t("setup.table.nameMax", { max: MAX_TEXT })),
                 })}
               />
               {fieldError("name")}
@@ -195,7 +196,7 @@ export function TableFormDialog({
               placeholder={t("setup.table.zonePlaceholder")}
               {...invalid("zone")}
               {...register("zone", {
-                maxLength: { value: MAX_TEXT, message: t("setup.table.zoneMax", { max: MAX_TEXT }) },
+                validate: atMost(MAX_TEXT, t("setup.table.zoneMax", { max: MAX_TEXT })),
               })}
             />
             {fieldError("zone")}

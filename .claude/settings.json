@@ -1,4 +1,35 @@
 {
+  "permissions": {
+    "deny": [
+      "Bash(git push origin main *)",
+      "Bash(git push -u origin main *)",
+      "Bash(git push origin HEAD:main *)",
+      "Bash(git push --tags *)",
+      "Bash(git push origin --tags *)",
+      "Bash(git push --follow-tags *)",
+      "Bash(git push origin refs/tags/*)",
+      "Bash(git push origin v0.*)",
+      "Bash(git push origin mcp-v0.*)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *PUT *pulls/*/merge*)",
+      "Bash(gh api *pulls/*/merge *PUT*)",
+      "Bash(gh api *mergePullRequest*)",
+      "Bash(gh api *enablePullRequestAutoMerge*)",
+      "Bash(curl *pulls/*/merge*)",
+      "Bash(gh workflow run deploy-demo*)",
+      "Bash(gh workflow run --ref main deploy-demo*)",
+      "Bash(gh api *deploy-demo.yml/dispatches*)",
+      "Bash(gh api *pending_deployments*)",
+      "Bash(gh release create *)",
+      "Bash(gh api *-f tag_name=*)",
+      "Bash(gh api *-f ref=refs/tags/*)",
+      "Bash(npm publish *)",
+      "Bash(pnpm publish *)",
+      "mcp__*__merge_pull_request",
+      "mcp__*__enable*auto*merge*",
+      "mcp__github__actions_run_trigger(workflow_id:*deploy-demo*)"
+    ]
+  },
   "hooks": {
     "PostToolUse": [
       {

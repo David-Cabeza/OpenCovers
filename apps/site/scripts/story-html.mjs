@@ -14,7 +14,7 @@ const cases = (id) =>
       .join("")}</ul></div>`)
     .join("");
 
-const areas = status.areas.filter((a) => !["operations", "community", "venues"].includes(a.id)).map((a) => a.es);
+const areas = status.areas.filter((a) => !["operations", "community"].includes(a.id)).map((a) => a.es);
 const first = (text) => text.split(/\.\s/)[0].replace(/\.$/, "");
 const list = (key) => `<ul>${areas.filter((a) => a[key]).map((a) => `<li><b>${esc(a.area)}.</b> ${esc(first(a[key]))}</li>`).join("")}</ul>`;
 const state = () =>
