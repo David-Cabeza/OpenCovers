@@ -71,7 +71,7 @@ Trust comes from the environment, not from this file: a rule that a check can en
 - Each worktree gets its own test databases by default. Two runs in the same checkout, or with the same `TEST_DATABASE_URL`, wipe each other's data.
 - `pnpm test` waits while another copy of the repository on the machine runs it (`CONTRIBUTING.md`). Let it wait; `OPENCOVERS_TEST_TURN=off` is for a person who decides to load the machine twice.
 - Do not touch files or branches that are not yours; tell the owner.
-- Never self-merge or enable auto-merge. Changes to erasure, guest data, venue isolation, auth or migrations always need the owner's review.
+- Never merge with `gh pr merge`, the GitHub website or the GitHub API, and never enable auto-merge. The agent that wrote a pull request merges it only through the owner's merge check (`docs/collaboration-security.md`, section 4), which refuses unless other agents tested that change and tried to break it. The owner merges the rest, and every pull request while the check is off.
 
 ## External services
 - GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against the runner's PostgreSQL 16, `scripts/ci-postgres.sh`) and the site deploy.

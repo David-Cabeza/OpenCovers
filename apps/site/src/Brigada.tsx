@@ -36,7 +36,7 @@ export function Brigada() {
       <div className="sub warm">
         <H n={3}>Antes de que inviertas tu tiempo, cómo está esto</H>
         <p>
-          OpenCovers es pre-alfa. Lo mantiene una persona. La mayor parte del código la escriben agentes de IA, y esa persona revisa cada cambio antes de fusionarlo. Todavía no sirve para las reservas de un restaurante real, y los textos legales de la demo no los ha revisado un abogado.
+          OpenCovers es pre-alfa. Lo mantiene una persona. La mayor parte del código la escriben agentes de IA con las normas que pone esa persona, que revisa todo cambio de fuera antes de fusionarlo. Todavía no sirve para las reservas de un restaurante real, y los textos legales de la demo no los ha revisado un abogado.
         </p>
         <p>
           Hay sitio para ti porque lo que más nos frena es lo que un agente no puede hacer: oír si una traducción suena natural, tener un iPhone en la mano, haber sentado un grupo de doce sin reserva o instalar esto en un servidor que no es el nuestro.

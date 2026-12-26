@@ -1,4 +1,5 @@
-# The last matching pattern wins. Every path below needs the owner's review (CLAUDE.md, "How agents work here").
+# The last matching pattern wins. GitHub asks the owner to review these paths, except on pull requests opened with
+# the owner's account, which agents use. Who can merge is in CLAUDE.md, "How agents work here".
 * @David-Cabeza
 
 # Erasure, guest data, retention and the blocked store (ADR-0045)
