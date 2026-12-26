@@ -203,16 +203,16 @@ Do this on a spare machine with the stack running (`oc up -d db` is enough), bef
 scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i opencovers-2026-12-09T0800.dump.age
 ```
 
-The default target is the new database `opencovers_restore`; `-n NAME` picks another. The script refuses a database that already exists, and refuses the live database (`opencovers`) unless you pass `-L`. It prints the time taken and the row count of each table, then the checklist below. To make the restored data the live one on the spare machine, stop the API (`oc stop api web`), restore with `-L`, and start it again (`oc up -d`). The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
+The default target is the new database `opencovers_restore`; `-n NAME` picks another. The script refuses a database that already exists, and refuses the live database (`opencovers`) unless you pass `-L`. It prints the time taken and the row count of each table, then the checklist below. To make the restored data the live one on the spare machine, stop the API (`oc stop api web`), restore with `-L`, and start it again (`oc up -d`) only after the script prints `restored in`. If the script ends or is cut before that line, do not start the API: the database can look complete and still hold mails that were waiting, and nothing else warns of it. Run the script again. The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
 
 Manual fallback:
 
 ```sh
-oc stop api web
-oc exec db psql -U opencovers -d postgres -c "DROP DATABASE opencovers WITH (FORCE)"
-oc exec db psql -U opencovers -d postgres -c "CREATE DATABASE opencovers OWNER opencovers"
-age -d -i dump-private.key opencovers-2026-12-09T0800.dump.age | oc exec -T db pg_restore -U opencovers -d opencovers --no-owner
-oc exec -T db psql -U opencovers -d opencovers -v ON_ERROR_STOP=1 <<'SQL'
+oc stop api web &&
+oc exec db psql -U opencovers -d postgres -c "DROP DATABASE IF EXISTS opencovers WITH (FORCE)" &&
+oc exec db psql -U opencovers -d postgres -c "CREATE DATABASE opencovers OWNER opencovers" &&
+age -d -i dump-private.key opencovers-2026-12-09T0800.dump.age | oc exec -T db pg_restore -U opencovers -d opencovers --no-owner &&
+oc exec -T db psql -U opencovers -d opencovers -v ON_ERROR_STOP=1 <<'SQL' &&
 DO $$ BEGIN
   IF to_regclass('public.email_outbox') IS NOT NULL THEN
     UPDATE public.email_outbox SET state = 'uncertain', last_error = 'restored', finished_at = now() WHERE state = 'pending';
@@ -222,7 +222,9 @@ SQL
 oc up -d
 ```
 
-The statement before `oc up -d` stops the mails that were waiting when the dump was made. One may have left since, or be for a guest erased since. If it fails, do not start the API. `scripts/restore.sh` runs the same statement. A dump from before the `email_outbox` table has nothing to stop, and the statement does nothing ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
+Paste the block whole. It is one command, joined by `&&`: at the first step that fails it stops with that step's error, and `oc up -d` does not run. Then do not start the API yourself. Correct the cause and run the block again from the top.
+
+The statement before `oc up -d` stops the mails that were waiting when the dump was made. One may have left since, or be for a guest erased since. `scripts/restore.sh` runs the same statement. A dump from before the `email_outbox` table has nothing to stop, and the statement does nothing ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
 
 A restore brings back every guest value that was erased after the dump was taken, in clear. Before the venue uses the restored instance:
 

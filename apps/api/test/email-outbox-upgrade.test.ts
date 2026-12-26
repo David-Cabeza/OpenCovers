@@ -75,6 +75,17 @@ it("adds an empty table, and changes no other table and no row", async () => {
   expect(await outbox()).toEqual([]);
 });
 
+it.each([
+  ["idx_email_outbox_due", "state = 'pending' and next_attempt_at <= now() order by next_attempt_at"],
+  ["idx_email_outbox_finished", "state <> 'pending' and finished_at <= now() order by finished_at"],
+])("finds mails by time with %s, not by reading the whole table", async (index, which) => {
+  const plan = await db.transaction(async (tx) => {
+    await tx.execute(sql`set local enable_seqscan = off`);
+    return (await tx.execute(sql`explain (format json) select 1 from email_outbox where ${sql.raw(which)}`)).rows;
+  });
+  expect(JSON.stringify(plan)).toContain(`"Index Name":"${index}"`);
+});
+
 it("lets the release from before start: it has nothing to migrate and says it is ready", async () => {
   const before = await everythingElse();
   await runMigrationsBefore(TAG);

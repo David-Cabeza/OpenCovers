@@ -2,7 +2,7 @@
 // since. Then retention deletes it, in every venue. The rows are written by hand, because nothing writes one yet. The
 // times are written with the database's clock, which is the one that judges them.
 import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { runRetention } from "../src/lib/retention";
@@ -18,6 +18,10 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.execute(sql`TRUNCATE TABLE venues, idempotency_keys RESTART IDENTITY CASCADE`);
   await db.execute(sql`insert into venues (id, timezone, enabled) values (${V}, 'UTC', true), (${OFF}, 'UTC', false)`);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 /** A booking that ended `ended` ago (negative: it ends later) and its mail, given up `finished` ago or still waiting. */
@@ -44,10 +48,14 @@ it("deletes a mail given up once its booking has ended and 24 hours have passed,
   expect(await outbox()).toEqual(["d-too-recent/guest", "e-not-ended/guest", "f-waiting/guest"]);
 });
 
-it("asks the database what time it is, so a server with a wrong clock deletes no warning early", async () => {
-  await mail("a-recent", "failed", "1 day", "1 hour");
-  await runRetention(db, new Date(Date.now() + 5 * 86_400_000));
-  expect(await outbox()).toEqual(["a-recent/guest"]);
+it.each([["ahead", 5], ["behind", -5]])("asks the database what time it is, so a server whose clock is %s decides nothing", async (_, days) => {
+  await mail("a-too-recent", "failed", "1 day", "1 hour");
+  await mail("b-not-ended", "failed", "-1 day", "2 days");
+  await mail("c-due", "failed", "2 days", "2 days");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + days * 86_400_000);
+  await runRetention(db);
+  expect(await outbox()).toEqual(["a-too-recent/guest", "b-not-ended/guest"]);
 });
 
 it("works through more than one batch", async () => {

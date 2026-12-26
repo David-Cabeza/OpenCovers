@@ -171,25 +171,35 @@ function withDump(name, fill, check) {
 }
 const restoreTo = (dump, ...target) => run(restore, ["-f", composeFile, "-e", envFile, "-k", priv, "-i", dump, ...target]);
 
-/** What docs/hardening.md tells a person to run by hand: the restore, and the statement after it. */
-function restoreByHand(dump, { statement = true } = {}) {
-  const guide = readFileSync(join(root, "docs/hardening.md"), "utf8").split("Manual fallback:")[1];
-  const sql = /<<'SQL'\n([\s\S]*?)\nSQL\noc up -d/.exec(guide)?.[1];
-  assert.ok(sql, "docs/hardening.md has no statement between the manual restore and `oc up -d`");
-  psql("postgres", `CREATE DATABASE ${newDb}`);
-  const r = spawnSync("bash", ["-c", `age -d -i "$1" "$2" | "$3" compose -f x --env-file y exec -T db pg_restore -U ${pgUser} -d ${newDb} --no-owner`, "sh", priv, dump, shim], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  if (statement) psql(newDb, sql);
+/**
+ * The block of docs/hardening.md for a restore by hand, run whole in one shell, as when it is pasted. Only the names of
+ * the user, the database and the files are other ones. `stop` and `up` do nothing here but say that they ran.
+ */
+function restoreByHand(dump) {
+  const guide = readFileSync(join(root, "docs/hardening.md"), "utf8");
+  const block = /^Manual fallback:\n[\s\S]*?^```sh\n([\s\S]*?)^```$/m.exec(guide)?.[1];
+  assert.ok(block, "docs/hardening.md has no block after `Manual fallback:`");
+  const here = block
+    .replace("dump-private.key", priv)
+    .replace(/opencovers-\S+\.dump\.age/, dump)
+    .replaceAll("-U opencovers", `-U ${pgUser}`)
+    .replaceAll("OWNER opencovers", `OWNER ${pgUser}`)
+    .replaceAll("-d opencovers", `-d ${newDb}`)
+    .replace(/(DATABASE (IF EXISTS )?)opencovers/g, `$1${newDb}`);
+  const oc = `oc() {
+    if [ "$1" != exec ]; then echo "RAN oc $*"; return; fi
+    shift; [ "$1" != -T ] || shift
+    '${shim}' compose -f x --env-file y exec -T "$@"
+  }`;
+  const r = spawnSync("bash", ["-c", `${oc}\n${here}`], { encoding: "utf8" });
+  return { ...r, ran: r.stdout.split("\n").filter((line) => line.startsWith("RAN ")).map((line) => line.slice(4)) };
 }
 
 test("a restored dump with waiting mails has none left to send, by script, over the live database and by hand", { skip: skipRoundTrip }, () => {
   withDump("waiting", () => { migrate(srcDb); psql(srcDb, BOOKINGS); psql(srcDb, MAILS); }, (dump) => {
-    // Without the statement the rows come back as they were, so it is what stops them.
-    restoreByHand(dump, { statement: false });
-    assert.deepEqual(mails(newDb), [...WAITING, ...GIVEN_UP]);
-    psql("postgres", `DROP DATABASE ${newDb}`);
-
-    restoreByHand(dump);
+    const byHand = restoreByHand(dump);
+    assert.equal(byHand.status, 0, byHand.stderr);
+    assert.deepEqual(byHand.ran, ["oc stop api web", "oc up -d"]);
     assert.deepEqual(mails(newDb), [...STOPPED, ...GIVEN_UP]);
     psql("postgres", `DROP DATABASE ${newDb}`);
 
@@ -207,7 +217,9 @@ test("a restored dump with waiting mails has none left to send, by script, over 
 test("a dump from before the table restores as before, and the new release then adds the table", { skip: skipRoundTrip }, () => {
   withDump("before", () => { migrate(srcDb, { beforeOutbox: true }); psql(srcDb, BOOKINGS); }, (dump) => {
     assert.equal(psql(srcDb, "SELECT to_regclass('public.email_outbox') IS NULL"), "t");
-    restoreByHand(dump);
+    const byHand = restoreByHand(dump);
+    assert.equal(byHand.status, 0, byHand.stderr);
+    assert.deepEqual(byHand.ran, ["oc stop api web", "oc up -d"]);
     assert.equal(psql(newDb, "SELECT count(*) FROM reservations"), "2");
     psql("postgres", `DROP DATABASE ${newDb}`);
 
@@ -219,7 +231,7 @@ test("a dump from before the table restores as before, and the new release then 
   });
 });
 
-test("a restore that cannot stop the waiting mails fails and says not to start the API", { skip: skipRoundTrip }, () => {
+test("a restore that cannot stop the waiting mails fails, by script saying not to start the API, by hand without starting it", { skip: skipRoundTrip }, () => {
   const refuse = `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END';
     CREATE TRIGGER refuse BEFORE UPDATE ON email_outbox FOR EACH ROW EXECUTE FUNCTION refuse()`;
   withDump("refused", () => { migrate(srcDb); psql(srcDb, BOOKINGS); psql(srcDb, MAILS); psql(srcDb, refuse); }, (dump) => {
@@ -227,7 +239,29 @@ test("a restore that cannot stop the waiting mails fails and says not to start t
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /Do not start the API/);
     assert.doesNotMatch(r.stdout, /restored in/);
+    assert.deepEqual(mails(newDb), [...WAITING, ...GIVEN_UP]);
+
+    // Twice: the second run starts from the database that the first one left.
+    for (const attempt of ["first", "second"]) {
+      const byHand = restoreByHand(dump);
+      assert.notEqual(byHand.status, 0, attempt);
+      assert.match(byHand.stderr, /ERROR: {2}no\n/, attempt);
+      assert.deepEqual(byHand.ran, ["oc stop api web"], attempt);
+      assert.deepEqual(mails(newDb), [...WAITING, ...GIVEN_UP], attempt);
+    }
   });
+});
+
+test("a restore by hand that cannot read the dump does not start the API", { skip: skipRoundTrip }, () => {
+  const broken = join(work, "broken.dump.age");
+  writeFileSync(broken, "not a dump");
+  try {
+    const r = restoreByHand(broken);
+    assert.notEqual(r.status, 0);
+    assert.deepEqual(r.ran, ["oc stop api web"]);
+  } finally {
+    psql("postgres", `DROP DATABASE IF EXISTS ${newDb} WITH (FORCE)`);
+  }
 });
 
 // --- The calls that tell a monitor how a run ended ---------------------------------------------------------------
