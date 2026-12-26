@@ -86,6 +86,7 @@ export default defineMessages({
     "setup.status.off": "Off",
     "setup.form.name": "Name",
     "setup.form.nameRequired": "Name is required.",
+    "setup.form.emojiCount": "An emoji counts as two or more.",
     "setup.form.saveChanges": "Save changes",
 
     // Service dialog
@@ -142,6 +143,7 @@ export default defineMessages({
     },
     "setup.floor.addFailed": "Could not add element.",
     "setup.floor.deleteFailed": "Could not delete the element.",
+    "setup.floor.moveFailed": "Could not save the change to the floor plan.",
 
     // API keys
     "setup.keys.title": "API keys",
@@ -417,6 +419,7 @@ export default defineMessages({
     "setup.status.off": "Desactivado",
     "setup.form.name": "Nombre",
     "setup.form.nameRequired": "El nombre es obligatorio.",
+    "setup.form.emojiCount": "Un emoji cuenta como dos o más.",
     "setup.form.saveChanges": "Guardar cambios",
 
     "setup.service.editTitle": "Editar servicio",
@@ -470,6 +473,7 @@ export default defineMessages({
     },
     "setup.floor.addFailed": "No se pudo añadir el elemento.",
     "setup.floor.deleteFailed": "No se pudo eliminar el elemento.",
+    "setup.floor.moveFailed": "No se pudo guardar el cambio en el plano.",
 
     "setup.keys.title": "Claves de API",
     "setup.keys.description": "Claves para que plataformas y agentes de IA accedan a este local.",
