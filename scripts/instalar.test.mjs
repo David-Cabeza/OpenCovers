@@ -266,7 +266,7 @@ case "$1" in
             done <<< "\${q//; /$'\\n'}"
             if falla luz-al-abrir && [[ "$q" == *RESET* ]]; then apagon; fi ;;
           *to_regclass*) echo t ;;
-          *'EXISTS (SELECT 1 FROM public.'*) [ -f "$EST/cuentas" ] && echo t || echo f ;;
+          *'EXISTS (SELECT 1 FROM public.'*) touch "$EST/base-leida"; [ -f "$EST/cuentas" ] && echo t || echo f ;;
           *query_to_xml*) cat "$base/$d/filas"; if falla filas && [ "$d" = opencovers_nueva ]; then echo otra; fi ;;
         esac ;;
     esac ;;
@@ -352,6 +352,25 @@ while getopts "f:e:k:i:n:" o; do case "$o" in n) n=$OPTARG ;; i) i=$OPTARG ;; es
 mkdir "$EST/db/$n" && sed '1,/^---/d' "$i" > "$EST/db/$n/filas" && cp "$EST/db/opencovers_antes/migraciones" "$EST/db/$n/migraciones"
 `;
 
+// Every sentence of the script that says that there is no data, or that speaks of reinstalling or starting over. The
+// script never says that there is no data without having read the database in that same run, and an order to reinstall
+// always comes after who must not do it: a restored copy can be in a database that the script does not look at.
+//   read       only after reading the database in that run
+//   condition  only after the condition, in the same line
+//   safe       says not to do it, or is about something else
+const frases = {
+  "la aplicación todavía no tiene cuentas ni restaurantes": "read",
+  "que no tenía cuentas ni locales": "read",
+  "empieza de cero: reinstala Ubuntu 24.04": "condition",
+  "reinstálalo con Ubuntu 24.04": "condition",
+  "No reinstales ni borres nada. Pide ayuda": "safe",
+  "No borres ni reinstales nada": "safe",
+  "NO lo reinstales: tiene tus datos": "safe",
+  "Si lo has reinstalado tú, es normal": "safe",
+  "usa uno vacío, o pide ayuda": "safe",
+  "Lo construyo otra vez desde cero": "safe",
+};
+
 const git = (cwd, ...args) => {
   const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
@@ -428,19 +447,34 @@ function server(like) {
       ...env,
     },
   });
+  // Whatever a test is about, no screen of it may break the rule of `frases`.
+  const judged = (r) => {
+    const read = existsSync(join(est, "base-leida"));
+    for (const [text, kind] of Object.entries(frases)) {
+      for (const line of r.out.split("\n").filter((l) => l.includes(text))) {
+        if (kind === "read") assert.ok(read, `says it without having read the database: ${line}`);
+        if (kind === "condition") assert.match(line.slice(0, line.indexOf(text)), /recuperado aquí una copia de seguridad, o no lo sabes, no (lo )?reinstales[^.]*: pide ayuda\. Si seguro que no/, `orders it without the condition first: ${line}`);
+      }
+    }
+    return r;
+  };
   const typed = (answers) => answers.map((a) => `${a}\n`).join("");
   const run = (answers, { args = ["servidor.test"], ...how } = {}) => {
+    rmSync(join(est, "base-leida"), { force: true });
     const r = spawnSync("bash", [script, ...args], { ...options(how), input: typed(answers) });
-    return { ...r, out: `${r.stdout}${r.stderr}` };
+    return judged({ ...r, out: `${r.stdout}${r.stderr}` });
   };
   const runAsync = (answers, how = {}) =>
-    new Promise((done) => {
+    new Promise((done, fail) => {
+      rmSync(join(est, "base-leida"), { force: true });
       const child = spawn("bash", [script, "servidor.test"], options(how));
       let stdout = "";
       let out = "";
       child.stdout.on("data", (chunk) => void ((stdout += chunk), (out += chunk)));
       child.stderr.on("data", (chunk) => void (out += chunk));
-      child.on("close", (status) => done({ status, stdout, out }));
+      child.on("close", (status) => {
+        try { done(judged({ status, stdout, out })); } catch (error) { fail(error); }
+      });
       child.stdin.end(typed(answers));
     });
   const at = (...p) => join(raiz, ...p);
@@ -1063,7 +1097,7 @@ for (const mute of ["mudo-psql", "mudo-docker"]) {
     s.release();
     const r = update(s, { fail: mute });
     assert.equal(r.status, 1, r.out);
-    assert.doesNotMatch(r.stdout, /todavía no hay cuentas|se puede reservar\./);
+    assert.doesNotMatch(r.stdout, /todavía no tiene cuentas|se puede reservar\./);
     const again = update(s);
     assert.equal(again.status, 0, again.out);
     healthy(s, "nueva");
@@ -1219,7 +1253,7 @@ test("a Docker that does not answer stops the run, unless the install had not go
   assert.match(r.stdout, /\(Docker\) no responde[\s\S]*reiniciar no lo arregla: pide ayuda\.\n/, r.out);
   const t = server();
   assert.match(install(t, { fail: "base" }).stdout, /PARADO en el paso 11:/);
-  assert.match(t.run([CLAVE], { fail: "docker-mudo" }).stdout, /pide ayuda\. Si todavía no habías abierto la aplicación, también puedes empezar de cero/);
+  assert.match(t.run([CLAVE], { fail: "docker-mudo" }).stdout, /pide ayuda\. Si alguien ha llegado a abrir OpenCovers en este servidor[^\n]* empieza de cero/);
   const u = server();
   assert.equal(install(u, { fail: "preparar" }).status, 1);
   const again = install(u, { fail: "docker-mudo" });
@@ -1283,12 +1317,87 @@ test("does not redo an install over accounts it could not see at first, nor over
     assert.equal(r.status, 1, r.out);
     assert.match(r.stdout, /PARADO en el paso 8:/, r.out);
     assert.match(r.stdout, says);
+    assert.equal(existsSync(s.at("etc/opencovers/instalando")), fail === "sin-leer", "the note stays only while no data has been seen");
     assert.equal(s.version(), old);
     assert.equal(s.migrations(), "70");
   }
 });
 
 const startOver = /reinstala|empezar de cero|empieza de cero|ningún dato/i;
+
+test("every sentence about missing data or reinstalling is in the list that the other tests check", () => {
+  const about = /ning[uú]n dato|no hay (datos|cuentas)|no t(iene|en[ií]a)n? (datos|cuentas)|sin (datos|cuentas)|reinst[aá]l|de cero|b[oó]rra(lo|la|los|las)\b|uno vacío/i;
+  const lines = readFileSync(script, "utf8").split("\n").filter((l) => !/^\s*#/.test(l) && about.test(l));
+  for (const line of lines) assert.ok(Object.keys(frases).some((text) => line.includes(text)), `not in the list: ${line.trim()}`);
+  for (const text of Object.keys(frases)) assert.ok(lines.some((l) => l.includes(text)), `no longer in the script: ${text}`);
+});
+
+test("says that the application has no accounts only when it has read the database", () => {
+  const s = server();
+  const first = install(s, { fail: "sin-entrada" });
+  assert.match(first.stdout, /BIEN {2}se instala OpenCovers en él/, first.out);
+  const read = s.run([CLAVE, "sí"], { fail: "sin-entrada" });
+  assert.match(read.stdout, /BIEN {2}la aplicación todavía no tiene cuentas ni restaurantes: se instala/, read.out);
+  for (const note of ["nueva", "base", "abierta", ""]) {
+    writeFileSync(s.at("etc/opencovers/instalando"), note);
+    const unread = s.run([CLAVE, "sí"], { fail: "sin-leer" });
+    assert.match(unread.stdout, /BIEN {2}esta orden no llegó a terminar la instalación: la retomo/, unread.out);
+  }
+});
+
+test("never orders to reinstall another Ubuntu without saying first who must not", () => {
+  const s = server();
+  writeFileSync(s.at("etc/os-release"), "ID=debian\nVERSION_ID=12\n");
+  assert.match(install(s).stdout, /o no lo sabes, no lo reinstales: pide ayuda\. Si seguro que no, reinstálalo con Ubuntu 24\.04/);
+});
+
+// The first install stops as soon as it starts with PostgreSQL, and then somebody goes on without the command.
+const cutAndThen = (files) => {
+  const s = server();
+  assert.match(install(s, { fail: "sin-entrada" }).stdout, /PARADO en el paso 11:/);
+  assert.equal(s.read(s.at("etc/opencovers/instalando")), "base");
+  writeFileSync(join(s.est, "cuentas"), "");
+  for (const f of files) copyFileSync(join(s.est, `img/opencovers-${f.split("-")[1]}`), join(s.est, f));
+  return s;
+};
+const APPLICATION = ["creado-api", "creado-web", "corre-api", "corre-web"];
+
+test("forgets the first install once it sees data, so a later failure does not speak of starting over", () => {
+  const s = cutAndThen(APPLICATION);
+  const seen = s.run([CLAVE]);
+  assert.match(seen.stdout, /Nada que hacer: ya tienes la última versión/, seen.out);
+  assert.ok(!existsSync(s.at("etc/opencovers/instalando")), "the note of the first install is still there");
+  for (const f of APPLICATION) rmSync(join(s.est, f));
+  for (const fail of ["base", "sin-leer", "sin-postgres"]) {
+    for (const time of ["first", "second"]) {
+      const r = s.run([CLAVE, "sí"], { fail });
+      assert.equal(r.status, 1, r.out);
+      assert.doesNotMatch(r.stdout.replace("reinstales", ""), startOver, `${fail}, ${time}`);
+    }
+  }
+});
+
+test("a rehearsal sees the data and leaves even the note as it was", () => {
+  const s = cutAndThen(APPLICATION);
+  const r = s.run(["servidor.test", CLAVE], { args: ["ensayo"] });
+  assert.match(r.stdout, /ya está instalado: se actualiza/, r.out);
+  assert.equal(s.read(s.at("etc/opencovers/instalando")), "base");
+});
+
+test("says first not to reinstall when a backup was restored after the first install was cut and PostgreSQL then fails", () => {
+  for (const fail of ["base,sin-leer", "sin-leer", "sin-entrada,sin-leer", "sin-postgres,sin-leer", "docker-mudo"]) {
+    const s = cutAndThen([]);
+    for (const time of ["first", "second"]) {
+      const r = s.run([CLAVE, "sí"], { fail });
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.stdout, /Si alguien ha llegado a abrir OpenCovers en este servidor o ha recuperado aquí una copia de seguridad, o no lo sabes, no reinstales ni borres nada: pide ayuda\./, `${fail}, ${time}: ${r.out}`);
+      assert.doesNotMatch(r.stdout, /ningún dato|no hay datos|no tiene cuentas/, `${fail}, ${time}`);
+    }
+    // Once PostgreSQL works again, the data decides.
+    assert.match(s.run([CLAVE, "sí"]).stdout, /ya está instalado: se actualiza/);
+    assert.ok(!existsSync(s.at("etc/opencovers/instalando")));
+  }
+});
 // What a power cut leaves of PostgreSQL: it does not start, it does not answer, or it does not let the application in.
 const brokenPostgres = ["base", "sin-leer", "sin-entrada"];
 for (const [first, how] of [["base", "fetched"], ["sin-entrada", "prepared"]]) {
@@ -1304,8 +1413,8 @@ for (const [first, how] of [["base", "fetched"], ["sin-entrada", "prepared"]]) {
       for (const time of ["first", "second"]) {
         const r = s.run([CLAVE, "sí"], { fail });
         assert.equal(r.status, 1, `${time}: ${r.out}`);
-        assert.match(r.stdout, /Qué ha pasado: La primera instalación se cortó mientras se preparaba la base de datos[^\n]*Todavía no hay ningún dato/);
-        assert.match(r.stdout, /Qué hacer: Repetir la orden no lo arregla: hay que empezar de cero\. Reinstala Ubuntu 24\.04/);
+        assert.match(r.stdout, /Qué ha pasado: La base de datos no funciona, y esta orden no llegó a terminar la primera instalación\./);
+        assert.match(r.stdout, /Qué hacer: Si alguien ha llegado a abrir [^\n]* pide ayuda\. Si seguro que no, empieza de cero: reinstala Ubuntu 24\.04/);
         assert.ok(before.every((d) => s.databases().includes(d)), "the script deleted something");
       }
     });
@@ -1354,7 +1463,7 @@ for (const [how, make] of Object.entries(mayHaveData)) {
       for (const time of ["first", "second"]) {
         const { stdout, out } = s.run([CLAVE, "sí"], { fail });
         // With no Docker to ask, only the person knows that somebody opened it, so that screen leaves the condition to them.
-        const said = how.startsWith("somebody") && fail === "docker-mudo" ? stdout.replace(/Si todavía no habías abierto la aplicación, .*/, "") : stdout;
+        const said = how.startsWith("somebody") && fail === "docker-mudo" ? stdout.replace(/Si alguien ha llegado a abrir OpenCovers .*/, "") : stdout;
         assert.doesNotMatch(said.replace("reinstales", ""), startOver, `${fail}, ${time}: ${out}`);
       }
     }

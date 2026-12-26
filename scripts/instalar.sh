@@ -189,12 +189,14 @@ tiene_datos() {
   return 1
 }
 # How far the first install got, in $instalando: `nueva`; `base` once it starts with PostgreSQL; `abierta` from just before
-# the application starts for the first time, when there may be data. A file that says nothing proves nothing.
+# the application starts for the first time, when there may be data. A file that says nothing proves nothing. It tells what
+# this script did, not what somebody did by hand, so it never proves that there is no data: only reading the database does.
 fase() { head -n 1 "$instalando" 2> /dev/null || true; }
 sin_abrir() { case "$(fase)" in nueva | base) ;; *) return 1 ;; esac }
 # What was done before is on the disk before the note is.
 apuntar_fase() { sync && printf '%s\n' "$1" > "$instalando" && sync && [ "$(fase)" = "$1" ]; }
-desde_cero="Reinstala Ubuntu 24.04 desde el panel de tu proveedor y empieza otra vez desde el primer paso: pon tu llave en el servidor y lanza la misma orden. Tu ordenador avisará de que el servidor ha cambiado: es normal, y la pantalla te dirá cómo seguir."
+# Who must not do it goes first. A restored copy can also be in a database that this script does not look at.
+desde_cero="Si alguien ha llegado a abrir OpenCovers en este servidor o ha recuperado aquí una copia de seguridad, o no lo sabes, no reinstales ni borres nada: pide ayuda. Si seguro que no, empieza de cero: reinstala Ubuntu 24.04 desde el panel de tu proveedor y repite desde el primer paso: pon tu llave en el servidor y lanza la misma orden. Tu ordenador avisará de que el servidor ha cambiado: es normal, y la pantalla te dirá cómo seguir."
 # Docker is asked too, because somebody may have started the application by hand. The heading comes even with no container.
 nunca_abierta() {
   local v
@@ -203,11 +205,11 @@ nunca_abierta() {
 # Docker Hub is asked without using anything that this server had downloaded: a damaged download fails like a lost one.
 llega_a_docker_hub() { timeout 60 docker manifest inspect "$1" 2>> "$log" < /dev/null | grep -q schemaVersion; }
 # PostgreSQL does not work, and an earlier run was cut while it was being fetched or made. Nothing is mended or deleted:
-# there is no data yet, so the way out is an empty server. A full disk is another cause, and has its own advice.
+# the way out is an empty server, if nobody put data in this one. A full disk is another cause, and has its own advice.
 a_medias() {
   [ "$(fase)" = base ] && nunca_abierta && [ "$(libre_kb)" -ge 500000 ] || return 0
-  queda "El servidor está a medio instalar. La aplicación no ha llegado a abrirse nunca, así que no hay ningún dato en él."
-  motivo "La primera instalación se cortó mientras se preparaba la base de datos, y el servidor ha quedado a medias. Todavía no hay ningún dato en él" "Repetir la orden no lo arregla: hay que empezar de cero. $desde_cero"
+  queda "La aplicación no está en marcha. Esta orden no ha borrado nada."
+  motivo "La base de datos no funciona, y esta orden no llegó a terminar la primera instalación" "$desde_cero"
 }
 # Whether PostgreSQL lets the application in: over the network and with its password.
 deja_entrar() {
@@ -220,10 +222,10 @@ hay_volumen() {
   # The heading comes even when there is no volume.
   v=$(timeout 60 docker volume ls 2> /dev/null) || v=""
   if [[ "$v" != DRIVER* ]]; then
-    # Without a configuration the application never ran, so there is no data: the install goes on, and mends Docker.
+    # Without a configuration the application never ran: the install goes on, and mends Docker.
     if [ -f "$instalando" ]; then
       [ -f "$app_dir/.env.prod" ] || return 1
-      ! sin_abrir || nuevo=" Si todavía no habías abierto la aplicación, también puedes empezar de cero, porque no hay ningún dato. $desde_cero"
+      ! sin_abrir || nuevo=" $desde_cero"
     fi
     motivo "El programa que hace funcionar OpenCovers en el servidor (Docker) no responde" "Reinicia el servidor desde el panel de tu proveedor, espera 5 minutos y vuelve a lanzar la orden. Si después vuelve a salir esto, reiniciar no lo arregla: pide ayuda.$nuevo"
   fi
@@ -300,7 +302,8 @@ se_puede_reservar() {
   salud "$(dominio SITE_ADDRESS)" "$(dominio WIDGET_ADDRESS)" "${1:-0}"
 }
 
-# Changes nothing: what it writes to see whether the database takes it is undone.
+# mirar REHEARSAL. Changes nothing, and what it writes to see whether the database takes it is undone. The exception is
+# the script's own note of the first install: once there is data it has nothing left to say, and in a rehearsal it stays.
 mirar() {
   local r p
   ID="" VERSION_ID=""
@@ -327,9 +330,10 @@ mirar() {
   r=0
   tiene_datos || r=$?
   if [ "$r" != 0 ] && [ -f "$instalando" ]; then
-    [ "$r" = 1 ] || sin_abrir || say "ilegible=1"
+    if [ "$r" = 1 ]; then say "leida=1"; else say "ilegible=1"; fi
     return 0
   fi
+  [ "$r" != 0 ] || [ "${1:-1}" = 1 ] || rm -f "$instalando" || true
   say "instalado=1"
   p=$(situacion 2> /dev/null || true)
   say "situacion=$p"
@@ -444,7 +448,10 @@ preparar() {
     queda "No he cambiado la aplicación ni sus datos."
     quiet oc up -d --no-build --wait db || { a_medias; motivo "La base de datos no arranca" "$otra_vez"; }
     tiene_datos || r=$?
-    [ "$r" != 0 ] || motivo "El servidor ya tiene cuentas o locales: hay que actualizarlo, no instalarlo" "Vuelve a lanzar la misma orden: lo actualizará, con una copia de seguridad antes."
+    if [ "$r" = 0 ]; then
+      rm -f "$instalando" || true
+      motivo "El servidor ya tiene cuentas o locales: hay que actualizarlo, no instalarlo" "Vuelve a lanzar la misma orden: lo actualizará, con una copia de seguridad antes."
+    fi
     if [ "$r" = 2 ] || ! deja_entrar; then a_medias; fi
     [ "$r" != 2 ] || motivo "No puedo leer la base de datos, así que no sé si tiene datos de clientes" "Reinicia el servidor desde el panel de tu proveedor, espera 5 minutos y repite la orden. Si se repite, pide ayuda."
     # Nobody may create an account while an unfinished install is redone.
@@ -1122,7 +1129,7 @@ preparar_agente() {
 
 valor_de() { sed -n "s/^$1=//p" "$tmp/hechos" | head -n 1; }
 como_esta() {
-  mirar_servidor "$tmp/hechos" mirar
+  mirar_servidor "$tmp/hechos" mirar "$ensayo"
   modo=instalar
   [ -z "$(valor_de instalado)" ] || modo=actualizar
   cerrada=$(valor_de cerrada)
@@ -1203,7 +1210,7 @@ main() {
   local so version app="" book=""
   so=$(valor_de so) version=$(valor_de version) app=$(valor_de app) book=$(valor_de book)
   if [ "$so" != "ubuntu 24.04" ]; then
-    local arreglo="Reinstálalo con Ubuntu 24.04 desde el panel de tu proveedor."
+    local arreglo="Si alguien ha llegado a abrir OpenCovers en este servidor o ha recuperado aquí una copia de seguridad, o no lo sabes, no lo reinstales: pide ayuda. Si seguro que no, reinstálalo con Ubuntu 24.04 desde el panel de tu proveedor."
     [ "$modo" = instalar ] || arreglo="NO lo reinstales: tiene tus datos. Pide ayuda."
     parar "el servidor no es Ubuntu 24.04 (es: ${so:-desconocido})" "$arreglo"
   fi
@@ -1214,8 +1221,9 @@ main() {
   fi
   [ -z "$(valor_de ultimo)" ] || printf '  La última vez: %s.\n' "$(valor_de ultimo)"
   bien "el servidor sirve: sistema, memoria y disco"
-  if [ -n "$(valor_de ilegible)" ]; then bien "la instalación no llegó a terminar: la retomo"
-  elif [ "$modo" = instalar ]; then bien "todavía no hay cuentas ni restaurantes en él: se instala"
+  if [ -n "$(valor_de ilegible)" ]; then bien "esta orden no llegó a terminar la instalación: la retomo"
+  elif [ -n "$(valor_de leida)" ]; then bien "la aplicación todavía no tiene cuentas ni restaurantes: se instala"
+  elif [ "$modo" = instalar ]; then bien "se instala OpenCovers en él"
   else bien "OpenCovers ya está instalado: se actualiza"; fi
 
   paso "La última versión está lista"

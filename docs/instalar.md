@@ -25,7 +25,7 @@ curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCover
 
 **Si se para**, haz lo que dice «Qué hacer». Casi siempre es lanzar la misma orden, que sigue desde donde quedó, también si cerraste la ventana. Si nadie puede reservar, lo dice la primera línea.
 
-**Si se va la luz en la primera instalación**, lanza la misma orden. A veces el servidor queda a medias y la pantalla te dice que empieces de cero: reinstala Ubuntu 24.04 desde el panel de tu proveedor y repite desde el principio. No pierdes nada, porque todavía no hay datos. **Con OpenCovers ya instalado** no hace falta: tras un apagón, la misma orden sigue desde donde quedó.
+**Si se va la luz en la primera instalación**, lanza la misma orden. A veces la base de datos queda dañada y la orden no puede terminar ni saber si hay datos. **Si alguien ha llegado a abrir OpenCovers en ese servidor o ha recuperado ahí una copia de seguridad, o no lo sabes, no reinstales ni borres nada: pide ayuda.** Si seguro que no, empieza de cero: reinstala Ubuntu 24.04 desde el panel de tu proveedor y repite desde el principio. También puede salir si el servidor va lentísimo dos veces seguidas. **Con OpenCovers ya instalado** no hace falta: tras un apagón, la misma orden sigue desde donde quedó.
 
 **Si te pide la clave pública de copias al actualizar**, es que en el servidor falta, está vacía o no es correcta. Pega la mitad `age1...` de tu gestor (paso 5). Sin ella no actualiza, porque nadie podría abrir la copia que hace antes. La aplicación sigue abierta.
 
