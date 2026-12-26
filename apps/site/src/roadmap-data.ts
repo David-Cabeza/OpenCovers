@@ -165,7 +165,7 @@ export const commitments: Commitment[] = [
     id: "C8",
     title: "Tres locales y Sin el Autor",
     measure:
-      "Tres locales en servicio, uno operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
+      "En servicio tres locales, uno de ellos operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
     gates: ["un local", "un tercero"],
     meanwhile: "Si falla, no se admite ningún restaurante más hasta publicar por qué.",
     state: "sin empezar",

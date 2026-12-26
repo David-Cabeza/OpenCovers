@@ -64,7 +64,7 @@
 
       <section class="warm">
       <h2>Status</h2>
-      <p>Pre-alpha. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 140 of the 144 conformance cases pass and 4 are partial. License: FSL-1.1-ALv2 for the engine and the staff app, Apache-2.0 for the widget, the MCP server and the contract. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
+      <p>Pre-alpha. It is not ready for real bookings yet. The engine, the staff app and the MCP server run locally and pass their tests, and the booking widget is in progress. 140 of the 144 conformance cases pass and 4 are partial. License: FSL-1.1-ALv2 for the engine and the staff app, Apache-2.0 for the widget, the MCP server and the contract. Stack: Node.js, Hono, Drizzle and PostgreSQL.</p>
       <p>The same engine runs a staff app (agenda, availability, floor plan and settings, in Spanish and English) and a booking widget a venue embeds on its own site, in seven languages (five of them machine-assisted and waiting for native review) and a light or dark look.</p>
       <p>The API and the staff app move a booking to another date, time or zone, and the API keeps where it was; the MCP tools do not offer a move yet. An integration, such as a chat agent or a concierge, can report that a guest is running late (1 to 30 minutes): the agenda shows it and staff mark it as seen, and the engine does not hold or release the table. Guest emails (Spanish only, provisional text with no professional review) go out once a venue's admin confirms the sender and identity.</p>
       <p>Allergies and diets (C82) are built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only: do not enter real health data. In OpenCovers Cloud, allergies and diets may be turned on for real guests: staff record them after the guest accepts a versioned consent text (ADR-0046, contract 0.17.0). No lawyer has reviewed that text, and the impact assessment, the split of responsibilities and the retention period are still to be decided.</p>
@@ -87,7 +87,7 @@
         <li><b>Reports.</b> Works today: A pacing view. Not built: Covers, no-shows, source and exports.</li>
         <li><b>Several venues.</b> Works today: Venues isolated from each other. A team with invitations, roles and an audit log. Not built: A group dashboard.</li>
         <li><b>Privacy.</b> Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file. Not built: A trust center.</li>
-        <li><b>Operations.</b> Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist. Not built: A restore rehearsed every week, alerts, a rollback.</li>
+        <li><b>Operations.</b> Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it is not running yet. A restore script and a restore drill script exist. Not built: A restore rehearsed every week, alerts, a rollback.</li>
         <li><b>Community.</b> Works today: Contributing guide, governance, security policy. Not built: No outside contribution credited yet.</li>
       </ul>
 <!-- status:end -->
@@ -127,14 +127,14 @@ pnpm dev               # API :3000 · staff app :5173 · site :5174</code></pre>
       <section class="warm">
       <h2>For restaurants: OpenCovers Cloud</h2>
       <p>OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code you can read on GitHub. The whole program is free for every restaurant, also for one that hosts it itself.</p>
-      <p>It is not open to everyone yet. We are looking for up to three founding venues, with assisted sign-up and an instance of their own. A venue joins at a founder price, or at no cost in exchange for taking part: testing features still in development, giving feedback and accepting that incidents can happen and are fixed as soon as possible. No price is published yet.</p>
+      <p>It is not open yet. We are looking for up to three founding venues, with assisted sign-up and an instance of their own. A venue joins at a founder price, or at no cost in exchange for taking part: testing features still in development, giving feedback and accepting that incidents can happen and are fixed as soon as possible. No price is published yet.</p>
       <p>The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script exists. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them. The page for restaurants is in Spanish: <a href="https://opencovers.dev/restaurantes/" hreflang="es" lang="es">opencovers.dev/restaurantes/</a>.</p>
       </section>
       <section>
       <h2>Roadmap</h2>
       <p class="dates-note" role="note"><strong>Dates and deadlines were removed on 22 December 2026.</strong> We work continuously to finish the objectives, in order, as soon as possible. This change marks nothing as met and drops no commitment: each keeps its state and its evidence. The floors and the consequences that a date would trigger went with the dates. <a href="https://github.com/David-Cabeza/OpenCovers/blob/1e4f15304f2431a95e3915e6a951d9717ba4c56e/ROADMAP.md">The dated version</a> is still available.</p>
       <p>The goal: a restaurant runs a full service on software it can read, host and leave, and anyone can check that it works.</p>
-      <p>The goals below are goals, not facts. The goal for venues in service is 10, at least 3 run by someone other than the maintainer. Two more measures track progress, and both are zero today:</p>
+      <p>The goals below are goals, not facts. Two measures track progress, and both are zero today:</p>
       <ul>
         <li>Third parties that pass the conformance kit on their own deployment: 0 today, goal 3.</li>
         <li>Outside people credited as contributors: 0 today, goal 25, of them 12 with a merged pull request.</li>
