@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { demoSandboxes, reservations, session, user, venueMemberships, venues } from "../src/db/schema";
+import { demoSandboxes, events, reservations, session, user, venueMemberships, venues } from "../src/db/schema";
 import { CHALLENGE_HEADER, magicLinkChallenges, SOLUTION_HEADER } from "../src/demo/magic-link-challenge";
 import { VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { resetSandbox } from "../src/demo/reset";
@@ -13,7 +13,7 @@ import { DEMO_TEMPLATE, type DemoTemplate, nightAhead } from "../src/demo/templa
 import { createAuth } from "../src/lib/auth";
 import { appendEvents } from "../src/lib/events";
 import { solve } from "../src/lib/public-challenge";
-import { addDays, nightOf } from "../src/lib/time";
+import { addDays, localDateTime, nightOf, toTimestamp } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
 
 const sent: { to: string; text: string }[] = [];
@@ -22,15 +22,18 @@ const demoAuth = createAuth(demoSettings({ DEMO_MODE: "1" }), {
 });
 
 /**
- * One of each thing the template writes, for a build nobody looks at. The lock-order check reads the locks after every
- * statement, so the full template takes about three times as long.
+ * One of each thing the template writes by `lateTonight`. The lock-order check reads the locks after every statement, so
+ * a build of the full template takes about twice as long.
  */
 const SMALL_TEMPLATE: DemoTemplate = {
   ...DEMO_TEMPLATE,
   // One per zone: online booking names the three.
   tables: DEMO_TEMPLATE.tables.filter((t) => ["1", "6", "T1"].includes(t.id)),
   floorItems: DEMO_TEMPLATE.floorItems.slice(0, 1),
-  slots: [],
+  // Five of tonight, so that `settle` seats, closes, cancels and marks a no-show, and one of tomorrow for it to change.
+  slots: ["13:00", "13:30", "15:00", "20:00", "20:30"],
+  parties: [2],
+  bookingDays: 2,
   fullDay: { ...DEMO_TEMPLATE.fullDay, times: [] },
   lateTonight: [],
   unclosed: DEMO_TEMPLATE.unclosed.filter((u) => u.seated),
@@ -38,8 +41,18 @@ const SMALL_TEMPLATE: DemoTemplate = {
   waitlist: DEMO_TEMPLATE.waitlist.slice(0, 1),
 };
 
+const REAL_TEMPLATE = { ...DEMO_TEMPLATE };
+/** From here to the end of the test the routes build from `template`. */
+const buildFrom = (template: DemoTemplate) => Object.assign(DEMO_TEMPLATE, template);
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+
+/** Today at 23:00 in the demo. What a build settles depends on the hour, and by then it settles one of each. */
+const lateTonight = () => {
+  const { timezone } = DEMO_TEMPLATE.venue;
+  return toTimestamp(localDateTime(new Date(), timezone).date, "23:00", timezone);
+};
 const ORIGIN = "http://localhost:5173";
 
 beforeAll(async () => {
@@ -56,6 +69,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  buildFrom(REAL_TEMPLATE);
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -128,9 +142,16 @@ async function held(venueId: string): Promise<Record<string, number>> {
   return out;
 }
 
-/** The tables that hold something of `venueId`. */
-const kinds = async (venueId: string) =>
-  Object.entries(await held(venueId)).flatMap(([table, rows]) => (rows > 0 ? [table] : []));
+/** What a build wrote for `venueId`, without the amounts: the tables, the event types and the reservation statuses. */
+async function kinds(venueId: string) {
+  const types = await db.selectDistinct({ type: events.type }).from(events).where(eq(events.venueId, venueId));
+  const statuses = await db.selectDistinct({ status: reservations.status }).from(reservations).where(eq(reservations.venueId, venueId));
+  return {
+    tables: Object.entries(await held(venueId)).flatMap(([table, rows]) => (rows > 0 ? [table] : [])),
+    events: types.map((e) => e.type).sort(),
+    statuses: statuses.map((r) => r.status).sort(),
+  };
+}
 
 const nothingLeft = async (venueId: string) =>
   expect(Object.entries(await held(venueId)).filter(([, rows]) => rows !== 0)).toEqual([]);
@@ -375,8 +396,8 @@ describe("POST /api/demo/reset", () => {
   });
 
   it("keeps the old sandbox, its keys and the budget when the new one fails to build", async () => {
+    vi.useFakeTimers({ now: lateTonight(), toFake: ["Date"] });
     const v = await visitor();
-    const built = await kinds(v.venueId);
     const key = await makeKey(v);
     const before = await held(v.venueId);
     // The logo is the last thing a build writes, so everything before it is undone too.
@@ -386,11 +407,18 @@ describe("POST /api/demo/reset", () => {
     expect(await venueCount()).toBe(1);
     expect((await sandboxRow(v.userId))!.resetAt).toEqual([]);
     expect((await withKey(key, v.venueId)).status).toBe(200);
+    buildFrom(SMALL_TEMPLATE);
+    await resetOk(v);
+  });
 
-    const mended = await resetSandbox(db, v.userId, v.venueId, { template: SMALL_TEMPLATE });
-    if (!mended.ok) throw new Error(`the reset after the failure was refused: ${mended.code}`);
-    // The small template writes to every table the real one does, so the failure above undid as much.
-    expect(await kinds(mended.venueId)).toEqual(built);
+  it("builds from the small template of the test above everything the real one writes", async () => {
+    vi.useFakeTimers({ now: lateTonight(), toFake: ["Date"] });
+    const v = await visitor();
+    const real = await kinds(v.venueId);
+    expect(real.statuses).toEqual(["attended", "booked", "cancelled", "no_show", "seated"]);
+    buildFrom(SMALL_TEMPLATE);
+    const small = await resetOk(v);
+    expect(await kinds(small.venueId)).toEqual(real);
   });
 
   it("works when the demo holds its most live sandboxes, because it adds none", async () => {
