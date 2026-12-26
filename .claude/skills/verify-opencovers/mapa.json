@@ -206,8 +206,8 @@
     ],
     "operator-commands": [
       "apps/api/src/lib/blocked-export.ts",
-      "apps/api/src/db/{blocked-export,logo-remove,seed-demo,venue-export}.ts",
-      "scripts/{backup,backup-setup,env-prod-init,lib-storagebox,restore,server-setup,update}.sh"
+      "apps/api/src/db/{blocked-export,logo-remove,seed-demo,try-booking,venue-export}.ts",
+      "scripts/{backup,backup-setup,check-images,env-prod-init,instalar,lib-storagebox,restore,server-setup,update}.sh"
     ],
     "site": [
       "apps/site/{index.html,vite.config.ts,status.json,features.json,demo.json}",
