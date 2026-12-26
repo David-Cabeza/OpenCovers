@@ -22,7 +22,6 @@ Status by area, checked against the repository on 23 December 2026:
 - Privacy. Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file. Not built: A trust center.
 - Operations. Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script and a restore drill script exist. Not built: A restore rehearsed every week, alerts, a rollback.
 - Community. Works today: Contributing guide, governance, security policy. Not built: No outside contribution credited yet.
-- Venues in service. Works today: None. Not built: The first one.
 <!-- status:end -->
 
 OpenCovers Cloud is the planned paid service that runs the engine for a venue: hosting, backups, updates and support, on the same code. It is not open yet. Up to three founding venues will join first, at a founder price or at no cost in exchange for taking part. No price is published. The whole program is free for every restaurant, also for one that hosts it itself.

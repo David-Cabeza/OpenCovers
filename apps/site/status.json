@@ -210,21 +210,6 @@
         "preview": "",
         "missing": "No outside contribution credited yet."
       }
-    },
-    {
-      "id": "venues",
-      "es": {
-        "area": "Locales en servicio",
-        "works": "Ninguno.",
-        "preview": "",
-        "missing": "El primero."
-      },
-      "en": {
-        "area": "Venues in service",
-        "works": "None.",
-        "preview": "",
-        "missing": "The first one."
-      }
     }
   ],
   "facts": {
