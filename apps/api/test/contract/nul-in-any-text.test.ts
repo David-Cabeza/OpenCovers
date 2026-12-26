@@ -45,17 +45,17 @@ describe("a NUL in any text of a request", () => {
     expect(withTextIn(merge!.body!, NUL)).toEqual([{ at: ".intoGuestId", value: { intoGuestId: NUL } }]);
   });
 
-  it("names the fields of a staff body, gives a guest no details, and asks no one who they are", async () => {
+  it("answers the same to staff, to a stranger and to a guest, and names no field", async () => {
     const body = { partySize: 0, zone: NUL, guest: { name: "Nuria", contact: NUL }, dietary: { note: NUL }, "nuria@example.com": NUL };
-    const fields = ["zone", "guest.contact", "dietary", "?"].map((path) => ({ path, problem: "invalid" }));
     const staff = `/v1/venues/${ids.venueId}/reservations`;
-    for (const reply of [await asStaff(staff, { body }), await request(staff, { body })]) {
-      expect(reply).toMatchObject({ status: 400, body: { code: "invalid_request", details: { fields } } });
-      expect(JSON.stringify(reply.body)).not.toMatch(/nuria/i);
+    for (const reply of [
+      await asStaff(staff, { body }),
+      await request(staff, { body }),
+      await request(`/v1/public/${ids.bookingKey}/reservations`, { body }),
+    ]) {
+      expect(reply.status).toBe(400);
+      expect(reply.body).toEqual({ code: "invalid_request", message: "invalid_request", retryable: false });
     }
-    const guest = await request(`/v1/public/${ids.bookingKey}/reservations`, { body });
-    expect(guest.status).toBe(400);
-    expect(guest.body).toEqual({ code: "invalid_request", message: "invalid_request", retryable: false });
   });
 
   it("names a query parameter the contract does not take, and not a free text", async () => {

@@ -93,8 +93,8 @@ const NOT_OBJECTS: [string, string | undefined][] = [
   ["a number", "5"],
 ];
 
-/** One bad value for each rule, as [name, the body's difference from a good one, the fields named]. */
-const BAD_VALUES: [string, object, string[]][] = [
+/** One bad value for each rule, as [name, the body's difference from a good one, the fields named]. A NUL names none (C61). */
+const BAD_VALUES: [string, object, string[] | undefined][] = [
   ["an unknown field", { foo: 1 }, ["foo:unknown"]],
   ["attribution", { bookedVia: "x", basis: "x", ownerPrincipal: "x" }, ["bookedVia:unknown", "basis:unknown", "ownerPrincipal:unknown"]],
   ["service, source and status", { service: "all", source: "x", status: "seated" }, ["service:unknown", "source:unknown", "status:unknown"]],
@@ -104,9 +104,9 @@ const BAD_VALUES: [string, object, string[]][] = [
   ["a numeric guest name", { guest: { name: 5 } }, ["guest.name:invalid"]],
   ["a null contact", { guest: { contact: null } }, ["guest.contact:invalid"]],
   ["a contact over 254 characters", { guest: { contact: `${"a".repeat(250)}@example.com` } }, ["guest.contact:invalid"]],
-  ["a NUL in the name", { guest: { name: "a\u0000b" } }, ["guest.name:invalid"]],
-  ["a NUL in the zone", { zone: "a\u0000b" }, ["zone:invalid"]],
-  ["a NUL in a table id", { tables: ["a\u0000b"] }, ["tables:invalid"]],
+  ["a NUL in the name", { guest: { name: "a\u0000b" } }, undefined],
+  ["a NUL in the zone", { zone: "a\u0000b" }, undefined],
+  ["a NUL in a table id", { tables: ["a\u0000b"] }, undefined],
   ["a null zone", { zone: null }, ["zone:invalid"]],
   ["a numeric zone", { zone: 3 }, ["zone:invalid"]],
   ["tables as a string", { tables: "2" }, ["tables:invalid"]],

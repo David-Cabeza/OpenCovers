@@ -118,7 +118,7 @@ import {
   upsertService,
   upsertTable,
 } from "./lib/catalog";
-import { asRecord, checkFields, checkNoFields, fieldsWithNul, holdsNul, parseBody, text, type FieldProblem } from "./lib/body";
+import { asRecord, checkFields, checkNoFields, holdsNul, parseBody, text, type FieldProblem } from "./lib/body";
 import { CONFIG_FIELDS, checkErasure } from "./lib/admin-writes";
 import {
   ACKNOWLEDGE_LATE_FIELDS,
@@ -254,9 +254,7 @@ app.use("/v1/*", async (c, next) => {
 // before the caller is known, so a route cannot forget it. An id in the path that carries one names nothing: see below.
 app.use("/v1/*", async (c, next) => {
   const body = LOGO_PATH.test(c.req.path) ? "" : await c.req.text().catch(() => "");
-  if (!holdsNul(c.req.url, body)) return next();
-  const fields = c.req.path.startsWith("/v1/public/") ? [] : fieldsWithNul(body);
-  return fields.length > 0 ? invalidBody(c, fields) : error(c, "invalid_request");
+  return holdsNul(c.req.url, body) ? error(c, "invalid_request") : next();
 });
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));

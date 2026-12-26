@@ -86,27 +86,13 @@ export async function parseBody<F extends Fields>(req: { json(): Promise<unknown
 /** The escape a JSON text holds a NUL as. Behind an odd backslash it is the six characters, typed by someone. */
 const NUL_IN_JSON = /(?<!\\)(?:\\\\)*\\u0000/;
 
-/** Whether a request holds a NUL in its query or in any text of its JSON body, a name included (C61). */
+/**
+ * Whether a request holds a NUL in its query or in any text of its JSON body, a name included (C61). It reads the body as
+ * text, once: anyone can send one, so it must cost no more than receiving it.
+ */
 export function holdsNul(url: string, body: string): boolean {
   const query = url.indexOf("?");
   return (query !== -1 && url.includes("%00", query)) || NUL_IN_JSON.test(body);
-}
-
-/** The fields of a body that hold a NUL, named as `checkFields` names them: only those of `guest` have an inner name. */
-export function fieldsWithNul(body: string): FieldProblem[] {
-  const within = (value: Record<string, unknown>, at: string): FieldProblem[] =>
-    Object.entries(value)
-      .filter(([name, inner]) => NUL_IN_JSON.test(JSON.stringify({ [name]: inner })))
-      .flatMap(([name, inner]) =>
-        at + name === "guest" && isObject(inner)
-          ? within(inner, "guest.")
-          : [{ path: at + reported(name), problem: "invalid" as const }],
-      );
-  try {
-    return within(asRecord(JSON.parse(body)) ?? {}, "").slice(0, MAX_REPORTED);
-  } catch {
-    return [];
-  }
 }
 
 /** For a write that takes no field: an empty body and `{}` pass. */
