@@ -143,7 +143,7 @@ describe("service weekdays", () => {
 
   it("holds walk-ins to the weekday and still skips the slot grid", needsClock, async () => {
     const venue = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00", days: [4] }]);
-    // On each day: a walk-in is of the night running (C156).
+    // On each day: a walk-in is of the night running (C159).
     await setClock(instantAt(MON, "20:00"));
     const closed = await book(venue, MON, "20:00", "/reservations/walk-in");
     await setClock(instantAt(THU, "20:07"));

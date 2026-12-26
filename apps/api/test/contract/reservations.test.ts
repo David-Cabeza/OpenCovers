@@ -36,7 +36,7 @@ const input = {
 const create = (venue: Venue, body: Record<string, unknown> = {}, key = venue.write) =>
   venue.post("/reservations", { ...input, ...body }, { key });
 
-/** For what is seated: a day to come is refused (C156). */
+/** For what is seated: a day to come is refused (C159). */
 const YESTERDAY = daysAhead(-1);
 
 /** A guest who is here now: the clock goes to the hour given. */

@@ -256,7 +256,7 @@ export interface Reservation {
   lateReportedAt?: string | null;
   /** Set when a staff session marked the notice as seen. A new notice clears it. */
   lateAcknowledgedAt?: string | null;
-  /** C156. Whole minutes past the planned end of a party still at its table. Null in every other case. */
+  /** C159. Whole minutes past the planned end of a party still at its table. Null in every other case. */
   overdueMinutes?: number | null;
 }
 

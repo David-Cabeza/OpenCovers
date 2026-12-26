@@ -4,7 +4,7 @@ import { addDays, daysAhead, instantAt, needsClock, newVenue, request, resetCloc
 
 const D = weekdayAhead(6, 56);
 const NEXT = addDays(D, 1);
-/** The same days a year before, for what is seated: a day to come is refused (C156). */
+/** The same days a year before, for what is seated: a day to come is refused (C159). */
 const PAST = { D: addDays(D, -364), NEXT: addDays(NEXT, -364) };
 
 type Hours = { name: string; openStart: string; openEnd: string };

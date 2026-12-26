@@ -1,4 +1,4 @@
-// C156: a table with people at it is taken until somebody marks the party, or the venue's day ends.
+// C159: a table with people at it is taken until somebody marks the party, or the venue's day ends.
 import { afterEach, describe, expect, it } from "vitest";
 import { addDays, daysAhead, instantAt, needsClock, newVenue, nextClockChange, resetClock, setClock, type Venue, type VenueSpec } from "./kit";
 

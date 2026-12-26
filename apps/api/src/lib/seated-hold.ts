@@ -1,4 +1,4 @@
-// How long the people at a table hold it (C156, ADR-0033 decision 6). The stored window is the plan; this is the room.
+// How long the people at a table hold it (C159, ADR-0033 decision 6). The stored window is the plan; this is the room.
 import { nightOf, nightRange } from "./time";
 
 export interface Window {
