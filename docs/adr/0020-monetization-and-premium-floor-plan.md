@@ -75,7 +75,7 @@ It adds to decision 1 and changes decisions 3 and 4 as said below. It is not bui
 
 Earlier drafts had some of these as proposals of the author. The owner accepted them that day.
 
-- **Next booking.** The Floor plan screen draws it in every look, "Ambiente" included. A free table with a later booking has a tag on its edge with the time and the seats, for example "21:00 · 4", because staff need both to seat a walk-in. The table's name stays inside. If the booking is due within 60 minutes of the time on screen, the borders of the table and of its tag are dashed. A free table with no later booking shows its seats and has no tag.
+- **Next booking.** The Floor plan screen draws it in every look, "Ambiente" included. A free table with a later booking has a tag on its edge with the time and the seats, for example "21:00 · 4", because staff need both to seat a walk-in. Both are always seen, also when tables are joined. The only exception is "Show all" on a phone held upright, below. The table's name stays inside. If the booking is due within 60 minutes of the time on screen, the borders of the table and of its tag are dashed. A free table with no later booking shows its seats and has no tag.
 - **"Show all" on a phone held upright.** With the whole room shrunk to fit, every table, free or occupied, has only its name and its border, in "Plano" and in "Ambiente". The guest, the party size, the time and the seats come back when a zone is picked or the plan is at its real size. The allergy and diet marks are always drawn.
 - **Phone.** It means a window narrower than 640 px. A phone held sideways is usually wider, so it can draw the whole room in "3D tenue". A narrower window draws "3D tenue" only while one zone is picked, and the tables with no zone count as one when they can be picked. A venue whose tables are all in one zone, or all in none, sees "Plano" there, because its only zone is the whole room. The choice is not lost: the switch still marks "3D tenue", and a short text says why "Plano" is drawn. That text asks to pick a zone only when there is one to pick.
 - **Room elements.** All those that "Plano" draws, such as the sofa and the rug, are drawn in "3D tenue" too, faded, and stay free. "Themed" means only what comes later in the separate pack.
@@ -102,7 +102,15 @@ The owner accepts these by merging.
   Borders keep their thickness on screen when the plan is shrunk, and the two marks can still be told apart.
 
 - **Which booking.** The next booking is the one that the Service screen shows today: the first one of the day, by booked time, that is still to arrive. One whose time has passed counts until it is seated or closed. The 60 minutes run from the time on screen to the booked time. As in Service, a delay that the guest announced does not move them.
-- **Where the tag goes.** On the edge of its table nearest the bottom of the screen, in every look and at every angle. If it would cover the name, the mark or the tag of any table, it tries the other edges. If none is clear, it shows the time alone. If that does not fit either, the table has a small booking mark. What is left out is in what a tap opens. A later booking never goes without a sign.
+- **Where the tag goes.** The rule is the same in every look and at every angle. The tag is always whole, and its text keeps the size that the plan's text has on screen today, 11 px. These are the steps:
+
+  1. It goes on the edge of its table nearest the bottom of the screen.
+  2. If it would cover the name, the mark or the tag of any table, or lie on another table, it slides along that edge.
+  3. If that is not enough, it tries the top edge, then the right one, then the left one, and slides along each.
+  4. If no edge is clear, it goes on the nearest clear spot, with a line of at least 8 px to its table.
+
+  The tag with the fewest clear places is placed first. A tag or its line can cover chairs and decoration. The line can also cross another table, but never a name, a mark or a tag. In the author's sketches every tag found a place, up to a block of 16 joined tables.
+- **Names over chairs.** The chairs of a joined table can cover part of the next table's name in "Plano" today. Names are drawn above all chairs, in every look.
 - **What a tap does.** On a free table it seats a walk-in, with or without a tag. The tag does not open or drag the next booking. The allergy mark is for the booking at the table, not for the next one.
 - **While the agenda is missing.** The next booking comes from the agenda, which is a separate request. Until it loads, or if it fails, the plan says that later bookings are not known. No free table is drawn as if it had none: its tag reads "? · 4", and where there is no tag its border is dotted.
 - **Without WebGL**, the person sees "Plano", with every table and action. The switch still marks "3D tenue", a short text says why "Plano" is drawn, and the stored choice is not touched. The same happens if the library cannot be downloaded, or if WebGL is lost while the view is open. The app tries "3D tenue" again when the Floor plan screen is next opened, never in the middle of a visit.
