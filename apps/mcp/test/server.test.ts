@@ -282,6 +282,20 @@ describe("opencovers MCP server", () => {
     expect(description).toContain("reservation.modify");
   });
 
+  it.each([
+    ["the guests merged into it", "merged into it"],
+    ["bookings with the same contact under another guest", "same email or phone, whichever guest"],
+    ["what a booking loses", "loses its guest name, contact, language, consent, note, allergies and diets, rating, reconfirmation and late notice"],
+    ["the guest's link", "guest link stops working"],
+    ["what a booking keeps", "keeps its date, party size and status"],
+    ["the undo of a merge", "A merge can no longer be undone"],
+    ["what a principal leaves", "does not touch the waitlist"],
+    ["the blocklist, which stays", "blocklistEntriesKept"],
+  ])("says before an erasure what it takes: %s", async (_, words) => {
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === "reservation.erasure")!.description).toContain(words);
+  });
+
   it("tells the caller that the waitlist cannot hold a place for a later night", async () => {
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === "waitlist.add")?.description ?? "";

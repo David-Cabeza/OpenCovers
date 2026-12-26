@@ -6,7 +6,7 @@ Facts that no test enforces, so someone has to know them. Each was checked again
 
 The owner decides these.
 
-- **Note length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`), and `maxLength` in `openapi.yaml` counts characters. A note with emoji is refused before it reaches the documented limit.
+- **Text length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`, `text` in `lib/body.ts`), and `maxLength` in `openapi.yaml` counts characters. A note or a table name with emoji is refused before it reaches the documented limit. The staff app says that an emoji counts as two or more.
 - **Minimum Node version.** The repository says 22.9. The Hono release the API uses declares 22.12.
 - **ADR-0021 and ADR-0022** still say Proposed, although what they describe is built.
 - **Hono updates from Dependabot.** A `@dependabot ignore this major version` comment on pull request #741 was made against Hono 5. It is stored on GitHub, not in `.github/dependabot.yml`, and may still hold back 5.x updates. `@dependabot unignore` lifts it.
