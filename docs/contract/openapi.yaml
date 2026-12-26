@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.13.0
+  version: 0.13.1
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -100,6 +100,11 @@ info:
     body is the image, up to 200 KB (`logo_too_large`), and it refuses
     with `invalid_request` only a type a page can send without a CORS
     preflight.
+
+    The routes under `/api/auth` take JSON. A body of another type fails
+    with `unsupported_media_type` and is not read. With
+    `MCP_REMOTE=experimental` the OAuth routes that take a form take one
+    of up to 8 KB; a larger one fails with `invalid_request`.
 
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number
@@ -7965,6 +7970,7 @@ components:
         - unauthorized
         - forbidden
         - rate_limited
+        - unsupported_media_type
         - slot_taken
         - party_size_too_large
         - party_size_too_small
