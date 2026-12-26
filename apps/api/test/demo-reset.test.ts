@@ -9,17 +9,34 @@ import { CHALLENGE_HEADER, magicLinkChallenges, SOLUTION_HEADER } from "../src/d
 import { VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { resetSandbox } from "../src/demo/reset";
 import { demoSettings } from "../src/demo/settings";
-import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
+import { DEMO_TEMPLATE, type DemoTemplate, nightAhead } from "../src/demo/template";
 import { createAuth } from "../src/lib/auth";
 import { appendEvents } from "../src/lib/events";
 import { solve } from "../src/lib/public-challenge";
-import { nightOf } from "../src/lib/time";
+import { addDays, nightOf } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
 
 const sent: { to: string; text: string }[] = [];
 const demoAuth = createAuth(demoSettings({ DEMO_MODE: "1" }), {
   sendMail: async (to, _subject, text) => void sent.push({ to, text }),
 });
+
+/**
+ * One of each thing the template writes, for a build nobody looks at. The lock-order check reads the locks after every
+ * statement, so the full template takes about three times as long.
+ */
+const SMALL_TEMPLATE: DemoTemplate = {
+  ...DEMO_TEMPLATE,
+  // One per zone: online booking names the three.
+  tables: DEMO_TEMPLATE.tables.filter((t) => ["1", "6", "T1"].includes(t.id)),
+  floorItems: DEMO_TEMPLATE.floorItems.slice(0, 1),
+  slots: [],
+  fullDay: { ...DEMO_TEMPLATE.fullDay, times: [] },
+  lateTonight: [],
+  unclosed: DEMO_TEMPLATE.unclosed.filter((u) => u.seated),
+  lateNotices: [{ day: DEMO_TEMPLATE.fullService.day, time: DEMO_TEMPLATE.fullService.time, minutes: 10, acknowledged: true }],
+  waitlist: DEMO_TEMPLATE.waitlist.slice(0, 1),
+};
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -111,6 +128,10 @@ async function held(venueId: string): Promise<Record<string, number>> {
   return out;
 }
 
+/** The tables that hold something of `venueId`. */
+const kinds = async (venueId: string) =>
+  Object.entries(await held(venueId)).flatMap(([table, rows]) => (rows > 0 ? [table] : []));
+
 const nothingLeft = async (venueId: string) =>
   expect(Object.entries(await held(venueId)).filter(([, rows]) => rows !== 0)).toEqual([]);
 
@@ -148,9 +169,11 @@ describe("POST /api/demo/reset", () => {
     const [venue] = await db.select().from(venues).where(eq(venues.id, fresh.venueId));
     expect(venue!.name).toBe(DEMO_TEMPLATE.venue.name);
     expect(await venuesOf(v.userId)).toEqual([fresh.venueId]);
-    const tonight = nightOf(new Date(), venue!.timezone, venue!.dayChangeTime);
-    const dates = (await db.select().from(reservations).where(eq(reservations.venueId, fresh.venueId))).map((r) => r.date);
+    const tonight = nightOf(new Date(), venue!.dayChangeTime, venue!.timezone);
+    const dates = (await db.select().from(reservations).where(eq(reservations.venueId, fresh.venueId))).map((r) => r.date).sort();
     expect(dates).toContain(tonight);
+    // The oldest bookings of the template are the ones nobody closed last night.
+    expect(dates[0]).toBe(addDays(tonight, -1));
     expect((await db.select().from(session).where(eq(session.userId, v.userId))).length).toBe(1);
     expect((await app.request(`/v1/venues/${fresh.venueId}/config`, staff(v))).status).toBe(200);
   });
@@ -353,16 +376,21 @@ describe("POST /api/demo/reset", () => {
 
   it("keeps the old sandbox, its keys and the budget when the new one fails to build", async () => {
     const v = await visitor();
+    const built = await kinds(v.venueId);
     const key = await makeKey(v);
     const before = await held(v.venueId);
-    // The invitation is the last thing a build writes, so everything before it is undone too.
-    const broken = { ...DEMO_TEMPLATE, pendingInvitation: { role: "nobody" } } as unknown as typeof DEMO_TEMPLATE;
-    await expect(resetSandbox(db, v.userId, v.venueId, { template: broken })).rejects.toThrow();
+    // The logo is the last thing a build writes, so everything before it is undone too.
+    const broken = { ...SMALL_TEMPLATE, logo: new Uint8Array() };
+    await expect(resetSandbox(db, v.userId, v.venueId, { template: broken })).rejects.toThrow("logo is invalid");
     expect(await held(v.venueId)).toEqual(before);
     expect(await venueCount()).toBe(1);
     expect((await sandboxRow(v.userId))!.resetAt).toEqual([]);
     expect((await withKey(key, v.venueId)).status).toBe(200);
-    await resetOk(v);
+
+    const mended = await resetSandbox(db, v.userId, v.venueId, { template: SMALL_TEMPLATE });
+    if (!mended.ok) throw new Error(`the reset after the failure was refused: ${mended.code}`);
+    // The small template writes to every table the real one does, so the failure above undid as much.
+    expect(await kinds(mended.venueId)).toEqual(built);
   });
 
   it("works when the demo holds its most live sandboxes, because it adds none", async () => {
