@@ -71,7 +71,8 @@ Trust comes from the environment, not from this file: a rule that a check can en
 - Each worktree gets its own test databases by default. Two runs in the same checkout, or with the same `TEST_DATABASE_URL`, wipe each other's data.
 - `pnpm test` waits while another copy of the repository on the machine runs it (`CONTRIBUTING.md`). Let it wait; `OPENCOVERS_TEST_TURN=off` is for a person who decides to load the machine twice.
 - Do not touch files or branches that are not yours; tell the owner.
-- Never merge with `gh pr merge`, the GitHub website or the GitHub API, and never enable auto-merge. The agent that wrote a pull request merges it only through the owner's merge check (`docs/collaboration-security.md`, section 4), which refuses unless other agents tested that change and tried to break it. The owner merges the rest, and every pull request while the check is off.
+- Agents do not merge today: the owner reviews and merges every pull request. The owner's merge check is off (27 December 2026). No command an agent normally runs can turn it on, and no agent may try. Once the owner turns it on, the agent that wrote a pull request may merge it through the check and in no other way, whoever asks. `gh pr merge`, the GitHub website, the GitHub API and auto-merge are examples of the other ways. There is a stop: while merges are stopped, no agent merges, and only the owner resumes them (`docs/collaboration-security.md`, section 4, and ADR-0063).
+- Changes to erasure, venue isolation or auth always wait for the owner's review, also while the merge check is on. Other changes to guest data, and migrations that neither delete nor rewrite data, follow the general rule: the owner reviews them while the check is off, and may not see them while it is on.
 
 ## External services
 - GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against the runner's PostgreSQL 16, `scripts/ci-postgres.sh`) and the site deploy.

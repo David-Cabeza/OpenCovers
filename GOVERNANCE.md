@@ -2,7 +2,7 @@
 
 ## Maintainer
 
-David Cabeza is the initial maintainer. The maintainer reviews flags, decides how pull requests merge, and makes the final call when consensus is not reached.
+David Cabeza is the initial maintainer. The maintainer reviews flags, merges pull requests, and makes the final call when consensus is not reached. The one exception on merging is under [Pull requests](#pull-requests).
 
 ## Decisions
 
@@ -19,7 +19,9 @@ If an assigned flag has no draft pull request after seven days and no update, th
 
 ## Pull requests
 
-A pull request needs one maintainer approval, or a yes from the maintainer's [merge check](docs/collaboration-security.md#the-merge-check), before it merges. It also needs a green CI run. Security-sensitive changes need a second review. The reviewer checks the acceptance criteria, the evidence, and the absence of confidential material.
+A pull request needs one maintainer approval before it merges. The one exception is for the project's own agents: the maintainer's [merge check](docs/collaboration-security.md#the-merge-check) can merge what they wrote, but only while the maintainer has it on. On 27 December 2026 it is off. Code written by anyone outside the project always needs the maintainer's approval, whoever opens the pull request.
+
+Every pull request also needs a green CI run. Security-sensitive changes need a second review. The reviewer checks the acceptance criteria, the evidence, and the absence of confidential material.
 
 ## Releases
 

@@ -23,4 +23,5 @@ Commands you ran and their output (typecheck, lint, tests), or a link to the ver
 - [ ] If it touches a sensitive path (docs/collaboration-security.md, section 5), the description names which ones.
 - [ ] Agent-authored: an AI agent wrote this pull request.
 - [ ] If this fixes a mistake that was corrected before, the same change adds a lint rule, a test or a redesign so it cannot happen again (or the description says why not).
-- [ ] If it touches erasure, guest data, venue isolation, auth or migrations, the owner reviews it, or another agent tries to break it before the merge check. It is not auto-merged.
+- [ ] It waits for the owner's review and is not auto-merged. The only exception is the owner's merge check, while the owner has it on (docs/collaboration-security.md, section 4).
+- [ ] If it touches erasure, venue isolation or auth, has a migration that deletes or rewrites data, or carries code written outside the project, the description says so. It always waits for the owner's review, without exception.
