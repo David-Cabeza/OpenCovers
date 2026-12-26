@@ -8,24 +8,26 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ## 0.3.2 - engine and apps
 
-Tag `v0.3.2`, YYYY-MM-DD. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the two fixes below. The MCP package is not part of this release.
+Tag `v0.3.2`, YYYY-MM-DD. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the three fixes below. The MCP package is not part of this release.
 
 ### What is new since 0.3.1
 
-- **Stricter checks on malformed requests.** The API answers `400 invalid_request` to a `Host` header that names no valid host, and to an address over 1,024 characters with percent escapes that are not UTF-8. It ignores a cookie with escapes it never writes. A `GET` under `/api/auth` other than the session read has a limit per address, `RATE_LIMIT_AUTH_READ`, 300 per 15 minutes by default ([ADR-0007](docs/adr/0007-rate-limiting.md), amendment).
+- **Stricter checks on malformed requests.** The API answers `400 invalid_request` to a `Host` header that names no valid host, and to an address over 1,024 characters with percent escapes that are not UTF-8. It ignores cookies it did not set. A `GET` under `/api/auth` other than the session read has a limit per address, `RATE_LIMIT_AUTH_READ`, 300 per 15 minutes by default ([ADR-0007](docs/adr/0007-rate-limiting.md), amendment).
+- **Sign-in takes JSON only.** The routes under `/api/auth` answer `415` with the new code `unsupported_media_type` to a body of another type, such as a form (C156). The staff app sends JSON, so nothing changes for it. **If a script of yours signs in with a form**, send `Content-Type: application/json`. With `MCP_REMOTE=experimental` the OAuth routes that take a form keep taking it, up to 8 KB.
 - **Shorter logs with less in them.**
   - The compose files keep at most 30 MB of log per container ([size of the logs](docs/deploy.md#size-of-the-logs)).
   - What the API, Caddy and PostgreSQL log of an error is shorter and leaves out more values. A request that its client does not finish is not logged as an error of the API.
   - Caddy no longer writes guest data to its log. A request that failed, such as a `502` while the API restarted, was logged with its whole address, so a guest search left a name, email or phone there. Now the query and the request headers are removed, in the production, demo and tunnel stacks; the path, status, error and client address stay. `cloudflared` in the tunnel stack and proxies of your own still need care ([Guest searches and proxy logs](docs/deploy.md#guest-searches-and-proxy-logs)).
-- The contract version stays `0.13.0`.
+- The contract version is `0.13.1`, for the new error code and its case. It has 134 conformance cases: 125 pass and 9 are partial.
 
 ### Upgrading from 0.3.1
 
 No database migration and no new required setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
 
-- This update creates every container again, the database's too, with its data kept. Requests wait some seconds more than usual and one in progress can fail. Docker deletes the logs of the old containers: copy them first if you need them.
+- This update creates every container again, the database's too, with its data kept. The instance does not answer for some seconds, 8 to 15 in our tests, and requests fail until it is back. Update outside service hours. Docker deletes the logs of the old containers: copy them first if you need them.
 - A stack whose logs went to another Docker log driver now uses `json-file`, unless you set `logging` for it in a compose file of your own.
 - To go back, run `scripts/update.sh` with `v0.3.1`. There is no migration to undo.
+- If your checkout follows `main`, do not move it to 0.3.2: its database can be newer. Update `main` instead, which has the same fixes.
 
 ## 0.3.1 - engine and apps
 

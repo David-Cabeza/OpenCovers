@@ -92,7 +92,7 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 The production, demo and tunnel compose files keep at most 30 MB of log per container, in three files of 10 MB (`logging`, driver `json-file`), and Docker drops the oldest. PostgreSQL logs an error without its detail line, which can hold the values of a row (`log_error_verbosity=terse`).
 
-- The limit belongs to the container, so it applies once the container is created again. The updates in this guide do it by themselves. The first update that brings the limit creates every container again, the database's too, with its data kept in the volume. Requests wait some seconds more than in other updates, and one in progress can fail. Docker deletes the log of the old containers, so copy it first if you need it.
+- The limit belongs to the container, so it applies once the container is created again. The updates in this guide do it by themselves. The first update that brings the limit creates every container again, the database's too, with its data kept in the volume. The instance does not answer for some seconds, 8 to 15 in our tests, and requests fail until it is back. Update outside service hours. Docker deletes the log of the old containers, so copy it first if you need it.
 - `docker compose restart` does not apply it, and neither does a change to `/etc/docker/daemon.json` for a container that exists.
 - To see the limit of the running containers: `docker inspect -f '{{.Name}} {{json .HostConfig.LogConfig}}' $(docker ps -q)`.
 - These services now use `json-file` whatever the default driver of the Docker daemon is. To send their logs elsewhere, set `logging` for them in a compose file of your own that comes after this one.
