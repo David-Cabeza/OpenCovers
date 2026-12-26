@@ -177,7 +177,12 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       rememberReservation(queryClient, venueId, saved);
       invalidate();
     },
-    onError: (err) => toast.error(errorMessage(err, t("agenda.cancelFailed"))),
+    onError: (err) => {
+      // The row was of a visit that somebody has closed meanwhile.
+      const finished = isApiError(err, "invalid_transition");
+      toast.error(finished ? t("agenda.cancelFinished") : errorMessage(err, t("agenda.cancelFailed")));
+      if (finished) invalidate();
+    },
     onSettled: () => setCancelling(null),
   });
 

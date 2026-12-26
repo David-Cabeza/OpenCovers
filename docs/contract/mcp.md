@@ -39,7 +39,7 @@ Every tool sets `readOnlyHint`, `destructiveHint` and `idempotentHint` explicitl
 | `reservation.availability`, `reservation.availability_explain`, `reservation.agenda`, `reservation.list`, `reservation.search`, `reservation.get`, `reservation.events`, `waitlist.list`, `venue.getConfig`, `venue.list`, `venue.floor` | true | false | true | Reads. |
 | `reservation.create`, `reservation.walk_in` | false | false | false | Adds a booking and removes nothing. A repeat with the same key returns the same booking; without it, it books again. |
 | `reservation.modify` | false | true | false | Overwrites fields, may move the booking and release tables. A repeat with the same key changes nothing more; without the key and `version`, it can overwrite a later change. |
-| `reservation.cancel` | false | true | false | Ends the booking and frees its tables. A repeat with the same key returns the cancelled booking. |
+| `reservation.cancel` | false | true | false | Ends a `booked` or `seated` booking and frees its tables. An `attended` or `no_show` one fails with `invalid_transition` (C9). A repeat with the same key returns the cancelled booking. |
 | `reservation.status` | false | false | false | Moves the status forward, and the feed keeps the history. |
 | `reservation.erasure` | false | true | false | Removes personal data from every read, and no tool brings it back. Under ADR-0045 the cleared values are sealed until `blockedUntil` and then destroyed. Takes no key. A repeat at once erases nothing more; a later repeat by `principal` or contact also erases what was booked since. |
 | `waitlist.add` | false | false | false | Adds an entry. A repeat with the same key adds nothing and returns the list; without it, it adds again. |

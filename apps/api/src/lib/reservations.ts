@@ -354,6 +354,7 @@ export type CancelResult =
       code:
         | "reservation_not_found"
         | "already_cancelled"
+        | "invalid_transition"
         | "invalid_request"
         | "venue_not_found"
         | "self_service_link_invalid"
@@ -1877,6 +1878,7 @@ export async function cancelReservation(
       if (!current) throw new ReservationError("reservation_not_found");
       if (guest) assertChangeable(current, guest);
       if (current.status === "cancelled") throw new ReservationError("already_cancelled");
+      if (!ACTIVE_STATUSES.includes(current.status)) throw new ReservationError("invalid_transition");
       const nextVersion = current.version + 1;
       await tx.update(reservations).set({ status: "cancelled", version: nextVersion, ...NO_LATE_NOTICE }).where(eq(reservations.id, id));
       await tx.delete(tableAllocations).where(eq(tableAllocations.reservationId, id));

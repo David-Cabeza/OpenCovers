@@ -906,6 +906,11 @@ paths:
     post:
       operationId: reservation.cancel
       summary: Cancel a reservation
+      description: |
+        Takes a `booked` or a `seated` reservation. One that is `attended` or
+        `no_show` is over: it fails with `invalid_transition`, and nothing is
+        written or sent (C9). One already cancelled fails with
+        `already_cancelled`.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"

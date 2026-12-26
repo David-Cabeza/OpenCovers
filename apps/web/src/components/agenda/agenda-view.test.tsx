@@ -203,6 +203,21 @@ describe("AgendaView actions", () => {
     expect(screen.getByText("Booked")).toBeInTheDocument();
   });
 
+  it("says that a visit somebody closed meanwhile cannot be cancelled, and reads the day again", async () => {
+    const { user, state } = setup(reservation(), {
+      "POST /v1/venues/v1/reservations/r1/cancel": () => {
+        state.current = reservation({ status: "attended", version: 3 });
+        return { status: 409, body: { code: "invalid_transition" } };
+      },
+    });
+    await openRowMenu(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel reservation" }));
+
+    expect(await screen.findByText("This visit is already closed, so it cannot be cancelled. Nothing changed.")).toBeInTheDocument();
+    expect(await screen.findByText("Attended")).toBeInTheDocument();
+  });
+
   it("shows the API error when a cancel is refused", async () => {
     const { user } = setup(reservation(), {
       "POST /v1/venues/v1/reservations/r1/cancel": {

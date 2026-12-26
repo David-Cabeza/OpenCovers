@@ -66,7 +66,7 @@ The database holds the same line for any path that does not go through the API: 
 
 ## C9. Status transitions
 
-`reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call. A move to `seated` also needs a table (C26) with nobody else at it (C156).
+`reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call. A visit that is over, `attended` or `no_show`, cannot be cancelled: the call fails with `invalid_transition`, writes nothing, emits no event and sends no email. A `seated` one can. A move to `seated` also needs a table (C26) with nobody else at it (C156).
 
 ## C10. Venue isolation
 

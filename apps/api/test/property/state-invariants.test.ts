@@ -119,11 +119,13 @@ async function run(config: VenueConfig, commands: Command[]) {
       }
     } else if (cmd.kind === "cancel") {
       const m = target()!;
+      const legal = m.status === "booked" || m.status === "seated";
       const res = await post(`/reservations/${m.id}/cancel`, undefined);
       if (res.status === 200) {
+        if (!legal) fail("a cancel of a visit that is over was accepted", { from: m.status });
         m.version += 1;
         m.status = "cancelled";
-      } else if (m.status !== "cancelled" && res.status !== 404) fail("cancel of a live reservation refused", { status: res.status, body: res.body, model: m });
+      } else if (legal && res.status !== 404) fail("cancel of a live reservation refused", { status: res.status, body: res.body, model: m });
     } else if (cmd.kind === "status") {
       const m = target()!;
       const legal =

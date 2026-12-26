@@ -71,7 +71,7 @@ The agenda and the floor answer `invalid_request` for `night` sent with `date`, 
 ## State
 
 - `already_cancelled`: the reservation is already cancelled. Not retryable.
-- `invalid_transition`: the requested status change is not allowed from the current status. A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). So does a `lateMinutes`, or an acknowledgement of a late notice, on a reservation that is not `booked`, and an acknowledgement when there is no notice (C123, built; C124, ADR-0043, not built). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
+- `invalid_transition`: the requested status change is not allowed from the current status. The cancel of a reservation that is `attended` or `no_show` gets it, and `already_cancelled` is only for one that is cancelled (C9). A change of `date`, `time` or `zone` of a reservation that is not `booked` gets it too (C86). So does a `lateMinutes`, or an acknowledgement of a late notice, on a reservation that is not `booked`, and an acknowledgement when there is no notice (C123, built; C124, ADR-0043, not built). An availability read whose `reservationId` names one gets it too (C92). Not retryable.
 - `guest_merged`: a guest in a merge or unmerge is already merged into another guest. Not retryable.
 - `guest_not_merged`: the guest to unmerge is not merged. Not retryable.
 - `unmerge_unavailable`: the merge cannot be undone because its audit entry is missing or was cleared by erasure or retention. Not retryable.

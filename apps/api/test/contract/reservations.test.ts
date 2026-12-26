@@ -112,6 +112,29 @@ describe("reservations", () => {
     refused(await cancel(), 409, "already_cancelled");
   });
 
+  it.each([
+    { done: "attended", steps: ["seated", "attended"] },
+    { done: "no_show", steps: ["no_show"] },
+  ])("refuses to cancel a visit that is $done, and writes nothing", async ({ steps }) => {
+    const venue = await seedVenue();
+    const { id } = await created(venue, { date: YESTERDAY });
+    for (const status of steps) expect((await venue.post(`/reservations/${id}/status`, { status })).status).toBe(200);
+    const stored = async () => [(await venue.get(`/reservations/${id}`)).body, (await venue.get("/events")).body];
+    const before = await stored();
+    refused(await venue.post(`/reservations/${id}/cancel`, undefined), 409, "invalid_transition");
+    expect(await stored()).toEqual(before);
+  });
+
+  it("cancels a party that is seated, and repeats the answer of that key", async () => {
+    const venue = await seedVenue();
+    const { id } = await created(venue, { date: YESTERDAY });
+    await venue.post(`/reservations/${id}/status`, { status: "seated" });
+    const cancel = () => venue.post(`/reservations/${id}/cancel`, undefined, { idempotencyKey: "leave" });
+    const first = await cancel();
+    expect(first).toMatchObject({ status: 200, body: { status: "cancelled", tables: [] } });
+    expect(await cancel()).toEqual(first);
+  });
+
   it("reads a reservation with its service and time", async () => {
     const venue = await seedVenue();
     const { id } = await created(venue);
