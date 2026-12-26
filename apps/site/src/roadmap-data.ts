@@ -29,7 +29,7 @@ export type Commitment = {
   amendments: Amendment[];
 };
 
-export type Counter = { label: string; value: number; goal: number; note?: string };
+export type Counter = { label: string; value: number; goal: number };
 
 export type Milestone = {
   name: string;
@@ -59,7 +59,7 @@ export const northStar =
   "Que un restaurante dé un servicio completo con un software que puede leer, alojar y abandonar, y que cualquiera pueda comprobar que funciona.";
 
 export const manifesto: string[] = [
-  "Hoy ningún restaurante usa OpenCovers. Empezamos por ahí porque todo lo demás depende de que nos creas.",
+  "OpenCovers está en pre-alfa y todavía no es para reservas reales. Empezamos por ahí porque todo lo demás depende de que nos creas.",
   "Lo que sí existe es un motor que no deja reservar dos veces la misma mesa. Lo impide la base de datos, y la regla y su prueba están publicadas.",
   "Queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
@@ -69,13 +69,12 @@ export const manifesto: string[] = [
 ];
 
 export const counters: Counter[] = [
-  { label: "Locales en servicio", value: 0, goal: 10, note: "Servicios servidos sin doble reserva: 0" },
   { label: "Terceros que pasan el kit de conformidad", value: 0, goal: 3 },
   { label: "Personas de fuera acreditadas", value: 0, goal: 25 },
 ];
 
 export const countersNote =
-  "Los tres están a cero y así los publicamos. Las metas no tienen fecha. Un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
+  "Los dos están a cero y así los publicamos. Las metas no tienen fecha. En los compromisos, un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
 
 export const boardRule =
   "\"Cumplido\" exige un enlace a la prueba. Un compromiso solo se recorta o se retira aquí, a la vista y con su causa. El que no puede avanzar se queda en el cuadro y dice de qué depende.";
@@ -166,7 +165,7 @@ export const commitments: Commitment[] = [
     id: "C8",
     title: "Tres locales y Sin el Autor",
     measure:
-      "Tres locales en servicio, uno operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
+      "En servicio tres locales, uno de ellos operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
     gates: ["un local", "un tercero"],
     meanwhile: "Si falla, no se admite ningún restaurante más hasta publicar por qué.",
     state: "sin empezar",

@@ -12,7 +12,7 @@
   {
     "t": "Estado",
     "q": "¿En qué estado está?",
-    "a": "Pre-alfa. Funcionan hoy el motor y su API, la app de sala, el servidor MCP, las copias cifradas con su script de restauración y una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. En pruebas están el widget de reservas para la web del local, la lista de espera pública y los emails al comensal, solo en español y con texto provisional. Sin construir: pagos y depósitos, SMS y WhatsApp, recordatorios y adaptadores de TPV. Ningún restaurante lo usa hoy y aún no recomendamos usarlo para reservas reales. OpenCovers Cloud todavía no está abierto. Los textos legales de la demo no los ha revisado un abogado."
+    "a": "Pre-alfa. Funcionan hoy el motor y su API, la app de sala, el servidor MCP, las copias cifradas con su script de restauración y una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. En pruebas están el widget de reservas para la web del local, la lista de espera pública y los emails al comensal, solo en español y con texto provisional. Sin construir: pagos y depósitos, SMS y WhatsApp, recordatorios y adaptadores de TPV. Todavía no recomendamos usarlo para reservas reales. OpenCovers Cloud todavía no está abierto. Los textos legales de la demo no los ha revisado un abogado."
   },
   {
     "t": "Hosting",
