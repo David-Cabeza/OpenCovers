@@ -80,6 +80,12 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
+    # As in compose.prod.yaml, which gives it to the other services.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     depends_on:
       web:
         condition: service_healthy
