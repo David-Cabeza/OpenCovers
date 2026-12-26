@@ -27,6 +27,7 @@ import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public
 import { createReservation } from "../src/lib/reservations";
 import { addDays, nightOf } from "../src/lib/time";
 import { createVenue, setConfig } from "../src/lib/venue";
+import { onTheDay } from "./dates";
 import { dropParkTrigger, holdPark, installParkTrigger, PARK, parked, settlesOrBlocks, waitUntil } from "./event-park";
 
 const TZ = "Europe/Madrid";
@@ -196,7 +197,7 @@ describe("a venue that is not accepting, for a key (C108)", () => {
     expect((await ok(app.request(one(a.id), { headers: v.write }))).id).toBe(a.id);
     const moved = await ok(send(v.write, "POST", one(a.id, "/modify"), { time: "17:00", partySize: 4, version: a.version }));
     expect(moved).toMatchObject({ time: "17:00", partySize: 4, status: "booked" });
-    expect((await ok(send(v.write, "POST", one(a.id, "/status"), { status: "seated" }))).status).toBe("seated");
+    expect((await onTheDay(DATE, () => ok(send(v.write, "POST", one(a.id, "/status"), { status: "seated" })))).status).toBe("seated");
     expect((await ok(send(v.write, "POST", one(b.id, "/cancel")))).status).toBe("cancelled");
     expect((await send(v.write, "POST", url(v, `/waitlist/${entry}/cancel`))).status).toBe(200);
     expect((await addWaiting(v, v.write)).length).toBeGreaterThan(0);
