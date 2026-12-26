@@ -8,17 +8,17 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ## 0.3.2 - engine and apps
 
-Tag `v0.3.2`, YYYY-MM-DD. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the three fixes below. The MCP package is not part of this release.
+Tag `v0.3.2`, 2026-12-26. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the three fixes below. The MCP package is not part of this release.
 
 ### What is new since 0.3.1
 
 - **Stricter checks on malformed requests.** The API answers `400 invalid_request` to a `Host` header that names no valid host, and to an address over 1,024 characters with percent escapes that are not UTF-8. It ignores cookies it did not set. A `GET` under `/api/auth` other than the session read has a limit per address, `RATE_LIMIT_AUTH_READ`, 300 per 15 minutes by default ([ADR-0007](docs/adr/0007-rate-limiting.md), amendment).
-- **Sign-in takes JSON only.** The routes under `/api/auth` answer `415` with the new code `unsupported_media_type` to a body of another type, such as a form (C156). The staff app sends JSON, so nothing changes for it. **If a script of yours signs in with a form**, send `Content-Type: application/json`. With `MCP_REMOTE=experimental` the OAuth routes that take a form keep taking it, up to 8 KB.
+- **Breaking (HTTP API): sign-in takes JSON only.** The routes under `/api/auth` answer `415` with the new code `unsupported_media_type` to a body of another type, such as a form (C156). The staff app sends JSON, so nothing changes for it. **If a script of yours signs in with a form**, send `Content-Type: application/json`. With `MCP_REMOTE=experimental` the OAuth routes that take a form keep taking it, up to 8 KB.
 - **Shorter logs with less in them.**
   - The compose files keep at most 30 MB of log per container ([size of the logs](docs/deploy.md#size-of-the-logs)).
   - What the API, Caddy and PostgreSQL log of an error is shorter and leaves out more values. A request that its client does not finish is not logged as an error of the API.
   - Caddy no longer writes guest data to its log. A request that failed, such as a `502` while the API restarted, was logged with its whole address, so a guest search left a name, email or phone there. Now the query and the request headers are removed, in the production, demo and tunnel stacks; the path, status, error and client address stay. `cloudflared` in the tunnel stack and proxies of your own still need care ([Guest searches and proxy logs](docs/deploy.md#guest-searches-and-proxy-logs)).
-- The contract version is `0.13.1`, for the new error code and its case. It has 134 conformance cases: 125 pass and 9 are partial.
+- The contract version is `0.13.1`, for the new error code and its case. It has 134 conformance cases: 125 pass and 9 are partial. The 4 cases of the export, specified and not built, are no longer counted.
 
 ### Upgrading from 0.3.1
 
