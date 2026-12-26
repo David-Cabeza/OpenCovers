@@ -180,7 +180,8 @@ describe("a name or an email longer than the engine takes", () => {
     expect(name.value).toBe(longName);
     expect(email.value).toBe(longEmail);
     expect(screen.getByText("Too long. Shorten it to 100 characters or fewer.")).toBeTruthy();
-    expect(screen.getByText(t("validate.email"))).toBeTruthy();
+    expect(screen.getByText("Too long. Shorten it to 254 characters or fewer.")).toBeTruthy();
+    expect(screen.queryByText(t("validate.email"))).toBeNull();
     expect(document.activeElement).toBe(name);
     expect(joinWaitlist).not.toHaveBeenCalled();
   });

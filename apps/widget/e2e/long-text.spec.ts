@@ -110,7 +110,8 @@ test("a name or a contact that is too long is kept whole and not sent", async ({
   await paste(page, lost, email);
   await expect(lost).toHaveValue(email);
   await guest.press(page.getByRole("button", { name: t("lost.send") }));
-  await expect(page.getByText(t("validate.email"))).toBeVisible();
+  await expect(page.getByText(t("validate.tooLong", { max: 254 }))).toBeVisible();
+  await guest.step(page, "lost link, email too long");
 
   await guest.press(dayChip(page, date));
   await guest.press(page.getByRole("radio", { name: "14:15" }));
@@ -126,7 +127,7 @@ test("a name or a contact that is too long is kept whole and not sent", async ({
   await guest.press(page.getByRole("button", { name: t("action.book"), exact: true }));
   await expect(name).toBeFocused();
   await expect(page.getByText(t("validate.tooLong", { max: 100 }))).toBeVisible();
-  await expect(page.getByText(t("validate.contact"))).toBeVisible();
+  await expect(contact).toHaveAccessibleDescription(t("validate.tooLong", { max: 254 }));
   await guest.step(page, "name and contact too long");
   expect(await venue.agenda(date)).toEqual([]);
 });

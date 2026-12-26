@@ -3,23 +3,28 @@ import type { MessageId } from "./messages";
 // A first check in the browser, so a typo is caught before a challenge is spent. The engine normalizes and
 // decides (REQ-G2); this only refuses what it would certainly refuse.
 
-/** The engine's limits. It counts as `length` does, after trimming, so an emoji is two or more. */
+/**
+ * The engine's limits, as docs/contract/openapi.yaml states them. A test compares the two. The engine counts as `length`
+ * does, after trimming, so an emoji is two or more.
+ */
 export const NOTE_MAX = 500;
 export const NAME_MAX = 100;
+export const CONTACT_MAX = 254;
 
 export const noteTooLong = (note: string) => note.trim().length > NOTE_MAX;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+?[\d\s().-]+$/;
 
-export function emailLooksValid(value: string): boolean {
-  const email = value.trim();
-  return email.length <= 254 && EMAIL.test(email);
+const contactTooLong = (value: string) => value.trim().length > CONTACT_MAX;
+
+export function emailError(value: string): MessageId | undefined {
+  if (contactTooLong(value)) return "validate.tooLong";
+  return EMAIL.test(value.trim()) ? undefined : "validate.email";
 }
 
 export function contactLooksValid(value: string): boolean {
   const contact = value.trim();
-  if (contact.length === 0 || contact.length > 254) return false;
   if (contact.includes("@")) return EMAIL.test(contact);
   const digits = contact.replace(/\D/g, "").length;
   return PHONE.test(contact) && digits >= 6 && digits <= 15;
@@ -49,7 +54,8 @@ export function checkDetails(name: string, contact: string): DetailErrors {
   const errors: DetailErrors = {};
   const wrongName = nameError(name);
   if (wrongName) errors.name = wrongName;
-  if (!contactLooksValid(contact)) errors.contact = "validate.contact";
+  if (contactTooLong(contact)) errors.contact = "validate.tooLong";
+  else if (!contactLooksValid(contact)) errors.contact = "validate.contact";
   return errors;
 }
 
@@ -70,9 +76,8 @@ export function checkWaitlist(name: string, email: string, from: string, to: str
   const errors: WaitlistErrors = {};
   const wrongName = nameError(name);
   if (wrongName) errors.name = wrongName;
-  if (!emailLooksValid(email)) {
-    errors.email = email.trim() !== "" && !email.includes("@") && contactLooksValid(email) ? "waitlist.phoneRefused" : "validate.email";
-  }
+  const wrongEmail = emailError(email);
+  if (wrongEmail) errors.email = !email.includes("@") && contactLooksValid(email) ? "waitlist.phoneRefused" : wrongEmail;
   if (from || to) {
     if (!from || !to || !CLOCK.test(from) || !CLOCK.test(to)) errors.window = "waitlist.window.pair";
     else if (from >= to) errors.window = "waitlist.window.order";

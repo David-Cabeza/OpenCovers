@@ -83,6 +83,18 @@ export async function parseBody<F extends Fields>(req: { json(): Promise<unknown
   return parseFields(body, fields);
 }
 
+/** The escape a JSON text holds a NUL as. Behind an odd backslash it is the six characters, typed by someone. */
+const NUL_IN_JSON = /(?<!\\)(?:\\\\)*\\u0000/;
+
+/**
+ * Whether a request holds a NUL in its query or in any text of its JSON body, a name included (C61). It reads the body as
+ * text, once: anyone can send one, so it must cost no more than receiving it.
+ */
+export function holdsNul(url: string, body: string): boolean {
+  const query = url.indexOf("?");
+  return (query !== -1 && url.includes("%00", query)) || NUL_IN_JSON.test(body);
+}
+
 /** For a write that takes no field: an empty body and `{}` pass. */
 export async function checkNoFields(req: { text(): Promise<string>; json(): Promise<unknown> }): Promise<Checked<unknown>> {
   if ((await req.text()).trim() === "") return { ok: true, value: {} };

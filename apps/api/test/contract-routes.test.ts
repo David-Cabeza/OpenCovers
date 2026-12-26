@@ -84,6 +84,7 @@ describe("contract route coverage", () => {
       "/*", // body size
       "/v1/*", // origin
       "/v1/*", // query
+      "/v1/*", // NUL
       "/v1/venues/:venueId/*", // credentials
     ]);
   });

@@ -118,7 +118,7 @@ import {
   upsertService,
   upsertTable,
 } from "./lib/catalog";
-import { asRecord, checkFields, checkNoFields, parseBody, text, type FieldProblem } from "./lib/body";
+import { asRecord, checkFields, checkNoFields, holdsNul, parseBody, text, type FieldProblem } from "./lib/body";
 import { CONFIG_FIELDS, checkErasure } from "./lib/admin-writes";
 import {
   ACKNOWLEDGE_LATE_FIELDS,
@@ -248,6 +248,13 @@ app.use("/v1/*", async (c, next) => {
   const route = matchedRoutes(c).find(({ method }) => method !== "ALL");
   const query = route && checkQuery(route, c.req.url);
   return query && !query.ok ? invalidQuery(c, query.fields) : next();
+});
+
+// PostgreSQL cannot hold a NUL, so no route takes one in its query or its JSON body (C61). It is refused here, once and
+// before the caller is known, so a route cannot forget it. An id in the path that carries one names nothing: see below.
+app.use("/v1/*", async (c, next) => {
+  const body = LOGO_PATH.test(c.req.path) ? "" : await c.req.text().catch(() => "");
+  return holdsNul(c.req.url, body) ? error(c, "invalid_request") : next();
 });
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
