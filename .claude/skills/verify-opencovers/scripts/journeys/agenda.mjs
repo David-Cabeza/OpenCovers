@@ -1,13 +1,16 @@
-// The agenda on a tablet: what happens to a booking after it is made. Its note, its time, its table, its history, seated
-// and attended, a no-show and a cancellation. Each result is read back from the server.
+// The agenda on a tablet: what happens to a booking after it is made. Its note, its time, its table, its history, moved to
+// today to be seated and attended, a no-show and a cancellation. Each result is read back from the server.
 import { run, WEB } from "../harness.mjs";
 
 const RUN = Date.now().toString(36).slice(-4);
 const [MAIN, ABSENT, GONE] = ["mesa", "ausente", "baja"].map((what) => `Prueba ${what} ${RUN}`);
 // Past what the other journeys and the seed's own nights use.
-const night = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+const ahead = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+// The night running at the demo venue, whose day changes at 05:00 in Madrid.
+const tonight = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(Date.now() - 5 * 3_600_000);
+let night = ahead;
 // The end of a range is not in it.
-const after = new Date(Date.parse(night) + 86_400_000).toISOString().slice(0, 10);
+const nextDay = (day) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
 await run("agenda", async ({ page, step, log, get, read }) => {
@@ -22,7 +25,7 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await row(MAIN).waitFor();
   };
   let V;
-  const search = async () => (await get(`${V}/reservations/search?nightStart=${night}&nightEnd=${after}`)).reservations;
+  const search = async () => (await get(`${V}/reservations/search?nightStart=${night}&nightEnd=${nextDay(night)}`)).reservations;
   const booking = async (name) => (await search()).find((r) => r.guest.name === name);
   const saved = async (name, what, ok) => {
     const found = await read(`${V}/reservations/${(await booking(name)).id}`);
@@ -99,6 +102,27 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await dialog.waitFor({ state: "detached" });
   });
 
+  await step("a booking of a night ahead offers no way to seat it", async () => {
+    await row(MAIN).getByRole("button", { name: new RegExp(`^Acciones de la reserva .*${MAIN}$`) }).tap();
+    await page.getByRole("menuitem", { name: "Mover reserva", exact: true }).waitFor();
+    need((await page.getByRole("menuitem", { name: "Sentar", exact: true }).count()) === 0, "the menu offers Sentar");
+    await page.keyboard.press("Escape");
+  });
+  await step("move it to today", async () => {
+    await menu(MAIN, "Mover reserva");
+    await dialog.locator("input[type=date]").fill(tonight);
+    const free = dialog.locator("input[type=radio]:not(:disabled)").last();
+    await free.check({ force: true });
+    await dialog.getByRole("button", { name: "Mover reserva", exact: true }).tap();
+    await dialog.waitFor({ state: "detached" });
+    night = tonight;
+    await page.goto(`${WEB}/?view=agenda&date=${night}`);
+    await row(MAIN).waitFor();
+  });
+  await step("the server has it today", async () => {
+    await saved(MAIN, "move to today", (r) => r.serviceDate === tonight && r.status === "booked");
+  });
+
   await step("seat the party", async () => {
     await menu(MAIN, "Sentar");
     await row(MAIN).getByText("Sentada").waitFor();
@@ -119,6 +143,8 @@ await run("agenda", async ({ page, step, log, get, read }) => {
   });
 
   await step("mark the second a no-show", async () => {
+    night = ahead;
+    await page.goto(`${WEB}/?view=agenda&date=${night}`);
     await menu(ABSENT, "No se presentó");
     await reload();
     await row(ABSENT).getByText("No se presentó").waitFor();
