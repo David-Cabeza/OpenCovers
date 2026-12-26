@@ -1,6 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { toast } from "sonner"
+import { Toaster } from "@/components/ui/sonner"
+import { ThemeProvider } from "@/lib/theme"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
 
@@ -55,5 +59,93 @@ describe("select", () => {
     expect(root).not.toHaveAttribute("inert")
     unmount()
     root.remove()
+  })
+})
+
+/** The page as `main.tsx` mounts it: what is rendered lives in #root. */
+function renderPage(ui: React.ReactElement) {
+  const root = document.createElement("div")
+  root.id = "root"
+  document.body.appendChild(root)
+  return render(<ThemeProvider>{ui}<Toaster /></ThemeProvider>, { container: root })
+}
+
+function renderMenu() {
+  renderPage(
+    <main>
+      <button type="button">Behind</button>
+      <DropdownMenu>
+        <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+        <DropdownMenuContent><DropdownMenuItem>One</DropdownMenuItem></DropdownMenuContent>
+      </DropdownMenu>
+    </main>,
+  )
+}
+
+describe("what is behind an open menu or list", () => {
+  afterEach(() => {
+    act(() => void toast.dismiss())
+    vi.restoreAllMocks()
+    document.getElementById("root")?.remove()
+  })
+
+  it("leaves out a message, so that a screen reader reads it", async () => {
+    const user = userEvent.setup()
+    renderMenu()
+    await user.click(screen.getByRole("button", { name: "Open menu" }))
+    await screen.findByRole("menu")
+    act(() => void toast.success("Saved"))
+    expect((await screen.findByText("Saved")).closest("[inert], [aria-hidden=true]")).toBeNull()
+    expect(screen.getByText("Behind").closest("[inert]")).not.toBeNull()
+  })
+
+  it("takes a click as soon as the menu starts to close, and leaves the focus where it was put", async () => {
+    const user = userEvent.setup()
+    // jsdom runs no animation. Radix keeps the content mounted while the closed state has one of its own.
+    const real = window.getComputedStyle
+    vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+      const style = real(node, pseudo)
+      if (node.getAttribute("role") !== "menu") return style
+      return new Proxy(style, { get: (of, key) => (key === "animationName" ? node.getAttribute("data-state") : Reflect.get(of, key, of)) })
+    })
+    renderMenu()
+    await user.click(screen.getByRole("button", { name: "Open menu" }))
+    const menu = await screen.findByRole("menu")
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(menu).toHaveAttribute("data-state", "closed"))
+    expect(menu).toBeInTheDocument()
+    const behind = screen.getByText("Behind")
+    await waitFor(() => expect(behind.closest("[inert]")).toBeNull())
+    await user.click(behind)
+    fireEvent(menu, Object.assign(new Event("animationend", { bubbles: true }), { animationName: "closed" }))
+    await waitFor(() => expect(menu).not.toBeInTheDocument())
+    await act(() => new Promise((done) => setTimeout(done, 0)))
+    expect(behind).toHaveFocus()
+  })
+
+  it("includes the dialog that a select is in, until the list closes", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    renderPage(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Title</DialogTitle>
+          <DialogDescription>Body</DialogDescription>
+          <input aria-label="Name" />
+          <Select defaultValue="a">
+            <SelectTrigger aria-label="Zone"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="a">A</SelectItem><SelectItem value="b">B</SelectItem></SelectContent>
+          </Select>
+        </DialogContent>
+      </Dialog>,
+    )
+    const name = screen.getByLabelText("Name")
+    expect(name.closest("[inert]")).toBeNull()
+    await user.click(screen.getByRole("combobox", { name: "Zone" }))
+    const option = await screen.findByRole("option", { name: "B" })
+    expect(name.closest("[aria-hidden=true]")).not.toBeNull()
+    expect(name.closest("[inert]")).not.toBeNull()
+    await user.click(option)
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Zone" })).toHaveFocus())
+    expect(document.querySelector("[inert]")).toBeNull()
   })
 })
