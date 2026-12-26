@@ -276,8 +276,9 @@ function CardBody({
         </Button>
       </div>
 
-      {/* Above the details, so it is on screen before anything has to be scrolled to. */}
+      {/* Above the details, so they are on screen before anything has to be scrolled to. */}
       {r?.dietary && <DietarySummary dietary={r.dietary} />}
+      <Overdue minutes={r?.overdueMinutes} />
 
       {isError ? (
         <p role="alert" className="text-destructive">
@@ -296,10 +297,7 @@ function CardBody({
           </Row>
           <Row label={t("floor.card.service")}>{r.service || "—"}</Row>
           <Row label={t("floor.card.status")}>
-            <span className="flex flex-wrap gap-1.5">
-              <StatusBadge status={r.status} />
-              <Overdue minutes={r.overdueMinutes} />
-            </span>
+            <StatusBadge status={r.status} />
           </Row>
           <Row label={t("floor.card.tables")}>
             {(r.tables ?? []).map((id) => tableNames[id] ?? t("floor.card.table")).join(", ") || "—"}
