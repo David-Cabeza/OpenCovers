@@ -184,7 +184,7 @@ describe("a modify with lateMinutes (C123)", () => {
   it.each(["cancelled", "seated", "attended", "no_show"])("is an invalid transition on a %s reservation", async (status) => {
     const { id } = await booked();
     if (status === "cancelled") expect((await post(`/reservations/${id}/cancel`, undefined)).status).toBe(200);
-    else if (status === "no_show") expect((await post(`/reservations/${id}/status`, { status })).status).toBe(200);
+    else if (status === "no_show") expect((await onTheDay(DATE, () => post(`/reservations/${id}/status`, { status }))).status).toBe(200);
     else {
       expect((await onTheDay(DATE, () => post(`/reservations/${id}/status`, { status: "seated" }))).status).toBe(200);
       if (status === "attended") expect((await post(`/reservations/${id}/status`, { status })).status).toBe(200);
@@ -387,7 +387,7 @@ describe("the engine only stores the notice (C125)", () => {
   it("reports the capability and the contract version", async () => {
     const config = await call(VENUE, "GET", "/config", ADMIN);
     expect(config.body.capabilities.reportsGuestDelay).toBe(true);
-    expect(config.body.contractVersion).toBe("0.18.0");
+    expect(config.body.contractVersion).toBe("0.19.0");
   });
 
   it("holds no late field in the trace or the feed", async () => {

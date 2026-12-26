@@ -28,7 +28,7 @@ import { guests, services, tables, venues } from "../../src/db/schema";
 import { addKey } from "../../src/lib/api-keys";
 import { mergeGuest } from "../../src/lib/guests";
 import { WIDGET } from "../../src/lib/origin";
-import { cancelReservation, createReservation } from "../../src/lib/reservations";
+import { cancelReservation, createReservation, setStatus } from "../../src/lib/reservations";
 import { runRetention } from "../../src/lib/retention";
 import { mintLink } from "../../src/lib/self-service";
 import { addDays, localDateTime } from "../../src/lib/time";
@@ -61,7 +61,7 @@ type World = {
   date: string;
   eva: string;
   ana: string;
-  res: Record<"r1" | "r2" | "r3", string>;
+  res: Record<"r1" | "r2" | "r3" | "missed", string>;
   entry: string;
   linkId: string;
 };
@@ -70,7 +70,8 @@ let runs = 0;
 
 /**
  * Eva booked table t1 (with a self-service link), Ana booked t2, Eva merged into Ana, Eva booked t3 after the merge, and
- * Eva waits on the waitlist: a merged chain, a link, a waitlist entry and three reservations for a writer to want.
+ * Eva waits on the waitlist: a merged chain, a link, a waitlist entry and three reservations for a writer to want. Ana
+ * did not come for a fourth, at t4, which can be undone.
  */
 async function seed(): Promise<World> {
   const n = ++runs;
@@ -100,10 +101,13 @@ async function seed(): Promise<World> {
   const merged = await mergeGuest(db, venue, eva, ana, `${venue}-seed-merge`, "seed");
   if (!merged.ok) throw new Error(`seed merge failed: ${merged.code}`);
   const r3 = await book(EVA, "Eva", "t3", "20:00");
+  const missed = await book(ANA, "Ana", "t4", "19:00");
+  const marked = await setStatus(db, venue, missed, "no_show", `${venue}-seed-missed`, null);
+  if (!marked.ok) throw new Error(`seed no-show failed: ${marked.code}`);
   const link = await db.transaction((tx) => mintLink(tx, venue, r1, new Date(Date.now() + 86_400_000)));
   const added = await addWaitlist(db, venue, { partySize: 2, guestName: "Eva", guestContact: EVA });
   if (!added.ok) throw new Error("seed waitlist failed");
-  return { venue, key, date, eva, ana, res: { r1, r2, r3 }, entry: added.id, linkId: link.token.split(".")[0] };
+  return { venue, key, date, eva, ana, res: { r1, r2, r3, missed }, entry: added.id, linkId: link.token.split(".")[0] };
 }
 
 // ---- the writers ----------------------------------------------------------------------------------------------------
@@ -119,6 +123,7 @@ type WriterSpec =
   | { kind: "modify"; res: "r1" | "r2" | "r3"; change: "partySize" | "commentary" | "time" | "tables"; table: string }
   | { kind: "cancel"; res: "r1" | "r2" | "r3" }
   | { kind: "status"; res: "r1" | "r2" | "r3"; status: "seated" | "attended" | "no_show" }
+  | { kind: "undo" }
   | { kind: "deleteTable"; table: string }
   | { kind: "merge"; direction: "evaIntoAna" | "anaIntoEva" }
   | { kind: "unmerge"; guest: "eva" | "ana" }
@@ -131,7 +136,7 @@ type WriterSpec =
   | { kind: "guestCancel" };
 
 const KINDS = [
-  "create", "modify", "cancel", "status", "deleteTable", "merge", "unmerge", "config", "erase", "retention", "seatWaitlist", "cancelWaitlist", "reissueLink", "guestCancel",
+  "create", "modify", "cancel", "status", "undo", "deleteTable", "merge", "unmerge", "config", "erase", "retention", "seatWaitlist", "cancelWaitlist", "reissueLink", "guestCancel",
 ] as const;
 
 const specOf = (kind: WriterSpec["kind"]): fc.Arbitrary<WriterSpec> => {
@@ -195,6 +200,8 @@ async function run(w: World, spec: WriterSpec, slot: string): Promise<Outcome> {
         return await call("POST", `/reservations/${w.res[spec.res]}/cancel`);
       case "status":
         return await call("POST", `/reservations/${w.res[spec.res]}/status`, { status: spec.status });
+      case "undo":
+        return await call("POST", `/reservations/${w.res.missed}/status/undo`, { version: 2 });
       case "deleteTable":
         return await call("DELETE", `/tables/${spec.table}`, undefined, null);
       case "merge": {

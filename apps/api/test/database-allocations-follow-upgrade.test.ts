@@ -33,7 +33,7 @@ const post = async (path: string, body?: unknown) =>
     })
   ).status;
 
-const seat = (id: string) => onTheDay("2030-01-02", () => post(`${id}/status`, { status: "seated" }));
+const mark = (id: string, status: string) => onTheDay("2030-01-02", () => post(`${id}/status`, { status }));
 
 /** A reservation and one allocation on a table of its own; `stale` gives the allocation yesterday's window (N3). */
 async function stored(id: string, status: string, { active = true, stale = false } = {}) {
@@ -79,8 +79,8 @@ describe("migration 0069 on a database with allocations that drifted before it",
     });
 
     // What the upgrade notes tell an operator happens to a row left unrepaired.
-    expect(await seat("to-seat")).toBe(500);
-    expect(await post("to-no-show/status", { status: "no_show" })).toBe(500);
+    expect(await mark("to-seat", "seated")).toBe(500);
+    expect(await mark("to-no-show", "no_show")).toBe(500);
     expect(await post("to-finish/status", { status: "attended" })).toBe(500);
     expect([await statusOf("to-seat"), await statusOf("to-no-show"), await statusOf("to-finish")]).toEqual(["booked", "booked", "seated"]);
     expect(await post("to-cancel/cancel")).toBe(200);
@@ -90,6 +90,6 @@ describe("migration 0069 on a database with allocations that drifted before it",
     expect(await counts()).toEqual({ n2_active: 1, n3_window_venue: 3 });
     await db.execute(sql.raw(repair!));
     expect(await counts()).toEqual({ n2_active: 0, n3_window_venue: 0 });
-    expect(await seat("to-seat")).toBe(200);
+    expect(await mark("to-seat", "seated")).toBe(200);
   });
 });

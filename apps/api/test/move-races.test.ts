@@ -361,6 +361,8 @@ describe("a mix of writes on one venue", () => {
     const pick = <T>(values: T[]) => values[(seed = (seed * 48271) % 2147483647) % values.length];
     const times = ["18:00", "19:00", "20:00", "21:00", "22:00"];
     const venueId = await seedVenue({ maxActivePerGuestPerDay: 3, overbookingCeiling: 4 }, ["1", "2", "3", "4"]);
+    // Nights that are over, so that a no-show is taken and not refused as of an hour to come (C157).
+    const [day, nextDay] = ["2025-03-14", "2025-03-15"];
     const contacts = ["a@example.com", "b@example.com", "c@example.com"];
     const ALLOWED = ["ok", "slot_taken", "no_suitable_table", "guest_booking_limit", "reservation_changed", "invalid_transition", "already_cancelled"];
     // A move that names fewer seats than the party it read must be refused (C85), never written.
@@ -374,7 +376,7 @@ describe("a mix of writes on one venue", () => {
       for (let i = 0; i < 8; i++) {
         const target = live.length ? pick(live) : undefined;
         const what = target ? pick(["move", "move", "move", "create", "cancel", "party", "status", "erase"]) : "create";
-        const date = pick([DAY, NEXT_DAY]);
+        const date = pick([day, nextDay]);
         const time = pick(times);
         const tableIds = pick([undefined, undefined, ["1"], ["2"], ["3", "4"], []]);
         // Every table seats 2.

@@ -510,7 +510,7 @@ describe("C49 guest modify", () => {
     await onTheDay(SATURDAY, () => staff(v, `/reservations/${attended.id}/status`, { status: "seated" }));
     await staff(v, `/reservations/${attended.id}/status`, { status: "attended" });
     const noShow = await book(v);
-    await staff(v, `/reservations/${noShow.id}/status`, { status: "no_show" });
+    await onTheDay(SATURDAY, () => staff(v, `/reservations/${noShow.id}/status`, { status: "no_show" }));
     const cancelled = await book(v);
     await staff(v, `/reservations/${cancelled.id}/cancel`, {});
     for (const b of [seated, attended, noShow, cancelled]) {

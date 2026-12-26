@@ -242,9 +242,11 @@ describe("C102: pacing counts what each slot holds", () => {
   });
 
   it("does not count a no-show", async () => {
+    // A year before: a no-show is marked once its hour has come (C157).
+    const night = addDays(D, -364);
     const venue = await seedVenue("Europe/Madrid", [DINNER]);
-    const { id } = await book(venue, D, "21:00", { partySize: 4 });
+    const { id } = await book(venue, night, "21:00", { partySize: 4 });
     await post(venue, `/reservations/${id}/status`, { status: "no_show" });
-    expect(await covers(venue, D, ["21:00"])).toEqual([0]);
+    expect(await covers(venue, night, ["21:00"])).toEqual([0]);
   });
 });

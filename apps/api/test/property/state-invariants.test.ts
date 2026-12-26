@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 afterAll(clear);
 
-type Known = { id: string; version: number; status: string };
+type Known = { id: string; version: number; status: string; walkIn?: true };
 type Sent = { path: string; key: string; body: string; status: number };
 
 async function run(config: VenueConfig, commands: Command[]) {
@@ -97,7 +97,7 @@ async function run(config: VenueConfig, commands: Command[]) {
       }
     } else if (cmd.kind === "walkin") {
       const res = await post("/reservations/walk-in", { partySize: cmd.partySize, ...named(cmd.tables) });
-      if (res.status === 200) known.push({ id: res.body.id, version: res.body.version, status: res.body.status });
+      if (res.status === 200) known.push({ id: res.body.id, version: res.body.version, status: res.body.status, walkIn: true });
     } else if (known.length === 0) {
       continue;
     } else if (cmd.kind === "modify") {
@@ -138,6 +138,15 @@ async function run(config: VenueConfig, commands: Command[]) {
         m.version += 1;
         m.status = cmd.to;
       }
+    } else if (cmd.kind === "undo") {
+      const m = target()!;
+      const to = { no_show: "booked", attended: "seated", seated: m.walkIn ? undefined : "booked" }[m.status];
+      const res = await post(`/reservations/${m.id}/status/undo`, { version: m.version });
+      if (res.status === 200) {
+        if (res.body.status !== to) fail("an undo gave back another status", { model: m, body: res.body });
+        m.version += 1;
+        m.status = res.body.status;
+      } else if (m.status === "seated" && to) fail("the undo of a seating was refused", { status: res.status, body: res.body, model: m });
     } else if (cmd.kind === "replay" && sent.length > 0) {
       const s = sent[cmd.target % sent.length]!;
       const count = async () => (await db.execute(sql`select (select count(*) from events) e, (select count(*) from reservations) r, (select coalesce(sum(version),0) from reservations) v`)).rows;

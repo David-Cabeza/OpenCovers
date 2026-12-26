@@ -122,6 +122,7 @@ import { asRecord, checkFields, checkNoFields, parseBody, text, type FieldProble
 import { CONFIG_FIELDS, checkErasure } from "./lib/admin-writes";
 import {
   ACKNOWLEDGE_LATE_FIELDS,
+  UNDO_STATUS_FIELDS,
   CREATE_FIELDS,
   MODIFY_FIELDS,
   STATUS_FIELDS,
@@ -147,6 +148,7 @@ import {
   MAX_SEARCH_DAYS,
   listByPrincipal,
   acknowledgeLate,
+  undoStatus,
   modifyReservation,
   type Reservation,
   searchReservations,
@@ -1201,6 +1203,16 @@ app.post("/v1/venues/:venueId/reservations/:id/status", async (c) => {
   return writeResponse(c, result, venueId);
 });
 
+app.post("/v1/venues/:venueId/reservations/:id/status/undo", async (c) => {
+  const venueId = c.req.param("venueId");
+  const id = c.req.param("id");
+  const key = c.req.header("Idempotency-Key");
+  if (!key) return error(c, "invalid_request");
+  const body = checkFields(await c.req.json().catch(() => undefined), UNDO_STATUS_FIELDS);
+  if (!body.ok) return invalidBody(c, body.fields);
+  return writeResponse(c, await undoStatus(db, venueId, id, body.value.version, key, c.get("origin")), venueId);
+});
+
 // Each rule is one budget per principal and venue, shared by the routes that name it.
 const staffReadLimit = (name: "staff_availability" | "staff_search") =>
   rateLimiter.routeRule(name, (c) => JSON.stringify([c.req.param("venueId"), c.get("principal")]));
@@ -1589,6 +1601,7 @@ function toApi(reservation: Reservation, venueId: string) {
     lateReportedAt: reservation.lateReportedAt,
     lateAcknowledgedAt: reservation.lateAcknowledgedAt,
     overdueMinutes: reservation.overdueMinutes,
+    undoTo: reservation.undoTo,
     guestLocale: reservation.guestLocale ?? null,
     tables: reservation.tableIds,
   };
