@@ -26,7 +26,8 @@ etc=$R/etc/opencovers
 log=$R/var/log/opencovers-instalar.log
 instalando=$etc/instalando
 ultimo=$etc/ultimo-intento
-copias=$R/var/backups/opencovers
+# Only what this script writes: the backup of each update, never the ones that `backup.sh` leaves elsewhere.
+copias=$R/var/backups/opencovers-actualizaciones
 nota=$etc/copia-de-antes
 git_roto=$R/srv/opencovers-git-roto
 llaves=$etc/backup-recipients.txt
@@ -304,7 +305,8 @@ se_puede_reservar() {
 
 # Whose key opens the account of USER, for `ssh-keygen` to judge.
 llaves_de() { printf '%s/.ssh/authorized_keys' "$(getent passwd "$1" | cut -d: -f6)"; }
-# What would stop the install half way, asked while nothing has changed yet: `WHAT|WHAT TO DO` of the first thing found.
+# What would stop the install half way, asked while nothing has changed yet: `estorbo=WHAT|WHAT TO DO` of the first thing
+# found. `operador=1`: that user already has a key, and only this computer can tell whether it is the owner's.
 estorbo() {
   local v f de=${SUDO_USER:-root} solo="OpenCovers necesita un servidor para él solo: usa uno vacío, o pide ayuda para quitar lo que hay."
   # Docker's packages and Microsoft's, and a Docker that apt did not put: Ubuntu's does not install beside them.
@@ -312,19 +314,23 @@ estorbo() {
   if [ -z "$v" ] && v=$(command -v docker); then
     if dpkg-query -S "$(readlink -f "$v")" 2> /dev/null | grep -qE '^docker(\.io|-cli)[:,]'; then v=""; fi
   fi
-  [ -z "$v" ] || { say "el servidor ya tiene otro Docker instalado ($v), que no puede estar con el que pone OpenCovers|$solo Si al crearlo elegiste «Ubuntu con Docker», hace falta «Ubuntu 24.04» sin nada más."; return 0; }
-  v=$(ss -tlnpH 2> /dev/null | awk '$4 ~ /:(80|443)$/ && !/docker-proxy/ { if (!sub(/.*users:\(\("?/, "")) $0 = "?"; sub(/[^A-Za-z0-9._-].*/, ""); print ($0 == "" ? "otro programa" : $0); exit }' || true)
+  [ -z "$v" ] || { say "estorbo=el servidor ya tiene otro Docker instalado ($v), que no puede estar con el que pone OpenCovers|$solo Si al crearlo elegiste «Ubuntu con Docker», hace falta «Ubuntu 24.04» sin nada más."; return 0; }
+  # Open to the outside, besides SSH and what Ubuntu's own images may have: DHCP, mDNS and rpcbind. On 80 and 443 also
+  # from inside: the web would not start.
+  v=$(ss -tulnpH 2> /dev/null | awk '($5 ~ /:(80|443)$/ || $5 !~ /^(127\.|\[::1\]|\[::ffff:127\.)/) && $5 !~ /:(68|546|5353|111)$/ && !/"(sshd|docker-proxy)"/ {
+      p = $5; sub(/.*:/, "", p); if (!sub(/.*users:\(\("/, "")) $0 = "otro programa"; sub(/".*/, ""); print $0 ", puerto " p; exit }' || true)
   # Of another container, any port that is open to the outside: server-setup.sh does not accept it.
   [ -n "$v" ] || v=$(timeout 60 docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}' 2> /dev/null | awk -F '|' '$1 != "opencovers" {
       n = split($3, p, ", ")
       for (i = 1; i <= n; i++) if (p[i] ~ /->/ && (p[i] !~ /^(127\.|\[::1\])/ || p[i] ~ /:(80|443)->/)) { print $2; exit }
     }' || true)
-  [ -z "$v" ] || { say "el servidor ya tiene otra página web u otro programa abierto a internet ($v)|$solo"; return 0; }
-  f=$(llaves_de operador)
-  if ! ssh-keygen -l -f "$f" > /dev/null 2>&1; then
+  [ -z "$v" ] || { say "estorbo=el servidor ya tiene otra página web u otro programa abierto a internet ($v)|$solo"; return 0; }
+  if ssh-keygen -l -f "$(llaves_de operador)" > /dev/null 2>&1; then
+    say "operador=1"
+  else
     f=$(llaves_de "$de")
     if ! ssh-keygen -l -f "$f" > /dev/null 2>&1 || grep -q 'command=' "$f"; then
-      say "en el servidor no encuentro una llave tuya que sirva para el usuario nuevo, «operador» (miro en $f)|Sin ella no podrías volver a entrar. Pon tu llave pública en ese archivo, o pide ayuda, y repite la orden."
+      say "estorbo=en el servidor no encuentro una llave tuya que sirva para el usuario nuevo, «operador» (miro en $f)|Sin ella no podrías volver a entrar. Pon tu llave pública en ese archivo, o pide ayuda, y repite la orden."
     fi
   fi
 }
@@ -349,14 +355,14 @@ mirar() {
     say "app=$(dominio SITE_ADDRESS)"
     say "book=$(dominio WIDGET_ADDRESS)"
   fi
-  hay_volumen || { say "estorbo=$(estorbo)"; return 0; }
+  hay_volumen || { estorbo; return 0; }
   [ -f "$app_dir/.env.prod" ] || motivo "En el servidor hay datos de OpenCovers, pero falta su archivo de configuración" "No reinstales ni borres nada. Pide ayuda: hay que volver a poner la configuración que guardaste en tu gestor de contraseñas."
   # What is on the server decides, not a mark: with an account or a venue there, it is an update.
   r=0
   tiene_datos || r=$?
   if [ "$r" != 0 ] && [ -f "$instalando" ]; then
     if [ "$r" = 1 ]; then say "leida=1"; else say "ilegible=1"; fi
-    say "estorbo=$(estorbo)"
+    estorbo
     return 0
   fi
   [ "$r" != 0 ] || [ "${1:-1}" = 1 ] || rm -f "$instalando" || true
@@ -681,14 +687,13 @@ con_age() {
   poner_age \
     || motivo "Falta «age» en el servidor, el programa que cierra con llave las copias de seguridad, y no he podido instalarlo" "Vuelve a lanzar la misma orden dentro de una hora: lo intenta otra vez. Si se repite, pide a quien te ayuda que lo instale en el servidor con: sudo apt install age"
 }
-# The backup of an update holds guests who may ask to be erased later, so it lasts 30 days, as the hourly ones do
-# (ADR-0045). Where backup.sh is scheduled it deletes both kinds, after the days that the owner chose. Elsewhere this
-# timer does.
+# The backup of an update holds guests who may ask to be erased later, so it lasts 30 days (ADR-0045), also when it is the
+# only one. The slash: `find` does not go into a link without it.
 caducar_copias() {
   local unidad=$R/etc/systemd/system/opencovers-copias
   mkdir -p "$copias" "${unidad%/*}" && chmod 700 "$copias"
-  printf '[Unit]\nDescription=Deletes the OpenCovers backups older than 30 days\nConditionPathExists=!/etc/systemd/system/opencovers-backup.timer\n\n[Service]\nType=oneshot\nExecCondition=/bin/sh -c '\''! grep -rqs "^[^#]*backup[.]sh" /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /var/spool/cron'\''\nExecStart=/usr/bin/find %s -maxdepth 1 -type f ( -name opencovers-*.dump.age -o -name .opencovers-*.partial ) -mmin +43200 -delete\n' "$copias" > "$unidad.service"
-  printf '[Unit]\nDescription=Deletes the OpenCovers backups older than 30 days\n\n[Timer]\nOnCalendar=hourly\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$unidad.timer"
+  printf '[Unit]\nDescription=Deletes the backups of OpenCovers updates older than 30 days\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/find %s/ -maxdepth 1 -type f -name *.dump.age* -mmin +43200 -delete\n' "$copias" > "$unidad.service"
+  printf '[Unit]\nDescription=Deletes the backups of OpenCovers updates older than 30 days\n\n[Timer]\nOnCalendar=hourly\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$unidad.timer"
   sync
   quiet systemctl daemon-reload && quiet systemctl enable --now opencovers-copias.timer && [ "$(systemctl is-enabled opencovers-copias.timer 2>> "$log")" = enabled ]
 }
@@ -887,7 +892,6 @@ actualizar() {
   borrar "$instalando"
   actual=$(git_app rev-parse HEAD)
   solo_adelante "$sha"
-  mkdir -p "$copias" && chmod 700 "$copias"
   preparar_llave || motivo "No he podido preparar la copia de seguridad" "$otra_vez"
   imagenes opencovers opencovers-antes || { construir_version "$app_dir" opencovers && imagenes opencovers opencovers-antes; } \
     || motivo "No he podido guardar la versión de ahora para poder volver a ella" "$otra_vez"
@@ -1282,6 +1286,8 @@ main() {
   local estorbo
   estorbo=$(valor_de estorbo)
   [ -z "$estorbo" ] || parar "${estorbo%%|*}" "${estorbo#*|}"
+  [ -z "$(valor_de operador)" ] || [ "$login" = operador ] || entrada_nueva operador \
+    || parar "en el servidor ya hay un usuario «operador», y no entra con la llave de este ordenador" "Lanza la orden desde el ordenador con el que empezaste a instalar. Si no puedes, pide ayuda para añadir la llave de este ordenador al usuario operador."
   [ -z "$(valor_de ultimo)" ] || printf '  La última vez: %s.\n' "$(valor_de ultimo)"
   bien "el servidor sirve: sistema, memoria y disco"
   if [ -n "$(valor_de ilegible)" ]; then bien "esta orden no llegó a terminar la instalación: la retomo"
@@ -1433,7 +1439,7 @@ main() {
 
     paso "Cerrar la entrada con root"
     if [ "$login" != operador ]; then
-      entrada_nueva operador || parar "el usuario nuevo, operador, todavía no puede entrar con tu llave" "No se ha cerrado nada: sigues pudiendo entrar como hasta ahora. Vuelve a lanzar la misma orden. Si se repite, pide ayuda."
+      entrada_nueva operador || parar "el usuario nuevo, operador, todavía no puede entrar con tu llave" "La entrada con contraseña ya está cerrada. La de «${login}» con tu llave, no. Vuelve a lanzar la misma orden. Si se repite, pide ayuda."
       conectar "rm -rf '$rdir'" < /dev/null > /dev/null 2>&1 || true
       rdir="" login=operador sudo_clave=0 clave=$clave_op
       if ! conectar 'sudo -n true' < /dev/null > /dev/null 2>&1; then sudo_clave=1; fi

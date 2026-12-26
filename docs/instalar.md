@@ -4,7 +4,7 @@
 
 Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Necesitas:
 
-- Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otra web u otro Docker, la orden se para antes de tocar nada.
+- Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otro Docker u otro programa abierto a internet, la orden se para antes de tocar nada.
 - Poder entrar en él con tu llave (paso 2).
 - Dos direcciones de internet que lleven a su **IP pública** (paso 3). Es la que sale en el panel de tu proveedor.
 - Si tu proveedor tiene un cortafuegos en su panel, los puertos 22, 80 y 443 abiertos en él. Eso la orden no lo puede mirar.
@@ -37,6 +37,8 @@ Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un 
 **Si te pide la clave pública de copias al actualizar**, es que en el servidor falta, está vacía o no es correcta. Pega la mitad `age1...` de tu gestor (paso 5). Sin ella no actualiza, porque nadie podría abrir la copia que hace antes. La aplicación sigue abierta.
 
 **Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Con el servidor muy cargado puede tardar bastante más: déjalo acabar. Si la versión nueva falla, se queda la de antes con todos sus datos.
+
+**Las copias que hace la actualización se borran a los 30 días**, también la última. Si en 30 días no actualizas ni has puesto las copias de cada hora, en el servidor no queda ninguna. Por eso conviene poner la parte 4 cuanto antes.
 
 Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar, la pantalla dice qué hacer después.
 

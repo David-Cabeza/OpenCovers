@@ -44,7 +44,7 @@ What follows from the rule:
 The rest:
 
 - **The version is the tip of `main` whose `test` check succeeded**, not a release tag.
-- **Checks run before the yes**, and only read, except for opening an application found closed. A first install also stops there on whatever would stop it half way: a Docker that is not Ubuntu's, another program or container open to the internet, or no key that `operador` could take. Before, it found out after it had closed root.
+- **Checks run before the yes**, and only read, except for opening an application found closed. A first install also stops there on whatever would stop it half way: a Docker that is not Ubuntu's, another program or container open to the internet on any port but SSH's, no key that `operador` could take, or an `operador` that this computer's key does not open. That last one is tried with a login, because the server cannot tell whose key it holds. What only listens inside the server does not count, nor do DHCP, mDNS and rpcbind, which a provider's Ubuntu may bring. On ports 80 and 443 what listens inside counts too, because the web could not start. Before, it found out after it had closed root.
 - **The names are compared with a public address, and "right" is only said of one.** Behind a provider's NAT the server knows only its private address, so the script also uses the one that the owner's computer reached it at. A name that points to a private address stops an install. If no public address is known, the script says that it cannot check, shows where the names point, and goes on.
 - **The same command works for ever.** If the user it was given no longer gets in, the script tries `operador` and says so. It closes root and passwords, and no other user: if the owner came in with another one, the screen says that it stays open.
 - **Keys** are read without echo and sent on standard input, never as arguments.
@@ -60,7 +60,7 @@ The rest:
 - If the power goes in the second between the opening and the deletion, the old database stays until the next run.
 - An update needs free disk for about four times the database, and 8 GB in all.
 - An instance can run a commit between two releases.
-- The backup made by the update stays on the server for 30 days, the limit of ADR-0045. The hourly job deletes it and copies off the machine as always. An instance without that job gets a timer that only deletes, `opencovers-copias.timer`, which the update sets before it builds anything. It does nothing where `backup.sh` is scheduled, in systemd or in cron.
+- The backup made by the update stays on the server for 30 days, the limit of ADR-0045, and is then deleted, also when it is the only one there. It goes to a folder that only this script uses, `/var/backups/opencovers-actualizaciones`, and a timer, `opencovers-copias.timer`, deletes the old ones in that folder and nowhere else. The update sets it before it builds anything. Whatever else is scheduled, with its own days, is neither looked for nor touched: an earlier draft shared the folder and guessed from cron and systemd whether `backup.sh` ran, and it deleted backups that the owner meant to keep. The hourly job does not copy these off the machine. Each run of it copies the database itself.
 - The test booking proves that the new version can save one, not that every restaurant's settings work with it. Its restaurant is made up.
 - A database administrator can still defeat this by hand: writing to `opencovers_antes`, or turning the setting off.
 - `update.sh` run by hand does none of this.

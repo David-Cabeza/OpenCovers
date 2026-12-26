@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -51,6 +51,7 @@ fi
 falla red && { echo "ssh: connect to host x port 22: Connection timed out" >&2; exit 255; }
 falla huella && { echo "REMOTE HOST IDENTIFICATION HAS CHANGED" >&2; exit 255; }
 falla sin-ana && [ "$user" = ana ] && { echo "Permission denied (publickey)." >&2; exit 255; }
+falla llave-ajena && [ "$user" = operador ] && { echo "Permission denied (publickey)." >&2; exit 255; }
 falla llave && { echo "Permission denied (publickey)." >&2; exit 255; }
 [ "$user" = root ] && [ -f "$EST/root_cerrado" ] && { echo "Permission denied (publickey)." >&2; exit 255; }
 [ "$user" = operador ] && { [ ! -f "$EST/usuario" ] || falla operador; } && { echo "Permission denied (publickey)." >&2; exit 255; }
@@ -317,9 +318,24 @@ fi
 `,
   // Behind a provider's NAT the server only knows its private address.
   hostname: `${head}if falla nat || falla nat-ciego; then echo "10.0.0.2 172.17.0.1 "; else echo "203.0.113.2 172.17.0.1 "; fi\n`,
+  // What a new Ubuntu 24.04 of a provider listens on, and then what each case adds.
   ss: `${head}
-falla puertos && echo 'LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("apache2",pid=7,fd=4))'
-if falla web-docker || [ -f "$EST/corre-web" ]; then echo 'LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=8,fd=7))'; fi
+echo 'udp UNCONN 0 0 127.0.0.54:53 0.0.0.0:* users:(("systemd-resolve",pid=2,fd=16))'
+echo 'udp UNCONN 0 0 203.0.113.2%eth0:68 0.0.0.0:* users:(("systemd-network",pid=3,fd=17))'
+echo 'udp UNCONN 0 0 [fe80::1]%eth0:546 [::]:* users:(("systemd-network",pid=3,fd=18))'
+echo 'udp UNCONN 0 0 0.0.0.0:111 0.0.0.0:* users:(("rpcbind",pid=4,fd=5),("systemd",pid=1,fd=60))'
+echo 'tcp LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=2,fd=15))'
+echo 'tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=5,fd=3),("systemd",pid=1,fd=61))'
+echo 'tcp LISTEN 0 4096 [::]:2222 [::]:* users:(("sshd",pid=5,fd=4),("systemd",pid=1,fd=62))'
+echo 'tcp LISTEN 0 4096 127.0.0.1:5432 0.0.0.0:* users:(("postgres",pid=6,fd=6))'
+echo 'tcp LISTEN 0 100 [::ffff:127.0.0.1]:8005 *:* users:(("java",pid=6,fd=6))'
+echo 'tcp LISTEN 0 4096 [::1]:631 [::]:* users:(("cupsd",pid=6,fd=6))'
+falla puertos && echo 'tcp LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("apache2",pid=7,fd=4))'
+falla puerto-dentro && echo 'tcp LISTEN 0 1 127.0.0.1:443 0.0.0.0:* users:(("haproxy",pid=7,fd=4))'
+falla puerto-8080 && echo 'tcp LISTEN 0 1 *:8080 *:* users:(("python3",pid=7,fd=4))'
+falla puerto-panel && echo 'tcp LISTEN 0 1 [::]:9090 [::]:* users:(("systemd",pid=1,fd=70))'
+falla puerto-udp && echo 'udp UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*'
+if falla web-docker || [ -f "$EST/corre-web" ]; then echo 'tcp LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=8,fd=7))'; fi
 exit 0
 `,
   // The packages of the server. Ubuntu's Docker owns the program unless something else put it.
@@ -578,7 +594,11 @@ const beforeTheYes = [
   ["red", 2, /no consigo llegar a tu servidor/],
   ["llave", 2, /no reconoce la llave de este ordenador/],
   ["huella", 2, /no es el mismo que la última vez/],
-  ["puertos", 3, /otra página web u otro programa abierto a internet \(apache2\)[^\n]*\nQué hacer: OpenCovers necesita un servidor para él solo/],
+  ["puertos", 3, /otra página web u otro programa abierto a internet \(apache2, puerto 80\)[^\n]*\nQué hacer: OpenCovers necesita un servidor para él solo/],
+  ["puerto-dentro", 3, /abierto a internet \(haproxy, puerto 443\)/],
+  ["puerto-8080", 3, /abierto a internet \(python3, puerto 8080\)/],
+  ["puerto-panel", 3, /abierto a internet \(systemd, puerto 9090\)/],
+  ["puerto-udp", 3, /abierto a internet \(otro programa, puerto 51820\)/],
   ["web-docker", 3, /otra página web u otro programa abierto a internet \(mi-web\)/],
   ["web-local", 3, /otra página web u otro programa abierto a internet \(proxy\)/],
   ["otro-puerto", 3, /otra página web u otro programa abierto a internet \(panel-1\)/],
@@ -625,6 +645,19 @@ test("stops at step 3 when the server holds no key that the new user could take"
     assert.match(r.stdout, /PARADO en el paso 3:[\s\S]*no encuentro una llave tuya que sirva para el usuario nuevo/, r.out);
     assert.match(r.stdout, nothingChanged);
   }
+});
+
+test("stops at step 3 when operador exists with the key of another computer", () => {
+  const s = server();
+  mkdirSync(s.at("home-operador/.ssh"), { recursive: true });
+  writeFileSync(s.at("home-operador/.ssh/authorized_keys"), "ssh-ed25519 AAAA la-de-otro-ordenador\n");
+  writeFileSync(join(s.est, "usuario"), CLAVE);
+  const answers = [CLAVE, APP, BOOK, CLAVE, CLAVE, BLOQUEO, "", COPIA, "sí"];
+  const r = s.run(answers, { fail: "llave-ajena", args: ["ana@servidor.test"] });
+  assert.match(r.stdout, /PARADO en el paso 3:[\s\S]*ya hay un usuario «operador», y no entra con la llave de este ordenador[^\n]*\nQué hacer: Lanza la orden desde el ordenador con el que empezaste/, r.out);
+  assert.match(r.stdout, nothingChanged);
+  const mine = s.run(answers, { args: ["ana@servidor.test"] });
+  assert.equal(mine.status, 0, mine.out);
 });
 
 test("the same command with root@ still gets in after the script itself closed root", () => {
@@ -695,34 +728,41 @@ test("takes a sender with an apostrophe, and names the signs that it does not ta
   assert.match(bad.stdout, /PARADO en el paso 6:[\s\S]*no puede llevar ninguno de estos signos: " \$ \\ `/, bad.out);
 });
 
-test("the backups that updates leave go away after 30 days, with or without the hourly ones", () => {
+test("the backup of an update goes away after 30 days, and no other backup does, whatever else is scheduled", () => {
   const s = installed();
+  const theirs = s.at("var/backups/opencovers");
+  const ours = s.at("var/backups/opencovers-actualizaciones");
+  const month = new Date(Date.now() - 31 * 86_400_000);
+  const age = (dir, name) => {
+    writeFileSync(join(dir, name), "x");
+    utimesSync(join(dir, name), month, month);
+  };
+  mkdirSync(theirs, { recursive: true });
+  age(theirs, "opencovers-2026-01-01T0000.dump.age");
+  mkdirSync(s.at("etc/systemd/system"), { recursive: true });
+  writeFileSync(s.at("etc/systemd/system/opencovers-backup.timer"), "");
   s.release();
   const muted = update(s, { fail: "mudo-systemctl" });
   assert.match(muted.stdout, /PARADO en el paso 8:[\s\S]*No he podido dejar puesto el borrado de las copias/, muted.out);
   assert.match(muted.stdout, /La aplicación está abierta/);
   assert.equal(update(s).status, 0);
   assert.ok(existsSync(join(s.est, "unidad-opencovers-copias.timer")));
+  const [recent, ...others] = readdirSync(ours);
+  assert.ok(recent && others.length === 0);
   const service = readFileSync(s.at("etc/systemd/system/opencovers-copias.service"), "utf8");
-  assert.match(service, /^ConditionPathExists=!\/etc\/systemd\/system\/opencovers-backup\.timer$/m, "the hourly job has its own retention");
-  const byCron = /^ExecCondition=\/bin\/sh -c '(.*)'$/m.exec(service)[1].replaceAll(" /", ` ${s.raiz}/`);
-  const runs = () => spawnSync("sh", ["-c", byCron]).status === 0;
-  assert.ok(runs());
-  mkdirSync(s.at("etc/cron.d"));
-  writeFileSync(s.at("etc/cron.d/copias"), "# 0 * * * * root scripts/backup.sh\n");
-  assert.ok(runs());
-  writeFileSync(s.at("etc/cron.d/copias"), "0 * * * * root cd /srv/opencovers && scripts/backup.sh\n");
-  assert.ok(!runs(), "so does a job in cron");
-  const dir = s.at("var/backups/opencovers");
-  const [recent] = readdirSync(dir);
-  const old = new Date(Date.now() - 31 * 86_400_000);
-  for (const name of ["opencovers-2026-01-01T0000.dump.age", ".opencovers-2026-01-01T0000.dump.age.7.partial", "mia.dump.age"]) {
-    writeFileSync(join(dir, name), "x");
-    utimesSync(join(dir, name), old, old);
-  }
+  assert.doesNotMatch(service, /Condition/, "nothing keeps it from running");
   const [program, ...args] = /^ExecStart=(.*)$/m.exec(service)[1].split(" ");
-  assert.equal(spawnSync(program, args).status, 0);
-  assert.deepEqual(readdirSync(dir).sort(), ["mia.dump.age", recent].sort());
+  const pass = () => assert.equal(spawnSync(program, args).status, 0);
+  for (const name of ["opencovers-2026-01-01T0000.dump.age", ".opencovers-2026-01-01T0000.dump.age.7.partial"]) age(ours, name);
+  pass();
+  assert.deepEqual(readdirSync(ours), [recent]);
+  assert.deepEqual(readdirSync(theirs), ["opencovers-2026-01-01T0000.dump.age"]);
+  // The folder moved to another disk, with a link in its place.
+  renameSync(ours, `${ours}-2`);
+  symlinkSync(`${ours}-2`, ours);
+  age(ours, recent);
+  pass();
+  assert.deepEqual(readdirSync(ours), [], "also when it is the only one");
 });
 
 test("stops at step 1 when this computer lacks a tool", () => {
@@ -761,7 +801,7 @@ const afterTheYes = [
   ["apt", 8, /no ha podido instalar los programas/],
   ["preparar", 8, /La preparación del servidor ha fallado: ERROR: no hay sitio/],
   ["ocupado", 8, /todavía está trabajando en una orden anterior/],
-  ["operador", 9, /todavía no puede entrar con tu llave/],
+  ["operador", 9, /todavía no puede entrar con tu llave[^\n]*\nQué hacer: La entrada con contraseña ya está cerrada\. La de «root» con tu llave, no\./],
   ["repaso", 9, /ha encontrado algo mal:.*puerto 443/],
   ["construir", 11, /no se ha podido construir/],
   ["arrancar", 11, /La aplicación no arranca/],
@@ -852,7 +892,7 @@ test("updates an installed server, asking only the password and the yes", () => 
   assert.match(r.stdout, /HECHO\. OpenCovers está actualizado/);
   assert.equal(s.version(), next);
   assert.equal(s.migrations(), "71");
-  assert.equal(readdirSync(s.at("var/backups/opencovers")).length, 1);
+  assert.equal(readdirSync(s.at("var/backups/opencovers-actualizaciones")).length, 1);
   healthy(s, "nueva");
 });
 
@@ -1074,7 +1114,7 @@ const cutAfterOpening = () => {
   assert.equal(update(s, { fail: "luz-al-abrir" }).status, 1);
   assert.deepEqual(s.databases(), ["opencovers", "opencovers_antes"]);
   assert.doesNotMatch(s.read(join(s.est, "db/opencovers/filas")), /espera/);
-  const folder = s.at("var/backups/opencovers");
+  const folder = s.at("var/backups/opencovers-actualizaciones");
   const copies = () => readdirSync(folder).map((f) => join(folder, f));
   const whole = () => copies().filter((f) => waiting.every((row) => s.read(f).split("\n").includes(row)));
   assert.equal(whole().length, 1);
@@ -1156,7 +1196,7 @@ for (const [how, breaks] of Object.entries(withoutKey)) {
       assert.match(r.stdout, /Cómo queda: La aplicación (sigue|está) abierta/);
       assert.doesNotMatch(r.stdout, /NADIE|@PONER/);
       assert.deepEqual([s.version(), s.read(llaves(s)), s.read(join(s.est, "db/opencovers/filas"))], before);
-      assert.ok(!existsSync(s.at("var/backups/opencovers")), "a backup was made that the owner cannot open");
+      assert.ok(!existsSync(s.at("var/backups/opencovers-actualizaciones")), "a backup was made that the owner cannot open");
       assert.doesNotMatch(s.read(join(s.est, "argv.log")), / build .*opencovers-nueva|opencovers-nueva .* build |RENAME/);
       assert.ok(!existsSync(`${llaves(s)}.nueva`));
       healthy(s, "1");
@@ -1451,7 +1491,7 @@ test("treats an unfinished install with accounts as an update, with its copy fir
   assert.match(r.stdout, /OpenCovers ya está instalado: se actualiza/, r.out);
   assert.match(r.stdout, /He dejado la versión de antes, que funciona/);
   assert.equal(s.version(), old);
-  assert.equal(readdirSync(s.at("var/backups/opencovers")).length, 1);
+  assert.equal(readdirSync(s.at("var/backups/opencovers-actualizaciones")).length, 1);
   const again = update(s);
   assert.equal(again.status, 0, again.out);
   assert.ok(!existsSync(s.at("etc/opencovers/instalando")));
