@@ -45,12 +45,14 @@ function setup({ tables = TABLES, items = ITEMS }: { tables?: Table[]; items?: F
   };
   for (const { id } of tables) {
     routes[`PATCH ${TABLES_PATH}/${id}`] = (req) => {
+      if (!state.tables.some((t) => t.id === id)) return { status: 404, body: { code: "table_not_found" } };
       state.tables = patch(state.tables, id, req.body as Record<string, number>);
       return { body: { tables: state.tables } };
     };
   }
   for (const { id } of items) {
     routes[`PATCH ${ITEMS_PATH}/${id}`] = (req) => {
+      if (!state.items.some((i) => i.id === id)) return { status: 404, body: { code: "floor_item_not_found" } };
       state.items = patch(state.items, id, req.body as Record<string, number>);
       return { body: { items: state.items } };
     };
@@ -506,5 +508,21 @@ describe("tables changed in the list while a zone is on screen", () => {
     expect(await zoneButton(/^All/)).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(window.location.search).not.toContain("editZone"));
     expect(onPlan()).toHaveLength(8);
+  });
+});
+
+describe("moving what somebody else has deleted", () => {
+  it.each([
+    ["table", "Patio 1", "This table no longer exists. It may have been deleted from somewhere else."],
+    ["element", "Hedge", "This item no longer exists. It may have been deleted from somewhere else."],
+  ])("says so and takes the %s off the plan", async (_, name, message) => {
+    const { state } = setup();
+    await screen.findByRole("group", { name });
+    state.tables = state.tables.filter((t) => t.name !== name);
+    state.items = state.items.filter((i) => i.label !== name);
+    drag(name, 40, 24);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("group", { name })).not.toBeInTheDocument());
+    expect(screen.getByRole("group", { name: "Patio 2" })).toBeInTheDocument();
   });
 });

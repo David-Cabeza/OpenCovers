@@ -101,7 +101,7 @@ describe("ServiceFormDialog name", () => {
     await user.paste("s".repeat(201));
     await user.click(screen.getByRole("button", { name: "Add service" }));
 
-    expect(await screen.findByText("Name can be up to 200 characters.")).toBeInTheDocument();
+    expect(await screen.findByText("Name can be up to 200 characters. An emoji counts as two or more.")).toBeInTheDocument();
     expect(posts).toHaveLength(0);
   });
 });

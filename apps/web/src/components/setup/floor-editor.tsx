@@ -41,6 +41,12 @@ export function FloorEditor({ venueId }: { venueId: string }) {
   const items = itemsData?.items ?? [];
   const { zones, zone, setZone } = useZoneChoice("editor", venueId, tables.length > 0 ? tables : undefined, isRefetching);
 
+  // Somebody else may have deleted what was moved: reading the plan again takes it off.
+  const moveFailed = (err: unknown, list: "tables" | "floor-items") => {
+    toast.error(errorMessage(err, t("setup.floor.moveFailed")));
+    void queryClient.invalidateQueries({ queryKey: [list, venueId] });
+  };
+
   const positionTable = useMutation({
     mutationFn: ({ tableId, layout }: { tableId: string; layout: { x?: number; y?: number; rotation?: number } }) =>
       api.updateTableLayout(venueId, tableId, layout),
@@ -48,6 +54,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
       void queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
       void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
     },
+    onError: (err) => moveFailed(err, "tables"),
   });
 
   const updateItem = useMutation({
@@ -61,6 +68,7 @@ export function FloorEditor({ venueId }: { venueId: string }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["floor-items", venueId] });
     },
+    onError: (err) => moveFailed(err, "floor-items"),
   });
 
   // Elements asked for and not yet answered: the next one has to keep clear of them too.
