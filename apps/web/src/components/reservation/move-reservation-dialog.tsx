@@ -297,15 +297,18 @@ export function MoveReservationDialog({
       rememberReservation(queryClient, venueId, saved);
       const otherNight = nightOfReservation(saved) !== nightOfReservation(stored);
       refreshBookings(queryClient, venueId);
-      const held = (saved.tables ?? []).map((tableId) => tables.find((x) => x.id === tableId)?.name ?? tableId);
+      const names = (r: Reservation) => (r.tables ?? []).map((tableId) => tables.find((x) => x.id === tableId)?.name ?? tableId).join(", ");
+      const [before, now] = [names(stored), names(saved)];
+      // The engine picks the table again, and gives another when the booking's own is not free at the new time.
+      const otherTable = before !== "" && now !== "" && before !== now;
       toast.success(t("reservation.move.done"), {
         description: t("reservation.move.doneDetail", {
           date: longDate(saved.date),
           time: saved.time,
-          tables: held.join(", ") || t("reservation.move.noTable"),
+          tables: otherTable ? t("reservation.move.otherTable", { before, now }) : now || t("reservation.move.noTable"),
         }),
+        ...((otherNight || otherTable) && { duration: 10_000 }),
         ...(otherNight && {
-          duration: 10_000,
           action: { label: t("reservation.move.viewDay"), onClick: () => onViewDay(nightOfReservation(saved)) },
         }),
       });

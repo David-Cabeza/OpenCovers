@@ -56,17 +56,18 @@ import { errorMessage, isApiError } from "@/lib/error-message";
 import { dateInNight, isNextDay } from "@/lib/night";
 import { rememberReservation } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
+import { canSit } from "@/lib/service";
 import { guestInitials } from "@/lib/format";
 
 type RowAction =
   | { kind: "status"; labelKey: MessageKey; status: string }
   | { kind: "cancel"; labelKey: MessageKey };
 
-function rowActions(status: string): RowAction[] {
+function rowActions(status: string, canSeat: boolean): RowAction[] {
   switch (status) {
     case "booked":
       return [
-        { kind: "status", labelKey: "agenda.action.seat", status: "seated" },
+        ...(canSeat ? [{ kind: "status" as const, labelKey: "agenda.action.seat" as const, status: "seated" }] : []),
         { kind: "status", labelKey: "common.status.noShow", status: "no_show" },
         { kind: "cancel", labelKey: "common.cancel" },
       ];
@@ -155,6 +156,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const { data: availability } = useAvailability(newOpen ? venueId : null, opened.night, 2, dayChangeTime);
   const label = useDayLabel(venueId, dayChangeTime);
   const isPast = date < tonight;
+  const now = clock.readNow();
   // The dialog books a time on the date that time has in its night, so no other time of the grid is a default for it.
   const firstFree = availability
     ?.flatMap(([, slots]) => slots)
@@ -311,6 +313,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     key={r.id}
                     venueId={venueId}
                     canWrite={canWrite}
+                    // With the day change unread nobody here knows which day it is for, and the API does.
+                    canSeat={clock.assumed || canSit(r, now)}
                     reservation={r}
                     tableNames={tableNames}
                     seatsMissing={bookingSeatsMissing(r, tablesData?.tables ?? [])}
@@ -420,6 +424,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 function ReservationRow({
   venueId,
   canWrite,
+  canSeat,
   reservation,
   tableNames,
   seatsMissing,
@@ -435,6 +440,7 @@ function ReservationRow({
   venueId: string;
   /** Write and admin roles: they can mark a late notice as seen. */
   canWrite: boolean;
+  canSeat: boolean;
   reservation: Reservation;
   tableNames: Map<string, string>;
   seatsMissing: number;
@@ -451,7 +457,7 @@ function ReservationRow({
   onWithdraw?: () => void;
 }) {
   const t = useT();
-  const actions = rowActions(reservation.status);
+  const actions = rowActions(reservation.status, canSeat);
   const canEdit = ["booked", "seated", "attended"].includes(reservation.status);
   const canAssign = ["booked", "seated"].includes(reservation.status);
   const tableIds = reservation.tables ?? [];

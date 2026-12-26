@@ -8,6 +8,7 @@ import { FloorView } from "@/components/floor/floor-view";
 import { NavigationProvider } from "@/components/layout/navigation";
 import { ServiceView } from "@/components/service/service-view";
 import type { FloorTable, Reservation } from "@/lib/api";
+import { todayIso } from "@/lib/date";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 
@@ -16,7 +17,7 @@ const table = (over: Partial<FloorTable> = {}): FloorTable => ({
 });
 
 const booking = (over: Partial<Reservation> = {}): Reservation => ({
-  id: "r1", venueId: "v1", date: "2030-01-01", time: "20:00", service: "cena", partySize: 2, status: "seated",
+  id: "r1", venueId: "v1", date: todayIso(), time: "20:00", service: "cena", partySize: 2, status: "seated",
   version: 1, bookedVia: "staff", guest: { name: "Ana" }, tables: ["t1"], overdueMinutes: 25, ...over,
 } as Reservation);
 

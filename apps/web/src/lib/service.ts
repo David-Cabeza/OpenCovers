@@ -1,6 +1,7 @@
 import type { Reservation } from "@/lib/api";
 import { minutesOf, shiftIso } from "@/lib/date";
 import { isAllergyRisk } from "@/lib/dietary";
+import { nightOfReservation } from "@/lib/night";
 
 export const SOON_MINUTES = 30;
 
@@ -12,6 +13,10 @@ export function minutesUntil(r: Reservation, now: { date: string; time: string }
   if (days === null) return r.date > now.date ? Infinity : -Infinity;
   return days * 24 * 60 + minutesOf(r.time) - minutesOf(now.time);
 }
+
+/** Whether its party can sit now: its night has come, or its hour is about to. The API refuses the rest (`not_today`). */
+export const canSit = (r: Reservation, now: { night: string; date: string; time: string }) =>
+  nightOfReservation(r) <= now.night || minutesUntil(r, now) <= SOON_MINUTES;
 
 export function matches(r: Reservation, filter: ServiceFilter, now: { date: string; time: string }): boolean {
   switch (filter) {

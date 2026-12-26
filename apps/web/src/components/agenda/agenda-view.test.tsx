@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigationProvider } from "@/components/layout/navigation";
 import type { Reservation } from "@/lib/api";
 import { longDate, shiftIso, todayIso } from "@/lib/date";
@@ -88,6 +88,33 @@ describe("AgendaView actions", () => {
     setup(reservation());
     await screen.findByText("Jane Doe");
     expect(screen.queryByText("Online")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { says: "today", date: todayIso(), offered: true },
+    { says: "an earlier day", date: shiftIso(todayIso(), -1), offered: true },
+    { says: "tomorrow", date: shiftIso(todayIso(), 1), offered: false },
+  ])("offers to seat a booking of $says: $offered", async ({ date, offered }) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${todayIso()}T12:00:00`) });
+    try {
+      const { user } = setup(reservation({ date }));
+      await openRowMenu(user);
+      expect(await screen.findByRole("menuitem", { name: "No-show" })).toBeInTheDocument();
+      expect(screen.queryAllByRole("menuitem", { name: "Seat" })).toHaveLength(offered ? 1 : 0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers to seat a booking of just after midnight from 30 minutes before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T23:45:00") });
+    try {
+      const { user } = setup(reservation({ date: "2026-11-21", time: "00:15" }));
+      await openRowMenu(user);
+      expect(await screen.findByRole("menuitem", { name: "Seat" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("seats a booked reservation and refreshes the list", async () => {
