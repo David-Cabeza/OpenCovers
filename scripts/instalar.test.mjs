@@ -334,6 +334,7 @@ falla puertos && echo 'tcp LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("apache2",pid
 falla puerto-dentro && echo 'tcp LISTEN 0 1 127.0.0.1:443 0.0.0.0:* users:(("haproxy",pid=7,fd=4))'
 falla puerto-8080 && echo 'tcp LISTEN 0 1 *:8080 *:* users:(("python3",pid=7,fd=4))'
 falla puerto-panel && echo 'tcp LISTEN 0 1 [::]:9090 [::]:* users:(("systemd",pid=1,fd=70))'
+falla avahi && echo 'udp UNCONN 0 0 0.0.0.0:5353 0.0.0.0:* users:(("avahi-daemon",pid=9,fd=12))' && echo 'udp UNCONN 0 0 0.0.0.0:46754 0.0.0.0:* users:(("avahi-daemon",pid=9,fd=14))'
 falla puerto-udp && echo 'udp UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*'
 if falla web-docker || [ -f "$EST/corre-web" ]; then echo 'tcp LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=8,fd=7))'; fi
 exit 0
@@ -635,6 +636,14 @@ test("stops at step 3 on a server that is not Ubuntu 24.04 or is too small", () 
     assert.match(r.stdout, says);
     assert.match(r.stdout, nothingChanged);
   }
+});
+
+test("goes on with avahi, which opens a port at random besides the one of mDNS, and still sees another program", () => {
+  const r = install(server(), { fail: "avahi" });
+  assert.equal(r.status, 0, r.out);
+  const other = install(server(), { fail: "avahi,puerto-8080" });
+  assert.match(other.stdout, /PARADO en el paso 3:[\s\S]*abierto a internet \(python3, puerto 8080\)/, other.out);
+  assert.match(other.stdout, nothingChanged);
 });
 
 test("stops at step 3 when the server holds no key that the new user could take", () => {

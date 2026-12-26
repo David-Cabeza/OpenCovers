@@ -315,9 +315,9 @@ estorbo() {
     if dpkg-query -S "$(readlink -f "$v")" 2> /dev/null | grep -qE '^docker(\.io|-cli)[:,]'; then v=""; fi
   fi
   [ -z "$v" ] || { say "estorbo=el servidor ya tiene otro Docker instalado ($v), que no puede estar con el que pone OpenCovers|$solo Si al crearlo elegiste «Ubuntu con Docker», hace falta «Ubuntu 24.04» sin nada más."; return 0; }
-  # Open to the outside, besides SSH and what Ubuntu's own images may have: DHCP, mDNS and rpcbind. On 80 and 443 also
-  # from inside: the web would not start.
-  v=$(ss -tulnpH 2> /dev/null | awk '($5 ~ /:(80|443)$/ || $5 !~ /^(127\.|\[::1\]|\[::ffff:127\.)/) && $5 !~ /:(68|546|5353|111)$/ && !/"(sshd|docker-proxy)"/ {
+  # Open to the outside, besides SSH and what Ubuntu's own images may have: DHCP, mDNS and rpcbind. Avahi, which is mDNS,
+  # also opens a port at random. On 80 and 443 also from inside: the web would not start.
+  v=$(ss -tulnpH 2> /dev/null | awk '($5 ~ /:(80|443)$/ || $5 !~ /^(127\.|\[::1\]|\[::ffff:127\.)/) && $5 !~ /:(68|546|5353|111)$/ && !/"(sshd|docker-proxy|avahi-daemon)"/ {
       p = $5; sub(/.*:/, "", p); if (!sub(/.*users:\(\("/, "")) $0 = "otro programa"; sub(/".*/, ""); print $0 ", puerto " p; exit }' || true)
   # Of another container, any port that is open to the outside: server-setup.sh does not accept it.
   [ -n "$v" ] || v=$(timeout 60 docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}' 2> /dev/null | awk -F '|' '$1 != "opencovers" {
