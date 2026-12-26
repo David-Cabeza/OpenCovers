@@ -63,7 +63,7 @@ It adds to decision 1 and changes decisions 3 and 4 as said below. It is not bui
 
 The owner accepts these by merging this amendment.
 
-- **Phone.** It means a window narrower than 640 px, a limit the staff app already uses, so a phone held sideways usually does not count. There, "3D tenue" is drawn only once a zone is picked. A venue with one zone or none has no zone picker, so it sees "Plano". The choice is not lost: the switch still marks "3D tenue", and a short text says why "Plano" is drawn.
+- **Phone.** It means a window narrower than 640 px, a limit the staff app already uses, so a phone held sideways usually does not count. In such a narrow window, "3D tenue" is drawn only once a zone is picked. A venue with one zone or none has no zone picker, so it sees "Plano". The choice is not lost: the switch still marks "3D tenue", and a short text says why "Plano" is drawn.
 - **Room elements.** All those of today, such as the sofa and the rug, are drawn in "3D tenue" too, faded, and stay free. "Themed" means only what comes later in the separate pack.
 - **Access.** It does at least what "Plano" does today: Enter or Space works on the table in focus, the focus is visible, and a screen reader hears the table's name and state. A diet with no allergy keeps its own mark. Nothing covers a table's text or marks, not even another table.
 - **Turning.** The angle is kept when the zone changes, and is not stored between visits.
