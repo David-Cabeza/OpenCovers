@@ -710,14 +710,15 @@ describe("what an erasure says it left", () => {
 
   it("is where to look at each one, with no contact", async () => {
     const { eva, booking, entry, record } = await alike();
-    const [written] = await db.select().from(waitlist).where(eq(waitlist.id, entry));
+    // Half past midnight at the venue, still the day before in UTC.
+    await db.update(waitlist).set({ createdAt: new Date("2026-12-26T23:30:00Z") }).where(eq(waitlist.id, entry));
 
     const answer = await erase(db, venueId, eva);
 
     expect(answer.possibleMatches).toEqual([
       { type: "guest", id: record, date: null },
       { type: "reservation", id: booking, date: "2027-11-12" },
-      { type: "waitlist_entry", id: entry, date: written?.createdAt.toISOString().slice(0, 10) },
+      { type: "waitlist_entry", id: entry, date: "2026-12-27" },
     ]);
     expect(JSON.stringify(answer)).not.toContain("12345678");
   });
