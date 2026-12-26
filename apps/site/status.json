@@ -20,13 +20,13 @@
       "id": "tables",
       "es": {
         "area": "Mesas y sala",
-        "works": "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador. Una mesa con gente sigue ocupada hasta que se marca, y el plano y las listas dicen cuánto se pasa de su hora.",
+        "works": "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador. Una mesa con gente sigue ocupada hasta que se marca o cambia el día del local, y el plano y las listas dicen cuánto se pasa de su hora.",
         "preview": "",
         "missing": ""
       },
       "en": {
         "area": "Tables and floor",
-        "works": "Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer. A table with people at it stays taken until it is marked, and the plan and the lists say how long it has run over.",
+        "works": "Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer. A table with people at it stays taken until it is marked or the venue's day changes, and the plan and the lists say how long it has run over.",
         "preview": "",
         "missing": ""
       }
