@@ -80,7 +80,7 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 **Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
 
-**There is nothing to pin to yet.** The engine's latest tag is `v0.2.0` and `main` is far ahead of it. Cutting the next engine release, and so the tag a customer's instance would run, is the owner's decision. This change does not create a tag or a release.
+**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only one that gets security fixes ([SECURITY.md](../SECURITY.md)).
 
 ### Upgrading past migration 0069: allocations follow their reservation
 
