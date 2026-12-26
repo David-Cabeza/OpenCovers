@@ -7,7 +7,7 @@ import {
 } from "./roadmap-data";
 
 export const ROAD_LEDE =
-  "Pre-alfa. Hoy ningún restaurante usa OpenCovers. Esto es lo que nos hemos comprometido a hacer, por orden, con su criterio de terminado y con la prueba a la vista.";
+  "Pre-alfa. Esto es lo que nos hemos comprometido a hacer, por orden, con su criterio de terminado y con la prueba a la vista.";
 
 const ROADMAP_URL = `${REPO}/blob/main/ROADMAP.md`;
 

@@ -45,7 +45,7 @@ export function Restaurantes() {
         <div className="sub warm">
           <H n={3}>Dónde estamos, antes de que sigas leyendo</H>
           <p>
-            Hoy ningún restaurante usa OpenCovers. Está en pre-alfa. OpenCovers Cloud todavía no está abierto a cualquiera, ni es para el servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.
+            OpenCovers está en pre-alfa. OpenCovers Cloud todavía no está abierto a cualquiera, ni es para el servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.
           </p>
           <p className="acts">
             <a className="btn accent" href="#como-se-entra">Cómo se entra</a>

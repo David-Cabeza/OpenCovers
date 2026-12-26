@@ -59,7 +59,7 @@ export const northStar =
   "Que un restaurante dé un servicio completo con un software que puede leer, alojar y abandonar, y que cualquiera pueda comprobar que funciona.";
 
 export const manifesto: string[] = [
-  "Hoy ningún restaurante usa OpenCovers. Empezamos por ahí porque todo lo demás depende de que nos creas.",
+  "OpenCovers está en pre-alfa y todavía no es para reservas reales. Empezamos por ahí porque todo lo demás depende de que nos creas.",
   "Lo que sí existe es un motor que no deja reservar dos veces la misma mesa. Lo impide la base de datos, y la regla y su prueba están publicadas.",
   "Queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
