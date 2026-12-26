@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { statusLabel, StatusBadge } from "@/components/agenda/status-badge";
 import { BookingTime } from "@/components/booking-time";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
+import { guestsText } from "@/components/floor/guests-text";
 import { frameZone } from "@/components/floor/floor-zones";
 import { useZoneChoice } from "@/components/floor/use-zone-choice";
 import { ZonePicker } from "@/components/floor/zone-picker";
@@ -93,8 +94,17 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const plan = zone ? frameZone(zone.tables, floorItems.data?.items ?? []) : { tables: marked, items: floorItems.data?.items ?? [], frame: undefined };
   const free = tables.filter((x) => !x.occupied).length;
 
-  const reservation = selection?.kind === "reservation" ? byId.get(selection.id) : undefined;
   const table = selection?.kind === "table" ? tables.find((x) => x.id === selection.id) : undefined;
+  // The plan can hold a table for a party of the night before or after, which tonight's list does not have.
+  const holderId = table?.occupied ? table.reservationId : undefined;
+  const holder = useQuery({
+    queryKey: ["reservation", venueId, holderId],
+    queryFn: () => api.getReservation(venueId, holderId as string),
+    enabled: holderId !== undefined && !byId.has(holderId),
+    retry: false,
+  });
+  const reservation =
+    selection?.kind === "reservation" ? byId.get(selection.id) : holderId ? (byId.get(holderId) ?? holder.data) : undefined;
   const nextAtTable = table && live.find((r) => r.status === "booked" && r.tables?.includes(table.id));
   // The list and the plan point at each other: what is under the mouse or the finger, or else what is open.
   const [hover, setHover] = useState<{ reservation?: string; table?: string } | null>(null);
@@ -164,7 +174,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     onError: (err, { id }) => {
       if (isApiError(err, "table_required")) {
         toast.error(errorMessage(err, t("agenda.assignFirst")));
-        setAssigning(byId.get(id) ?? null);
+        setAssigning(byId.get(id) ?? (reservation?.id === id ? reservation : null));
         return;
       }
       if (isApiError(err, "table_occupied")) {
@@ -234,6 +244,19 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               onTables={() => setAssigning(reservation)}
               onEdit={() => setEditing(reservation)}
             />
+          ) : table?.occupied ? (
+            <div data-slot="service-panel" className="space-y-3 p-4">
+              <Button variant="ghost" size="sm" className="-ml-2 min-h-11" onClick={() => setSelection(null)}>
+                {t("service.back")}
+              </Button>
+              <h2 className="font-display text-2xl">{t("service.taken", { table: table.name })}</h2>
+              <p className="text-sm text-muted-foreground">
+                {table.guestName || "—"} · {guestsText(table.partySize)}
+              </p>
+              {holder.isError && (
+                <LoadError compact title={t("floor.card.loadFailed")} error={holder.error} retrying={holder.isRefetching} onRetry={() => void holder.refetch()} />
+              )}
+            </div>
           ) : table ? (
             <div data-slot="service-panel" className="space-y-3 p-4">
               <Button variant="ghost" size="sm" className="-ml-2 min-h-11" onClick={() => setSelection(null)}>
@@ -341,6 +364,8 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     {" · "}{atHovered.time} · {atHovered.guest.name || "—"} · {t("common.partyOf", { count: atHovered.partySize })}
                     {atHovered.commentary && <span className="block truncate text-muted-foreground">{atHovered.commentary}</span>}
                   </>
+                ) : hoveredTable.occupied ? (
+                  <> · {hoveredTable.guestName || "—"} · {guestsText(hoveredTable.partySize)}</>
                 ) : (
                   <span className="text-muted-foreground"> · {t("service.freeRest")}</span>
                 )}
