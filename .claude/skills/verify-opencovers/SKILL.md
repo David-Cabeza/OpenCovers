@@ -59,7 +59,7 @@ node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
 
 A journey needs the worktree's `up` or `run` to be there and ready, and fails without one.
 
-For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
+For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` (real touch events) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. A journey that changes the settings of a restaurant makes one of its own with `scripts/own-venue.mjs`, which also hides a key from the screenshots. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
 
 ## Evidence
 
