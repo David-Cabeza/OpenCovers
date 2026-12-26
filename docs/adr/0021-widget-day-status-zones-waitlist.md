@@ -256,7 +256,7 @@ The owner asked to keep wallet passes in view because they are trending and can 
 ## Decided by the owner (2026-11-19)
 
 - **Q2. Full versus closed.** Expose both. No per-venue switch in v1. A venue that asks to hide `full` gets one later.
-- **Q4. No zone preference.** A create without `zone` uses every table, as today. Public zones only filter when the guest picks one.
+- **Q4. No zone preference.** A create without `zone` uses every table, as today. Public zones only filter when the guest picks one. Amended 2026-12-26: it looks in every zone and joins tables of one only.
 - **Q9. Waitlist email.** The join sends email, and the guest has to accept it when joining: an unticked `emailConsent` box, required to join. This replaces the earlier proposal of no email in v1. The consent wording stays under the legal review (Q11). Amended 2026-12-04 by [ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md): the engine no longer requires the box.
 - **Q10. Blocklist on the waitlist.** Applied to the public join, last, with the same answer a blocked public create gets, so the list does not reveal who is on it. C57's "adding to the waitlist is not checked" holds for staff adds only.
 - **Q6. Address.** Only with `publicProfileEnabled`, the narrower reading, and not "whenever set" like the phone. A venue that did not enable its public profile did not choose to publish its address, and widening later is easy where retracting published data is not. The phone keeps its current rule, and whether it should follow the same one stays open. C64 specifies it.
@@ -311,3 +311,20 @@ The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no profession
 - **Pre-ticked boxes.** Never pre-tick stays as the project's design rule. It is not a legal conclusion.
 - **The join email text** stays provisional: written from the law and the AEPD guidance, with no professional review. The venue is responsible for what it sends. The venue that turns the waitlist on owns the choice.
 - The hosted demo's text is the project's own reading, as [`docs/legal-review-waitlist.md`](../legal-review-waitlist.md) says.
+
+## Amendment 2026-12-26: a party is never split between two zones
+
+A create without `zone` joined whatever free tables seated the party. With two tables of 2 on the terrace and a 4 and a 2 in the room, an online party of 6 could get the room's 4 and one table outside, and nobody was told.
+
+The owner decided on 2026-12-26: only tables of one zone. When no zone seats the party alone there is no table, so the time is not offered, and whoever asks for it gets the answer of a full venue. C127 specifies it.
+
+- **Which zone.** The choice of before, among sets of one zone: the fewest tables, then the fewest seats, then the first set by ascending seats. A venue cannot rank its zones.
+- **Tables without a zone** count as one zone more. A venue that names no zone sees no change.
+- **Names.** Two names that differ only in leading, trailing or repeated spaces are one zone for this choice. The stored names do not change, and a `zone` in a request is still compared exactly (C66).
+- **Where.** In the one search that every read and write uses, so an offered time and its booking agree by construction.
+- **Staff still decide.** Tables named in a write may be of two zones, and a booking keeps the tables it holds, also across two zones, until something needs a new search (C85).
+- **The code.** `no_suitable_table`, or `slot_taken` on the public create. `party_size_too_large` still compares with the seats of the whole venue, so an integrator that reads it as "never" is not told so for a party that only fits across zones.
+
+**Cost.** A venue whose large parties only fit across zones stops offering them, online and to staff who let the engine choose. It can name the tables by hand, lower the online `maxPartySize`, or give the same zone to tables it does join.
+
+Rejected: preferring one zone and splitting as a last resort, because the guest would still find out at the door; and a setting per venue, because nobody has asked for one.

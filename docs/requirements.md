@@ -68,7 +68,7 @@ Acceptance: a caller that deletes or bypasses the application check still cannot
 
 ### REQ-B3 Server-assigned table and zone
 
-The engine assigns the table and zone for a booking. A caller may request a specific table or zone when the venue allows it.
+The engine assigns the table and zone for a booking. When a party needs several tables it assigns them all in one zone (C127). A caller may request a specific table or zone when the venue allows it.
 
 Acceptance: a booking that does not name a table still gets exactly one table assigned, and the response returns it. The one exception is a venue that sets an overbooking ceiling above 0, see REQ-B7.
 
