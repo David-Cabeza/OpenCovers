@@ -31,3 +31,22 @@ export function inertPage(content: HTMLElement | null): (() => void) | void {
     release()
   }
 }
+
+/**
+ * A finger closes a menu or a list when it lands, and the browser clicks when it lifts, on whatever is there by then.
+ * Used as `onPointerDownOutside`, so the tap that closes it presses nothing else, however long it is held.
+ */
+export function tapOnlyCloses(event: CustomEvent<{ originalEvent: PointerEvent }>) {
+  if (event.detail.originalEvent.pointerType === "mouse") return
+  // What is closing is still mounted and still hears of taps outside, but the one that comes then is a new one.
+  if (!document.querySelector(':is([role="menu"], [role="listbox"])[data-state="open"]')) return
+  const tap = new AbortController()
+  const end = () => tap.abort()
+  const options = { capture: true, signal: tap.signal }
+  window.addEventListener("touchend", (lift) => {
+    if (lift.cancelable) lift.preventDefault()
+    end()
+  }, { ...options, passive: false })
+  window.addEventListener("touchcancel", end, options)
+  window.addEventListener("pointerdown", end, options)
+}

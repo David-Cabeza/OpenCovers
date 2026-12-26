@@ -83,6 +83,14 @@ function renderMenu() {
 }
 
 describe("what is behind an open menu or list", () => {
+  // What a browser does with a finger: it clicks when the finger lifts, unless `touchend` is refused.
+  function finger(node: Element) {
+    fireEvent.pointerDown(document.documentElement, { pointerType: "touch" })
+    return () => {
+      if (fireEvent.touchEnd(node)) fireEvent.click(node)
+    }
+  }
+
   afterEach(() => {
     act(() => void toast.dismiss())
     vi.restoreAllMocks()
@@ -116,6 +124,10 @@ describe("what is behind an open menu or list", () => {
     expect(menu).toBeInTheDocument()
     const behind = screen.getByText("Behind")
     await waitFor(() => expect(behind.closest("[inert]")).toBeNull())
+    const pressed = vi.fn()
+    behind.addEventListener("click", pressed)
+    finger(behind)()
+    expect(pressed).toHaveBeenCalledTimes(1)
     await user.click(behind)
     fireEvent(menu, Object.assign(new Event("animationend", { bubbles: true }), { animationName: "closed" }))
     await waitFor(() => expect(menu).not.toBeInTheDocument())
@@ -147,5 +159,33 @@ describe("what is behind an open menu or list", () => {
     await user.click(option)
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Zone" })).toHaveFocus())
     expect(document.querySelector("[inert]")).toBeNull()
+  })
+
+  it.each(["menu", "list"])("lets the tap that closes a %s press nothing else, and takes the next one", async (kind) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const pressed = vi.fn()
+    renderPage(
+      <main>
+        <button type="button" onClick={pressed}>Behind</button>
+        <DropdownMenu>
+          <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+          <DropdownMenuContent><DropdownMenuItem>One</DropdownMenuItem></DropdownMenuContent>
+        </DropdownMenu>
+        <Select defaultValue="a">
+          <SelectTrigger aria-label="Open list"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="a">A</SelectItem></SelectContent>
+        </Select>
+      </main>,
+    )
+    const popup = kind === "menu" ? "menu" : "listbox"
+    await user.click(screen.getByRole(kind === "menu" ? "button" : "combobox", { name: `Open ${kind}` }))
+    await screen.findByRole(popup)
+    await act(() => new Promise((done) => setTimeout(done, 0)))
+    const lift = finger(screen.getByText("Behind"))
+    await waitFor(() => expect(screen.queryByRole(popup)).not.toBeInTheDocument())
+    lift()
+    expect(pressed).not.toHaveBeenCalled()
+    finger(screen.getByText("Behind"))()
+    expect(pressed).toHaveBeenCalledTimes(1)
   })
 })

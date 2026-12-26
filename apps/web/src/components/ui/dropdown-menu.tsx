@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
-import { inertPage } from "./inert-page"
+import { inertPage, tapOnlyCloses } from "./inert-page"
 
 function DropdownMenu({
   ...props
@@ -40,6 +40,7 @@ function DropdownMenuContent({
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         ref={inertPage}
+        onPointerDownOutside={tapOnlyCloses}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(
