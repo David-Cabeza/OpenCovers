@@ -66,7 +66,7 @@ The database holds the same line for any path that does not go through the API: 
 
 ## C9. Status transitions
 
-`reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call.
+`reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call. A move to `seated` also needs a table (C26) with nobody else at it (C156).
 
 ## C10. Venue isolation
 
@@ -150,7 +150,7 @@ A reservation carries `reconfirmation`, one of `none`, `requested`, `confirmed`,
 
 ## C26. Seating needs a table
 
-A move to `seated` fails with `table_required` when the reservation holds no active table, as an overbooked booking does not, nor one whose tables the venue has deleted (C145). Nothing is written: the status stays `booked`, the version does not change, and no `seated` event is emitted. The same idempotency key can be sent again after staff assign a table. Staff assign a table with a modify of `tables`, which on a `booked` reservation must seat the party (C85). The exclusion constraint checks it, so a table that another booking holds fails with `slot_taken` and the booking stays without tables. After a free table is assigned, the move to `seated` succeeds. A booked reservation that holds tables seats as before, and a replay of the same key returns the original version without a second event. A walk-in is seated at once with its tables and is unchanged. The moves to `attended` and `no_show` are unchanged, and a `no_show` of a booking without tables is allowed. `invalid_transition` is reported before `table_required`, so a cancelled booking fails with `invalid_transition`. A modify that would leave a `seated` reservation without tables fails with `table_required` and changes nothing.
+A move to `seated` fails with `table_required` when the reservation holds no active table, as an overbooked booking does not, nor one whose tables the venue has deleted (C145). Nothing is written: the status stays `booked`, the version does not change, and no `seated` event is emitted. The same idempotency key can be sent again after staff assign a table. Staff assign a table with a modify of `tables`, which on a `booked` reservation must seat the party (C85). The exclusion constraint checks it, so a table that another booking holds fails with `slot_taken` and the booking stays without tables. After a free table is assigned, the move to `seated` succeeds. A booked reservation that holds tables seats, unless another party still sits at one of them (C156), and a replay of the same key returns the original version without a second event. A walk-in is seated at once with its tables and is unchanged. The moves to `attended` and `no_show` are unchanged, and a `no_show` of a booking without tables is allowed. `invalid_transition` is reported before `table_required`, so a cancelled booking fails with `invalid_transition`. A modify that would leave a `seated` reservation without tables fails with `table_required` and changes nothing.
 
 ## C27. Staff invitations
 
@@ -590,7 +590,7 @@ The night is worked out from the stored start on every read. A booking made befo
 
 Specified in ADR-0031, decision D6.
 
-`GET /v1/venues/{venueId}/agenda` takes `night`, a `YYYY-MM-DD` date, in place of `date`, and returns the reservations whose `serviceDate` is `night`, in the answer shape of a `date` read. With D as in C100, `night=D` lists 23:30 on D and 00:30 on D+1, and not 00:30 on D, which `night` D-1 lists. `GET /v1/venues/{venueId}/reservations/search` takes `nightStart` and `nightEnd` in place of `dateStart` and `dateEnd`, and returns the reservations whose `serviceDate` is from `nightStart`, included, to `nightEnd`, excluded, as `dateEnd` is excluded. `GET /v1/venues/{venueId}/floor` takes `night` in place of `date`. With it, a `time` at or after `dayChangeTime` is read on the calendar date `night` and a `time` before it on the next calendar date, so `night=D&time=00:45` reads the moment `date=D+1&time=00:45` reads. A `time` left out is the current time of day, read the same way.
+`GET /v1/venues/{venueId}/agenda` takes `night`, a `YYYY-MM-DD` date, in place of `date`, and returns the reservations whose `serviceDate` is `night`, in the answer shape of a `date` read. With D as in C100, `night=D` lists 23:30 on D and 00:30 on D+1, and not 00:30 on D, which `night` D-1 lists. `GET /v1/venues/{venueId}/reservations/search` takes `nightStart` and `nightEnd` in place of `dateStart` and `dateEnd`, and returns the reservations whose `serviceDate` is from `nightStart`, included, to `nightEnd`, excluded, as `dateEnd` is excluded. `GET /v1/venues/{venueId}/floor` takes `night` in place of `date`. With it, a `time` at or after `dayChangeTime` is read on the calendar date `night` and a `time` before it on the next calendar date, so `night=D&time=00:45` reads the moment `date=D+1&time=00:45` reads. A `time` left out is the current time of day, read the same way. A party seated tonight can hold a table beyond its hours (C156).
 
 `night` sent with `date`, and `nightStart` or `nightEnd` sent with `dateStart` or `dateEnd`, fail with `invalid_request`. So do `nightStart` without `nightEnd` or the reverse, a value that is not a real `YYYY-MM-DD` date, an agenda with neither `date` nor `night`, and a search with neither pair. `date`, `dateStart` and `dateEnd` keep their meaning: calendar dates, answered as before. The roles and the venue isolation of the `date` reads apply unchanged. MCP `reservation.agenda` takes an optional `night` and `reservation.search` takes optional `nightStart` and `nightEnd`, sent as those query parameters, and `docs/contract/mcp.md` says so. `dietaryValuesHidden` (C82) looks at the `booked` and `seated` reservations whose night is the night before the current night or later, in place of those dated yesterday or later.
 
@@ -641,7 +641,7 @@ Specified in ADR-0033.
 
 Specified in ADR-0033.
 
-`GET /v1/venues/{venueId}/tables` and `GET /v1/venues/{venueId}/floor` answer a key of any role granted the venue, `read` included, and fail with `venue_not_found` for a key granted another venue. The MCP tool `venue.floor` sends `venueId`, and `date` or `night` and `time` when given, to `GET /v1/venues/{venueId}/floor` as those query parameters, and returns for each table only `id`, `name`, `seats`, `zone` and `occupied`, plus `reservationId` and `partySize` when it is occupied. It never returns `guestName`, `shape`, `posX`, `posY` or `rotation`. A table is occupied at the moment asked when a `booked` or `seated` reservation holds it, starting at or before that moment and ending after it (C101 for `night`), and free otherwise. The tool's description says that free is not bookable and names `reservation.availability`. Every MCP tool that takes a `venueId` says in its argument to take the id from `venue.list` and not to guess it.
+`GET /v1/venues/{venueId}/tables` and `GET /v1/venues/{venueId}/floor` answer a key of any role granted the venue, `read` included, and fail with `venue_not_found` for a key granted another venue. The MCP tool `venue.floor` sends `venueId`, and `date` or `night` and `time` when given, to `GET /v1/venues/{venueId}/floor` as those query parameters, and returns for each table only `id`, `name`, `seats`, `zone` and `occupied`, plus `reservationId`, `partySize` and `overdueMinutes` when it is occupied. It never returns `guestName`, `shape`, `posX`, `posY` or `rotation`. A table is occupied at the moment asked when a `booked` or `seated` reservation holds it, starting at or before that moment and ending after it (C101 for `night`), or when a party seated tonight still has it (C156), and free otherwise. The tool's description says that free is not bookable and names `reservation.availability`. Every MCP tool that takes a `venueId` says in its argument to take the id from `venue.list` and not to guess it.
 
 ## C108. A venue that does not accept bookings
 
@@ -1121,3 +1121,22 @@ The refusal carries the headers that every answer of the operation has: `public.
 A free text or an id is not checked against what the venue has: `name=zzz` finds no guest, and an unknown `reservationId` fails with `reservation_not_found`.
 
 The pages and files of the widget are not under `/v1`: `/w/{bookingKey}`, `/r`, `/r/waitlist`, `/w/embed.js` and the logo. A person opens them from an email or an advert, with what others added to the link, so they answer as if it were not there, and an unknown `lang` is ignored.
+
+## C156. A table with people at it is taken until somebody marks them
+
+Specified in [ADR-0033](../adr/0033-key-venue-discovery.md), amendment of 2026-12-26 to decision 6.
+
+A `seated` reservation whose night (C100) is the venue's current night holds its tables:
+
+- from the start of that night while its start has not come, and from its start once it has. The engine does not store when a party sat, so the floor plan of an earlier hour of the same night shows it too;
+- until its planned end while that has not come. Once it has, until the reservation is marked `attended` or cancelled, or until the night changes at `dayChangeTime` in the venue's time zone, whichever is first.
+
+On any other night it holds what was planned and no more. A `booked` reservation holds what it did.
+
+A table held this way is taken for everything that gives tables. The floor read shows it `occupied` by the seated party, also when a booking of that hour waits for it. Staff and public availability and its explanation do not count on it, nor does the engine when it assigns tables. A create, a walk-in or a modify that names it fails with `slot_taken`. A seated party cannot join a table where another one sits. While a party is within its time, its table can be booked from its planned end on, as before.
+
+A move to `seated` fails with `table_occupied` (`409`, not retryable) when another party sits at any table of the reservation. Nothing is written, no event is emitted, and the same idempotency key works once the table is free. `table_required` and `invalid_transition` are reported first. A walk-in fails with `slot_taken` or `no_suitable_table`, as before. Of two requests at once that would put two parties at one table, one succeeds. A party of an earlier night that nobody marked can be moved to `seated` and `attended` whoever is at its table now.
+
+The bookings that wait for the table are not touched. They keep it, and a change of their party size or note does not move them because of a party that runs over.
+
+`overdueMinutes`, on the staff answers with a reservation and on an occupied table of the floor read, is the whole minutes since the planned end of a party that holds its tables past it: 0 from the minute it ends, and null in every other case. It is worked out on each read and is never in an event, a webhook or a public answer.

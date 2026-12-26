@@ -230,7 +230,7 @@ async function venueIds() {
 }
 
 const VENUES = [
-  "main", "party", "rules", "cap", "closed", "notice", "declined", "wait", "walk", "soon", "grow", "seats", "big", "move", "queue", "events", "limited", "busy", "cut",
+  "main", "party", "rules", "cap", "closed", "notice", "declined", "wait", "walk", "soon", "grow", "seats", "big", "move", "queue", "events", "limited", "busy", "cut", "sat",
 ].map((id) => `err-${id}`);
 
 beforeAll(async () => {
@@ -261,6 +261,7 @@ beforeAll(async () => {
   await venue("err-limited");
   await venue("err-busy");
   await venue("err-cut", {}, ["00:00", "24:00"]);
+  await venue("err-sat", {}, ["00:00", "24:00"]);
 
   writerKey = crypto.randomUUID();
   const readerKey = crypto.randomUUID();
@@ -543,6 +544,27 @@ describe("a refused call, and its Next followed (C143)", () => {
     const { version } = await ok<Booking>(writer, "reservation.get", { venueId, id: unseated.id });
     await ok(writer, "reservation.modify", { venueId, id: unseated.id, tables: fits, version });
     expect((await ok<Booking>(writer, "reservation.status", { venueId, id: unseated.id, status: "seated" })).tables).toEqual(["t2"]);
+  });
+
+  it("seats a booking at another table while a party still sits at its own", async () => {
+    const venueId = "err-sat";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 18:00 in Madrid, and then 20:10, with the party ten minutes over its two hours.
+    vi.setSystemTime(new Date("2027-03-12T17:00:00Z"));
+    try {
+      const sat = await ok<Booking>(writer, "reservation.walk_in", { venueId, partySize: 2, tables: ["t1"] });
+      const next = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: "2027-03-12", time: "20:00", tables: ["t1"] }));
+      vi.setSystemTime(new Date("2027-03-12T19:10:00Z"));
+
+      await refused(writer, "reservation.status", { venueId, id: next.id, status: "seated" }, apiError(409, "table_occupied"), "ask the person whether it has left");
+      const { tables: floor } = await ok<{ tables: Table[] }>(writer, "venue.floor", { venueId });
+      expect(floor.find((t) => t.id === "t1")).toMatchObject({ occupied: true, reservationId: sat.id, overdueMinutes: 10 });
+      const { version } = await ok<Booking>(writer, "reservation.get", { venueId, id: next.id });
+      await ok(writer, "reservation.modify", { venueId, id: next.id, tables: await freeTables(venueId), version });
+      expect((await ok<Booking>(writer, "reservation.status", { venueId, id: next.id, status: "seated" })).tables).toEqual(["t2"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not change a party size the venue does not take", async () => {

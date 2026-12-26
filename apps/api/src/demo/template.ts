@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import type { DietaryValue } from "../lib/dietary";
 import { addDays, nightOf, toTimestamp } from "../lib/time";
+import { DEFAULT_DURATION_MINUTES } from "../lib/turn-times";
 
 export interface ServiceTemplate {
   name: string;
@@ -361,7 +362,8 @@ export type Settlement =
 /**
  * What happened to the bookings of tonight and earlier whose time has passed at `now` (`created` are the ones that
  * exist, in plan order), the seating of those marked `seated`, and one change to a booking of tomorrow, so the trace
- * of a booking shows more than its creation. A booking that has not started stays `booked`.
+ * of a booking shows more than its creation. A booking that has not started stays `booked`. A party of `slots` whose
+ * turn is over has left: it would keep its table (C156), and the ones seated after it need it.
  */
 export function settle(
   template: DemoTemplate,
@@ -371,7 +373,8 @@ export function settle(
   const out: Settlement[] = [];
   let n = 0;
   created.forEach((res, index) => {
-    if (res.day > 0 || toTimestamp(res.date, res.time, template.venue.timezone) >= now) return;
+    const startsAt = toTimestamp(res.date, res.time, template.venue.timezone);
+    if (res.day > 0 || startsAt >= now) return;
     if (res.seated !== undefined) {
       if (res.seated) out.push({ index, action: "seated" });
       return;
@@ -380,7 +383,8 @@ export function settle(
     else if (n % 5 === 3) out.push({ index, action: "cancel" });
     else {
       out.push({ index, action: "seated" });
-      if (n % 2 === 0) out.push({ index, action: "attended" });
+      const turnIsOver = startsAt.getTime() + DEFAULT_DURATION_MINUTES * 60_000 <= now.getTime();
+      if (n % 2 === 0 || turnIsOver) out.push({ index, action: "attended" });
     }
     n += 1;
   });

@@ -30,6 +30,7 @@ import { ratingColumns, type Rating } from "./rating";
 import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
+import { overdueMinutes, seatedHold, type VenueDay, type Window } from "./seated-hold";
 import { pickCombination } from "./table-combination";
 import {
   addDays,
@@ -177,6 +178,8 @@ export interface Reservation {
   lateMinutes: number | null;
   lateReportedAt: string | null;
   lateAcknowledgedAt: string | null;
+  /** C156. Worked out on every read, never stored. Staff answers only. */
+  overdueMinutes: number | null;
   guestLocale: string | null;
   tableIds: string[];
   /** As stored. Only the answers that `dietaryViews` builds show it (ADR-0027, decision 7). */
@@ -316,6 +319,7 @@ export type WriteErrorCode =
   | "party_size_too_small"
   | "no_suitable_table"
   | "table_required"
+  | "table_occupied"
   | "outside_hours"
   | "lead_time_violation"
   | "beyond_booking_horizon"
@@ -718,6 +722,8 @@ interface Snapshot {
   allocations: { tableId: string; startsAt: Date; endsAt: Date }[];
   /** The bookings without tables, likewise. Left empty when the ceiling cannot take the party. */
   unseated: { partySize: number; startsAt: Date; endsAt: Date }[];
+  /** `seatedDuring` the whole read. */
+  seated: SeatedParty[];
   /** `guestNightCount` of the moving reservation's guest, by night. */
   guestNights: Map<string, number>;
   /** What turns each start into an instant. It dies with the read. */
@@ -731,16 +737,71 @@ const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], star
   return rows.filter((r) => r.startsAt.getTime() < to && r.endsAt.getTime() > from);
 };
 
+/** The window a booking asks for and, when the write seats the party, what the party holds from now on (C156). */
+type Slot = Window & { seated?: Window };
+
+type SeatedParty = Window & { tableId: string };
+
+/**
+ * The tables of the parties seated tonight that hold them at any moment of `during`, each for as long as `seatedHold`
+ * says. The allocations have every other hold, and are all there is to read when `during` is not near tonight.
+ */
+async function seatedDuring(
+  exec: Db | DbTx,
+  venue: VenueDay & { id: string },
+  during: Window,
+  exceptId?: string,
+): Promise<SeatedParty[]> {
+  const now = new Date();
+  const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
+  const { from, to } = nightsBounds(tonight, addDays(tonight, 1), venue.dayChangeTime, venue.timezone);
+  if (during.startsAt >= to || during.endsAt <= from) return [];
+  const rows = await exec
+    .select({ tableId: tableAllocations.tableId, startsAt: tableAllocations.startsAt, endsAt: tableAllocations.endsAt })
+    .from(tableAllocations)
+    .innerJoin(reservations, eq(reservations.id, tableAllocations.reservationId))
+    .where(
+      and(
+        eq(tableAllocations.venueId, venue.id),
+        eq(tableAllocations.active, true),
+        holdsDuring(from, to),
+        eq(reservations.status, "seated"),
+        exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
+      ),
+    );
+  const parties = rows.map(({ tableId, ...planned }) => ({ tableId, ...seatedHold(planned, venue, now) }));
+  return overlapping(parties, during.startsAt, during.endsAt);
+}
+
+/**
+ * Refuses tables where another party sits. The exclusion constraint compares planned windows, so it lets two parties
+ * sit at one table when theirs do not overlap. The caller holds the planner lock, which every write that seats a party
+ * or claims a table takes, so what this reads stands until the commit.
+ */
+async function refuseSeatedAt(
+  tx: DbTx,
+  venue: VenueRow,
+  tableIds: string[],
+  during: Window,
+  code: "slot_taken" | "table_occupied",
+  exceptId?: string,
+) {
+  if (tableIds.length === 0) return;
+  const parties = await seatedDuring(tx, venue, during, exceptId);
+  if (parties.some((p) => tableIds.includes(p.tableId))) throw new ReservationError(code);
+}
+
 async function tableReasons(
   exec: Db | DbTx,
-  venueId: string,
-  startsAt: Date,
-  endsAt: Date,
+  venue: VenueRow,
+  slot: Slot,
   partySize: number,
   zone: string,
   exceptId?: string,
   snapshot?: Snapshot,
 ): Promise<{ ok: true; tableIds: string[] } | { ok: false; reason: Reason }> {
+  const { id: venueId } = venue;
+  const { startsAt, endsAt } = slot;
   const allTables = snapshot
     ? snapshot.tables.filter((t) => !zone || t.zone === zone)
     : await exec
@@ -772,7 +833,11 @@ async function tableReasons(
             exceptId ? ne(tableAllocations.reservationId, exceptId) : undefined,
           ),
         );
-  const busyIds = new Set(busy.map((b) => b.tableId));
+  const during = slot.seated ?? slot;
+  const seated = snapshot
+    ? overlapping(snapshot.seated, during.startsAt, during.endsAt)
+    : await seatedDuring(exec, venue, during, exceptId);
+  const busyIds = new Set([...busy, ...seated].map((b) => b.tableId));
   const free = allTables.filter((t) => !busyIds.has(t.id));
   const picked = pickCombination(free, partySize);
   if (picked !== null) return { ok: true, tableIds: picked };
@@ -793,19 +858,24 @@ async function tableReasons(
   };
 }
 
-/** Whether a reservation can stay on the tables it holds: all in the zone when one is given, seating it and free. */
+/**
+ * Whether a reservation can stay on the tables it holds: all in the zone when one is given, seating it and free. With
+ * `keepsStart` a party still at one of them does not count: the booking had the table for that hour already, and it is
+ * not moved because others are late to leave.
+ */
 async function stillFit(
   exec: Db | DbTx,
-  venueId: string,
-  startsAt: Date,
-  endsAt: Date,
+  venue: VenueRow,
+  { startsAt, endsAt }: Slot,
   partySize: number,
   zone: string,
   tableIds: string[],
+  keepsStart: boolean,
   exceptId?: string,
   snapshot?: Snapshot,
 ) {
   if (tableIds.length === 0) return false;
+  const { id: venueId } = venue;
   const rows = snapshot
     ? snapshot.tables.filter((t) => tableIds.includes(t.id) && (!zone || t.zone === zone))
     : await exec
@@ -828,7 +898,11 @@ async function stillFit(
           ),
         )
         .limit(1);
-  return busy.length === 0;
+  if (busy.length > 0 || keepsStart) return busy.length === 0;
+  const seated = snapshot
+    ? overlapping(snapshot.seated, startsAt, endsAt)
+    : await seatedDuring(exec, venue, { startsAt, endsAt }, exceptId);
+  return !seated.some((p) => tableIds.includes(p.tableId));
 }
 
 /** Whether the overbooking ceiling takes the party. A read only looks; a write takes the lock first (C24). */
@@ -846,6 +920,11 @@ type OverbookRoom = (startsAt: Date, endsAt: Date, covers: number, exceptId?: st
 async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: ServiceRow[], request: SlotRequest) {
   const { partySize, zone, tableIds, exceptId } = request;
   const { startsAt, endsAt } = bookingWindow(venue, request);
+  const slot: Slot = {
+    startsAt,
+    endsAt,
+    ...(request.walkIn ? { seated: seatedHold({ startsAt, endsAt }, venue, new Date()) } : {}),
+  };
   const { service, reasons } = request.keeps
     ? { service: null, reasons: [] }
     : timeReasons(venue, serviceRows, request, startsAt, Date.now());
@@ -873,10 +952,10 @@ async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: Servic
   ): Promise<{ ok: true; tableIds: string[] } | { ok: false; reason: Reason }> => {
     const held = request.heldTableIds ?? [];
     const heldZone = request.outOfZone ? "" : zone;
-    if (await stillFit(exec, venue.id, startsAt, endsAt, partySize, heldZone, held, exceptId, snapshot)) {
+    if (await stillFit(exec, venue, slot, partySize, heldZone, held, Boolean(request.keeps), exceptId, snapshot)) {
       return { ok: true, tableIds: held };
     }
-    const fit = await tableReasons(exec, venue.id, startsAt, endsAt, partySize, zone, exceptId, snapshot);
+    const fit = await tableReasons(exec, venue, slot, partySize, zone, exceptId, snapshot);
     const overbooks =
       !fit.ok &&
       fit.reason.code === "no_suitable_table" &&
@@ -884,7 +963,7 @@ async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: Servic
       (await overbookRoom(startsAt, endsAt, partySize, exceptId));
     return overbooks ? { ok: true, tableIds: [] } : fit;
   };
-  return { service, startsAt, endsAt, reasons, refusal, findTables };
+  return { service, slot, reasons, refusal, findTables };
 }
 
 /** What the availability reads ask about. */
@@ -917,8 +996,8 @@ async function evaluateSlot(
     ? moveRequest(moving.current, moving.time, query, moving.tableIds)
     : { ...query, walkIn: false };
   if (snapshot) request.startsAt = toTimestamp(query.date, query.time, venue.timezone, snapshot.offsets);
-  const { startsAt, reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
-  const cap = moving && moveCap(venue, moving.current, startsAt);
+  const { slot, reasons, findTables } = await placeSlot(db, venue, serviceRows, request);
+  const cap = moving && moveCap(venue, moving.current, slot.startsAt);
   let held = cap && snapshot?.guestNights.get(cap.night);
   if (cap && held === undefined) {
     held = await guestNightCount(db, venue, cap.guestId, cap.night, moving.current.id);
@@ -1024,7 +1103,7 @@ async function claimOverbookRoom(
 
 function toReservation(
   row: typeof reservations.$inferSelect,
-  venue: Pick<VenueRow, "timezone" | "dayChangeTime">,
+  venue: VenueDay,
   tableIds: string[],
 ): Reservation {
   return {
@@ -1053,6 +1132,7 @@ function toReservation(
     lateMinutes: row.lateMinutes,
     lateReportedAt: row.lateReportedAt ? row.lateReportedAt.toISOString() : null,
     lateAcknowledgedAt: row.lateAcknowledgedAt ? row.lateAcknowledgedAt.toISOString() : null,
+    overdueMinutes: overdueMinutes(row, venue, new Date()),
     guestLocale: row.guestLocale,
     tableIds,
     dietary: row.dietary,
@@ -1155,7 +1235,8 @@ export async function createReservation(
   };
   // A refusal binds a first attempt only. The key is looked up first, so a replay of a create that succeeded
   // returns the stored answer whatever the rules or the clock say now (C2, C58).
-  const { service, startsAt, endsAt, refusal, findTables } = await placeSlot(db, venue, serviceRows, request);
+  const { service, slot, refusal, findTables } = await placeSlot(db, venue, serviceRows, request);
+  const { startsAt, endsAt } = slot;
   const autoAssign = !input.tableIds || input.tableIds.length === 0;
   const id = crypto.randomUUID();
   const contactKey = input.guestContact != null ? normalizeContact(String(input.guestContact), venueCountry(venue)) : null;
@@ -1256,7 +1337,10 @@ export async function createReservation(
         ...reconfirmationColumns(input.reconfirmation ?? "none"),
       });
       // An assigned table was planned under the lock already. Named tables take it here, as late as it can be.
-      if (!autoAssign) await lockPlanner(tx, venueId);
+      if (!autoAssign) {
+        await lockPlanner(tx, venueId);
+        await refuseSeatedAt(tx, venue, tableIds, slot.seated ?? slot, "slot_taken");
+      }
       for (const tableId of tableIds) {
         await tx.insert(tableAllocations).values({
           reservationId: id,
@@ -1371,7 +1455,7 @@ async function guestTables(tx: DbTx, venueId: string, current: ReservationRow, p
     .where(eq(tableAllocations.reservationId, current.id));
   if (held.length > 0 && held.reduce((sum, t) => sum + t.seats, 0) >= partySize) return undefined;
   await lockPlanner(tx, venueId);
-  const fit = await tableReasons(tx, venueId, current.startsAt, current.endsAt, partySize, current.zone, current.id);
+  const fit = await tableReasons(tx, venue, current, partySize, current.zone, current.id);
   if (!fit.ok) throw new ReservationError("no_suitable_table");
   return fit.tableIds;
 }
@@ -1431,7 +1515,8 @@ async function placeAgain(
   const serviceRows = await tx.select().from(services).where(eq(services.venueId, venue.id));
   const request = moveRequest(current, storedTime, next, heldTableIds, namedTableIds);
   const { outOfZone } = request;
-  const { service, startsAt, endsAt, reasons, refusal, findTables } = await placeSlot(tx, venue, serviceRows, request);
+  const { service, slot, reasons, refusal, findTables } = await placeSlot(tx, venue, serviceRows, request);
+  const { startsAt, endsAt } = slot;
   if (reasons.length > 0 || (!request.keeps && !service)) throw new ReservationError(reasons[0]?.code ?? "outside_hours");
   const cap = moveCap(venue, current, startsAt);
   if (cap) {
@@ -1454,10 +1539,13 @@ async function placeAgain(
     // The ceiling never takes more than the zone or the venue seats (C24), nor a zone without tables. A change of
     // tables alone asks nothing of the zone, so only the venue's seats bind it.
     const bound = outOfZone === "any" ? "" : zone;
-    const fit = await tableReasons(tx, venue.id, startsAt, endsAt, partySize, bound, current.id);
+    const fit = await tableReasons(tx, venue, slot, partySize, bound, current.id);
     if (!fit.ok && fit.reason.code === "party_size_too_large") throw new ReservationError(fit.reason.code);
     if (!(await overbookRoom(startsAt, endsAt, partySize, current.id))) throw new ReservationError("no_suitable_table");
   }
+  // A table it holds for this hour already stays its own, whoever is still there.
+  const claimed = request.keeps ? namedTableIds.filter((id) => !heldTableIds.includes(id)) : namedTableIds;
+  await refuseSeatedAt(tx, venue, claimed, slot, "slot_taken", current.id);
   return { ...placed, tableIds: namedTableIds };
 }
 
@@ -1611,6 +1699,10 @@ export async function modifyReservation(
       const endMoved = window.endsAt.getTime() !== current.endsAt.getTime();
       // Before the delete below: two modifies that had each freed a table would wait on each other's.
       if (tablesChanged && nextTableIds!.length > 0) await lockPlanner(tx, venueId);
+      if (tablesChanged && current.status === "seated") {
+        const joined = nextTableIds!.filter((tableId) => !currentIds.includes(tableId));
+        await refuseSeatedAt(tx, venue, joined, seatedHold(current, venue, new Date()), "slot_taken", id);
+      }
 
       if (lateChanged && input.lateMinutes !== null && arrivalIsPast(window.startsAt, input.lateMinutes!, Date.now())) {
         throw new ReservationError("invalid_request", [{ path: "lateMinutes", problem: "invalid" }]);
@@ -1832,9 +1924,12 @@ export async function setStatus(
           .select({ tableId: tableAllocations.tableId })
           .from(tableAllocations)
           .innerJoin(tables, heldTable)
-          .where(and(eq(tableAllocations.reservationId, id), eq(tableAllocations.active, true)))
-          .limit(1);
+          .where(and(eq(tableAllocations.reservationId, id), eq(tableAllocations.active, true)));
         if (held.length === 0) throw new ReservationError("table_required");
+        const [venue] = await tx.select().from(venues).where(eq(venues.id, venueId));
+        await lockPlanner(tx, venueId);
+        const hold = seatedHold(current, venue, new Date());
+        await refuseSeatedAt(tx, venue, held.map((t) => t.tableId), hold, "table_occupied", id);
       }
       const nextVersion = current.version + 1;
       await tx.update(reservations).set({ status, version: nextVersion, ...NO_LATE_NOTICE }).where(eq(reservations.id, id));
@@ -1994,7 +2089,12 @@ export interface FloorTable {
   reservationId?: string;
   partySize?: number;
   guestName?: string;
+  /** C156. On an occupied table only. */
+  overdueMinutes?: number | null;
 }
+
+/** How far ahead of the engine's clock a tablet's may be and still be asking about now. */
+const CLOCK_SLACK_MS = 5 * 60_000;
 
 export async function getFloorPlan(
   db: Db,
@@ -2016,25 +2116,42 @@ export async function getFloorPlan(
     .from(tables)
     .where(eq(tables.venueId, venueId))
     .orderBy(tables.name);
-  // One read for the whole room, however many tables it has. The exclusion constraint leaves one row per table.
-  // The moment is asked as its index holds the bookings, a range: two comparisons would read all the venue has active.
-  const held = await db
+  // Asked a little ahead of now, a party whose end lies in between has reached it: the tablet that asks is showing now.
+  const ahead = point.getTime() - now.getTime();
+  const clock = ahead > 0 && ahead <= CLOCK_SLACK_MS ? point : now;
+  const tonight = nightOf(clock, venue.dayChangeTime, venue.timezone);
+  const { from, to } = nightsBounds(tonight, addDays(tonight, 1), venue.dayChangeTime, venue.timezone);
+  const nextInstant = new Date(point.getTime() + 1);
+  // One read for the whole room, however many tables it has. Around tonight it reads the nights a seated party can hold
+  // on from (C156), and any other moment alone. The moment is asked as its index holds the bookings, a range: two
+  // comparisons would read all the venue has active.
+  const read = point >= from && point < to ? holdsDuring(from, to) : holdsDuring(point, nextInstant);
+  const rows = await db
     .select({
       tableId: tableAllocations.tableId,
       reservationId: tableAllocations.reservationId,
+      startsAt: tableAllocations.startsAt,
+      endsAt: tableAllocations.endsAt,
+      status: reservations.status,
       partySize: reservations.partySize,
       guestName: reservations.guestName,
     })
     .from(tableAllocations)
     .innerJoin(reservations, eq(tableAllocations.reservationId, reservations.id))
-    .where(
-      and(
-        eq(tableAllocations.venueId, venueId),
-        eq(tableAllocations.active, true),
-        sql`tstzrange(${tableAllocations.startsAt}, ${tableAllocations.endsAt}, '[)') @> ${point.toISOString()}::timestamptz`,
-      ),
-    );
-  const holding = new Map(held.map((row) => [row.tableId, row]));
+    .where(and(eq(tableAllocations.venueId, venueId), eq(tableAllocations.active, true), read))
+    .orderBy(tableAllocations.startsAt);
+  const held = rows
+    .map((row) => ({
+      ...row,
+      overdueMinutes: overdueMinutes(row, venue, clock),
+      ...(row.status === "seated" ? seatedHold(row, venue, clock) : {}),
+    }))
+    .filter((row) => row.startsAt <= point && row.endsAt > point);
+  // The people at the table come before a booking that waits for it.
+  const holding = new Map([
+    ...held.filter((row) => row.status !== "seated").map((row) => [row.tableId, row] as const),
+    ...held.filter((row) => row.status === "seated").map((row) => [row.tableId, row] as const),
+  ]);
   const result: FloorTable[] = [];
   for (const t of allTables) {
     const alloc = holding.get(t.id);
@@ -2051,6 +2168,7 @@ export async function getFloorPlan(
       reservationId: alloc?.reservationId,
       partySize: alloc?.partySize,
       guestName: alloc?.guestName,
+      overdueMinutes: alloc?.overdueMinutes,
     });
   }
   return result;
@@ -2201,7 +2319,8 @@ async function readSnapshot(
     );
   const unseated =
     partySize <= venue.overbookingCeiling ? await unseatedBookings(db, venue.id, from, to, exceptId) : [];
-  return { tables: venueTables, allocations, unseated, guestNights: new Map(), offsets: rememberingOffsets() };
+  const seated = await seatedDuring(db, venue, { startsAt: from, endsAt: to }, exceptId);
+  return { tables: venueTables, allocations, unseated, seated, guestNights: new Map(), offsets: rememberingOffsets() };
 }
 
 async function gridAvailability(

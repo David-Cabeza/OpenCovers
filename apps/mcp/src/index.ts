@@ -136,18 +136,19 @@ type FloorTable = {
   occupied: boolean;
   reservationId?: string;
   partySize?: number;
+  overdueMinutes?: number | null;
 };
 
 /** The floor without guest names or layout (C107): what an assistant needs to say which tables exist and which are free. */
 function minimalFloor(data: { tables?: FloorTable[] }): { tables: FloorTable[] } {
   return {
-    tables: (data.tables ?? []).map(({ id, name, seats, zone, occupied, reservationId, partySize }) => ({
+    tables: (data.tables ?? []).map(({ id, name, seats, zone, occupied, reservationId, partySize, overdueMinutes }) => ({
       id,
       name,
       seats,
       zone,
       occupied,
-      ...(occupied ? { reservationId, partySize } : {}),
+      ...(occupied ? { reservationId, partySize, overdueMinutes } : {}),
     })),
   };
 }
@@ -178,7 +179,7 @@ export function createServer(): McpServer {
     {
       title: "Tables and whether they are free",
       description:
-        "List every table of a venue (id, name, seats, zone) and whether it is occupied at one moment. occupied: true means a booked or seated reservation holds the table at that moment, from its start until its planned end, and then reservationId and partySize name it; read the guest with reservation.get. occupied: false means free at that moment only. Free is not bookable: a booking needs the table for its whole turn, inside a service's hours and the venue's rules, so ask reservation.availability before offering a time. A party still seated after its planned end shows as free, and a booking without tables makes no table occupied. Send night (the service night, as reservation.agenda takes it) or date, and time; time left out is now in the venue's time zone.",
+        "List every table of a venue (id, name, seats, zone) and whether it is occupied at one moment. occupied: true means a booked or seated reservation holds the table at that moment, and then reservationId and partySize name it; read the guest with reservation.get. A party seated tonight holds its table until staff mark it attended or the venue's day ends, also past its planned end: overdueMinutes is then how many minutes it has run over, and null otherwise. occupied: false means free at that moment only. Free is not bookable: a booking needs the table for its whole turn, inside a service's hours and the venue's rules, so ask reservation.availability before offering a time. A booking without tables makes no table occupied. Send night (the service night, as reservation.agenda takes it) or date, and time; time left out is now in the venue's time zone.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: closed({
         venueId: venueIdSchema,
@@ -588,7 +589,7 @@ export function createServer(): McpServer {
     {
       title: "Set reservation status",
       description:
-        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first." + RETRY,
+        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first. While another party still sits at one of its tables it fails with table_occupied: ask the person before you mark that party attended." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,

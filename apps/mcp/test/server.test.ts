@@ -34,7 +34,7 @@ const CONTRACT_TOOLS = [
 // What the API answers on GET /floor: guest name and layout included. The MCP tool keeps only what C107 lists.
 const FLOOR = {
   tables: [
-    { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", shape: "round", posX: 10, posY: 20, rotation: 0, occupied: true, reservationId: "r1", partySize: 2, guestName: "Ana Ruiz" },
+    { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", shape: "round", posX: 10, posY: 20, rotation: 0, occupied: true, reservationId: "r1", partySize: 2, guestName: "Ana Ruiz", overdueMinutes: 25 },
     { id: "t2", name: "Mesa 2", seats: 4, zone: "Terraza", shape: "square", posX: 30, posY: 40, rotation: 90, occupied: false },
   ],
 };
@@ -280,6 +280,7 @@ describe("opencovers MCP server", () => {
     const description = tools.find((t) => t.name === "reservation.status")?.description ?? "";
     expect(description).toContain("table_required");
     expect(description).toContain("reservation.modify");
+    expect(description).toContain("table_occupied");
   });
 
   it("tells the caller that the waitlist cannot hold a place for a later night", async () => {
@@ -584,7 +585,7 @@ describe("finding the venue and reading the floor (C106, C107)", () => {
     expect(sent.map((s) => s.path)).toEqual(["/v1/venues/v/floor?night=2026-12-04&time=21%3A30"]);
     expect(text(res)).toEqual({
       tables: [
-        { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", occupied: true, reservationId: "r1", partySize: 2 },
+        { id: "t1", name: "Mesa 1", seats: 2, zone: "Sala", occupied: true, reservationId: "r1", partySize: 2, overdueMinutes: 25 },
         { id: "t2", name: "Mesa 2", seats: 4, zone: "Terraza", occupied: false },
       ],
     });
@@ -606,6 +607,8 @@ describe("finding the venue and reading the floor (C106, C107)", () => {
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === "venue.floor")!.description ?? "";
     expect(description).toContain("booked or seated");
+    expect(description).toContain("until staff mark it attended or the venue's day ends");
+    expect(description).toContain("overdueMinutes");
     expect(description).toContain("Free is not bookable");
     expect(description).toContain("reservation.availability");
   });

@@ -27,7 +27,7 @@ The rules that bind the answer:
    - `venue.list` wraps `GET /venues`. It is the operation's `operationId`, as every tool id is. The assistant calls it first.
    - `venue.floor` wraps `GET /venues/{venueId}/floor`. It answers both halves of the question: every table of the venue, and whether each is free at one moment. A separate `venue.listTables` would return the same tables without their state, so it is left out.
 5. **The floor tool returns the minimum.** For each table: `id`, `name`, `seats`, `zone` and `occupied`, and for an occupied table the `reservationId` and `partySize` of the reservation that holds it. It drops `guestName` and the layout (`shape`, `posX`, `posY`, `rotation`) before the answer reaches the assistant. The guest of a table is one `reservation.get` or `reservation.agenda` away for a key that may read it, so the floor need not copy names into every answer. The HTTP route is unchanged, because the staff app draws the plan with the layout and the name.
-6. **"Free" means one thing.** A table is free at a moment when no `booked` or `seated` reservation holds it then, by that reservation's start and planned end. It is not the same as bookable: a booking needs the table free for its whole turn, inside a service's hours and the venue's rules, and `reservation.availability` answers that. A seated party still at the table after its planned end reads as free. A booking accepted under the overbooking ceiling holds no table, so it makes no table occupied. The tool description says all of this.
+6. **"Free" means one thing.** A table is free at a moment when no `booked` or `seated` reservation holds it then. It is not the same as bookable: a booking needs the table free for its whole turn, inside a service's hours and the venue's rules, and `reservation.availability` answers that. ~~A seated party still at the table after its planned end reads as free.~~ A seated party holds its table until somebody marks it (amendment of 2026-12-26). A booking accepted under the overbooking ceiling holds no table, so it makes no table occupied. The tool description says all of this.
 7. **No tool guesses an id.** Every `venueId` argument says to take the id from `venue.list` and never to guess it from a venue's name, and the server's MCP `instructions` say to call `venue.list` first. A venue the user names that is not in the list is one the key does not reach.
 
 ## Consequences
@@ -45,3 +45,23 @@ The rules that bind the answer:
 - **A `*` key needs an extra flag to list.** Rejected: it adds a setting that protects nothing the key cannot already reach by id.
 - **Strip `guestName` in the HTTP floor for keys.** Rejected for now: it would give one route two shapes by credential. The MCP tool is where data reaches an AI provider, so the minimum is applied there.
 - **A `venue.listTables` tool next to `venue.floor`.** Rejected: the floor returns every table, so the second tool adds a choice and no answer.
+
+## Amendment, 2026-12-26: a seated party holds its table until somebody marks it
+
+- Status: Accepted (owner, 2026-12-26: a table with people at it stays taken "until it is marked"; it is let go when the day ends, and the plan says when it is over time). Specified as C156.
+
+Decision 6 said that a party still at its table after its planned end reads as free. The floor, availability and the assignment of tables all worked from the planned hours, so at that minute the engine gave a table with people at it to a walk-in, to a web booking or to the next booking without a table chosen, and a second party could be moved to `seated` on top of the first. A party seated before its hour had the same problem until its hour came.
+
+1. **What a seated party holds.** While the venue's night (ADR-0031) is the one of its booking, a `seated` reservation holds its tables from the start of that night if its start has not come, and once its planned end has come, until it is marked or the night changes. Within its time it holds the planned hours, so its table can still be booked from the planned end on. Holding it for the whole night from the start would take dinner off the web as soon as lunch sat down.
+2. **The reservation's hours do not change.** The hold is worked out from the status, the planned hours and the clock, in one function (`seatedHold` in `apps/api/src/lib/seated-hold.ts`) that the floor, availability and the writes share. The migration that makes an allocation repeat the window of its reservation stays as it is, and there is no new column.
+3. **The bookings that wait are not moved.** They keep their table. Moving one of them to `seated` while the other party is there fails with the new code `table_occupied`, so the host decides: mark the party that left, or give the booking another table.
+4. **`overdueMinutes`** says for how long a party has run over, on the reservation and on the floor. The staff app writes it on the plan and in the lists.
+
+**What the database guarantees, and what it does not.** `table_allocations_no_overlap` still makes it impossible for two active reservations to hold one table at overlapping planned hours. It compares planned hours only, so it accepts two seated parties whose hours follow one another. That case is refused by a check inside the transaction that writes, under the per-venue planner lock. Every write that takes a table took that lock already, and the move to `seated` now takes it too, so two requests at once are decided one after the other. It is a guarantee of the application and not of the database: SQL written by hand can still seat two parties.
+
+Alternatives considered:
+
+- **Lengthen the stored hours as the party stays.** Rejected: something would have to write on every minute, or invent an end. The hours of the reservation would change too, and the longer window would collide with the next booking, which must keep its table.
+- **A unique index on the table of a seated reservation.** Rejected for now: the allocation does not know the status, so it needs a migration and a trigger, and a party nobody marked would block its table on every later night.
+- **Store when the party sat.** Rejected for now: it needs a migration, and it changes only what the plan says of an earlier hour of the same night.
+- **Hold the table for good, until it is marked.** Rejected by the owner: a party forgotten at closing would block the next day.
