@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { TriangleAlertIcon, UtensilsIcon } from "lucide-react";
+import { ClockAlertIcon, TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { statusLabel, StatusBadge } from "@/components/agenda/status-badge";
@@ -27,6 +27,7 @@ import { useAgenda } from "@/hooks/use-agenda";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { useStaleMessage } from "@/hooks/use-stale-message";
+import { useTablesOffTheWeb } from "@/hooks/use-tables-off-the-web";
 import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
@@ -93,6 +94,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const { zones, zone, setZone } = useZoneChoice("floor", venueId, tables.length > 0 ? marked : undefined, floor.isRefetching);
   const plan = zone ? frameZone(zone.tables, floorItems.data?.items ?? []) : { tables: marked, items: floorItems.data?.items ?? [], frame: undefined };
   const free = tables.filter((x) => !x.occupied).length;
+  const offTheWeb = useTablesOffTheWeb(venueId, floor.data?.tables, agenda.data?.reservations, now).length;
 
   const table = selection?.kind === "table" ? tables.find((x) => x.id === selection.id) : undefined;
   // The plan can hold a table for a party of the night before or after, which tonight's list does not have.
@@ -153,7 +155,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [planReady, zones.length]);
+  }, [planReady, zones.length, offTheWeb > 0]);
 
   function pickTable(id: string) {
     const picked = tables.find((x) => x.id === id);
@@ -223,6 +225,23 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
           </div>
         }
       />
+
+      {/* Always mounted, so that a screen reader reads out what comes into it. */}
+      <div role="status">
+        {offTheWeb > 0 && (
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-left text-sm font-medium text-warning focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:w-auto"
+            onClick={() => {
+              setFilter("overdue");
+              setSelection(null);
+            }}
+          >
+            <ClockAlertIcon className="size-4 shrink-0" aria-hidden="true" />
+            {t("service.offTheWeb", { count: offTheWeb })}
+          </button>
+        )}
+      </div>
 
       <div
         {...drag.handlers}
