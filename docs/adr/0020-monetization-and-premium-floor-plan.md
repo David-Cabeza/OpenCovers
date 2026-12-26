@@ -50,19 +50,18 @@ It adds to decision 1 and changes decisions 3 and 4 as said below. It is not bui
 
 ### Decided by the owner on 2026-12-24
 
-1. **It is free.** It lives in this repository, under the licence of the staff app ([ADR-0053](0053-licences-by-component.md)), with no paid gate. The hosted demo shows it.
+1. **It is free.** It lives in this repository, under the licence of the staff app, with no paid gate. The hosted demo shows it.
 2. **Themed furniture is paid, later.** It goes in the separate pack of decision 3, which said only that it could be sold. When, and at what price, is not decided.
-3. **States and actions.** The owner named four states: free, occupied, next booking (see the open question) and allergy. Color alone never tells them apart. The actions are to open the booking's card, seat a walk-in, and move a booking by dragging it or with "Move to…".
+3. **States and actions.** The owner named four states: free, occupied, next booking and allergy. Color alone never tells them apart. The actions are to open the booking's card, seat a walk-in, and move a booking by dragging it or with "Move to…".
 4. **Decoration is faded and never blocks a tap on a table.** The user can turn the view in steps of 90 degrees, which does not move the tables or change the saved plan.
 5. **On a phone, the whole room is always drawn in "Plano".** A single zone can be drawn in "3D tenue".
 6. **It works with the keyboard, in light and dark, and with reduced motion.**
 7. **It is drawn with SVG and our own drawings**, with no 3D library and no new dependency. The API, the contract, the migrations and the server do not change.
 8. **Left out:** the editor in Settings, the Service screen, measurements in metres and a furniture catalogue. "Ambiente" does not change and stays out of the hosted demo.
 
-### Proposed by the author
+### Decided by the owner on 2026-12-26
 
-The owner accepts these by merging this amendment.
-
+- **Next booking.** The Floor plan screen draws it in every look, "Ambiente" included. A free table shows the time and the seats together, for example "21:00 · 4", because staff need both to seat a walk-in. Its border is dashed if the booking is due within 60 minutes of the time on screen. If the time and the seats do not fit, the owner chooses between two drawings before it is built.
 - **Phone.** It means a window narrower than 640 px, so a phone held sideways usually does not count. Such a narrow window draws "3D tenue" only while one zone is picked. The tables with no zone count as a zone when they are picked. With every table on screen, it draws "Plano". The choice is not lost: the switch still marks "3D tenue", and a short text says why "Plano" is drawn.
 - **Room elements.** All those that "Plano" draws, such as the sofa and the rug, are drawn in "3D tenue" too, faded, and stay free. "Themed" means only what comes later in the separate pack.
 - **Access.** It is never less accessible than "Plano". Enter or Space works on the table in focus, the focus is visible, and a screen reader hears the table's name and state. Nothing covers a table's text or marks, not even another table.
@@ -70,9 +69,9 @@ The owner accepts these by merging this amendment.
 - **Other screens.** The editor in Settings and the Service screen draw "Plano" for someone who chose "3D tenue".
 - **What is kept.** The angle is kept when the zone changes, and is not stored between visits. The look is stored in the browser, so people who share a tablet share it. Decision 4 said "per user".
 
-### Open question for the owner
+### When it is accepted
 
-Does the Floor plan screen draw the next booking? Today only the Service screen does. The proposal is yes, in every look, so that changing the look never changes the information. "Ambiente" would show it too, with its drawing unchanged. A free table would show the time of its next booking in place of its seats, with a dashed border if it is due within 60 minutes of the time on screen. Until the owner answers, no look draws it there.
+Once built, it is accepted after it is seen with 20 tables on a phone held upright, on a phone held sideways and on a tablet.
 
 ### Why
 
