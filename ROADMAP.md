@@ -129,7 +129,7 @@ No tasks beyond the commitment itself. It needs C1 and the rules from the owner.
 
 - **ADR-0021 and ADR-0022 accepted or amended.** Both are still proposals. Blocked on: owner.
 - **A decision record on payments.** Blocked on: owner.
-- **The project name.** It is provisional. The decision is pending, to be resolved before the first commercial licence is sold. Blocked on: owner.
+- **The project name.** It is provisional. The decision is pending. Blocked on: owner.
 
 ### After C1
 
@@ -171,7 +171,7 @@ For now:
 - **Our own AI:** voice, no-show prediction, notes. The MCP door lets someone else's agent in.
 - **Redis, queues, Kubernetes, a high-availability database, an availability guarantee in a contract.**
 
-Not at all, because an open-source engine cannot or should not own them:
+Not at all, because an engine that each restaurant can host cannot or should not own them:
 
 - A consumer marketplace or demand network.
 - Enrichment of guest profiles from third-party consumer data.

@@ -63,7 +63,7 @@ export const manifesto: string[] = [
   "Lo que sí existe es un motor que no deja reservar dos veces la misma mesa. Lo impide la base de datos, y la regla y su prueba están publicadas.",
   "Queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
-  "Lo que la sala necesita para trabajar es abierto y gratuito, y lo seguirá siendo. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
+  "El programa completo es gratis para cada restaurante, también si lo aloja él. El código está a la vista. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
   "Cada compromiso de esta página tiene un criterio de terminado y, cuando se cumple, un enlace a la prueba. Los que recortemos se quedan aquí, marcados, con el motivo.",
   "Ven a romperlo. Si lo consigues, lo publicamos con tu nombre y lo arreglamos.",
 ];
@@ -388,7 +388,7 @@ export const notPlanned: string[] = [
   "Pases de Wallet, registro de temas, modo PWA y plugins que ejecutan código.",
   "IA propia. Ni voz, ni predicción de no presentados. La puerta para agentes deja entrar la de otros.",
   "Un marketplace para consumidores. Necesita una gran audiencia y acuerdos comerciales.",
-  "Enriquecer fichas con datos de consumo de terceros. Es un dato que un motor abierto no debería poseer.",
+  "Enriquecer fichas con datos de consumo de terceros. Es un dato que un motor que cada restaurante puede alojar no debería poseer.",
   "Sacar reservas de otras plataformas con el acceso del local. Rompe sus condiciones de uso.",
   "Cobro con hardware y telefonía alojada. Piden dispositivos, licencias de pago y costes por minuto.",
   "Certificaciones de seguridad. Las tiene quien opera el servicio, no el código. Documentamos cómo autohospedar con seguridad.",

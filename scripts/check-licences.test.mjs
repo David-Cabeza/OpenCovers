@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findCopies, findMissing, findViolations, findWrongLicence } from "./check-licences.mjs";
+import { findCopies, findMissing, findOldClaims, findViolations, findWrongLicence } from "./check-licences.mjs";
 
 // The fixtures are assembled so the check does not read this file's own strings as imports.
 const up = "..";
@@ -97,4 +97,19 @@ test("a licence text with one word changed is reported, and a new copyright year
   assert.equal(findWrongLicence("LICENSE", apache).length, 1);
   assert.equal(findWrongLicence("apps/widget/LICENSE", fsl).length, 1);
   assert.deepEqual(findWrongLicence("apps/widget/LICENSE", apache), []);
+});
+
+test("a live text that says AGPL or open source is reported with its line", () => {
+  assert.deepEqual(findOldClaims("apps/api/src/a.ts", "x\n// AGPL-3.0-only"), ['apps/api/src/a.ts:2 says "AGPL"']);
+  assert.deepEqual(findOldClaims("README.md", "An open-source engine"), ['README.md:1 says "open-source"']);
+  assert.deepEqual(findOldClaims("apps/site/a.html", "<p>\n es de código\n abierto"), ['apps/site/a.html:2 says "código abierto"']);
+  assert.equal(findOldClaims("apps/site/a.tsx", "El código es abierto y gratis").length, 1);
+  assert.deepEqual(findOldClaims("apps/site/a.ts", "que un motor abierto no debería"), ['apps/site/a.ts:1 says "motor abierto"']);
+  assert.deepEqual(findOldClaims("README.md", "#OpenSource"), ['README.md:1 says "OpenSource"']);
+});
+
+test("history and the sentences that stay true about the AGPL are not reported", () => {
+  assert.deepEqual(findOldClaims("CHANGELOG.md", "now AGPL-3.0-only"), []);
+  assert.deepEqual(findOldClaims("README.md", "and what we published under AGPL-3.0 stays under\nAGPL-3.0."), []);
+  assert.deepEqual(findOldClaims("README.md", "what we published under AGPL-3.0 stays under AGPL-3.0. The API is AGPL-3.0."), ['README.md:1 says "AGPL"']);
 });

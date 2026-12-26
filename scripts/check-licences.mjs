@@ -142,6 +142,36 @@ export function findWrongLicence(file, text) {
   return [];
 }
 
+const CLAIM = /open(?:-|\s)*source|open\s+code|(?:c[óo]digo|motor)\s+(?:es\s+)?abierto|software\s+libre|free\s+software|\bAGPL|\bAffero\b/gi;
+// Records of what was decided or published before. They are not rewritten.
+const HISTORY = [
+  /^CHANGELOG\.md$/,
+  /^docs\/decisions\/2026-11-08-publication\.md$/,
+  /^docs\/adr\/(?:0001|0020|0053)-/,
+  // The decision itself, which explains what it replaces.
+  /^docs\/adr\/0062-/,
+  // Drafts nobody can sign yet. Their "open source commitment" waits for the lawyer.
+  /^docs\/legal\/cla-/,
+  /^scripts\/check-licences(?:\.test)?\.mjs$/,
+];
+// Sentences that name the AGPL and stay true.
+const TRUE_SENTENCES = [
+  "what we published under AGPL-3.0 stays under AGPL-3.0",
+  "lo que se publicó con AGPL-3.0 sigue con AGPL-3.0",
+  "- **AGPL-3.0-only.** `apps/api` and `apps/web` in the commits of `main` after `f1130db`",
+  "published while apps/web was under AGPL-3.0-only keep that licence",
+  "GPL, AGPL and LGPL need an ADR",
+  "GPL-family and AGPL licenses are left out",
+].map((sentence) => new RegExp(sentence.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"), "g"));
+
+/** Lines that call the project open source, or say that something in it is under the AGPL today. */
+export function findOldClaims(file, text) {
+  if (HISTORY.some((re) => re.test(file))) return [];
+  // A sentence can break at any space, and what is removed keeps its line breaks, so the line numbers stay right.
+  const live = TRUE_SENTENCES.reduce((rest, re) => rest.replace(re, (s) => s.replace(/[^\n]/g, " ")), text);
+  return [...live.matchAll(CLAIM)].map((m) => `${file}:${live.slice(0, m.index).split("\n").length} says "${m[0].replace(/\s+/g, " ")}"`);
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" })
@@ -155,6 +185,7 @@ function main() {
     ["Apache-2.0 code must not copy FSL code", findCopies(files)],
     ["The licence texts and the notices are in the repository", findMissing(files.map(({ file }) => file))],
     ["Each folder says its own licence", files.flatMap(({ file, text }) => findWrongLicence(file, text))],
+    ["The project is not open source and nothing in it is under the AGPL today", files.flatMap(({ file, text }) => findOldClaims(file, text))],
   ];
   const failed = checks.filter(([, problems]) => problems.length);
   for (const [rule, problems] of failed) console.error(`${rule} (LICENSING.md):\n${problems.map((p) => `  ${p}`).join("\n")}`);
