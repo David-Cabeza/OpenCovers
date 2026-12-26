@@ -1,7 +1,17 @@
+# Docker keeps at most 30 MB of log per container and drops the oldest. Recreate a container to apply a change here.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
+    # An error is logged without the values of the row it is about.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_USER: opencovers
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
@@ -19,6 +29,7 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +54,7 @@ services:
       RATE_LIMIT: ${RATE_LIMIT:-on}
       TRUST_PROXY: ${TRUST_PROXY:-true}
       RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-}
+      RATE_LIMIT_AUTH_READ: ${RATE_LIMIT_AUTH_READ:-}
       RATE_LIMIT_SIGNUP: ${RATE_LIMIT_SIGNUP:-}
       RATE_LIMIT_INVITATION: ${RATE_LIMIT_INVITATION:-}
       RATE_LIMIT_VENUE_CREATION: ${RATE_LIMIT_VENUE_CREATION:-}
@@ -94,6 +106,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - api
     environment:

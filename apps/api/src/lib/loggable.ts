@@ -2,8 +2,8 @@ import { DrizzleQueryError } from "drizzle-orm";
 
 /**
  * What may be logged of a caught error. A failed query carries its bound parameters, the database's own error can
- * carry the whole row, and a JSON parse error quotes the request body: each can hold an allergy (ADR-0027). Those two
- * keep what locates the fault and lose the values. Any other error is logged as it is.
+ * carry the whole row, and a JSON parse error quotes the request body: each can hold an allergy (ADR-0027). An error
+ * keeps what locates the fault, without its other properties, and an address in its message loses its query.
  */
 export function loggable(error: unknown): unknown {
   if (error instanceof DrizzleQueryError) {
@@ -18,7 +18,15 @@ export function loggable(error: unknown): unknown {
     };
   }
   if (error instanceof SyntaxError) return { name: error.name, stack: frames(error) };
-  return error;
+  if (!(error instanceof Error)) return error;
+  const safe = new Error(error.message.replace(/\?\S*/g, "?REDACTED"));
+  safe.name = error.name;
+  safe.stack = `${error.name}: ${safe.message}${frames(error) ?? ""}`;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  if (code !== undefined) Object.assign(safe, { code });
+  if (constraint !== undefined) Object.assign(safe, { constraint });
+  if (error.cause !== undefined) safe.cause = loggable(error.cause);
+  return safe;
 }
 
 /** The stack without its header, which repeats the message. Cut at the message's end, since it can span lines. */
