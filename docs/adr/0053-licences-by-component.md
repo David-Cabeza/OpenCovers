@@ -1,6 +1,6 @@
 # ADR-0053: Licences by component
 
-- Status: Accepted. In force since `LICENSE` changed ([LICENSING.md](../../LICENSING.md)); the pending items stay Apache-2.0
+- Status: Superseded by [ADR-0062](0062-the-engine-and-the-staff-app-under-the-fsl.md)
 - Date: 2026-12-22
 - Deciders: David Cabeza
 

@@ -4,7 +4,7 @@
 
 # OpenCovers
 
-**The open-source reservations engine for restaurants. An open base for developers, shaped by people with years in hospitality, where the venue owns its data.**
+**The source-available reservations engine for restaurants. A base for developers, shaped by people with years in hospitality, where the venue owns its data.**
 
 <sub>Availability, bookings, tables and the event feed, with an HTTP API and an MCP server.</sub>
 
@@ -13,7 +13,7 @@
 [![CI](https://github.com/David-Cabeza/OpenCovers/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/David-Cabeza/OpenCovers/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@opencovers/mcp?label=npm%20%40opencovers%2Fmcp&color=cb3837)](https://www.npmjs.com/package/@opencovers/mcp)
 ![Status](https://img.shields.io/badge/status-pre--alpha-ffb020)
-[![License](https://img.shields.io/badge/License-AGPL--3.0_%7C_Apache--2.0-d97757)](LICENSING.md)
+[![License](https://img.shields.io/badge/License-FSL--1.1--ALv2_%7C_Apache--2.0-d97757)](LICENSING.md)
 ![PRs](https://img.shields.io/badge/PRs-welcome-38d591)
 
 <a href="https://demo.opencovers.dev"><img src="docs/assets/agenda.webp" alt="The OpenCovers staff app showing the agenda for the day: a table of reservations with guest, party size, table and status" width="720"></a>
@@ -28,10 +28,10 @@
 
 Venues have asked their reservation vendor for the same missing feature for years. The answer is always the same: it went to the product team, it has no return, and there are other priorities right now. The venue waits, or works around it, and has no way to build it.
 
-OpenCovers is an open base that answers that. Any developer can build on it, and it is shaped by people with years in hospitality, so it follows what venues need and not what a vendor's roadmap can justify.
+OpenCovers answers that with code anyone can read and change. Any developer can build on it, and it is shaped by people with years in hospitality, so it follows what venues need and not what a vendor's roadmap can justify.
 
 - **The venue owns its book.** The data stays with the venue, in a database it controls. No CRM, point-of-sale system or single vendor holds it, so changing a front end or a messaging provider does not put the reservation book at risk.
-- **If a feature is missing, build it.** Contribute it, or fork the project and take it your own way. No one has to agree first that it pays.
+- **If a feature is missing, build it.** Contribute it, or change your own copy and run it in your venue. No one has to agree first that it pays.
 - **One contract for everything.** Any platform or AI agent reads availability, creates a booking, modifies it, or cancels it through the same contract. The no-double-booking rule is enforced by the database, not by application code.
 
 **Where it stands.** Pre-alpha. It already has the booking engine, the staff app, a guest booking widget, a waitlist and an MCP server, a public [roadmap](ROADMAP.md) for what comes next, and a hosted demo you can try now. It needs collaborators and [sponsors](#sponsors) to stay maintained and keep growing.
@@ -208,17 +208,11 @@ It creates the invented venue "La Taberna del Faro" through the HTTP API: two se
 
 ## Demo
 
-The GIF shows the engine refusing a second booking of the same table. The MP4 is a 30-second walkthrough in Spanish: the agenda, a booking from the widget, the same refusal in the staff app, and an MCP client hitting the same rule. The MCP scene is the real output of an `@opencovers/mcp` run, replayed in an animated terminal window, not a screen recording.
+The GIF shows the engine refusing a second booking of the same table.
 
 <p align="center">
   <img src="docs/assets/opencovers-demo.gif" alt="OpenCovers demo: the engine refuses a second booking of the same table (Spanish captions)" width="720">
 </p>
-
-> [Download the full-resolution demo (MP4)](https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/docs/assets/opencovers-demo.mp4)
-
-For a restaurant owner, an 80-second video of one service (Spanish captions): the pre-service view, the floor plan, the waitlist, a booking from the widget, the online booking settings with a live preview, the booking history and the floor editor. The self-service link is blurred. [Download the MP4](https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/docs/assets/opencovers-servicio.mp4)
-
-For developers and agents, a 90-second video (Spanish captions with an English line): creating an API key in the staff app, the MCP host configuration, a booking made by an MCP client, the refusal with `slot_taken`, a retry with the same idempotency key that returns the same booking, the channel recorded in the booking history and the event feed. The terminal windows are the real output of an `@opencovers/mcp` run, replayed, and the API key is blurred. [Download the MP4](https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/docs/assets/opencovers-desarrolladores.mp4)
 
 ## Screenshots
 
@@ -275,7 +269,7 @@ A hosted demo is open to the public at [demo.opencovers.dev](https://demo.openco
 
 ## OpenCovers Cloud
 
-OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as this repository ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). The engine, the staff app, the widget and the MCP server stay free and open source, and you can always install them yourself.
+OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as this repository ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). The whole program is free for every restaurant, also for one that hosts it itself.
 
 It is not open to everyone. No restaurant uses OpenCovers today. Up to three founding venues will join first, with assisted sign-up and an instance of their own, at a founder price or at no cost in exchange for taking part: testing features still in development, giving feedback, and accepting that incidents can happen and are fixed as soon as possible. No price is published yet. The script for hourly encrypted backups is ready, but it does not run for any restaurant yet. A restore script exists. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them.
 
@@ -308,13 +302,17 @@ OpenCovers uses flags — scoped tasks with acceptance criteria, dependencies, a
 
 ## Sponsors
 
-The engine and the apps are free and open source, and they will stay that way. [OpenCovers Cloud](#opencovers-cloud), which runs them for a venue, is the paid offer. Sponsoring is optional. The money covers the running costs of the project, which today are about €37 a month: the server that hosts the [demo](#hosted-demo), Cloudflare, GitHub Pro and the opencovers.dev domain. Sponsors do not get a say in the roadmap or in how decisions are made, which are set out in [GOVERNANCE.md](GOVERNANCE.md). You can sponsor through [GitHub Sponsors](https://github.com/sponsors/David-Cabeza).
+The whole program is free for every restaurant, also for one that hosts it itself. [OpenCovers Cloud](#opencovers-cloud), which runs it for a venue, is the paid offer. Sponsoring is optional. The money covers the running costs of the project, which today are about €37 a month: the server that hosts the [demo](#hosted-demo), Cloudflare, GitHub Pro and the opencovers.dev domain. Sponsors do not get a say in the roadmap or in how decisions are made, which are set out in [GOVERNANCE.md](GOVERNANCE.md). You can sponsor through [GitHub Sponsors](https://github.com/sponsors/David-Cabeza).
 
 ## License
 
 | Part | Licence |
 | --- | --- |
-| Engine and HTTP API (`apps/api`), staff app (`apps/web`) | [AGPL-3.0-only](LICENSE) |
+| Engine and HTTP API (`apps/api`), staff app (`apps/web`) | [FSL-1.1-ALv2](LICENSE) |
 | Everything else, including the booking widget, the MCP server and the contract | [Apache-2.0](LICENSE-APACHE) |
 
-A commercial licence for the engine and the staff app is planned. It has no terms or price yet, and it is not on sale. Versions published before the change stay Apache-2.0. Details in [LICENSING.md](LICENSING.md) and [ADR-0053](docs/adr/0053-licences-by-component.md).
+OpenCovers is source-available: anyone can read the code, run it and change it. The whole program is free for every restaurant, also for one that hosts it itself. The FSL does not allow offering the engine or the staff app to others in a commercial product or service that takes the place of OpenCovers, that takes the place of another product or service we already offer with it, or that does the same or nearly the same. It has more conditions, on copies, patents and the name, and its [text](LICENSE) is what counts.
+
+Versions 0.3 and earlier stay under Apache-2.0, and what we published under AGPL-3.0 stays under AGPL-3.0. Each version we publish under FSL-1.1-ALv2 also becomes available under Apache-2.0 two years after we make it available.
+
+Details in [LICENSING.md](LICENSING.md) and [ADR-0062](docs/adr/0062-the-engine-and-the-staff-app-under-the-fsl.md).
