@@ -33,6 +33,7 @@ import { CancelReservationDialog } from "@/components/reservation/cancel-reserva
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { MoveReservationDialog } from "@/components/reservation/move-reservation-dialog";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
+import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { Pill } from "@/components/pill";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
@@ -191,6 +192,11 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         toast.error(errorMessage(err, t("agenda.assignFirst")));
         const reservation = reservations.find((r) => r.id === id);
         if (reservation) setAssigning(reservation);
+        return;
+      }
+      if (isApiError(err, "table_occupied")) {
+        toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
+        invalidate();
         return;
       }
       toast.error(errorMessage(err, t("agenda.updateFailed")));
@@ -545,6 +551,11 @@ function ReservationRow({
           // After the menu, as the allergy line below, so the menu stays on the first line.
           className="order-last col-span-3 md:col-span-5 md:col-start-2"
         />
+      )}
+      {reservation.overdueMinutes != null && (
+        <div className="order-last col-span-3 pl-[calc(3.5rem+0.75rem)] md:col-span-5 md:col-start-2 md:pl-0">
+          <Overdue minutes={reservation.overdueMinutes} />
+        </div>
       )}
       {reservation.dietary && (
         // Last in the row, after the menu that `md:order-last` moves to the end of the first line.

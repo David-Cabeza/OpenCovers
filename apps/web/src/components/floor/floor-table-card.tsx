@@ -5,6 +5,7 @@ import { LateNotice } from "@/components/agenda/late-notice";
 import { StatusBadge } from "@/components/agenda/status-badge";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { Overdue } from "@/components/reservation/overdue";
 import { ReconfirmationPill } from "@/components/preshift/pre-shift-view";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -295,7 +296,10 @@ function CardBody({
           </Row>
           <Row label={t("floor.card.service")}>{r.service || "—"}</Row>
           <Row label={t("floor.card.status")}>
-            <StatusBadge status={r.status} />
+            <span className="flex flex-wrap gap-1.5">
+              <StatusBadge status={r.status} />
+              <Overdue minutes={r.overdueMinutes} />
+            </span>
           </Row>
           <Row label={t("floor.card.tables")}>
             {(r.tables ?? []).map((id) => tableNames[id] ?? t("floor.card.table")).join(", ") || "—"}

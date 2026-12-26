@@ -15,6 +15,7 @@ import { LoadError } from "@/components/load-error";
 import { NightGate } from "@/components/night-gate";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { StaleNotice } from "@/components/stale-notice";
@@ -166,6 +167,11 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         setAssigning(byId.get(id) ?? null);
         return;
       }
+      if (isApiError(err, "table_occupied")) {
+        toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
+        refreshBookings(queryClient, venueId);
+        return;
+      }
       toast.error(errorMessage(err, t("agenda.updateFailed")));
     },
   });
@@ -173,6 +179,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const chips: { filter: ServiceFilter; label: string; value: number }[] = [
     { filter: "late", label: t("service.late", { count: count("late") }), value: count("late") },
     { filter: "soon", label: t("service.soon", { count: count("soon") }), value: count("soon") },
+    { filter: "overdue", label: t("service.overdue", { count: count("overdue") }), value: count("overdue") },
     { filter: "allergy", label: t("service.allergies", { count: count("allergy") }), value: count("allergy") },
   ];
 
@@ -401,6 +408,7 @@ function Row({ reservation: r, tableNames, seatsMissing, onSelect }: { reservati
         {(r.status !== "booked" || !!r.lateMinutes || r.dietary || seatsMissing > 0) && (
           <span className="mt-1 flex flex-wrap gap-1.5">
             {r.status !== "booked" && <StatusBadge status={r.status} />}
+            <Overdue minutes={r.overdueMinutes} />
             <SeatsMissing count={seatsMissing} />
             {r.status === "booked" && !!r.lateMinutes && (
               <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("service.lateShort", { minutes: r.lateMinutes })}</span>

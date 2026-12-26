@@ -5,6 +5,8 @@
 export const TEXT_PX = 11;
 const LINE = TEXT_PX * 1.25;
 const GAP = 4;
+/** Padding and border of the line under a table, both sides. */
+const UNDER_PADDING = 12;
 // A name cut with an ellipsis says something from about this width.
 const MIN_CUT = TEXT_PX * 2.5;
 
@@ -47,6 +49,18 @@ function textWidth(text: string): number {
   let em = 0;
   for (const c of text) em += WIDTHS.find(([group]) => group.test(c))?.[1] ?? (c !== c.toLowerCase() ? 0.7 : 0.56);
   return em * TEXT_PX;
+}
+
+/** The room for a line centred on `x` that meets neither the left edge of the plan nor the line of a table beside it. */
+function roomAround({ x, y }: { x: number; y: number }, others: { x: number; y: number }[], scale: number): number {
+  const beside = others.filter((o) => LINE * 2 > Math.abs(o.y - y) * scale).map((o) => Math.abs(o.x - x));
+  return Math.min(2 * x, ...beside) * scale;
+}
+
+/** The first of `texts` that has room under a table whose middle is `at`, or the last. Lengths of the plan. */
+export function fitUnder(texts: string[], at: { x: number; y: number }, others: { x: number; y: number }[], scale: number): string {
+  const room = roomAround(at, others, scale);
+  return texts.find((text) => room >= textWidth(text) + UNDER_PADDING) ?? texts[texts.length - 1]!;
 }
 
 /** "Terraza 12" can be written "T12" and then "12". A name without a number keeps only its initials. */

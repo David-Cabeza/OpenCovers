@@ -4,7 +4,7 @@ import { isAllergyRisk } from "@/lib/dietary";
 
 export const SOON_MINUTES = 30;
 
-export type ServiceFilter = "upcoming" | "seated" | "all" | "late" | "soon" | "allergy";
+export type ServiceFilter = "upcoming" | "seated" | "all" | "late" | "soon" | "allergy" | "overdue";
 
 /** Minutes from the venue's `date` and `time` to the reservation's start. Negative once it has passed. */
 export function minutesUntil(r: Reservation, now: { date: string; time: string }): number {
@@ -26,6 +26,8 @@ export function matches(r: Reservation, filter: ServiceFilter, now: { date: stri
       const until = minutesUntil(r, now) + (r.lateMinutes ?? 0);
       return r.status === "booked" && until <= SOON_MINUTES && until >= -SOON_MINUTES;
     }
+    case "overdue":
+      return r.overdueMinutes != null;
     case "allergy":
       return (r.status === "booked" || r.status === "seated") && !!r.dietary && isAllergyRisk(r.dietary);
     case "all":

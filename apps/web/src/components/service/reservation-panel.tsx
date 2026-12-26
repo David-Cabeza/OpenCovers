@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/agenda/status-badge";
 import { BookingTime } from "@/components/booking-time";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { guestsText } from "@/components/floor/guests-text";
+import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -58,6 +59,7 @@ export function ReservationPanel({
           <span>{tables || t("service.noTable")}</span>
           <SeatsMissing count={seatsMissing} />
           <StatusBadge status={r.status} />
+          <Overdue minutes={r.overdueMinutes} />
         </p>
         {visits > 0 && <p className="mt-1 text-sm">{t("service.visits", { count: visits })}</p>}
       </div>
