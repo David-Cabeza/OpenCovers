@@ -1,6 +1,6 @@
 # ADR-0020: Monetization and the premium floor plan
 
-- Status: Accepted. The Apache-2.0 licence of the engine and the staff app is superseded by [ADR-0053](0053-licences-by-component.md). Amended on 2026-12-26 (a free "3D tenue" look, see [Amendment](#amendment-2026-12-26-a-free-3d-tenue-look))
+- Status: Accepted. The licence of the engine and the staff app is superseded by [ADR-0062](0062-the-engine-and-the-staff-app-under-the-fsl.md). Amended on 2026-12-26 (a free "3D tenue" look, see [Amendment](#amendment-2026-12-26-a-free-3d-tenue-look))
 - Date: 2026-11-18
 - Deciders: David Cabeza
 
