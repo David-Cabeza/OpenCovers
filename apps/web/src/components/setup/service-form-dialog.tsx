@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, type Service } from "@/lib/api";
 import { ALL_WEEKDAYS, WEEKDAYS } from "@/lib/weekdays";
+import { atMost } from "./form-parts";
 
 interface ServiceFormValues {
   name: string;
@@ -111,7 +112,7 @@ export function ServiceFormDialog({
               // A stored name cannot be edited here, so only a new one is held to the API's bound.
               {...register("name", {
                 required: t("setup.form.nameRequired"),
-                maxLength: editing ? undefined : { value: 200, message: t("setup.service.nameMax", { max: 200 }) },
+                validate: editing ? undefined : atMost(200, t("setup.service.nameMax", { max: 200 })),
               })}
             />
             {errors.name && (

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import type { FloorItem, Table } from "@/lib/api";
 import { tableBounds } from "@/components/floor/floor-canvas";
 import { useUiStore } from "@/stores/ui-store";
@@ -27,14 +28,16 @@ const ITEMS = [item("hedge", "Hedge", 600, 496), item("counter", "Counter", 0, 1
 const TABLES_PATH = "/v1/venues/v1/tables";
 const ITEMS_PATH = "/v1/venues/v1/floor-items";
 
-/** A server that keeps what is written to it. */
-function setup({ tables = TABLES, items = ITEMS }: { tables?: Table[]; items?: FloorItem[] } = {}) {
+type Routes = Parameters<typeof mockApi>[0];
+
+/** A server that keeps what is written to it, but for what `routes` answers. */
+function setup({ tables = TABLES, items = ITEMS, routes: over = {} }: { tables?: Table[]; items?: FloorItem[]; routes?: Routes } = {}) {
   const state = { tables: structuredClone(tables), items: structuredClone(items) };
   const patch = <T extends { id: string; posX: number; posY: number }>(list: T[], id: string, body: Record<string, number>) => {
     const { x, y, ...rest } = body;
     return list.map((o) => (o.id === id ? { ...o, ...rest, posX: x ?? o.posX, posY: y ?? o.posY } : o));
   };
-  const routes: Parameters<typeof mockApi>[0] = {
+  const routes: Routes = {
     [`GET ${TABLES_PATH}`]: () => ({ body: { tables: state.tables } }),
     [`GET ${ITEMS_PATH}`]: () => ({ body: { items: state.items } }),
     [`POST ${ITEMS_PATH}`]: (req) => {
@@ -45,12 +48,14 @@ function setup({ tables = TABLES, items = ITEMS }: { tables?: Table[]; items?: F
   };
   for (const { id } of tables) {
     routes[`PATCH ${TABLES_PATH}/${id}`] = (req) => {
+      if (!state.tables.some((t) => t.id === id)) return { status: 404, body: { code: "table_not_found" } };
       state.tables = patch(state.tables, id, req.body as Record<string, number>);
       return { body: { tables: state.tables } };
     };
   }
   for (const { id } of items) {
     routes[`PATCH ${ITEMS_PATH}/${id}`] = (req) => {
+      if (!state.items.some((i) => i.id === id)) return { status: 404, body: { code: "floor_item_not_found" } };
       state.items = patch(state.items, id, req.body as Record<string, number>);
       return { body: { items: state.items } };
     };
@@ -59,7 +64,7 @@ function setup({ tables = TABLES, items = ITEMS }: { tables?: Table[]; items?: F
       return { body: { items: state.items } };
     };
   }
-  const api = mockApi(routes);
+  const api = mockApi({ ...routes, ...over });
   const view = renderWithApp(<FloorEditor venueId="v1" />);
   const written = () => api.writes().map((r) => [r.method, r.path, r.body]);
   return { api, state, view, written, user: userEvent.setup() };
@@ -506,5 +511,45 @@ describe("tables changed in the list while a zone is on screen", () => {
     expect(await zoneButton(/^All/)).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(window.location.search).not.toContain("editZone"));
     expect(onPlan()).toHaveLength(8);
+  });
+});
+
+describe("moving what somebody else has deleted", () => {
+  it.each([
+    ["table", "Patio 1", "This table no longer exists. It may have been deleted from somewhere else."],
+    ["element", "Hedge", "This item no longer exists. It may have been deleted from somewhere else."],
+  ])("says so and takes the %s off the plan", async (_, name, message) => {
+    const { state } = setup();
+    await screen.findByRole("group", { name });
+    state.tables = state.tables.filter((t) => t.name !== name);
+    state.items = state.items.filter((i) => i.label !== name);
+    drag(name, 40, 24);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("group", { name })).not.toBeInTheDocument());
+    expect(screen.getByRole("group", { name: "Patio 2" })).toBeInTheDocument();
+  });
+});
+
+describe("a change to the plan that is not saved", () => {
+  const engine = () => ({ status: 500, body: { code: "transient" } });
+  const proxy = () => ({ status: 502 });
+  const offline = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each([
+    ["the engine fails", "en", engine, "Something went wrong on our side. Try again in a moment."],
+    ["the proxy answers", "en", proxy, "Could not save the change to the floor plan."],
+    ["there is no network", "es", offline, "No se pudo guardar el cambio en el plano."],
+  ] as const)("is said when %s, for a table and for an element", async (_, locale, answer, message) => {
+    useUiStore.setState({ locale });
+    setup({ routes: { [`PATCH ${TABLES_PATH}/t1`]: answer, [`PATCH ${ITEMS_PATH}/hedge`]: answer } });
+    await screen.findByRole("group", { name: "Patio 1" });
+    for (const name of ["Patio 1", "Hedge"]) {
+      drag(name, 40, 24);
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      act(() => void toast.dismiss());
+      await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+    }
   });
 });
