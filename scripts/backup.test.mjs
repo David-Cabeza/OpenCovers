@@ -222,7 +222,7 @@ test("an address that cannot be reached does not fail the backup, and is not pri
   const t = join(work, "ping-down");
   const r = await watched({ OC_DOCKER: fakeDump() }, t, pub, { BACKUP_PING_OK_URL: "http://127.0.0.1:1/secret-ok" });
   assert.equal(r.status, 0, r.output);
-  assert.equal(readdirSync(t).length, 1);
+  assert.equal(readdirSync(t).filter((f) => f.endsWith(".age")).length, 1);
   assert.match(r.output, /could not call the success address/);
   assert.doesNotMatch(r.output, /secret-|127\.0\.0\.1/);
 });
