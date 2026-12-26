@@ -554,11 +554,16 @@ const resume = (s) => {
   if (!existsSync(s.at("etc/opencovers/backup-recipients.txt"))) answers.push(COPIA);
   return s.run([...answers, "sí"]);
 };
+let first;
+/** A copy of one installed server. The install itself has its own tests, and here it would be the same every time. */
 const installed = () => {
-  const s = server();
-  const r = install(s);
-  assert.equal(r.status, 0, r.out);
-  return s;
+  if (!first) {
+    const s = server();
+    const r = install(s);
+    assert.equal(r.status, 0, r.out);
+    first = s;
+  }
+  return server(first);
 };
 const update = (s, opts) => s.run([CLAVE, "sí"], opts);
 const leftovers = () => readdirSync("/tmp").filter((f) => /^(oc-instalar|opencovers)\./.test(f)).sort();

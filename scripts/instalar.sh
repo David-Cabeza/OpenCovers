@@ -892,7 +892,7 @@ asentar() {
   local i
   for i in 1 2; do
     sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'opencovers'" >> "$log" 2>&1 || true
-    [ "$i" = 2 ] || sleep 1
+    [ "$i" = 2 ] || sleep "${OC_ESPERA:-1}"
   done
   borrar_antes || guardada=1
 }
