@@ -434,7 +434,7 @@ export function createServer(): McpServer {
     {
       title: "Walk-in",
       description:
-        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone." + SLOT_DATE + GUEST_NOTE + RETRY,
+        "Seat a guest who arrives without a reservation. Defaults the time to now in the venue timezone. The guest is here now, so a later day fails with not_today." + SLOT_DATE + GUEST_NOTE + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
@@ -589,7 +589,7 @@ export function createServer(): McpServer {
     {
       title: "Set reservation status",
       description:
-        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first. While another party still sits at one of its tables it fails with table_occupied: ask the person before you mark that party attended." + RETRY,
+        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first. While another party still sits at one of its tables it fails with table_occupied: ask the person before you mark that party attended. A booking of a later day cannot be seated and fails with not_today: move it to today first with reservation.modify." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,

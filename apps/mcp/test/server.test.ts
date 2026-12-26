@@ -281,6 +281,8 @@ describe("opencovers MCP server", () => {
     expect(description).toContain("table_required");
     expect(description).toContain("reservation.modify");
     expect(description).toContain("table_occupied");
+    expect(description).toContain("not_today");
+    expect(tools.find((t) => t.name === "reservation.walk_in")?.description).toContain("not_today");
   });
 
   it("tells the caller that the waitlist cannot hold a place for a later night", async () => {
