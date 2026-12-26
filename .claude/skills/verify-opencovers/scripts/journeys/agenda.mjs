@@ -20,9 +20,9 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await row(name).getByRole("button", { name: new RegExp(`^Acciones de la reserva .*${name}$`) }).tap();
     await page.getByRole("menuitem", { name: item, exact: true }).tap();
   };
-  const reload = async () => {
+  const reload = async (name = MAIN) => {
     await page.reload();
-    await row(MAIN).waitFor();
+    await row(name).waitFor();
   };
   let V;
   const search = async () => (await get(`${V}/reservations/search?nightStart=${night}&nightEnd=${nextDay(night)}`)).reservations;
@@ -146,7 +146,7 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     night = ahead;
     await page.goto(`${WEB}/?view=agenda&date=${night}`);
     await menu(ABSENT, "No se presentó");
-    await reload();
+    await reload(ABSENT);
     await row(ABSENT).getByText("No se presentó").waitFor();
   });
   await step("the server says nobody came", async () => {
@@ -157,7 +157,7 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await menu(GONE, "Cancelar");
     await dialog.getByRole("button", { name: "Cancelar reserva" }).tap();
     await dialog.waitFor({ state: "detached" });
-    await reload();
+    await reload(GONE);
     await row(GONE).getByText("Cancelada").waitFor();
   });
   await step("the server says it is cancelled", async () => {
