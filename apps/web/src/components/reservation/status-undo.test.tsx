@@ -239,6 +239,64 @@ describe("undoing a wrong touch", () => {
   });
 });
 
+describe("two touches on Undo", () => {
+  const SAVED = [
+    { from: booking(), item: "Seat", menu: 'Undo "Seated"', undone: "Undone: it is booked again." },
+    { from: booking(), item: "No-show", menu: 'Undo "No-show"', undone: "Undone: it is booked again." },
+    { from: booking({ status: "seated", undoTo: "booked" }), item: "Mark attended", menu: 'Undo "Attended"', undone: "Undone: it is seated again." },
+  ];
+  const mark = async (user: User, item: string) => {
+    await choose(user, item);
+    if (item === "No-show") await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: item }));
+    return undoButton();
+  };
+  const oneUndo = async (writes: () => string[], undone: string) => {
+    expect(await screen.findByText(undone)).toBeInTheDocument();
+    // Time for an answer to a second one, which would say that somebody else had changed the booking.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(writes().filter((w) => w.startsWith("undo"))).toEqual(["undo 2"]);
+    expect(screen.queryByText(/already changed/)).not.toBeInTheDocument();
+  };
+
+  it.each(SAVED)("send one, both on the message: $item", async ({ from, item, undone }) => {
+    const { user, writes } = setup("agenda", from);
+    const button = await mark(user, item);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await oneUndo(writes, undone);
+  });
+
+  it.each(SAVED)("send one, on the row's menu and on the message: $item", async ({ from, item, menu, undone }) => {
+    const { user, writes } = setup("agenda", from);
+    const button = await mark(user, item);
+    await openMenu(user);
+    fireEvent.click(await screen.findByRole("menuitem", { name: menu }));
+    fireEvent.click(button);
+    await oneUndo(writes, undone);
+  });
+
+  it("send one when the first was answered and the message is still leaving", async () => {
+    const { user, writes } = setup("agenda", booking());
+    const button = await mark(user, "Seat");
+    fireEvent.click(button);
+    await screen.findByText("Undone: it is booked again.");
+    expect(button).toBeInTheDocument();
+    fireEvent.click(button);
+    await oneUndo(writes, "Undone: it is booked again.");
+  });
+
+  it("leave the next change of the same booking free to be undone", async () => {
+    const { user, writes } = setup("agenda", booking());
+    fireEvent.click(await mark(user, "Seat"));
+    await screen.findByText("Undone: it is booked again.");
+    await choose(user, "Seat");
+    await screen.findByText("Status changed to Seated");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(1));
+    fireEvent.click(await undoButton());
+    await waitFor(() => expect(writes()).toEqual(["seated", "undo 2", "seated", "undo 4"]));
+  });
+});
+
 describe("when it cannot be undone", () => {
   const refusing = (code: string) => (write: string) => (write === "undo" ? { status: 409, body: { code } } : undefined);
 

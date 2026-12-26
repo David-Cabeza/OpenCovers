@@ -8,6 +8,8 @@ import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/r
 
 const UNDO_MS = 10_000;
 
+type Undo = { marked: Reservation; lateMinutes?: number | null };
+
 /** New every time: a pressed message takes a moment to leave, and would take one with the same id with it. */
 const messageId = (id: string) => `status:${id}:${crypto.randomUUID()}`;
 
@@ -43,9 +45,9 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     return fresh;
   };
 
-  const undo = useMutation({
-    mutationFn: ({ marked }: { marked: Reservation; lateMinutes?: number | null }) =>
-      api.undoStatus(venueId, marked.id, marked.version),
+  const undoing = useMutation({
+    mutationKey: ["undo-status", venueId],
+    mutationFn: ({ marked }: Undo) => api.undoStatus(venueId, marked.id, marked.version),
     onSuccess: (saved, { lateMinutes }) => {
       dropMessages(saved.id);
       const done = t(saved.status === "seated" ? "reservation.undo.seated" : "reservation.undo.booked");
@@ -72,15 +74,33 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     },
   });
 
-  const undoAction = (marked: Reservation, lateMinutes?: number | null) =>
-    marked.undoTo ? { label: t("reservation.undo.action"), onClick: () => undo.mutate({ marked, lateMinutes }) } : undefined;
+  /**
+   * Sends an undo, unless one of this booking is on its way or has taken this change back already. Asked of the cache and
+   * not of this hook: the message and the row's menu can be of two screens, and a pressed message takes a moment to leave.
+   */
+  const undo = (marked: Reservation, lateMinutes?: number | null) => {
+    const sent = queryClient.getMutationCache().findAll({ mutationKey: ["undo-status", venueId] }).some(({ state }) => {
+      const before = (state.variables as Undo).marked;
+      return before.id === marked.id && (state.status === "pending" || (state.status === "success" && before.version >= marked.version));
+    });
+    if (!sent) undoing.mutate({ marked, lateMinutes });
+  };
 
-  /** Says the change is done. `lateMinutes` is the late notice the booking had before it. */
-  const announce = (saved: Reservation, lateMinutes?: number | null) => {
+  const undoAction = (marked: Reservation, lateMinutes?: number | null) =>
+    marked.undoTo ? { label: t("reservation.undo.action"), onClick: () => undo(marked, lateMinutes) } : undefined;
+
+  /**
+   * Says the change is done. `lateMinutes` is the late notice the booking had before it. `undoElsewhere` says where it is
+   * undone, for a change that this message cannot take back whole.
+   */
+  const announce = (saved: Reservation, { lateMinutes, undoElsewhere }: { lateMinutes?: number | null; undoElsewhere?: string } = {}) => {
     dropMessages(saved.id);
+    const action = undoElsewhere ? undefined : undoAction(saved, lateMinutes);
     toast.success(t("agenda.statusChanged", { status: statusLabel(saved.status) }), {
       id: messageId(saved.id),
-      ...(saved.undoTo && { duration: UNDO_MS, action: undoAction(saved, lateMinutes) }),
+      description: undoElsewhere,
+      action,
+      ...((action || undoElsewhere) && { duration: UNDO_MS }),
     });
   };
 
@@ -88,7 +108,7 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     mutationFn: ({ reservation, status }: { reservation: Reservation; status: string }) =>
       api.setStatus(venueId, reservation.id, status),
     onSuccess: (saved, { reservation }) => {
-      announce(saved, reservation.lateMinutes);
+      announce(saved, { lateMinutes: reservation.lateMinutes });
       rememberReservation(queryClient, venueId, saved);
       refreshBookings(queryClient, venueId);
     },
@@ -109,6 +129,6 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     },
   });
 
-  const savingId = change.isPending ? change.variables.reservation.id : undo.isPending ? undo.variables.marked.id : null;
+  const savingId = change.isPending ? change.variables.reservation.id : undoing.isPending ? undoing.variables.marked.id : null;
   return { change, undo, announce, savingId };
 }

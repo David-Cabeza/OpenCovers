@@ -230,7 +230,18 @@ describe("reservations of earlier nights that are still open", () => {
     expect(writes().at(-1)).toBe("r1 attended");
   });
 
-  it("offers Undo for an attended one that was seated, and not for one that was booked", async () => {
+  it("undoes two rows one after the other", async () => {
+    const { user, writes } = setup([reservation(), reservation({ id: "r2", time: "21:00", guest: { name: "John Roe" } })]);
+    await openReview(user);
+    for (const name of ["Jane Doe", "John Roe"]) {
+      await press(user, name, "No-show");
+      await userEvent.setup({ pointerEventsCheck: 0 }).click(await screen.findByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(row(name)).toHaveTextContent("Booked"));
+    }
+    expect(writes().filter((w) => w.startsWith("status"))).toHaveLength(2);
+  });
+
+  it("offers Undo for an attended one that was seated, and says where to undo one that was booked", async () => {
     const { user } = setup([
       reservation({ status: "seated" }),
       reservation({ id: "r2", time: "21:00", guest: { name: "John Roe" } }),
@@ -240,9 +251,11 @@ describe("reservations of earlier nights that are still open", () => {
     await press(user, "John Roe", "Attended");
     await screen.findByText("Status changed to Attended");
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(screen.getByText("Undo it in that day's Agenda, in the reservation's menu.")).toBeInTheDocument();
 
     await press(user, "Jane Doe", "Attended");
-    expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(undo.closest("[data-sonner-toast]")).not.toHaveTextContent("Undo it in that day's Agenda");
   });
 
   it("reads again when someone else changed the reservation, and says so", async () => {

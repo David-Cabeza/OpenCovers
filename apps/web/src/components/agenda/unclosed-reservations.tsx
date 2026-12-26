@@ -76,7 +76,7 @@ export function UnclosedReservations({
       if (two) await write("seated");
       const saved = await write(outcome);
       // Undoing the second of two changes would leave it seated, which is not where it was.
-      announce(two ? { ...saved, undoTo: null } : saved, r.lateMinutes);
+      announce(saved, two ? { undoElsewhere: t("agenda.unclosed.undoInAgenda") } : { lateMinutes: r.lateMinutes });
       // Closed, and it can still be on screen for a moment.
       lock(id, saved.version);
     } catch (err) {

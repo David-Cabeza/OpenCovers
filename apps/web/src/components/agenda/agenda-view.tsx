@@ -309,7 +309,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     onAssign={() => setAssigning(r)}
                     onCancel={() => setCancelling(r)}
                     onStatus={(status) => (status === "no_show" ? setAbsent(r) : change.mutate({ reservation: r, status }))}
-                    onUndo={canWrite && r.undoTo ? () => undo.mutate({ marked: r }) : undefined}
+                    onUndo={canWrite && r.undoTo ? () => undo(r) : undefined}
                     onEdit={() => setEditing(r)}
                     onMove={
                       canWrite && r.status === "booked"
