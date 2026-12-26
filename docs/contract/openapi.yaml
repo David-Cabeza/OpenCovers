@@ -674,7 +674,9 @@ paths:
         `party_size_too_large`. A walk-in never uses the overbooking
         ceiling, so it holds a table or fails: an auto-assigned walk-in with
         no free combination fails with `no_suitable_table`. A table where a
-        seated party still is counts as taken (C156).
+        seated party still is counts as taken (C156). A walk-in is here now:
+        one whose `date` and `time` fall on a later night than the current
+        one, and more than 30 minutes ahead, fails with `not_today`.
 
         A walk-in is not held to the slot grid, the lead time, the booking
         horizon, the blocked dates, or the party limits of the service. It is
@@ -933,6 +935,14 @@ paths:
         still sits at one of the reservation's tables (C156). It writes
         nothing either. Staff mark that party `attended` once it has left,
         or give this reservation another table with a modify.
+
+        Seating happens now, so a reservation of a later night than the
+        current one (C100) fails with `not_today`, writes nothing and is
+        checked before its tables. Move it to today with a modify first. One
+        that starts within 30 minutes can be seated although its night has
+        not begun, and holds its tables at once. One of an earlier night can
+        still be moved to `seated` and `attended`, to close the list, and
+        puts nobody at a table.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -1698,7 +1708,8 @@ paths:
         A party `seated` on the venue's current day holds its tables beyond
         its hours (C156): from the start of that day while its start has not
         come, and once its planned end has come, until it is marked or the
-        day changes at `dayChangeTime`. It is the one shown when a booking
+        day changes at `dayChangeTime`. One seated up to 30 minutes before a
+        start that is after the day change holds them from that moment. It is the one shown when a booking
         waits for the same table.
 
         `night` takes the place of `date` (C101): a `time` at or after the
@@ -5456,14 +5467,14 @@ components:
             C123). Null with `lateMinutes`.
         overdueMinutes:
           type: integer
-          minimum: 0
+          minimum: 1
           nullable: true
           readOnly: true
           description: |
             Whole minutes since the planned end of a `seated` party that
             nobody has marked, while it keeps its tables (C156). Null while
-            it is within its time, in every other status, and once the
-            venue's day has changed. Worked out on each read, so it is
+            it is within its time and in the first minute after, in every
+            other status, and once the venue's day has changed. Worked out on each read, so it is
             never in an event, a webhook, the venue export or an email.
         lateAcknowledgedAt:
           type: string
@@ -6787,12 +6798,13 @@ components:
             data, so the route is for staff and keys that can read the venue.
         overdueMinutes:
           type: integer
-          minimum: 0
+          minimum: 1
           nullable: true
           description: |
             Whole minutes since the planned end of the party that still sits
-            at the table (C156). Null while it is within its time, and for a
-            booking. Only when `occupied`.
+            at the table (C156), at the hour asked for when that is earlier
+            than now. Null while it is within its time and in the first
+            minute after, and for a booking. Only when `occupied`.
 
     FloorItem:
       type: object
@@ -8329,6 +8341,7 @@ components:
         - no_suitable_table
         - table_required
         - table_occupied
+        - not_today
         - outside_hours
         - lead_time_violation
         - beyond_booking_horizon

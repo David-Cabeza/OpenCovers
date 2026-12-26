@@ -107,7 +107,7 @@ Reads return `guest.guestId` when the reservation is linked to a guest record of
 
 `venue.getConfig` returns `retentionDays`, how many days the venue keeps guest data. `venue.setConfig` does not take it: only a staff session of a venue admin changes it, and over HTTP a key that sends another value gets `forbidden` (C111).
 
-`reservation.status` with `seated` needs the reservation to hold at least one table. A booking without tables fails with `table_required`, and the tool returns `API error 409: table_required`. Assign a table with `reservation.modify` first. A table that another booking holds fails with `slot_taken`. With another party still at one of the booking's tables it fails with `table_occupied` (C156): the tool answers who to ask about and what to do, and an agent never marks that party as gone on its own.
+`reservation.status` with `seated` needs the reservation to hold at least one table. A booking without tables fails with `table_required`, and the tool returns `API error 409: table_required`. Assign a table with `reservation.modify` first. A table that another booking holds fails with `slot_taken`. With another party still at one of the booking's tables it fails with `table_occupied` (C156): the tool answers who to ask about and what to do, and an agent never marks that party as gone on its own. A booking of a later day fails with `not_today`, and so does a `reservation.walk_in` with a later `date`: the booking is moved to today first, when the person says so.
 
 `reservation.create`, `reservation.walk_in`, and `reservation.modify` accept an optional `consent` of `unknown`, `granted`, or `denied`. Reads return it as `guest.consent`, with `guest.consentRecordedAt` once a guest has answered.
 

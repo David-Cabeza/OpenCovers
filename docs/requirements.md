@@ -90,7 +90,7 @@ A reservation's status is a closed vocabulary: booked, seated, attended, no_show
 
 A reservation cannot be seated without a table. A move to `seated` needs at least one active allocation of a table the venue still has and otherwise fails with `table_required`. A booking accepted under the overbooking ceiling (REQ-B7) holds no table, so staff assign one with a modify before it can be seated. A walk-in is seated with its tables at creation and is not affected.
 
-A seated party holds its tables until it is marked or the venue's day changes, also past its planned end, and another reservation cannot be seated there meanwhile: it fails with `table_occupied`.
+A seated party holds its tables until it is marked or the venue's day changes, also past its planned end, and another reservation cannot be seated there meanwhile: it fails with `table_occupied`. Seating happens now, so a reservation or a walk-in of a later day is not seated and fails with `not_today`, unless it starts within 30 minutes. One of an earlier day can still be closed.
 
 Acceptance: the engine refuses a status it does not define, and a transition that is not allowed fails. Conformance cases C26 and C156. A booking without tables cannot be seated, and a table that another booking holds is refused when staff assign it.
 

@@ -30,7 +30,7 @@ import { ratingColumns, type Rating } from "./rating";
 import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
-import { overdueMinutes, seatedHold, type VenueDay, type Window } from "./seated-hold";
+import { overdueMinutes, seatedHold, seating, type VenueDay, type Window } from "./seated-hold";
 import { pickCombination } from "./table-combination";
 import {
   addDays,
@@ -320,6 +320,7 @@ export type WriteErrorCode =
   | "no_suitable_table"
   | "table_required"
   | "table_occupied"
+  | "not_today"
   | "outside_hours"
   | "lead_time_violation"
   | "beyond_booking_horizon"
@@ -920,16 +921,18 @@ type OverbookRoom = (startsAt: Date, endsAt: Date, covers: number, exceptId?: st
 async function placeSlot(db: Db | DbTx, venue: ChannelVenue, serviceRows: ServiceRow[], request: SlotRequest) {
   const { partySize, zone, tableIds, exceptId } = request;
   const { startsAt, endsAt } = bookingWindow(venue, request);
+  const now = new Date();
   const slot: Slot = {
     startsAt,
     endsAt,
-    ...(request.walkIn ? { seated: seatedHold({ startsAt, endsAt }, venue, new Date()) } : {}),
+    ...(request.walkIn ? { seated: seatedHold({ startsAt, endsAt }, venue, now) } : {}),
   };
   const { service, reasons } = request.keeps
     ? { service: null, reasons: [] }
-    : timeReasons(venue, serviceRows, request, startsAt, Date.now());
+    : timeReasons(venue, serviceRows, request, startsAt, now.getTime());
   reasons.push(...serviceReasons(service, request));
   let refusal: WriteErrorCode | null = reasons[0]?.code ?? (service || request.keeps ? null : "outside_hours");
+  if (request.walkIn && seating(startsAt, venue, now) === "ahead") refusal = "not_today";
   if (!refusal && tableIds?.length) {
     if (!(await knownDistinctTables(db, venue.id, tableIds))) {
       refusal = "invalid_request";
@@ -1920,13 +1923,14 @@ export async function setStatus(
         throw new ReservationError("invalid_transition");
       }
       if (status === "seated") {
+        const [venue] = await tx.select().from(venues).where(eq(venues.id, venueId));
+        if (seating(current.startsAt, venue, new Date()) === "ahead") throw new ReservationError("not_today");
         const held = await tx
           .select({ tableId: tableAllocations.tableId })
           .from(tableAllocations)
           .innerJoin(tables, heldTable)
           .where(and(eq(tableAllocations.reservationId, id), eq(tableAllocations.active, true)));
         if (held.length === 0) throw new ReservationError("table_required");
-        const [venue] = await tx.select().from(venues).where(eq(venues.id, venueId));
         await lockPlanner(tx, venueId);
         const hold = seatedHold(current, venue, new Date());
         await refuseSeatedAt(tx, venue, held.map((t) => t.tableId), hold, "table_occupied", id);
@@ -2143,7 +2147,7 @@ export async function getFloorPlan(
   const held = rows
     .map((row) => ({
       ...row,
-      overdueMinutes: overdueMinutes(row, venue, clock),
+      overdueMinutes: overdueMinutes(row, venue, clock, point),
       ...(row.status === "seated" ? seatedHold(row, venue, clock) : {}),
     }))
     .filter((row) => row.startsAt <= point && row.endsAt > point);

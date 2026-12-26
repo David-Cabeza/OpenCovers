@@ -24,6 +24,8 @@ export const ERRORS = {
   table_required: { status: 409, retryable: false },
   // A move to `seated` at a table where another party still sits (C156).
   table_occupied: { status: 409, retryable: false },
+  // A party of a later day, seated by its booking or as a walk-in (C156).
+  not_today: { status: 409, retryable: false },
   invalid_transition: { status: 409, retryable: false },
   // A new booking by a key at a venue whose `enabled` is off (C108).
   venue_not_accepting: { status: 409, retryable: false },

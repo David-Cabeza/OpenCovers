@@ -32,6 +32,8 @@ The owner decides these.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
 - The dialog that removes a table or a service counts the bookings of the next 1,000 nights, the furthest horizon a venue can set, and says so. A venue with no horizon can hold later ones. If one does, an API read that counts by table or service, with no date limit, would close it.
 
+- Changing `dayChangeTime` with people seated frees the tables of the night it ends, or brings back until the new hour a party of the night before that nobody marked (C156, [ADR-0033](adr/0033-key-venue-discovery.md), amendment of 2026-12-26). Change it with the room empty.
+
 ## Not covered by a test or a check
 
 - **Night hours.** A test that depends on the venue's current day can pass all day and fail between 00:00 and 05:00 Europe/Madrid. No CI job runs the suite at those hours. Fix the clock in the test (`vi.useFakeTimers`) or use `nightOf`.
