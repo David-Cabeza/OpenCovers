@@ -151,6 +151,24 @@ describe("undoing the last status change (C158)", () => {
     expect((await plan(venue))[guest.tables[0]]).toBeNull();
   });
 
+  it.each([{ steps: ["no_show"] }, { steps: ["seated"] }, { steps: ["seated", "attended"] }])(
+    "does not bring back a guest whose data was erased, after $steps",
+    needsClock,
+    async ({ steps }) => {
+      const venue = await room();
+      const { id, guest } = await ok(book(venue, "21:00", ["1"], { guest: { name: "Ana", contact: "ana@example.com" } }));
+      await at("21:05");
+      for (const step of steps) await ok(mark(venue, id, step));
+      // An admin's session has expired at the hour the clock is set to.
+      resetClock();
+      expect(await ok(venue.asAdmin("/erasure", { method: "POST", body: { guestId: guest.guestId } }))).toMatchObject({ erasedReservations: 1 });
+      await at("21:10");
+      const erased = await read(venue, id);
+      expect(erased).toMatchObject({ status: steps.at(-1), undoTo: null });
+      await refusedAndUnchanged(venue, () => undo(venue, erased), "invalid_transition");
+    },
+  );
+
   it.each(["no_show", "attended"])("does not take a table given away meanwhile from the one who has it: %s", needsClock, async (status) => {
     const venue = await room([table("1", 2), table("2", 2)]);
     await at("21:05");
