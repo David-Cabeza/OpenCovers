@@ -7,6 +7,7 @@ import { mcpRemoteEnabled } from "./mcp-remote";
 
 export const RULE_NAMES = [
   "auth",
+  "auth_read",
   "signup",
   "invitation",
   "venue_creation",
@@ -38,6 +39,8 @@ export type Rules = Record<RuleName, Rule>;
 
 export const DEFAULT_RULES: Rules = {
   auth: { max: 30, windowMs: 15 * 60_000 },
+  // The links and redirects a browser follows once per sign-in.
+  auth_read: { max: 300, windowMs: 15 * 60_000 },
   signup: { max: 5, windowMs: 60 * 60_000 },
   invitation: { max: 10, windowMs: 15 * 60_000 },
   venue_creation: { max: 10, windowMs: 60 * 60_000 },
@@ -87,6 +90,7 @@ export interface RateLimitOptions {
 
 const RULE_ENV: Record<RuleName, string> = {
   auth: "RATE_LIMIT_AUTH",
+  auth_read: "RATE_LIMIT_AUTH_READ",
   signup: "RATE_LIMIT_SIGNUP",
   invitation: "RATE_LIMIT_INVITATION",
   venue_creation: "RATE_LIMIT_VENUE_CREATION",
@@ -208,6 +212,10 @@ export function rulesFor(method: string, rawPath: string, hasInvitationToken: bo
   if (oauth && path === "/api/auth/oauth2/authorize" && READS.has(method.toUpperCase())) return ["oauth_authorize"];
   if (oauth && path === "/api/auth/oauth2/token" && method.toUpperCase() === "POST") return ["oauth_token"];
   if (path.startsWith("/w/logo/") && READS.has(method.toUpperCase())) return ["logo_read"];
+  if (READS.has(method.toUpperCase()) && path.startsWith("/api/auth/")) {
+    // The staff app asks for its session all the time, from the one address a venue's tablets share.
+    return path === "/api/auth/get-session" ? [] : ["auth_read"];
+  }
   if (SAFE_METHODS.has(method.toUpperCase())) return [];
   if (path === "/v1/invitations/redeem" || path === "/v1/invitations/check") return ["invitation"];
   if (path === "/v1/venues" && method.toUpperCase() === "POST") return ["venue_creation"];

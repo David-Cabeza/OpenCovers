@@ -81,6 +81,8 @@ export function resolveSender(
   return { account: apiKey ? "venue" : "instance", key, from: fromAddress };
 }
 
+const ANY_ADDRESS = /[^\s"'<>(),;:]+@[^\s"'<>(),;:]+/g;
+
 export async function sendEmail(
   apiKey: string,
   from: string,
@@ -116,7 +118,8 @@ export async function sendEmail(
   // A calendar file must never cost the guest the mail itself: if Resend refuses the request, send it without.
   if (!res.ok && attachments.length > 0 && (res.status === 400 || res.status === 422)) res = await post(false);
   if (!res.ok) {
-    throw new Error(`Resend ${res.status}: ${await res.text()}`);
+    // A provider may quote the mail in its refusal: no address reaches a log.
+    throw new Error(`Resend ${res.status}: ${(await res.text()).replace(ANY_ADDRESS, "<address>")}`);
   }
 }
 

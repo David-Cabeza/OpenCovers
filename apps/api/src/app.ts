@@ -26,6 +26,7 @@ import {
 } from "./lib/membership-audit";
 import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { getReservationTrace } from "./lib/reservation-trace";
+import { authBodyType, OAUTH_FORM_PATHS } from "./lib/auth-body";
 import { staffOriginGuard } from "./lib/staff-origin";
 import { CHANNEL_HEADER, isKeyOrigin, keyOrigin, sessionOrigin, WIDGET, type Origin } from "./lib/origin";
 import {
@@ -52,6 +53,7 @@ import {
   revokeInvitation,
 } from "./lib/invitations";
 import { createRateLimiter, rateLimitConfigFromEnv } from "./lib/rate-limit";
+import { readablePath, readableRequest } from "./lib/readable-request";
 import { findKey } from "./lib/idempotency";
 import {
   guestView,
@@ -214,8 +216,12 @@ type AppEnv = {
   };
 };
 
-const app = new Hono<AppEnv>();
+const app = new Hono<AppEnv>({ getPath: readablePath });
 const challengeConfig = challengeConfigFromEnv();
+
+app.use("*", readableRequest);
+// Above the limiter, which reads the body of a magic link.
+app.use("/api/auth/*", authBodyType({ oauth: mcpRemote }));
 
 // Above the limiter, so its 429 is not cached either (ADR-0017).
 app.use("/v1/public/*", async (c, next) => {
@@ -229,9 +235,20 @@ app.use("*", rateLimiter.middleware);
 // Below the limiter, so an oversized body still spends the caller's budget. The widget's largest body is about
 // 2 KB and the staff app's (a config with 366 blocked date ranges) about 20 KB.
 const bodyTooLarge = (c: any) => error(c, "invalid_request");
-app.use("/v1/public/*", bodyLimit({ maxSize: 16 * 1024, onError: bodyTooLarge }));
+/** A declared length is judged by its header, so only the route opens the body. One without a length is counted here. */
+function limitBody(maxSize: number): MiddlewareHandler<AppEnv> {
+  const counted = bodyLimit({ maxSize, onError: bodyTooLarge });
+  return async (c, next) => {
+    const declared = c.req.header("content-length");
+    if (declared === undefined || c.req.header("transfer-encoding") !== undefined) return counted(c, next);
+    return Number(declared) > maxSize ? bodyTooLarge(c) : next();
+  };
+}
+app.use("/v1/public/*", limitBody(16 * 1024));
+// A form holds a code, a token or the parameters of an authorization.
+if (mcpRemote) for (const path of OAUTH_FORM_PATHS) app.use(path, limitBody(8 * 1024));
 // The logo upload has its own limit and code (ADR-0042, C118), set on its route.
-const generalBodyLimit = bodyLimit({ maxSize: 256 * 1024, onError: bodyTooLarge });
+const generalBodyLimit = limitBody(256 * 1024);
 app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
 
@@ -295,7 +312,9 @@ app.onError((err, c) => {
   if (err instanceof DemoLimitError) {
     return c.json({ code: "demo_limit_reached", message: "demo_limit_reached", kind: err.kind, retryable: false }, 409);
   }
-  console.error(loggable(err));
+  // The error of the client's own connection is a request it did not finish. Any other error is the API's, even then.
+  const incoming = (c.env as { incoming?: { errored: Error | null } } | undefined)?.incoming;
+  if (incoming?.errored !== err) console.error(loggable(err));
   return c.text("Internal Server Error", 500);
 });
 

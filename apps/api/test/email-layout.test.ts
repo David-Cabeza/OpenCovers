@@ -162,4 +162,11 @@ describe("sendEmail", () => {
     await expect(sendEmail("k", "from@x.test", "to@x.test", "s", "plain", undefined, [{ filename: "a.ics", content: "x" }])).rejects.toThrow("Resend 500");
     expect(bodies).toHaveLength(1);
   });
+
+  it("keeps the provider's reason in the error, without any address", async () => {
+    const said = JSON.stringify({ message: "Invalid `to` field: ana.lopez+cena@x.test, <Ana@X.test>" });
+    vi.stubGlobal("fetch", async () => new Response(said, { status: 422 }));
+    const failure = await sendEmail("k", "from@x.test", "ana.lopez+cena@x.test", "s", "plain").catch((err: Error) => err.message);
+    expect(failure).toBe('Resend 422: {"message":"Invalid `to` field: <address>, <<address>>"}');
+  });
 });

@@ -39,6 +39,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm check:docs
+      # Runs the shipped Caddyfile in Docker: a failed request must leave no guest data in the proxy's log.
+      - run: pnpm check:proxy-logs
       - run: pnpm check:status
       - run: pnpm check:publication
     env:

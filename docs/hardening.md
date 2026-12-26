@@ -274,9 +274,11 @@ The API code adds none of the following. See known gaps.
 
 What the code does provide:
 
-- Request body limits. The API refuses a body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget.
+- Request body limits. The API refuses a body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget. The routes under `/api/auth` take JSON, and the OAuth routes of `MCP_REMOTE=experimental` that take a form take one of up to 8 KB. Another type gets `415`, decided by the headers.
 - Rate limits per client address on sign-in and other writes under `/api/auth`, on sign-up, on invitation redemption, on venue creation, and on the guest routes under `/v1/public`, kept in memory. They are on when `NODE_ENV=production` or `RATE_LIMIT=on`, and the compose stack sets both. Outside Docker the operator must set one of them. See known gap 2.
 - Security headers, set by `apps/web/Caddyfile` on every response from the `web` service. See Security headers below.
+- No guest data in Caddy's log: the same file removes the query and the request headers from what it logs. See [Guest searches and proxy logs](deploy.md#guest-searches-and-proxy-logs).
+- A limit on the log of every container, 30 MB. See [Size of the logs](deploy.md#size-of-the-logs).
 - Bot checks on a public booking create: a signed challenge, a proof of work and a 3-second minimum fill time.
 - Webhook targets are checked before delivery. Plain `http` and private addresses are rejected unless `WEBHOOK_ALLOW_INSECURE=true`. Never set that variable in production. The API logs a warning at startup when it is on.
 - Every write needs an idempotency key, so a retried request does not double-book.
@@ -324,7 +326,7 @@ Close these before you serve real guests, or accept the risk knowingly.
    - Every `/v1/public/self-service` and waitlist-entry request (60 per 15 minutes).
    - With `MCP_REMOTE=experimental`, the OAuth authorize (30 per 15 minutes) and token (60 per 15 minutes) calls.
 
-   A refused call returns `429` with `rate_limited` and `Retry-After`, the same whatever the request names. Reads outside `/v1/public`, `/health` and CORS preflights are never limited. What is **not** covered:
+   A refused call returns `429` with `rate_limited` and `Retry-After`, the same whatever the request names. A `GET` under `/api/auth` is limited to 300 per 15 minutes, except the session read. Other reads outside `/v1/public`, `/health` and CORS preflights are never limited. What is **not** covered:
    - Every other `/v1` route, including reservation writes made with a key, key creation and webhooks. A leaked key is not slowed down.
    - An attacker with many addresses. The key is the address. There is no account lockout, no CAPTCHA and no second factor. The public create has a proof of work, which raises the cost but is not a CAPTCHA.
    - The per-booking-key budget. One attacker who spends it denies online booking to everyone at that venue.
