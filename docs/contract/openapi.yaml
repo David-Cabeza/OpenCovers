@@ -119,6 +119,11 @@ info:
     with `invalid_request` only a type a page can send without a CORS
     preflight.
 
+    The routes under `/api/auth` take JSON. A body of another type fails
+    with `unsupported_media_type` and is not read. With
+    `MCP_REMOTE=experimental` the OAuth routes that take a form take one
+    of up to 8 KB; a larger one fails with `invalid_request`.
+
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number
     out of range, a body that is not a JSON object, malformed JSON or a
@@ -8289,6 +8294,7 @@ components:
         - unauthorized
         - forbidden
         - rate_limited
+        - unsupported_media_type
         - slot_taken
         - party_size_too_large
         - party_size_too_small

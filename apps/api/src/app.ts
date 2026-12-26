@@ -28,6 +28,7 @@ import { auth, mcpRemote, trustedOrigins } from "./lib/auth";
 import { retentionHealthy } from "./lib/retention-status";
 import { databaseReady } from "./lib/readiness";
 import { getReservationTrace } from "./lib/reservation-trace";
+import { authBodyType, OAUTH_FORM_PATHS } from "./lib/auth-body";
 import { staffOriginGuard } from "./lib/staff-origin";
 import { CHANNEL_HEADER, isKeyOrigin, keyOrigin, sessionOrigin, WIDGET, type Origin } from "./lib/origin";
 import {
@@ -217,6 +218,8 @@ const app = new Hono<AppEnv>({ getPath: readablePath });
 const challengeConfig = challengeConfigFromEnv();
 
 app.use("*", readableRequest);
+// Above the limiter, which reads the body of a magic link.
+app.use("/api/auth/*", authBodyType({ oauth: mcpRemote }));
 
 // The headers every answer of these routes carries. Above everything that can refuse before the handler runs, so a 429
 // (ADR-0017) or a refused query (C155) has them too. A header only some answers carry stays in the handler.
@@ -248,6 +251,8 @@ function limitBody(maxSize: number): MiddlewareHandler<AppEnv> {
   };
 }
 app.use("/v1/public/*", limitBody(16 * 1024));
+// A form holds a code, a token or the parameters of an authorization.
+if (mcpRemote) for (const path of OAUTH_FORM_PATHS) app.use(path, limitBody(8 * 1024));
 // The logo upload has its own limit and code (ADR-0042, C118), set on its route.
 const generalBodyLimit = limitBody(256 * 1024);
 app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
