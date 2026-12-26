@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
-import { useT } from "@/i18n";
+import { t as translate, useT } from "@/i18n";
 import { cn } from "cn";
 import { Pill } from "@/components/pill";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+
+/** Checks a text as the API counts it, in UTF-16 units, and says so when that is not the number of characters seen. */
+export const atMost = (max: number, message: string) => (text: string) =>
+  text.length <= max || (/[\u{10000}-\u{10FFFF}\uFE0F]/u.test(text) ? `${message} ${translate("setup.form.emojiCount")}` : message);
 
 /** A titled block inside a settings card, with one line saying what it is for. */
 export function Group({

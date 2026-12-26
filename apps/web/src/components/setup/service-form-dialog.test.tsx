@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { Service } from "@/lib/api";
 import { ThemeProvider } from "@/lib/theme";
+import { useUiStore } from "@/stores/ui-store";
 import { formatDays } from "@/lib/weekdays";
 import { ServiceFormDialog } from "./service-form-dialog";
 
@@ -92,16 +93,22 @@ describe("ServiceFormDialog weekdays", () => {
 describe("ServiceFormDialog name", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("says a name over 200 characters is too long and sends nothing", async () => {
+  it.each([
+    ["en", "s".repeat(201), "Name can be up to 200 characters."],
+    ["en", "🍷".repeat(101), "Name can be up to 200 characters. An emoji counts as two or more."],
+    ["es", "s".repeat(201), "El nombre admite como máximo 200 caracteres."],
+    ["es", "🍷".repeat(101), "El nombre admite como máximo 200 caracteres. Un emoji cuenta como dos o más."],
+  ] as const)("says in %s that %j is too long and sends nothing", async (locale, name, message) => {
+    useUiStore.setState({ locale });
     const user = userEvent.setup();
     const posts = mockApi();
     renderDialog();
 
-    await user.click(screen.getByLabelText("Name"));
-    await user.paste("s".repeat(201));
-    await user.click(screen.getByRole("button", { name: "Add service" }));
+    await user.click(screen.getByLabelText(locale === "es" ? "Nombre" : "Name"));
+    await user.paste(name);
+    await user.click(screen.getByRole("button", { name: locale === "es" ? "Añadir servicio" : "Add service" }));
 
-    expect(await screen.findByText("Name can be up to 200 characters. An emoji counts as two or more.")).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(posts).toHaveLength(0);
   });
 });
