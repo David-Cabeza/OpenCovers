@@ -7,8 +7,10 @@ import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useT, type MessageKey } from "@/i18n";
 import { CATALOG } from "@/i18n/catalog";
 import type { NightSlot } from "@/hooks/use-availability";
+import { useTables } from "@/hooks/use-tables";
 import { api, type ExplainReason } from "@/lib/api";
 import { minutesOf } from "@/lib/date";
+import { hasZones } from "@/lib/seats";
 
 /** Up to `count` free times of the night, nearest to `slot` first. */
 function nearestFree(slot: NightSlot, night: NightSlot[], count = 3): NightSlot[] {
@@ -43,8 +45,10 @@ export function SlotExplanation({
   const t = useT();
   const [open, setOpen] = useState(false);
   const { date, time } = slot;
+  const tables = useTables(open ? venueId : null).data?.tables ?? [];
   // The API's `message` is English text that may change; its `code` is the contract.
   const reasonText = ({ code, message }: ExplainReason) => {
+    if (code === "no_suitable_table" && hasZones(tables)) return t("reservation.noTableInOneZone");
     const key = `availability.reason.${code}` as MessageKey;
     return Object.hasOwn(CATALOG.en, key) ? t(key) : message;
   };

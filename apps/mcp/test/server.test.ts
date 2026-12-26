@@ -559,6 +559,7 @@ describe("finding the venue and reading the floor (C106, C107)", () => {
 
   it("tells the assistant to call venue.list first, in the server instructions and in every venueId", async () => {
     expect(client.getInstructions()).toContain("Call venue.list first");
+    expect(client.getInstructions()).toContain("never join tables of two zones");
     const { tools } = await client.listTools();
     const list = tools.find((t) => t.name === "venue.list")!;
     expect(list.description).toContain("Call this first");
