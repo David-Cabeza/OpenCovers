@@ -64,7 +64,10 @@ describe("a party past its planned end", needsClock, () => {
     expect((await read(venue, party)).overdueMinutes).toBeNull();
 
     await at("20:00");
-    expect((await ok(venue.get("/floor"))).tables[0]).toMatchObject({ occupied: true, reservationId: party, overdueMinutes: 0 });
+    expect((await ok(venue.get("/floor"))).tables[0]).toMatchObject({ occupied: true, reservationId: party, overdueMinutes: null });
+    expect((await read(venue, party)).overdueMinutes).toBeNull();
+    await at("20:01");
+    expect((await ok(venue.get("/floor"))).tables[0]).toMatchObject({ occupied: true, reservationId: party, overdueMinutes: 1 });
 
     await at("20:25");
     expect((await ok(venue.get("/floor"))).tables[0]).toMatchObject({ occupied: true, reservationId: party, overdueMinutes: 25 });
@@ -74,6 +77,15 @@ describe("a party past its planned end", needsClock, () => {
     await ok(status(venue, party, "attended"));
     expect((await ok(venue.get("/floor"))).tables[0]).toMatchObject({ occupied: false });
     expect((await read(venue, party)).overdueMinutes).toBeNull();
+  });
+
+  it("is not over its time on the plan of an earlier hour, when it was not", async () => {
+    const venue = await room();
+    const party = await seated(venue, "18:00", "18:00");
+    await at("20:25");
+    const [then] = (await ok(venue.get(`/floor?date=${D}&time=19:00`))).tables;
+    expect(then).toMatchObject({ occupied: true, reservationId: party, overdueMinutes: null });
+    expect((await ok(venue.get(`/floor?date=${D}&time=20:10`))).tables[0]).toMatchObject({ reservationId: party, overdueMinutes: 10 });
   });
 
   it("is still on the plan for a tablet whose clock runs ahead of the server's", async () => {
@@ -281,6 +293,117 @@ describe("the end of the venue's day", needsClock, () => {
     expect(await plan(venue)).toEqual({ 1: id });
     await at("05:00", change);
     expect(await plan(venue)).toEqual({ 1: null });
+  });
+});
+
+describe("a booking of another day", needsClock, () => {
+  const tomorrows = async (venue: Venue) => {
+    await at("12:00");
+    return (await ok(book(venue, "20:00", ["1"], { date: NEXT }))).id as string;
+  };
+
+  it("cannot be seated today at a table with people at it, nor at a free one, and nothing is written", async () => {
+    const venue = await room();
+    const tomorrow = await tomorrows(venue);
+    const party = await seated(venue, "20:00", "20:00");
+    await at("20:30");
+    const refusal = { status: 409, body: { code: "not_today", retryable: false } };
+    expect(await status(venue, tomorrow, "seated", { idempotencyKey: "seat-tomorrow" })).toMatchObject(refusal);
+    await ok(status(venue, party, "attended"));
+    expect(await status(venue, tomorrow, "seated", { idempotencyKey: "seat-tomorrow" })).toMatchObject(refusal);
+    expect(await read(venue, tomorrow)).toMatchObject({ status: "booked", version: 1 });
+
+    await ok(modify(venue, tomorrow, { date: D, time: "20:30", version: 1 }));
+    await ok(status(venue, tomorrow, "seated", { idempotencyKey: "seat-tomorrow" }));
+    expect(await plan(venue)).toEqual({ 1: tomorrow });
+  });
+
+  it("does not leave its table to be taken twice when it is seated first and a guest without a booking comes after", async () => {
+    const venue = await room();
+    const tomorrow = await tomorrows(venue);
+    await at("20:00");
+    expect((await status(venue, tomorrow, "seated")).body.code).toBe("not_today");
+    const guest = await ok(walkIn(venue, { tables: ["1"] }));
+    expect(await plan(venue)).toEqual({ 1: guest.id });
+    expect((await read(venue, tomorrow)).status).toBe("booked");
+  });
+
+  it("is not made and seated in one step either: a guest without a booking is here now", async () => {
+    const venue = await room([table("1"), table("2")]);
+    await at("20:00");
+    await ok(walkIn(venue, { tables: ["1"] }));
+    for (const extra of [{ tables: ["1"] }, { tables: ["2"] }, {}]) {
+      const refused = await walkIn(venue, { date: NEXT, time: "20:00", ...extra });
+      expect(refused, JSON.stringify(extra)).toMatchObject({ status: 409, body: { code: "not_today", retryable: false } });
+    }
+    expect((await ok(venue.get(`/agenda?night=${NEXT}`))).reservations).toEqual([]);
+  });
+
+  it("asked to be seated the day before, does not shut its own day", async () => {
+    const venue = await room();
+    const tomorrow = await tomorrows(venue);
+    await at("20:00");
+    await status(venue, tomorrow, "seated");
+    await at("10:00", NEXT);
+    expect(await freeAt(venue, "14:00", NEXT)).toBe(true);
+    expect(await plan(venue)).toEqual({ 1: null });
+  });
+});
+
+describe("a booking for just after the day changes", needsClock, () => {
+  const midnight = () => room([table("1")], { config: { dayChangeTime: "00:00" } });
+
+  it("sits up to 30 minutes before its hour and holds the table from then on", async () => {
+    const venue = await midnight();
+    await at("12:00");
+    const late = await ok(book(venue, "22:00", ["1"]));
+    const after = await ok(book(venue, "00:15", ["1"], { date: NEXT }));
+    await at("23:44");
+    expect((await status(venue, after.id, "seated")).body.code).toBe("not_today");
+    await at("23:45");
+    await ok(status(venue, after.id, "seated"));
+    expect(await plan(venue)).toEqual({ 1: after.id });
+    await at("23:55");
+    expect(await plan(venue)).toEqual({ 1: after.id });
+    expect((await status(venue, late.id, "seated")).body.code).toBe("table_occupied");
+    expect((await walkIn(venue, { tables: ["1"] })).body.code).toBe("slot_taken");
+    expect((await walkIn(venue)).body.code).toBe("no_suitable_table");
+
+    await at("00:05", NEXT);
+    expect(await plan(venue)).toEqual({ 1: after.id });
+    await at("02:30", NEXT);
+    expect((await ok(venue.get("/floor"))).tables[0]).toMatchObject({ reservationId: after.id, overdueMinutes: 15 });
+  });
+
+  it("waits for the party still at its table until the day changes", async () => {
+    const venue = await midnight();
+    await at("12:00");
+    const after = await ok(book(venue, "00:15", ["1"], { date: NEXT }));
+    await seated(venue, "21:00", "21:00");
+    await at("23:55");
+    expect((await status(venue, after.id, "seated")).body.code).toBe("table_occupied");
+    await at("00:00", NEXT);
+    await ok(status(venue, after.id, "seated"));
+    expect(await plan(venue)).toEqual({ 1: after.id });
+  });
+
+  it("is the same for a guest without a booking whose hour is given", async () => {
+    const venue = await midnight();
+    await at("23:55");
+    expect((await walkIn(venue, { date: NEXT, time: "00:26" })).body.code).toBe("not_today");
+    const guest = await ok(walkIn(venue, { date: NEXT, time: "00:15" }));
+    expect(await plan(venue)).toEqual({ 1: guest.id });
+  });
+
+  it("sits one of the two parties when both are seated at once", async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      const venue = await midnight();
+      await at("12:00");
+      const bookings = [await ok(book(venue, "22:00", ["1"])), await ok(book(venue, "00:15", ["1"], { date: NEXT }))];
+      await at("23:55");
+      const replies = await Promise.all(bookings.map(({ id }) => status(venue, id, "seated")));
+      expect(replies.map((r) => r.body.code ?? r.body.status).sort(), `round ${round}`).toEqual(["seated", "table_occupied"]);
+    }
   });
 });
 

@@ -22,7 +22,7 @@ const config = challengeConfigFromEnv();
 const REAL_START = Date.now();
 let bookingKey: string;
 
-const madrid = (time: string) => vi.setSystemTime(new Date(`${DATE}T${time}:00+02:00`));
+const madrid = (time: string, date = DATE) => vi.setSystemTime(new Date(`${date}T${time}:00+02:00`));
 
 async function call(path: string, init: { method?: string; body?: unknown } = {}) {
   const res = await app.request(`/v1${path}`, {
@@ -57,7 +57,10 @@ beforeAll(async () => {
   bookingKey = online.body.bookingKey;
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(async () => {
+  vi.useRealTimers();
+  await db.execute(sql`TRUNCATE TABLE events, idempotency_keys, table_allocations, reservations CASCADE`);
+});
 
 describe("a booking from the web", () => {
   it("is not offered or given a table whose party has not left, and is once the party is marked", async () => {
@@ -74,5 +77,17 @@ describe("a booking from the web", () => {
     await call(`/venues/${VENUE}/reservations/${party.body.id}/status`, { body: { status: "attended" } });
     expect(await onlineTimes()).toContain("20:15");
     expect((await bookOnline("20:15")).status).toBe(200);
+  });
+
+  it("finds its table free on a day whose booking somebody tried to seat the day before", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    madrid("12:00", "2027-06-11");
+    const booked = await call(`/venues/${VENUE}/reservations`, { body: { date: DATE, time: "22:00", partySize: 2, tables: ["1"] } });
+    expect(booked.status, JSON.stringify(booked.body)).toBe(200);
+    madrid("20:00", "2027-06-11");
+    const early = await call(`/venues/${VENUE}/reservations/${booked.body.id}/status`, { body: { status: "seated" } });
+    expect(early.body.code).toBe("not_today");
+    madrid("10:00");
+    expect(await onlineTimes()).toContain("18:00");
   });
 });
