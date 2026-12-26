@@ -25,6 +25,8 @@ describe("a body that is not JSON", () => {
     "text/plain;charset=UTF-8",
     "application/octet-stream",
     "application/jsonx",
+    "application/json;q=1, application/x-www-form-urlencoded",
+    "application/x-www-form-urlencoded;q=1, application/json",
   ];
   it.each(PATHS.flatMap((path) => TYPES.map((type) => [path, type])))("%s refuses %s", async (path, type) => {
     const res = await post(path, type, "email=a%40example.com&password=password123");

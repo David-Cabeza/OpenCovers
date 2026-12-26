@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from "hono";
 import { ERRORS, errorBody, type ErrorCode } from "./errors";
 import { LOGO_PATH } from "./logo-image";
-import { declaresBody, mediaType, SAFE_METHODS } from "./request-headers";
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function originOf(entry: string): string {
   try {
@@ -10,6 +11,12 @@ function originOf(entry: string): string {
     return entry;
   }
 }
+
+export function declaresBody(headers: Headers): boolean {
+  return Number(headers.get("content-length") ?? 0) > 0 || headers.has("transfer-encoding");
+}
+
+const mediaType = (contentType: string) => contentType.split(";")[0]!.trim().toLowerCase();
 
 /** The types a page on another site can send without a CORS preflight (Fetch standard, CORS-safelisted). */
 const SIMPLE_TYPES = new Set(["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]);

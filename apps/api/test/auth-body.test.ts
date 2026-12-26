@@ -21,14 +21,14 @@ beforeAll(async () => {
 });
 
 /** Sends a request whose body tells whether anyone read it. */
-async function send(path: string, headers: Record<string, string>, body = "a=b") {
+async function send(path: string, headers: Record<string, string>, body = "a=b", method = "POST") {
   const pull = vi.fn((controller: ReadableStreamDefaultController) => {
     controller.enqueue(new TextEncoder().encode(body));
     controller.close();
   });
   // Without a queue, the stream is pulled only when someone reads it.
   const stream = new ReadableStream({ pull }, { highWaterMark: 0 });
-  const request = new Request(`http://localhost:3000${path}`, { method: "POST", headers, body: stream, duplex: "half" } as RequestInit);
+  const request = new Request(`http://localhost:3000${path}`, { method, headers, body: stream, duplex: "half" } as RequestInit);
   const res = await app.fetch(request);
   return { status: res.status, body: await res.json().catch(() => null), read: pull.mock.calls.length > 0 };
 }
@@ -60,6 +60,14 @@ describe("the routes that take a form", () => {
     expect(await send(path, declared(FORM, 8 * 1024 + 1))).toEqual({ status: 400, body: TOO_LARGE, read: false });
   });
 
+  it.each(["; charset=UTF-8", ' ; charset="utf-8"', ";", ";charset=utf-8;"])("take it with ordinary parameters: %s", async (parameters) => {
+    expect((await send("/api/auth/oauth2/token", declared(FORM + parameters))).read).toBe(true);
+  });
+
+  it("take JSON too, for the end of a session", async () => {
+    expect((await send("/api/auth/oauth2/end-session", declared("application/json"), "{}")).read).toBe(true);
+  });
+
   it("counts a form that does not declare its length", async () => {
     const chunked = { "content-type": FORM, "transfer-encoding": "chunked" };
     const res = await send("/api/auth/oauth2/token", chunked, `a=${"b".repeat(8 * 1024)}`);
@@ -76,6 +84,44 @@ describe("a type the route does not take is refused unread", () => {
     }
     expect(await send(path, { "content-length": "3" }), "no type").toEqual({ status: 415, body: REFUSED, read: false });
     expect(await send(path, { "transfer-encoding": "chunked" }), "no type or length").toEqual({ status: 415, body: REFUSED, read: false });
+  });
+
+  const JSON_TYPE = "application/json";
+  const MULTIPART = "multipart/form-data; boundary=x";
+  const NOT_ONE_TYPE = [
+    ...[FORM, JSON_TYPE].flatMap((taken) =>
+      [MULTIPART, "text/plain", taken === FORM ? JSON_TYPE : FORM, taken].flatMap((other) => [
+        `${taken}, ${other}`,
+        `${taken};q=1, ${other}`,
+        `${taken};q=1,${other}`,
+        `${taken};charset="utf-8", ${other}`,
+        `${other}, ${taken}`,
+        `${other};q=1, ${taken}`,
+      ]),
+    ),
+    ...[FORM, JSON_TYPE].flatMap((taken) => [
+      `${taken}; x="a, ${MULTIPART}"`,
+      `${taken}; x="a`,
+      `${taken}; x=${MULTIPART}`,
+      `${taken};x`,
+      `${taken} ${MULTIPART}`,
+      `${taken},`,
+      `,${taken}`,
+      `${taken}\u00a0`,
+    ]),
+    ";",
+    "",
+    "json",
+  ];
+
+  it.each([...OAUTH_FORM_PATHS, "/api/auth/sign-in/email", "/api/auth/oauth2/consent"])("%s, when the header is not one type", async (path) => {
+    for (const type of NOT_ONE_TYPE) {
+      expect(await send(path, declared(type)), type).toEqual({ status: 415, body: REFUSED, read: false });
+    }
+  });
+
+  it.each(["PUT", "PATCH", "DELETE", "OPTIONS"])("whatever the method: %s", async (method) => {
+    expect(await send("/api/auth/sign-in/email", declared(FORM), "a=b", method)).toEqual({ status: 415, body: REFUSED, read: false });
   });
 
   it.each(["/api/auth/oauth2/token/", "/api/auth//oauth2/token", "/api/auth/oauth2/Token", "/api/auth/oauth2/other"])(

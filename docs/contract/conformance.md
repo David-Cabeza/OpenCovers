@@ -1124,6 +1124,6 @@ The pages and files of the widget are not under `/v1`: `/w/{bookingKey}`, `/r`, 
 
 ## C156. A route under `/api/auth` takes JSON
 
-A write under `/api/auth` takes a body of type `application/json`, with or without parameters such as `charset`. A body of another type, a form included, and one that names no type fail with `unsupported_media_type`, `415`, whether the route exists or not. The body is not read, nothing is written, and the call spends no budget of C28. A write with no body passes, so signing out needs none.
+A write under `/api/auth` takes a body of type `application/json`, with or without parameters such as `charset`. A `Content-Type` that names another type, a form included, or that is not exactly one type with its parameters fails with `unsupported_media_type`, `415`, whether the route exists or not. So does a body with no `Content-Type`. The body is not read, nothing is written, and the call spends no budget of C28. A write with no body and no `Content-Type` passes, so signing out needs neither.
 
 With `MCP_REMOTE=experimental` ([ADR-0014](../adr/0014-remote-mcp-oauth.md)) the OAuth routes that take a form by their standards take `application/x-www-form-urlencoded` of up to 8 KB: `authorize`, `token`, `introspect`, `revoke`, `userinfo`, `end-session` and `end-session/confirm` under `/api/auth/oauth2/`. A larger one fails with `invalid_request`. `end-session` takes JSON too. No route takes `multipart/form-data`.

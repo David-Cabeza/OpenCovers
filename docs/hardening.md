@@ -333,7 +333,7 @@ The API code adds none of the following. See known gaps.
 
 What the code does provide:
 
-- Request body limits. The API refuses a body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget. The routes under `/api/auth` take JSON only and answer `415` to another type without reading it.
+- Request body limits. The API refuses a body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget. The routes under `/api/auth` take JSON, and the OAuth routes of `MCP_REMOTE=experimental` that take a form take one of up to 8 KB. Another type gets `415`, decided by the headers.
 - Rate limits per client address on sign-in and other writes under `/api/auth`, on sign-up, on invitation redemption, on venue creation, and on the guest routes under `/v1/public`, kept in memory. They are on when `NODE_ENV=production` or `RATE_LIMIT=on`, and the compose stack sets both. Outside Docker the operator must set one of them. See known gap 2.
 - Security headers, set by `apps/web/Caddyfile` on every response from the `web` service. See Security headers below.
 - No guest data in Caddy's log: the same file removes the query and the request headers from what it logs. See [Guest searches and proxy logs](deploy.md#guest-searches-and-proxy-logs).
