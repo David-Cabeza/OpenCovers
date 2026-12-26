@@ -3,9 +3,9 @@
 OpenCovers is pre-alpha. One person maintains it. AI agents write most of the code, and the maintainer reviews every change before it merges. It is not ready for a real restaurant yet, and the legal texts of the demo have not been reviewed by a lawyer. You are welcome here whether you write code, translate, test on your phone, or have run a dining room.
 
 > [!IMPORTANT]
-> **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0053](docs/adr/0053-licences-by-component.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
+> **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0062](docs/adr/0062-the-engine-and-the-staff-app-under-the-fsl.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
 
-The engine and the staff app are AGPL-3.0-only and the rest is Apache-2.0 ([LICENSING.md](LICENSING.md)).
+The engine and the staff app are FSL-1.1-ALv2 and the rest is Apache-2.0 ([LICENSING.md](LICENSING.md)).
 
 ## The ten-minute route
 
