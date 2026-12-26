@@ -26,7 +26,7 @@ describe("schema", () => {
       expect(EXPORT_PLAN[table], `table ${table} has no entry: decide it in EXPORT_PLAN (lib/export.ts) and in ADR-0047`).toBeDefined();
     }
     for (const table of planned) expect(declared, `EXPORT_PLAN names ${table}, which db/schema.ts does not declare`).toContain(table);
-    expect(declared).toHaveLength(39);
+    expect(declared).toHaveLength(40);
   });
 
   it("decides every column of an exported table, once", () => {
@@ -70,7 +70,10 @@ const SHARED_USER = "SENT_shared_user";
 const KEY_BOTH = "SECRET_raw_key_both";
 const KEY_STAR = "SECRET_raw_key_star";
 const SEALED = Buffer.from("SECRET_sealed_bytes_of_a_blocked_row");
+const MAIL_KEY = "5ec2e700-0000-4000-8000-000000000060";
 const SECRETS = [
+  MAIL_KEY,
+  "SECRET_mail_error",
   "SECRET_resend",
   "SECRET_webhook",
   "SECRET_invitation_hash",
@@ -170,6 +173,10 @@ async function fill(v: "A" | "B") {
   });
   // Rows the export leaves out, holding secrets.
   await db.insert(t.selfServiceLinks).values({ id: S(v, "ssl"), venueId, reservationId: S(v, "reservation"), secretHash: hex("6"), expiresAt: end });
+  await db.insert(t.emailOutbox).values({
+    reservationId: S(v, "reservation"), recipient: "guest", venueId, kind: "confirmation", version: 1, mailKey: MAIL_KEY,
+    lastError: "SECRET_mail_error", nextAttemptAt: start, createdAt: start, expiresAt: start,
+  });
   await db.insert(t.waitlistLinks).values({ id: S(v, "wll"), venueId, entryId: S(v, "waitlist"), secretHash: hex("7"), expiresAt: end });
   await db.insert(t.blockedData).values({
     id: S(v, "blocked"), venueId, subjectKind: "reservation", subjectId: S(v, "erased"), reason: "erasure", blockedAt: start,

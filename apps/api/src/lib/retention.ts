@@ -1,6 +1,6 @@
 import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { anyOf } from "./any-of";
-import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, emailOutbox, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { sealBlocklistEntries } from "./blocklist";
 import { appendEvents } from "./events";
 import { auditGuests, forgetMergeState, withMerged } from "./guests";
@@ -106,6 +106,7 @@ export async function runRetention(
   await attempt(null, "invitations", () => deleteLapsedInvitations(db, now));
   await attempt(null, "self-service links", () => deleteLapsedLinks(db, now));
   await attempt(null, "oauth clients", () => deleteUnusedOAuthClients(db, now));
+  await attempt(null, "undelivered mail", () => inBatches(batch, stopping, (limit) => expireUndeliveredMail(db, limit)));
   const all = await db
     .select({ id: venues.id, timezone: venues.timezone, dayChangeTime: venues.dayChangeTime })
     .from(venues)
@@ -164,6 +165,26 @@ async function inBatches(
   for (let i = 0; i < batch.perRun && !stopping?.aborted; i++) {
     if ((await step(batch.size)) < batch.size) return;
   }
+}
+
+/**
+ * Deletes the mails that were given up, once their booking has ended and the team has had 24 hours to see them
+ * (ADR-0060). The database's clock judges both, as it judges every limit of these rows. A row that a newer mail is
+ * replacing is held, so it is skipped.
+ */
+async function expireUndeliveredMail(db: Db, limit: number): Promise<number> {
+  const gone = await db.execute(sql`
+    WITH due AS MATERIALIZED (
+      SELECT o.reservation_id, o.recipient
+      FROM ${emailOutbox} o JOIN ${reservations} r ON r.id = o.reservation_id
+      WHERE o.state <> 'pending' AND o.finished_at <= now() - interval '24 hours' AND r.ends_at <= now()
+      ORDER BY o.finished_at
+      LIMIT ${limit}
+      FOR UPDATE OF o SKIP LOCKED
+    )
+    DELETE FROM ${emailOutbox} o USING due
+    WHERE o.reservation_id = due.reservation_id AND o.recipient = due.recipient`);
+  return gone.rowCount ?? 0;
 }
 
 async function expireGuests(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
