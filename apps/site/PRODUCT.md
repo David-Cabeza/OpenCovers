@@ -30,7 +30,7 @@ Static site (Vite, React, Tailwind), prerendered, served by GitHub Pages. A push
 
 ## Capabilities and Constraints
 
-- The site states status honestly and visibly, always (confirmed 2026-12-09): what works today, what is in testing, what is not built. The roadmap carries no target dates or deadlines: objectives in order, each with its done criterion (2026-12-22). Pre-alfa; no restaurant runs on OpenCovers.
+- The site states status honestly and visibly, always (confirmed 2026-12-09), on the state page, the restaurants page, the roadmap and `/en/`, not on the home (2026-12-26): what works today, what is in testing, what is not built. The roadmap carries no target dates or deadlines: objectives in order, each with its done criterion (2026-12-22). The status is pre-alfa and not ready for real bookings, and those pages say so. The site does not say that no restaurant uses OpenCovers, nor how many do (2026-12-26), and never implies that one does.
 - Nothing may be claimed that the repository does not show. Counts come from sources (`check:docs`).
 - No price exists; do not invent one. OpenCovers Cloud is not open to everyone.
 - The site says that the code is "a la vista", in English "source-available" ([LICENSING.md](../../LICENSING.md)). `pnpm check:publication` refuses the words used before.
