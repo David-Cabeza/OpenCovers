@@ -5102,8 +5102,9 @@ components:
           description: |
             The start of the guest's latest reservation, never later than now:
             a booking that has not started yet counts from the moment it was
-            made. Retention counts from it, and keeps a guest while any of its
-            bookings that is not cancelled ends inside the retention period.
+            made. A cancelled booking still counts here and not for retention,
+            which keeps a guest while any of its bookings that is not cancelled
+            ends inside the retention period.
 
     GuestDetail:
       allOf:

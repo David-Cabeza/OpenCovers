@@ -280,7 +280,6 @@ describe("public horizon and retention", () => {
     expect(guest.lastVisitAt.getTime()).toBeLessThanOrEqual(Date.now());
     expect((await cancel(stranger.token)).status).toBe(200);
 
-    await db.update(guests).set({ lastVisitAt: old }).where(eq(guests.id, guestId!));
     await db.update(venues).set({ retentionDays: 30 }).where(eq(venues.id, v.id));
     await runRetention(db);
     const [after] = await db.select().from(guests).where(eq(guests.id, guestId!));
