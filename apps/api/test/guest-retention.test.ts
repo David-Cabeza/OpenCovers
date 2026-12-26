@@ -17,6 +17,7 @@ import { createReservation, getEvents, setStatus, sha256Hex } from "../src/lib/r
 import { runRetention } from "../src/lib/retention";
 import { erase } from "../src/lib/venue";
 import { addWaitlist } from "../src/lib/waitlist";
+import { saturdayAhead } from "./dates";
 
 const NOW = new Date("2026-11-13T12:00:00Z");
 let keyCounter = 0;
@@ -124,7 +125,7 @@ describe("guest retention", () => {
   it("keeps a guest with a future booking", async () => {
     await seedVenue("ret-future");
     const old = await book("ret-future", "2024-01-10", "Iker", "iker@example.com");
-    const future = await book("ret-future", "2027-03-01", "Iker", "iker@example.com");
+    const future = await book("ret-future", saturdayAhead(), "Iker", "iker@example.com");
     expect((await guestOf(old)).lastVisitAt.getTime()).toBeLessThan((await reservationRow(future)).startsAt.getTime());
 
     await runRetention(db, NOW);
