@@ -4,7 +4,7 @@
 
 OpenCovers is pre-alpha. No version is supported for production use.
 
-Security fixes go into the latest engine release (`vX.Y.Z`) only. An older release gets none: [update](docs/deploy.md#updating-a-pinned-instance) to the latest.
+Security fixes go to `main` and to a new engine release (`vX.Y.Z`). Older releases get none: [update](docs/deploy.md#updating-a-pinned-instance) to the latest. If your checkout follows `main`, update `main` instead. When a release had the problem, we publish a [security advisory](https://github.com/David-Cabeza/OpenCovers/security/advisories). Releases before 0.3.0 have no `scripts/update.sh`: follow the steps in the advisory.
 
 ## Report a vulnerability
 
