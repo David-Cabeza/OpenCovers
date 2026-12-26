@@ -53,6 +53,9 @@ export function mergeRanges(ranges: DateRange[]): DateRange[] {
   return merged;
 }
 
+export const blockedOn = (ranges: DateRange[], night: string): boolean =>
+  ranges.some((r) => r.from <= night && night <= r.to);
+
 export function formatBlockedDates(ranges: DateRange[]): string {
   return ranges.map((r) => (r.from === r.to ? r.from : `${r.from}..${r.to}`)).join("\n");
 }

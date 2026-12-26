@@ -8,6 +8,10 @@ export default defineMessages({
     "service.soon": { one: "{count} due within 30 min", other: "{count} due within 30 min" },
     "service.allergies": { one: "{count} with allergies", other: "{count} with allergies" },
     "service.overdue": { one: "{count} over time", other: "{count} over time" },
+    "service.offTheWeb": {
+      one: "{count} table is not offered online today: it is not marked as attended.",
+      other: "{count} tables are not offered online today: they are not marked as attended.",
+    },
     "service.freeTables": { one: "{count} table free", other: "{count} tables free" },
     "service.listLabel": "Tonight's reservations",
     "service.tab.upcoming": "To arrive",
@@ -42,6 +46,10 @@ export default defineMessages({
     "service.soon": { one: "{count} llega en 30 min", other: "{count} llegan en 30 min" },
     "service.allergies": { one: "{count} con alergias", other: "{count} con alergias" },
     "service.overdue": { one: "{count} pasada de tiempo", other: "{count} pasadas de tiempo" },
+    "service.offTheWeb": {
+      one: "La web no ofrece hoy {count} mesa: está sin marcar como atendida.",
+      other: "La web no ofrece hoy {count} mesas: están sin marcar como atendidas.",
+    },
     "service.freeTables": { one: "{count} mesa libre", other: "{count} mesas libres" },
     "service.listLabel": "Reservas de esta noche",
     "service.tab.upcoming": "Por llegar",

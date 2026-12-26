@@ -21,7 +21,8 @@
     ],
     "service-screen": [
       "apps/web/src/components/service/**",
-      "apps/web/src/lib/service.ts",
+      "apps/web/src/hooks/use-tables-off-the-web.ts",
+      "apps/web/src/lib/{service,off-the-web}.ts",
       "apps/web/src/i18n/catalog/service.ts"
     ],
     "new-reservation": [
