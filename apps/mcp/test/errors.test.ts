@@ -47,6 +47,15 @@ describe("a refusal of the API (C143)", () => {
     expect(text).toBe("API error 429: rate_limited (retryable)\nNext: Nothing was written. Wait a minute and then send the same call again.");
   });
 
+  it.each(["table_required", "table_occupied", "slot_taken", "no_suitable_table"])(
+    "leaves joining tables of two zones to a person when %s sends the assistant for tables (C127)",
+    async (code) => {
+      expect(await textOf(json(409, { code, retryable: false }), WRITE)).toContain(
+        "If only tables of two zones together seat the party, tell the person and join them only if they ask for it.",
+      );
+    },
+  );
+
   it("does not repeat a key it did not generate", async () => {
     const text = await textOf(json(503, { code: "venue_busy", retryable: true }), { ...WRITE, idempotencyKey: "ana@example.com" });
     expect(text).toContain("with the same idempotencyKey you sent");

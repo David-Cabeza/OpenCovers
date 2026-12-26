@@ -25,6 +25,7 @@ import { useT } from "@/i18n";
 import { ApiError, api, COMMENTARY_MAX, type CreateReservationBody, type Reservation } from "@/lib/api";
 import { longDate, minutesOf, shiftIso } from "@/lib/date";
 import { dateInNight, nightOfDateTime } from "@/lib/night";
+import { hasZones } from "@/lib/seats";
 import { cn } from "cn";
 
 /** The API holds a table this long when the venue sets no turn time; it does not expose the venue's own. */
@@ -215,7 +216,7 @@ export function NewReservationDialog({
         // With no chosen tables, the API's "those tables do not fit" has nothing to point at.
         setTableError(
           err.code === "no_suitable_table" && !selected
-            ? t("reservation.noFreeTable")
+            ? t(hasZones(tables) ? "reservation.noTableInOneZone" : "reservation.noFreeTable")
             : errorMessage(err, t("reservation.new.failed")),
         );
         setSent(false);

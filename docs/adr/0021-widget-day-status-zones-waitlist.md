@@ -319,7 +319,7 @@ A create without `zone` joined whatever free tables seated the party. With two t
 The owner decided on 2026-12-26: only tables of one zone. When no zone seats the party alone there is no table, so the time is not offered, and whoever asks for it gets the answer of a full venue. C127 specifies it.
 
 - **Which zone.** The choice of before, among sets of one zone: the fewest tables, then the fewest seats, then the first set by ascending seats. A venue cannot rank its zones.
-- **Tables without a zone** count as one zone more. A venue that names no zone sees no change.
+- **Tables without a zone** count as one zone more. A venue that names no zone is offered and given the same as before; only the `message` of `no_suitable_table` in the explanation is another.
 - **Names.** Two names that differ only in leading, trailing or repeated spaces are one zone for this choice. The stored names do not change, and a `zone` in a request is still compared exactly (C66).
 - **Where.** In the one search that every read and write uses, so an offered time and its booking agree by construction.
 - **Staff still decide.** Tables named in a write may be of two zones, and a booking keeps the tables it holds, also across two zones, until something needs a new search (C85).

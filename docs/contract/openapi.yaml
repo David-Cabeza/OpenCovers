@@ -674,7 +674,8 @@ paths:
         party larger than the tables or the venue holds fails with
         `party_size_too_large`. A walk-in never uses the overbooking
         ceiling, so it holds a table or fails: an auto-assigned walk-in with
-        no free combination fails with `no_suitable_table`. A table where a
+        no free tables of one zone that seat the party (C127) fails with
+        `no_suitable_table`. A table where a
         seated party still is counts as taken (C156). A walk-in is here now:
         one whose `date` and `time` fall on an earlier night than the current
         one (C100), or on a later one and more than 30 minutes ahead, fails
