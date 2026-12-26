@@ -147,7 +147,7 @@ TypeScript, Node.js, Hono (API), PostgreSQL (base de datos), React + Tailwind (i
 | Captura — plano (vista) | `docs/assets/floor-plan.webp` | Post visual |
 | Captura — editor de plano | `docs/assets/floor-editor.webp` | Post visual |
 | Capturas — reserva online, widget, autoservicio, equipo y lista de espera | `docs/assets/` (webp) | Posts de producto |
-| Vídeo/GIF demo | `docs/assets/opencovers-demo.gif` (inline) y `opencovers-demo.mp4` (calidad completa) | Redes, README, "cómo funciona" |
+| GIF demo | `docs/assets/opencovers-demo.gif` | Redes, README, "cómo funciona" |
 | Web pública | `apps/site` | Landing en español, página `/en/` en inglés y `llms.txt` para agentes |
 | README | `README.md` | Primera impresión en GitHub |
 
