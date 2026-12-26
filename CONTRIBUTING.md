@@ -1,6 +1,6 @@
 # Contributing to OpenCovers
 
-OpenCovers is pre-alpha. One person maintains it. AI agents write most of the code. The maintainer reviews every change before it merges. The one exception is the [merge check](docs/collaboration-security.md#the-merge-check), for what the project's own agents write, and on 27 December 2026 it is off. It is not ready for a real restaurant yet, and the legal texts of the demo have not been reviewed by a lawyer. You are welcome here whether you write code, translate, test on your phone, or have run a dining room.
+OpenCovers is pre-alpha. One person maintains it. AI agents write most of the code. The maintainer reviews every change before it merges. The one exception is the [merge check](docs/collaboration-security.md#the-merge-check), for what the project's own agents write, and only while the check is on and merges are not stopped. On 27 December 2026 it is off. It is not ready for a real restaurant yet, and the legal texts of the demo have not been reviewed by a lawyer. You are welcome here whether you write code, translate, test on your phone, or have run a dining room.
 
 > [!IMPORTANT]
 > **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0062](docs/adr/0062-the-engine-and-the-staff-app-under-the-fsl.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
