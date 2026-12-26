@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { addDays, daysAhead, instantAt, needsAdminKey, needsClock, newVenue, type Reply, resetClock, setClock, type Venue } from "./kit";
+import { addDays, daysAhead, instantAt, needsAdminKey, needsClock, newVenue, nextClockChange, type Reply, request, resetClock, setClock, type Venue } from "./kit";
 
 // The cases that count from today freeze the server there. The rest only need their days to be ahead.
 const TODAY = daysAhead(3);
@@ -224,6 +224,41 @@ describe("the booking horizon", () => {
     await setClock(instantAt(first, "04:30"));
     expect((await book(venue, first)).status).toBe(200);
     expectRefused(await book(venue, second), 400, "beyond_booking_horizon");
+  });
+
+  describe.each([
+    // 7 times 24 hours from here is a night too many: the clock goes forward and the hour passes the day change.
+    ["March", nextClockChange("march"), "04:30", -4],
+    // And here a night too few: the clock goes back and the hour falls before the day change.
+    ["October", nextClockChange("october"), "05:30", -3],
+  ])("across the clock change of %s", (_, change, time, fromChange) => {
+    const now = instantAt(addDays(change, -3), time);
+    const last = addDays(change, fromChange + 7);
+    const tooFar = addDays(last, 1);
+
+    it("counts nights, not 24 hours each", needsClock, async () => {
+      const venue = await seedVenue({ maxAdvanceDays: 7 });
+      await setClock(now);
+      expect((await book(venue, last)).status).toBe(200);
+      expectRefused(await book(venue, tooFar), 400, "beyond_booking_horizon");
+      const { reasons } = await explain(venue, tooFar, "21:00");
+      expect(reasons[0]).toMatchObject({ code: "beyond_booking_horizon", details: { maxAdvanceDays: 7, latest: last } });
+      expect([await listed(venue, last, "21:00"), await listed(venue, tooFar, "21:00")]).toEqual([true, false]);
+    });
+
+    // The last night is blocked, so neither date has a time and only the horizon tells them apart.
+    it("tells a guest which night is past it", needsClock, async () => {
+      const venue = await seedVenue({ maxAdvanceDays: 7, blockedDates: [{ from: last, to: last }] });
+      const online = await venue.asAdmin("/online-booking", {
+        method: "PUT",
+        body: { enabled: true, privacyNoticeUrl: "https://example.com/privacy" },
+      });
+      await setClock(now);
+      const read = async (date: string) =>
+        (await request(`/v1/public/${online.body.bookingKey}/availability?date=${date}&partySize=2`)).body;
+      expect(await read(last)).toMatchObject({ times: [], reason: null });
+      expect(await read(tooFar)).toMatchObject({ times: [], reason: "beyond_horizon" });
+    });
   });
 
   it("does not hold a walk-in", needsClock, async () => {

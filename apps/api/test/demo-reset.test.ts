@@ -1,19 +1,19 @@
 // "Reset my demo" (ADR-0022, amendment of 2026-12-05): POST /api/demo/reset swaps the caller's sandbox for a fresh one.
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { demoSandboxes, reservations, session, user, venueMemberships, venues } from "../src/db/schema";
+import { demoSandboxes, events, reservations, session, user, venueMemberships, venues } from "../src/db/schema";
 import { CHALLENGE_HEADER, magicLinkChallenges, SOLUTION_HEADER } from "../src/demo/magic-link-challenge";
 import { VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { resetSandbox } from "../src/demo/reset";
 import { demoSettings } from "../src/demo/settings";
-import { DEMO_TEMPLATE, nightAhead } from "../src/demo/template";
+import { DEMO_TEMPLATE, type DemoTemplate, nightAhead } from "../src/demo/template";
 import { createAuth } from "../src/lib/auth";
 import { appendEvents } from "../src/lib/events";
 import { solve } from "../src/lib/public-challenge";
-import { nightOf } from "../src/lib/time";
+import { addDays, localDateTime, nightOf, toTimestamp } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
 
 const sent: { to: string; text: string }[] = [];
@@ -21,8 +21,39 @@ const demoAuth = createAuth(demoSettings({ DEMO_MODE: "1" }), {
   sendMail: async (to, _subject, text) => void sent.push({ to, text }),
 });
 
+/**
+ * The template with fewer of everything. Built at `lateTonight` it takes every step of a build and makes every kind of
+ * change `settle` makes. The lock-order check reads the locks after every statement, so a build of the full template
+ * takes about twice as long.
+ */
+const SMALL_TEMPLATE: DemoTemplate = {
+  ...DEMO_TEMPLATE,
+  // One per zone: online booking names the three.
+  tables: DEMO_TEMPLATE.tables.filter((t) => ["1", "6", "T1"].includes(t.id)),
+  floorItems: DEMO_TEMPLATE.floorItems.slice(0, 1),
+  // Five of tonight, so that `settle` seats, closes, cancels and marks a no-show, and one of tomorrow for it to change.
+  slots: ["13:00", "13:30", "15:00", "20:00", "20:30"],
+  parties: [2],
+  bookingDays: 2,
+  fullDay: { ...DEMO_TEMPLATE.fullDay, times: DEMO_TEMPLATE.fullDay.times.slice(0, 1) },
+  lateTonight: DEMO_TEMPLATE.lateTonight.filter((b) => b.time === "00:15"),
+  unclosed: DEMO_TEMPLATE.unclosed.filter((u) => u.seated),
+  lateNotices: [{ day: DEMO_TEMPLATE.fullService.day, time: DEMO_TEMPLATE.fullService.time, minutes: 10, acknowledged: true }],
+  waitlist: DEMO_TEMPLATE.waitlist.slice(0, 1),
+};
+
+const REAL_TEMPLATE = { ...DEMO_TEMPLATE };
+/** From here to the end of the test the routes build from `template`. */
+const buildFrom = (template: DemoTemplate) => Object.assign(DEMO_TEMPLATE, template);
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+
+/** Today at 23:00 in the demo. What a build settles depends on the hour, and by then it settles one of each. */
+const lateTonight = () => {
+  const { timezone } = DEMO_TEMPLATE.venue;
+  return toTimestamp(localDateTime(new Date(), timezone).date, "23:00", timezone);
+};
 const ORIGIN = "http://localhost:5173";
 
 beforeAll(async () => {
@@ -39,6 +70,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  buildFrom(REAL_TEMPLATE);
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -111,6 +143,17 @@ async function held(venueId: string): Promise<Record<string, number>> {
   return out;
 }
 
+/** The tables of `held` that have rows of `venueId`, and the event types and reservation statuses in them. */
+async function kinds(venueId: string) {
+  const types = await db.selectDistinct({ type: events.type }).from(events).where(eq(events.venueId, venueId));
+  const statuses = await db.selectDistinct({ status: reservations.status }).from(reservations).where(eq(reservations.venueId, venueId));
+  return {
+    tables: Object.entries(await held(venueId)).flatMap(([table, rows]) => (rows > 0 ? [table] : [])),
+    events: types.map((e) => e.type).sort(),
+    statuses: statuses.map((r) => r.status).sort(),
+  };
+}
+
 const nothingLeft = async (venueId: string) =>
   expect(Object.entries(await held(venueId)).filter(([, rows]) => rows !== 0)).toEqual([]);
 
@@ -148,9 +191,11 @@ describe("POST /api/demo/reset", () => {
     const [venue] = await db.select().from(venues).where(eq(venues.id, fresh.venueId));
     expect(venue!.name).toBe(DEMO_TEMPLATE.venue.name);
     expect(await venuesOf(v.userId)).toEqual([fresh.venueId]);
-    const tonight = nightOf(new Date(), venue!.timezone, venue!.dayChangeTime);
-    const dates = (await db.select().from(reservations).where(eq(reservations.venueId, fresh.venueId))).map((r) => r.date);
+    const tonight = nightOf(new Date(), venue!.dayChangeTime, venue!.timezone);
+    const dates = (await db.select().from(reservations).where(eq(reservations.venueId, fresh.venueId))).map((r) => r.date).sort();
     expect(dates).toContain(tonight);
+    // The oldest bookings of the template are the ones nobody closed last night.
+    expect(dates[0]).toBe(addDays(tonight, -1));
     expect((await db.select().from(session).where(eq(session.userId, v.userId))).length).toBe(1);
     expect((await app.request(`/v1/venues/${fresh.venueId}/config`, staff(v))).status).toBe(200);
   });
@@ -352,17 +397,33 @@ describe("POST /api/demo/reset", () => {
   });
 
   it("keeps the old sandbox, its keys and the budget when the new one fails to build", async () => {
+    vi.useFakeTimers({ now: lateTonight(), toFake: ["Date"] });
     const v = await visitor();
     const key = await makeKey(v);
     const before = await held(v.venueId);
-    // The invitation is the last thing a build writes, so everything before it is undone too.
-    const broken = { ...DEMO_TEMPLATE, pendingInvitation: { role: "nobody" } } as unknown as typeof DEMO_TEMPLATE;
-    await expect(resetSandbox(db, v.userId, v.venueId, { template: broken })).rejects.toThrow();
+    // The logo is the last thing a build writes, so everything before it is undone too.
+    const broken = { ...SMALL_TEMPLATE, logo: new Uint8Array() };
+    await expect(resetSandbox(db, v.userId, v.venueId, { template: broken })).rejects.toThrow("logo is invalid");
     expect(await held(v.venueId)).toEqual(before);
     expect(await venueCount()).toBe(1);
     expect((await sandboxRow(v.userId))!.resetAt).toEqual([]);
     expect((await withKey(key, v.venueId)).status).toBe(200);
+    buildFrom(SMALL_TEMPLATE);
     await resetOk(v);
+  });
+
+  it("fills the same tables from the small template as from the real one, with the same events and statuses", async () => {
+    vi.useFakeTimers({ now: lateTonight(), toFake: ["Date"] });
+    const v = await visitor();
+    const real = await kinds(v.venueId);
+    expect(real.statuses).toEqual(["attended", "booked", "cancelled", "no_show", "seated"]);
+    buildFrom(SMALL_TEMPLATE);
+    const small = await resetOk(v);
+    expect(await kinds(small.venueId)).toEqual(real);
+    // A build ignores a change the engine refuses, so look at the party that `settle` makes one larger.
+    const at = toTimestamp(nightAhead(DEMO_TEMPLATE, 1), "13:30", DEMO_TEMPLATE.venue.timezone);
+    const changed = and(eq(reservations.venueId, small.venueId), eq(reservations.startsAt, at));
+    expect(await db.select({ partySize: reservations.partySize }).from(reservations).where(changed)).toEqual([{ partySize: 3 }]);
   });
 
   it("works when the demo holds its most live sandboxes, because it adds none", async () => {
