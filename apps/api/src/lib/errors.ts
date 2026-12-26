@@ -1,4 +1,4 @@
-import type { FieldProblem, Problem } from "./body";
+import { MAX_REPORTED, type FieldProblem, type Problem } from "./body";
 
 // retryable: repeating the same request, unchanged, may succeed later.
 // False when the caller must change something first (inputs, credentials, state).
@@ -92,16 +92,23 @@ const PROBLEM_TEXT: Record<Problem, string> = {
 };
 
 /** A name `checkFields` does not repeat reads `?`, so the sentence says that is meant and the answer is not broken. */
-function problemText({ path, problem }: FieldProblem, noun: "field" | "query parameter"): string {
+function problemText({ path, problem, allowed }: FieldProblem, noun: "field" | "query parameter"): string {
   if (problem === "unknown" && /(^|\.)\?$/.test(path)) {
     return `Unrecognized ${noun}, its name is not repeated here: ${path}`;
   }
-  return `${PROBLEM_TEXT[problem]} ${noun}: ${path}`;
+  return `${PROBLEM_TEXT[problem]} ${noun}: ${path}${allowed ? `, which takes ${allowed.join(", ")}` : ""}`;
 }
 
-/** `invalid_request` for an authenticated route, naming what is wrong (C94). It carries names, never a sent value. */
-export function invalidBodyError(fields: FieldProblem[], noun: "field" | "query parameter" = "field") {
-  if (fields.length === 0) return { ...errorBody("invalid_request"), message: "The body must be a JSON object" };
-  const message = fields.map((f) => problemText(f, noun)).join(". ");
-  return { ...errorBody("invalid_request"), message, details: { fields } };
+const NOTHING_TO_NAME = {
+  field: "The body must be a JSON object",
+  "query parameter": "The query must be UTF-8 text of at most 4096 characters",
+};
+
+/** `invalid_request` that names what is wrong (C94, C155). It carries names and the values taken, never a sent value. */
+export function invalidBodyError(problems: FieldProblem[], noun: "field" | "query parameter" = "field") {
+  if (problems.length === 0) return { ...errorBody("invalid_request"), message: NOTHING_TO_NAME[noun] };
+  const fields = problems.slice(0, MAX_REPORTED);
+  const sentences = fields.map((f) => problemText(f, noun));
+  if (problems.length > fields.length) sentences.push("There are more, not named here");
+  return { ...errorBody("invalid_request"), message: sentences.join(". "), details: { fields } };
 }

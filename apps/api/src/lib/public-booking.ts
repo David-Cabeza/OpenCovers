@@ -170,7 +170,7 @@ export function isPublicIdempotencyKey(value: string | undefined): value is stri
 }
 
 
-export const isDate = isCalendarDate;
+const isDate = isCalendarDate;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 

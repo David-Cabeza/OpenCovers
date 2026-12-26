@@ -56,7 +56,6 @@ export async function recordMembershipAudit(
 }
 
 export const AUDIT_DEFAULT_LIMIT = 50;
-export const AUDIT_MAX_LIMIT = 200;
 
 export type MembershipAuditAction = MembershipAuditEntry["action"];
 
