@@ -400,12 +400,13 @@ const writers: { name: string; refusal: string; setUp: () => Promise<{ venueId: 
     name: "a walk-in that names the table",
     refusal: "slot_taken",
     setUp: async () => {
+      // A day that is over: a walk-in is not taken for one to come (C156).
+      const date = "2026-03-13";
       const venueId = await seedVenue(["1"]);
       return {
         venueId,
-        claim: () =>
-          walkIn(db, venueId, { partySize: 2, tableIds: ["1"], date: booking.date, time: booking.time }, `${venueId}-claim`),
-        rival: () => create(venueId, "rival", { tableIds: ["1"] }),
+        claim: () => walkIn(db, venueId, { partySize: 2, tableIds: ["1"], date, time: booking.time }, `${venueId}-claim`),
+        rival: () => create(venueId, "rival", { tableIds: ["1"], date }),
       };
     },
   },

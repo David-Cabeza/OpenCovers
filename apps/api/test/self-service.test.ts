@@ -25,7 +25,7 @@ import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public
 import { runRetention } from "../src/lib/retention";
 import { findLink } from "../src/lib/self-service";
 import { toTimestamp } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 import { writeStored } from "./stored-reservations";
 
 const SATURDAY = saturdayAhead();
@@ -505,9 +505,9 @@ describe("C49 guest modify", () => {
   it("closes a seated, attended, no-show or cancelled booking", async () => {
     const v = await makeVenue({ seats: [4, 4, 4, 4] });
     const seated = await book(v);
-    await staff(v, `/reservations/${seated.id}/status`, { status: "seated" });
+    await onTheDay(SATURDAY, () => staff(v, `/reservations/${seated.id}/status`, { status: "seated" }));
     const attended = await book(v);
-    await staff(v, `/reservations/${attended.id}/status`, { status: "seated" });
+    await onTheDay(SATURDAY, () => staff(v, `/reservations/${attended.id}/status`, { status: "seated" }));
     await staff(v, `/reservations/${attended.id}/status`, { status: "attended" });
     const noShow = await book(v);
     await staff(v, `/reservations/${noShow.id}/status`, { status: "no_show" });
@@ -722,7 +722,7 @@ describe("C51 link rotation by replay and staff reissue", () => {
     await read(a.token);
     await modify(a.token, { version: 1, partySize: 3 });
     await staff(v, `/reservations/${a.id}/modify`, { commentary: "x" });
-    await staff(v, `/reservations/${a.id}/status`, { status: "seated" });
+    await onTheDay(SATURDAY, () => staff(v, `/reservations/${a.id}/status`, { status: "seated" }));
     expect(await linkRows(a.id)).toHaveLength(1);
     expect((await read(a.token)).status).toBe(200);
   });

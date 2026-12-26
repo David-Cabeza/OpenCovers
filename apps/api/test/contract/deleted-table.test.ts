@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { addDays, daysAhead, newVenue, type Venue } from "./kit";
 
 const DATE = daysAhead(20);
+/** For the bookings that are seated: one of a day to come is refused (C156). */
+const YESTERDAY = daysAhead(-1);
 const TIME = "21:00";
 
 const room = (tables: (string | { id: string; zone: string })[], config: Record<string, unknown> = {}) =>
@@ -31,15 +33,15 @@ const setStatus = (venue: Venue, id: string, status: string) => venue.post(`/res
 const modify = (venue: Venue, id: string, body: Record<string, unknown>) => venue.post(`/reservations/${id}/modify`, body);
 
 /** The tables of a reservation in every staff read that lists it. */
-async function everyRead(venue: Venue, id: string) {
+async function everyRead(venue: Venue, id: string, day = DATE) {
   // The list by principal answers the caller's own bookings, and `book` books with the write key.
   const listed = async (path: string) => (await ok(venue.get(path, venue.write))).reservations.find((r: any) => r.id === id).tables;
   return {
     get: (await read(venue, id)).tables,
-    agendaByNight: await listed(`/agenda?night=${DATE}`),
-    agendaByDate: await listed(`/agenda?date=${DATE}`),
-    searchByNight: await listed(`/reservations/search?nightStart=${DATE}&nightEnd=${addDays(DATE, 1)}`),
-    searchByDate: await listed(`/reservations/search?dateStart=${DATE}&dateEnd=${addDays(DATE, 1)}`),
+    agendaByNight: await listed(`/agenda?night=${day}`),
+    agendaByDate: await listed(`/agenda?date=${day}`),
+    searchByNight: await listed(`/reservations/search?nightStart=${day}&nightEnd=${addDays(day, 1)}`),
+    searchByDate: await listed(`/reservations/search?dateStart=${day}&dateEnd=${addDays(day, 1)}`),
     listByPrincipal: await listed("/reservations"),
   };
 }
@@ -64,7 +66,7 @@ describe("a booking whose table the venue deletes", () => {
 
   it("cannot be seated until staff give it a table, and the refusal writes nothing", async () => {
     const venue = await room(["1"]);
-    const ana = await book(venue, "Ana");
+    const ana = await book(venue, "Ana", { date: YESTERDAY });
     await drop(venue, "1");
 
     const refused = await setStatus(venue, ana.id, "seated");
@@ -78,12 +80,12 @@ describe("a booking whose table the venue deletes", () => {
 
   it("reads without it everywhere while the party is seated, and can be given another", async () => {
     const venue = await room(["1", "2"]);
-    const ana = await book(venue, "Ana", { tables: ["1"] });
+    const ana = await book(venue, "Ana", { date: YESTERDAY, tables: ["1"] });
     await ok(setStatus(venue, ana.id, "seated"));
     await drop(venue, "1");
 
-    expect(await everyRead(venue, ana.id)).toEqual(inEveryRead([]));
-    const floor = (await ok(venue.get(`/floor?date=${DATE}&time=21:30`))).tables;
+    expect(await everyRead(venue, ana.id, YESTERDAY)).toEqual(inEveryRead([]));
+    const floor = (await ok(venue.get(`/floor?date=${YESTERDAY}&time=21:30`))).tables;
     expect(floor.map((t: any) => [t.id, t.occupied])).toEqual([["2", false]]);
 
     const { version } = await read(venue, ana.id);
@@ -92,16 +94,16 @@ describe("a booking whose table the venue deletes", () => {
 
   it.each(["attended", "no_show"])("keeps it everywhere once the visit is %s", async (status) => {
     const venue = await room(["1"]);
-    const ana = await book(venue, "Ana");
+    const ana = await book(venue, "Ana", { date: YESTERDAY });
     if (status === "attended") await ok(setStatus(venue, ana.id, "seated"));
     await ok(setStatus(venue, ana.id, status));
     await drop(venue, "1");
-    expect(await everyRead(venue, ana.id)).toEqual(inEveryRead(["1"]));
+    expect(await everyRead(venue, ana.id, YESTERDAY)).toEqual(inEveryRead(["1"]));
   });
 
   it("shows it again when the visit ends after the delete", async () => {
     const venue = await room(["1"]);
-    const ana = await book(venue, "Ana");
+    const ana = await book(venue, "Ana", { date: YESTERDAY });
     await ok(setStatus(venue, ana.id, "seated"));
     await drop(venue, "1");
     expect(await ok(setStatus(venue, ana.id, "attended"))).toMatchObject({ tables: ["1"] });
@@ -131,14 +133,14 @@ describe("a booking whose table the venue deletes", () => {
 
   it("may be seated on the table that is left, too small as it is", async () => {
     const venue = await room(["1", "2"]);
-    const ana = await book(venue, "Ana", { partySize: 8, tables: ["1", "2"] });
+    const ana = await book(venue, "Ana", { date: YESTERDAY, partySize: 8, tables: ["1", "2"] });
     await drop(venue, "1");
     expect(await ok(setStatus(venue, ana.id, "seated"))).toMatchObject({ status: "seated", partySize: 8, tables: ["2"] });
   });
 
   it("cannot grow a seated party left without tables until it has one, in the same modify if need be", async () => {
     const venue = await room(["1", "2"]);
-    const ana = await book(venue, "Ana", { partySize: 3, tables: ["1"] });
+    const ana = await book(venue, "Ana", { date: YESTERDAY, partySize: 3, tables: ["1"] });
     const { version } = await ok(setStatus(venue, ana.id, "seated"));
     await drop(venue, "1");
     const refused = await modify(venue, ana.id, { partySize: 4, version });

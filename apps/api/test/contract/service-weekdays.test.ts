@@ -141,8 +141,10 @@ describe("service weekdays", () => {
 
   it("holds walk-ins to the weekday and still skips the slot grid", async () => {
     const venue = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00", days: [4] }]);
-    expect((await book(venue, THU, "20:07", "/reservations/walk-in")).status).toBe(200);
-    const closed = await book(venue, MON, "20:00", "/reservations/walk-in");
+    // Three weeks before: a walk-in is not taken for a day to come (C156).
+    const [monday, thursday] = [addDays(MON, -21), addDays(THU, -21)];
+    expect((await book(venue, thursday, "20:07", "/reservations/walk-in")).status).toBe(200);
+    const closed = await book(venue, monday, "20:00", "/reservations/walk-in");
     expect(closed.status).toBe(400);
     expect(closed.body.code).toBe("outside_hours");
   });

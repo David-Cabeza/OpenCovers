@@ -4,6 +4,8 @@ import { addDays, daysAhead, instantAt, needsClock, newVenue, request, resetCloc
 
 const D = weekdayAhead(6, 56);
 const NEXT = addDays(D, 1);
+/** The same days a year before, for what is seated: a day to come is refused (C156). */
+const PAST = { D: addDays(D, -364), NEXT: addDays(NEXT, -364) };
 
 type Hours = { name: string; openStart: string; openEnd: string };
 // Open late enough that a 05:00 booking of two hours still fits.
@@ -122,7 +124,9 @@ describe("C99: the day-change time of a venue", () => {
       const venue = await seedVenue(timezone, [ALL_DAY]);
       const early = await book(venue, NEXT, "04:30", { tables: ["1"] });
       const late = await book(venue, NEXT, "05:30", { tables: ["2"] });
+      await setClock(instantAt(NEXT, "05:30", timezone));
       await post(venue, `/reservations/${late.id}/status`, { status: "seated" });
+      resetClock();
       const gone = await book(venue, NEXT, "05:30", { tables: ["3"] });
       await post(venue, `/reservations/${gone.id}/cancel`);
       // Booked while it is ahead, then left behind by the clock: not upcoming when the day change is saved.
@@ -154,6 +158,7 @@ describe("C100: serviceDate on every staff reservation answer", () => {
   it.each(["Europe/Madrid", "America/New_York", "Asia/Kolkata", "Pacific/Honolulu"])(
     "puts a time before the day change on the night before, in %s",
     async (timezone) => {
+      const { D, NEXT } = PAST;
       const venue = await seedVenue(timezone);
       const cases = [
         [D, "23:30", D],
@@ -172,6 +177,7 @@ describe("C100: serviceDate on every staff reservation answer", () => {
   );
 
   it("carries it on create, get, modify, status, cancel, the agenda, search and the guest's list", async () => {
+    const { D, NEXT } = PAST;
     const venue = await seedVenue();
     const night = (r: any) => [r.date, r.time, r.serviceDate];
 

@@ -30,6 +30,8 @@ import { addDays, localDateTime } from "../src/lib/time";
 const TIMEZONE = "Europe/Madrid";
 const TODAY = localDateTime(new Date(), TIMEZONE).date;
 const DATE = addDays(TODAY, 7);
+/** A booking to be seated is of a day that has come: one of a later day is refused (C156). */
+const YESTERDAY = addDays(TODAY, -1);
 const NAME = "Nombre Inventado";
 const CONTACT = "comensal.inventado@example.com";
 const NOTE = "celebran un aniversario";
@@ -359,7 +361,7 @@ describe("a refused call, and its Next followed (C143)", () => {
 
   it("reads a booking again after a version or status refusal, and writes it once", async () => {
     const venueId = "err-main";
-    const made = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: addDays(TODAY, 23) }));
+    const made = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: YESTERDAY }));
     await ok(writer, "reservation.modify", { venueId, id: made.id, commentary: "trona", version: 1 });
 
     await refused(writer, "reservation.modify", { venueId, id: made.id, partySize: 1, version: 1 }, apiError(409, "reservation_changed"), "Read the reservation again with reservation.get.");
@@ -533,9 +535,9 @@ describe("a refused call, and its Next followed (C143)", () => {
     const venueId = "err-big";
     const blockers = [];
     for (const table of ["t1", "t2"]) {
-      blockers.push(await ok<Booking>(writer, "reservation.create", booking(venueId, { tables: [table], guestContact: `${table}@example.com` })));
+      blockers.push(await ok<Booking>(writer, "reservation.create", booking(venueId, { date: YESTERDAY, tables: [table], guestContact: `${table}@example.com` })));
     }
-    const unseated = await ok<Booking>(writer, "reservation.create", booking(venueId, { partySize: 4 }));
+    const unseated = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: YESTERDAY, partySize: 4 }));
     for (const { id } of blockers) await ok(writer, "reservation.cancel", { venueId, id });
 
     await refused(writer, "reservation.status", { venueId, id: unseated.id, status: "seated" }, apiError(409, "table_required"), "free tables whose seats add up to the party");
@@ -562,6 +564,24 @@ describe("a refused call, and its Next followed (C143)", () => {
       const { version } = await ok<Booking>(writer, "reservation.get", { venueId, id: next.id });
       await ok(writer, "reservation.modify", { venueId, id: next.id, tables: await freeTables(venueId), version });
       expect((await ok<Booking>(writer, "reservation.status", { venueId, id: next.id, status: "seated" })).tables).toEqual(["t2"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moves a booking of another day to today before it seats it, and seats a guest who is here without a date", async () => {
+    const venueId = "err-sat";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // A day no other case uses, at 20:00 in Madrid.
+    vi.setSystemTime(new Date("2027-03-15T19:00:00Z"));
+    try {
+      const { id } = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: "2027-03-16", time: "20:00", tables: ["t1"] }));
+      await refused(writer, "reservation.status", { venueId, id, status: "seated" }, apiError(409, "not_today"), "ask the person whether to move it to today");
+      await refused(writer, "reservation.walk_in", { venueId, partySize: 2, date: "2027-03-16", time: "20:00" }, apiError(409, "not_today"), "without date or time");
+      const { version } = await ok<Booking>(writer, "reservation.get", { venueId, id });
+      await ok(writer, "reservation.modify", { venueId, id, date: "2027-03-15", version });
+      expect((await ok<Booking>(writer, "reservation.status", { venueId, id, status: "seated" })).tables).toEqual(["t1"]);
+      expect((await ok<Booking>(writer, "reservation.walk_in", { venueId, partySize: 2 })).tables).toEqual(["t2"]);
     } finally {
       vi.useRealTimers();
     }
@@ -711,7 +731,7 @@ describe("a refused call, and its Next followed (C143)", () => {
   });
 });
 
-const made = async (venueId: string) => ({ venueId, id: (await ok<Booking>(writer, "reservation.create", booking(venueId))).id });
+const made = async (venueId: string, date = DATE) => ({ venueId, id: (await ok<Booking>(writer, "reservation.create", booking(venueId, { date }))).id });
 const queued = async (venueId: string) => ({
   venueId,
   id: (await ok<{ entries: { id: string }[] }>(writer, "waitlist.add", { venueId, partySize: 2, guestContact: CONTACT })).entries[0]!.id,
@@ -722,8 +742,8 @@ const WRITES: [string, (venueId: string) => Promise<Record<string, unknown>>, st
   ["reservation.create", async (venueId) => booking(venueId), ["booked v1 2"], []],
   ["reservation.walk_in", async (venueId) => ({ venueId, partySize: 2, guestName: NAME, guestContact: CONTACT }), ["seated v1 2"], []],
   ["reservation.modify", async (venueId) => ({ ...(await made(venueId)), partySize: 1, version: 1 }), ["booked v2 1"], []],
-  ["reservation.cancel", made, ["cancelled v2 2"], []],
-  ["reservation.status", async (venueId) => ({ ...(await made(venueId)), status: "seated" }), ["seated v2 2"], []],
+  ["reservation.cancel", (venueId) => made(venueId), ["cancelled v2 2"], []],
+  ["reservation.status", async (venueId) => ({ ...(await made(venueId, YESTERDAY)), status: "seated" }), ["seated v2 2"], []],
   ["waitlist.add", async (venueId) => ({ venueId, partySize: 2, guestName: NAME, guestContact: CONTACT }), [], ["waiting"]],
   ["waitlist.seat", queued, ["seated v1 2"], ["seated"]],
   ["waitlist.cancel", queued, [], ["cancelled"]],

@@ -136,7 +136,7 @@ describe("guest linking on booking", () => {
     await seedVenue("g-none");
     const noGuest = await book("g-none");
     const nameOnly = await book("g-none", { name: "Rui" });
-    const walkIn = await call("g-none", "/reservations/walk-in", { partySize: 2, time: "21:30", guest: { name: "Rui" } });
+    const walkIn = await call("g-none", "/reservations/walk-in", { partySize: 2, date: "2026-11-12", time: "21:30", guest: { name: "Rui" } });
 
     expect(noGuest.guest.guestId).toBeUndefined();
     expect(nameOnly.guest.guestId).toBeUndefined();
@@ -183,6 +183,7 @@ describe("guest linking on booking", () => {
     const booked = await book("g-walk", { name: "Uma", contact: "uma@example.com" });
     const walkIn = await call("g-walk", "/reservations/walk-in", {
       partySize: 2,
+      date: "2026-11-12",
       time: "20:10",
       guest: { name: "Uma", contact: "UMA@example.com" },
     });

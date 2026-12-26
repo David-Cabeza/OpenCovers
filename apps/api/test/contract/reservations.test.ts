@@ -36,8 +36,11 @@ const input = {
 const create = (venue: Venue, body: Record<string, unknown> = {}, key = venue.write) =>
   venue.post("/reservations", { ...input, ...body }, { key });
 
+/** For what is seated: a day to come is refused (C156). */
+const YESTERDAY = daysAhead(-1);
+
 const walkIn = (venue: Venue, body: Record<string, unknown>) =>
-  venue.post("/reservations/walk-in", { date: input.date, ...body });
+  venue.post("/reservations/walk-in", { date: YESTERDAY, ...body });
 
 async function created(venue: Venue, body: Record<string, unknown> = {}) {
   const reply = await create(venue, body);
@@ -89,7 +92,7 @@ describe("reservations", () => {
 
   it("transitions status and rejects invalid transitions", async () => {
     const venue = await seedVenue();
-    const { id } = await created(venue);
+    const { id } = await created(venue, { date: YESTERDAY });
     const status = (to: string) => venue.post(`/reservations/${id}/status`, { status: to });
     expect((await status("seated")).body).toMatchObject({ id, version: 2 });
     expect((await status("attended")).body).toMatchObject({ id, version: 3 });

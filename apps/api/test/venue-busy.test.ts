@@ -26,8 +26,8 @@ async function seedVenue() {
   return venueId;
 }
 
-async function book(venueId: string, tableId: string) {
-  const res = await createReservation(db, venueId, { ...booking, tableIds: [tableId] }, `${venueId}-seed-${tableId}`);
+async function book(venueId: string, tableId: string, date = booking.date) {
+  const res = await createReservation(db, venueId, { ...booking, date, tableIds: [tableId] }, `${venueId}-seed-${tableId}`);
   if (!res.ok) throw new Error(`seed booking failed: ${res.code}`);
   return res.id;
 }
@@ -72,7 +72,8 @@ describe("a write stuck behind another write of the venue", () => {
     const venueId = await seedVenue();
     const moving = await book(venueId, "1");
     const cancelling = await book(venueId, "2");
-    const seating = await book(venueId, "3");
+    // Of a day that is over: one of a day to come cannot be seated (C156).
+    const seating = await book(venueId, "3", "2026-03-12");
     const added = await addWaitlist(db, venueId, { partySize: 2 });
     if (!added.ok) throw new Error(`waitlist add failed: ${added.code}`);
 
