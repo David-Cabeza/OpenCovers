@@ -576,8 +576,9 @@ describe("a refused call, and its Next followed (C143)", () => {
     vi.setSystemTime(new Date("2027-03-15T19:00:00Z"));
     try {
       const { id } = await ok<Booking>(writer, "reservation.create", booking(venueId, { date: "2027-03-16", time: "20:00", tables: ["t1"] }));
-      await refused(writer, "reservation.status", { venueId, id, status: "seated" }, apiError(409, "not_today"), "ask the person whether to move it to today");
+      await refused(writer, "reservation.status", { venueId, id, status: "seated" }, apiError(409, "not_today"), "ask the person whether to move it to now");
       await refused(writer, "reservation.walk_in", { venueId, partySize: 2, date: "2027-03-16", time: "20:00" }, apiError(409, "not_today"), "without date or time");
+      await refused(writer, "reservation.walk_in", { venueId, partySize: 2, date: "2027-03-14", time: "20:00" }, apiError(409, "not_today"), "without date or time");
       const { version } = await ok<Booking>(writer, "reservation.get", { venueId, id });
       await ok(writer, "reservation.modify", { venueId, id, date: "2027-03-15", version });
       expect((await ok<Booking>(writer, "reservation.status", { venueId, id, status: "seated" })).tables).toEqual(["t1"]);

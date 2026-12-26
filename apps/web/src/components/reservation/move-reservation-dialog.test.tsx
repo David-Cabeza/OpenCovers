@@ -299,6 +299,46 @@ describe("what a move sends", () => {
     expect(await screen.findByText(new RegExp(said))).toHaveTextContent("21:30");
   });
 
+  it.each([
+    ["en", "from Mesa 1 (Sala) to Mesa 1 (Terraza)"],
+    ["es", "de Mesa 1 (Sala) a Mesa 1 (Terraza)"],
+  ] as const)("says the zones when both tables have one name, in %s", async (locale, said) => {
+    useUiStore.setState({ locale });
+    const { user, time, save } = dialog({
+      routes: {
+        "GET /v1/venues/v1/tables": { body: { tables: TABLES.map((x) => ({ ...x, name: "Mesa 1" })) } },
+        [`POST ${MODIFY}`]: { body: { ...BOOKING, time: "21:30", version: 4, tables: ["t2"] } },
+      },
+    });
+    await user.click(await time("21:30"));
+    await save();
+    expect(await screen.findByText((text) => text.includes(said))).toHaveTextContent("21:30");
+  });
+
+  it.each([
+    ["en", "It is left without a table. It had Table 1"],
+    ["es", "Se queda sin mesa. Tenía Table 1"],
+  ] as const)("says that the booking is left without a table, in %s", async (locale, said) => {
+    useUiStore.setState({ locale });
+    const { user, time, save } = dialog({
+      routes: { [`POST ${MODIFY}`]: { body: { ...BOOKING, time: "21:30", version: 4, tables: [] } } },
+    });
+    await user.click(await time("21:30"));
+    await save();
+    expect(await screen.findByText((text) => text.includes(said))).toHaveTextContent("21:30");
+  });
+
+  it("says no change when the same joined tables come back in another order", async () => {
+    const booking = { ...BOOKING, tables: ["t1", "t2"] };
+    const { user, time, save } = dialog({
+      booking,
+      routes: { [`POST ${MODIFY}`]: { body: { ...booking, time: "21:30", version: 4, tables: ["t2", "t1"] } } },
+    });
+    await user.click(await time("21:30"));
+    await save();
+    expect(await screen.findByText(/21:30 · Table 2, Table 1$/)).toBeInTheDocument();
+  });
+
   it("says no change of table when the booking keeps its own", async () => {
     const { user, time, save } = dialog();
     await user.click(await time("21:30"));

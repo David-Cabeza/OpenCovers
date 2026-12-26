@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { NavigationProvider } from "@/components/layout/navigation";
@@ -68,6 +68,77 @@ describe("ServiceView", () => {
     await user.click(screen.getByRole("button", { name: /Table 2/ }));
     expect(list()).toHaveTextContent("Table 2 is free");
     expect(list()).toHaveTextContent("Next here: Ana Ruiz at 21:00");
+  });
+});
+
+describe("ServiceView with a table held by a party that tonight's list does not have", () => {
+  afterEach(resetApiMocks);
+
+  const held = (over: Partial<Reservation>, read?: { status: number; body: unknown }) => {
+    const party = booking({ id: "away", status: "seated", guest: { name: "Bo" }, commentary: "", dietary: undefined, tables: ["t1"], ...over });
+    let here = true;
+    const api = mockApi({
+      "GET /v1/venues/v1/agenda": { body: { reservations: [] } },
+      "GET /v1/venues/v1/floor": () => ({
+        body: { tables: [table(here ? { occupied: true, reservationId: "away", partySize: 2, guestName: "Bo" } : {})] },
+      }),
+      "GET /v1/venues/v1/floor-items": { body: { items: [] } },
+      "GET /v1/venues/v1/reservations/away": () => read ?? { body: { ...party, status: here ? "seated" : "attended" } },
+      "POST /v1/venues/v1/reservations/away/status": () => {
+        here = false;
+        return { body: { ...party, status: "attended", version: 2 } };
+      },
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <ServiceView venueId="v1" />
+      </NavigationProvider>,
+    );
+    return { user: userEvent.setup(), api };
+  };
+  const expectNoOffer = () => {
+    expect(list()).not.toHaveTextContent(/is free|Nothing else booked/);
+    expect(within(list()).queryByRole("button", { name: "Seat a walk-in" })).not.toBeInTheDocument();
+  };
+
+  it.each([
+    { who: "a party of the next night, seated just before the day changes", over: { date: "2030-01-02", time: "00:00" } },
+    { who: "a party of last night, still within its time", over: { date: "2029-12-31", time: "23:00" } },
+  ])("shows $who, and marks it as attended from there", async ({ over }) => {
+    const { user, api } = held(over);
+    await drawn();
+    await user.click(await screen.findByRole("button", { name: /Table 1/ }));
+    expect(await within(list()).findByRole("heading", { name: "Bo" })).toBeInTheDocument();
+    expect(list()).toHaveTextContent("Seated");
+    expectNoOffer();
+
+    await user.click(within(list()).getByRole("button", { name: "Mark as attended" }));
+    expect(await within(list()).findByText("Table 1 is free")).toBeInTheDocument();
+    expect(api.calls("POST", "/v1/venues/v1/reservations/away/status").map((r) => r.body)).toEqual([{ status: "attended" }]);
+  });
+
+  it("says that the table is taken, and by whom, when the booking cannot be read", async () => {
+    const { user } = held({}, { status: 500, body: {} });
+    await drawn();
+    await user.click(await screen.findByRole("button", { name: /Table 1/ }));
+    expect(within(list()).getByRole("heading", { name: "Table 1 is taken" })).toBeInTheDocument();
+    expect(list()).toHaveTextContent("Bo");
+    expectNoOffer();
+    expect(await within(list()).findByRole("alert")).toBeInTheDocument();
+    expectNoOffer();
+  });
+
+  it("does not say under the mouse that nothing is booked there", async () => {
+    const { user } = held({});
+    await drawn();
+    await user.hover(await screen.findByRole("button", { name: /Table 1/ }));
+    const preview = await waitFor(() => {
+      const found = document.querySelector("[data-slot=table-preview]");
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(preview).toHaveTextContent("Bo");
+    expect(preview).not.toHaveTextContent("Nothing else booked");
   });
 });
 

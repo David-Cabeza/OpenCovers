@@ -350,6 +350,57 @@ describe("a booking of another day", needsClock, () => {
   });
 });
 
+describe("a guest without a booking, on a night that is over", needsClock, () => {
+  const refusal = { status: 409, body: { code: "not_today", retryable: false } };
+
+  it("is refused at a table with people at it and at a free one, and nothing is written", async () => {
+    const venue = await room([table("1"), table("2")]);
+    await at("20:00", NEXT);
+    const party = await ok(walkIn(venue, { tables: ["1"] }));
+    for (const extra of [{ tables: ["1"] }, { tables: ["2"] }, {}]) {
+      expect(await walkIn(venue, { date: D, time: "20:00", ...extra })).toMatchObject(refusal);
+    }
+    expect(await plan(venue)).toEqual({ 1: party.id, 2: null });
+    expect((await ok(venue.get(`/agenda?night=${D}`))).reservations).toEqual([]);
+  });
+
+  it("is refused before midnight with an hour of the small hours and no date, which names those that went by", async () => {
+    const venue = await room();
+    await at("23:50");
+    expect(await walkIn(venue, { time: "00:10" })).toMatchObject(refusal);
+    const here = await ok(walkIn(venue));
+    expect(await plan(venue)).toEqual({ 1: here.id });
+  });
+
+  it("is refused after midnight with the night as its date, which names the small hours before that night", async () => {
+    const venue = await room();
+    await at("00:30", NEXT);
+    expect(await walkIn(venue, { date: D, time: "00:30" })).toMatchObject(refusal);
+  });
+
+  it.each([
+    { says: "nothing", extra: {} },
+    { says: "only the hour, some minutes ago", extra: { time: "00:20" } },
+    { says: "the calendar date and the hour", extra: { date: NEXT, time: "00:30" } },
+    { says: "the evening before by its date, as the same night", extra: { date: D, time: "23:50" } },
+  ])("sits after midnight as always when the request gives $says", async ({ extra }) => {
+    const venue = await room();
+    await at("00:30", NEXT);
+    const guest = await ok(walkIn(venue, extra));
+    expect(guest.serviceDate).toBe(D);
+    expect(await plan(venue)).toEqual({ 1: guest.id });
+  });
+
+  it("answers a repeated key with the guest it sat, also once that night is over", async () => {
+    const venue = await room();
+    await at("23:00");
+    const send = () => venue.post("/reservations/walk-in", { partySize: 2, date: D, time: "23:00" }, { idempotencyKey: "sat-once" });
+    const first = await ok(send());
+    await at("13:00", NEXT);
+    expect((await ok(send())).id).toBe(first.id);
+  });
+});
+
 describe("a booking for just after the day changes", needsClock, () => {
   const midnight = () => room([table("1")], { config: { dayChangeTime: "00:00" } });
 
