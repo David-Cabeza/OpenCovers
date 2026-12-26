@@ -12,7 +12,7 @@ function originOf(entry: string): string {
   }
 }
 
-function declaresBody(headers: Headers): boolean {
+export function declaresBody(headers: Headers): boolean {
   return Number(headers.get("content-length") ?? 0) > 0 || headers.has("transfer-encoding");
 }
 

@@ -19,6 +19,9 @@ RUN sha256sum --check --quiet /deps.sums \
 
 FROM node:22-slim
 
+# The API is FSL-1.1-ALv2 and the widget it serves is Apache-2.0.
+LABEL org.opencontainers.image.licenses="FSL-1.1-ALv2 AND Apache-2.0"
+
 # Corepack keeps the pnpm it downloads under COREPACK_HOME. Put it where every user can read it, and fetch pnpm now,
 # so the container needs no network and no writable home at run time.
 ENV COREPACK_HOME=/usr/local/share/corepack

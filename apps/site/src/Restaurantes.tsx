@@ -104,7 +104,7 @@ export function Restaurantes() {
         <div className="sub green">
           <H n={3}>Si prefieres instalarlo tú</H>
           <p>
-            El código es abierto (AGPL-3.0 y Apache-2.0) y gratis. Hace falta Node.js, pnpm y Docker, y alguien que lo mantenga.
+            El programa completo es gratis para cada restaurante, también si lo alojas tú, y su código está a la vista (FSL-1.1-ALv2 y Apache-2.0). Hace falta Node.js, pnpm y Docker, y alguien que lo mantenga.
           </p>
           <p className="acts">
             <a className="btn" href={`${REPO}#quick-start`}>Empieza ahora</a>

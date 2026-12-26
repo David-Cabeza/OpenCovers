@@ -50,7 +50,7 @@ Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar
 
 El resto de la guía es el camino paso a paso. Con la vía corta te ahorras los pasos 9, 10, 13, 14 y 16.
 
-> **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.1**. La v0.3.1 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
+> **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.2**. La v0.3.2 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
 
 Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
 
@@ -311,7 +311,7 @@ sudo git fetch --tags
 sudo git tag --list 'v[0-9]*' --sort=-v:refname | head -3
 ```
 
-Toma la primera de la lista, que tiene que ser **posterior a v0.3.1**, y ponla en lugar de `vX.Y.Z`:
+Toma la primera de la lista, que tiene que ser **posterior a v0.3.2**, y ponla en lugar de `vX.Y.Z`:
 
 ```sh
 sudo git checkout --detach vX.Y.Z

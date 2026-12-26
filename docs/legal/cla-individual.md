@@ -1,6 +1,6 @@
 # OpenCovers Individual Contributor License Agreement
 
-**Draft, pending legal review. Do not sign.** This text is not in use and nobody can accept it yet. It is not legal advice.
+**Draft, pending legal review. Do not sign.** This text is not in use and nobody can accept it yet. It is not legal advice. The commitment of section 3 does not fit the licence of the engine and the staff app since [ADR-0062](../adr/0062-the-engine-and-the-staff-app-under-the-fsl.md), and waits for that review.
 
 Version 0.1 (draft), 2026-12-22. Based on the structure of the [Apache Individual Contributor License Agreement 2.2](https://www.apache.org/licenses/icla.pdf), changed for this project and for Spanish law. It is not an Apache document, and the Apache Software Foundation has not reviewed or endorsed it.
 

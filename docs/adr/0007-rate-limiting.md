@@ -185,3 +185,11 @@ A security review showed two ways to reset or spend a budget at no cost. One sha
 ## Amendment 2026-12-10: staff reads
 
 A security pass found that an authorized caller could repeat the costliest staff reads without bound. The decision above limits only writes under `/api/auth`, sign-up, invitation redemption and venue creation. It now also limits four reads: `availability` and `availability/explain` share `staff_availability`, and `reservations` and `reservations/search` share `staff_search`, 120 a minute each. The subject is the principal and the venue, not the address, because a restaurant's staff share one. The route charges them after the caller is authorized, so an anonymous flood spends nothing. The agenda and the other reads stay unlimited: the staff app polls the agenda every 30 seconds, and it reads one night.
+
+## Amendment 2026-12-25: reads under `/api/auth`
+
+The decision above never limits a `GET`. A `GET` or `HEAD` under `/api/auth` now spends `auth_read`, per client address, 300 per 15 minutes by default (`RATE_LIMIT_AUTH_READ`). A browser follows one or two of them per sign-in. The session read, `/api/auth/get-session`, stays without a limit: the staff app asks for it all the time, from the one address a venue's tablets share. The OAuth authorization page keeps its own rule.
+
+## Amendment 2026-12-26: types of body under `/api/auth`
+
+The routes under `/api/auth` take JSON, which is all the staff app sends. A body of another type gets `415 unsupported_media_type`, decided by the headers before the limiter, so it spends no budget and is not read (C156). With `MCP_REMOTE=experimental` the OAuth routes that take a form by their standards ([ADR-0014](0014-remote-mcp-oauth.md)) take one of up to 8 KB. The list of those routes is in `apps/api/src/lib/auth-body.ts`, and a test compares it with what the OAuth plugin serves, so an upgrade that adds one fails there. The `/v1` routes read JSON whatever type the request names, as before: a client that sends a key without `Content-Type` keeps working.

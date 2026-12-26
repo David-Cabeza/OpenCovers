@@ -76,6 +76,7 @@ describe("contract route coverage", () => {
   it("has no /v1 route for every method, only this middleware", () => {
     const all = app.routes.filter(({ method, path: at }) => method === "ALL" && /^\/(v1|\*)/.test(at)).map((r) => r.path);
     expect(all, "a route is registered with its methods, not with app.all; list a new middleware here").toEqual([
+      "/*", // the address and the cookies
       "/v1/public/*", // headers
       "/v1/venues/:venueId/public.jsonld", // headers
       "/v1/venues/:venueId/reservations/:id/self-service-link", // headers
