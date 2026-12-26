@@ -109,13 +109,20 @@ info:
     another (C28).
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
-    fails with `invalid_request`. A write made with a staff session
+    fails with `invalid_request`. So does a request whose `Host` names no
+    valid host, and one whose address is over 1,024 characters and holds
+    percent escapes that are not UTF-8. A write made with a staff session
     cookie, not a key (an empty `apikey` header counts as no key), fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
     body is not `application/json`. The logo upload is the exception: its
     body is the image, up to 200 KB (`logo_too_large`), and it refuses
     with `invalid_request` only a type a page can send without a CORS
     preflight.
+
+    The routes under `/api/auth` take JSON. A body of another type fails
+    with `unsupported_media_type` and is not read. With
+    `MCP_REMOTE=experimental` the OAuth routes that take a form take one
+    of up to 8 KB; a larger one fails with `invalid_request`.
 
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number
@@ -7029,7 +7036,7 @@ components:
         guests: { type: array, items: { type: object } }
         guestAudit:
           type: array
-          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge and, for an erasure, the ids of what it left because it can be the person's.
+          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
           items: { type: object }
         reservations:
           type: array
@@ -7148,7 +7155,9 @@ components:
           description: |
             Where to look at what `possibleMatchesKept` counts, 100 at most.
             It carries no name and no contact, because they can be another
-            person's. New in `0.18.0`.
+            person's. `GET /venues/{venueId}/waitlist` returns only waiting
+            entries. An entry that has ended is found by its id in `waitlist`
+            in the venue's export. New in `0.18.0`.
         blockedUntil:
           type: string
           format: date-time
@@ -8347,6 +8356,7 @@ components:
         - unauthorized
         - forbidden
         - rate_limited
+        - unsupported_media_type
         - slot_taken
         - party_size_too_large
         - party_size_too_small

@@ -50,4 +50,10 @@ describe("remote MCP switch", () => {
     const res = await app.request(path, { method });
     expect(res.status).toBe(404);
   });
+
+  it("takes no form on the OAuth routes while off", async () => {
+    const res = await app.request("/api/auth/oauth2/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code" }) });
+    expect(res.status).toBe(415);
+    expect(await res.json()).toMatchObject({ code: "unsupported_media_type" });
+  });
 });

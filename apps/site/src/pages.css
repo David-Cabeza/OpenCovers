@@ -39,7 +39,7 @@
 .road .star { font-family: var(--display); font-weight: 700; font-size: var(--lead); line-height: 1.15; letter-spacing: -0.02em; }
 .road .manifesto ul { list-style: none; margin-top: 24px; display: grid; gap: 10px; }
 .road .board [data-lv="3"], .road .miles [data-lv="3"], .road .work [data-lv="3"], .road .founding [data-lv="3"] { font-size: var(--lead); margin-bottom: 24px; }
-.road .counters { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px var(--m); }
+.road .counters { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px var(--m); }
 .road .counters li { display: grid; gap: 4px; align-content: start; border-top: 2px solid var(--ink); padding-top: 12px; }
 .road .counters .v { font-family: var(--display); font-weight: 700; font-size: var(--head); line-height: 1; }
 .road .counters .l { font-weight: 700; }
