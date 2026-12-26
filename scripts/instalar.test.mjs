@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -37,15 +37,20 @@ quien=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -O) exit 0 ;;
-    -o) shift 2 ;;
+    -o) [ "$2" != LogLevel=DEBUG1 ] || di_donde=1; shift 2 ;;
     *) quien=$1; shift; break ;;
   esac
 done
 echo "ssh $quien $*" >> "$EST/argv.log"
 user=\${quien%@*}
+if [ -n "$di_donde" ]; then
+  vista=203.0.113.2; ! falla nat-ciego || vista=10.0.0.2
+  echo "debug1: Connecting to \${quien#*@} [$vista] port 22." >&2
+fi
 [ -n "\${CORTE:-}" ] && case "$*" in *"$CORTE"*) exit 255 ;; esac
 falla red && { echo "ssh: connect to host x port 22: Connection timed out" >&2; exit 255; }
 falla huella && { echo "REMOTE HOST IDENTIFICATION HAS CHANGED" >&2; exit 255; }
+falla sin-ana && [ "$user" = ana ] && { echo "Permission denied (publickey)." >&2; exit 255; }
 falla llave && { echo "Permission denied (publickey)." >&2; exit 255; }
 [ "$user" = root ] && [ -f "$EST/root_cerrado" ] && { echo "Permission denied (publickey)." >&2; exit 255; }
 [ "$user" = operador ] && { [ ! -f "$EST/usuario" ] || falla operador; } && { echo "Permission denied (publickey)." >&2; exit 255; }
@@ -54,7 +59,7 @@ if falla otra-a-mano && [[ "$*" == *"'actualizar'"* ]]; then
   git -C "$OC_RAIZ/srv/opencovers" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m otra
 fi
 if falla "corte" && [[ "$*" == *"'actualizar'"* ]]; then
-  SSH_USER=$user SSH_CONNECTION="10.0.0.9 1 10.0.0.2 22" bash -c "$*" > "$EST/perdido" 2>&1
+  SSH_USER=$user SSH_CONNECTION="198.51.100.9 1 203.0.113.2 22" bash -c "$*" > "$EST/perdido" 2>&1
   exit 255
 fi
 falla tmp-lleno && [[ "$*" == "mktemp -d "* ]] && { echo "mktemp: failed to create directory: No space left on device" >&2; exit 1; }
@@ -62,7 +67,7 @@ if falla sin-age; then
   command() { case "$*" in "-v age"*) [ -f "$EST/age" ] || return 1 ;; esac; builtin command "$@"; }
   export -f command
 fi
-SSH_USER=$user SSH_CONNECTION="10.0.0.9 1 10.0.0.2 22" exec bash -c "$*"
+SSH_USER=$user SSH_CONNECTION="198.51.100.9 1 203.0.113.2 22" exec bash -c "$*"
 `,
   sudo: `${head}
 [ "$1" = -n ] && exit 1
@@ -144,7 +149,16 @@ case "$1" in
   inspect) cat "$EST/corre-\${4#id-}"; exit 0 ;;
   builder) exit 0 ;;
   manifest) falla sin-registro || echo '"schemaVersion": 2'; exit 0 ;;
-  ps) falla mudo-ps || { echo NAMES; for i in api web; do [ ! -f "$EST/creado-$i" ] || echo "opencovers-$i-1"; done; }; exit 0 ;;
+  ps)
+    if [[ "$*" == *Label* ]]; then
+      echo "|cache|127.0.0.1:6379->6379/tcp"; echo "|suelto|80/tcp"
+      [ ! -f "$EST/corre-web" ] || echo "opencovers|opencovers-web-1|0.0.0.0:80->80/tcp, [::]:80->80/tcp"
+      falla web-docker && echo "|mi-web|0.0.0.0:80->80/tcp, [::]:80->80/tcp"
+      falla web-local && echo "|proxy|127.0.0.1:443->443/tcp"
+      falla otro-puerto && echo "panel|panel-1|0.0.0.0:9000->9000/tcp"
+      exit 0
+    fi
+    falla mudo-ps || { echo NAMES; for i in api web; do [ ! -f "$EST/creado-$i" ] || echo "opencovers-$i-1"; done; }; exit 0 ;;
   tag) falla etiquetar && exit 1; falla mudo-etiquetar && exit 0; [ -f "$EST/img/$2" ] || exit 1; cp "$EST/img/$2" "$EST/img/$3"; exit 0 ;;
 esac
 shift
@@ -294,13 +308,33 @@ exec ${real("tar")} "$@"
   getent: `${head}
 if [ "$1" = ahostsv4 ]; then
   falla dns-falta && exit 2
-  if falla dns; then echo "192.0.2.7 STREAM $2"; else echo "10.0.0.2 STREAM $2"; fi
+  if falla dns; then echo "192.0.2.7 STREAM $2"; elif falla dns-privada; then echo "10.0.0.2 STREAM $2"; else echo "203.0.113.2 STREAM $2"; fi
+elif [ "$1" = passwd ]; then
+  echo "$2:x:0:0::$OC_RAIZ/home-$2:/bin/bash"
 else
-  if falla aaaa; then echo "2001:db8::1 STREAM $2"; else echo "::ffff:10.0.0.2 STREAM $2"; fi
+  if falla aaaa; then echo "2001:db8::1 STREAM $2"; else echo "::ffff:203.0.113.2 STREAM $2"; fi
 fi
 `,
-  hostname: `${head}echo "10.0.0.2 "\n`,
-  ss: `${head}falla puertos && echo "LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:((apache2))"; exit 0\n`,
+  // Behind a provider's NAT the server only knows its private address.
+  hostname: `${head}if falla nat || falla nat-ciego; then echo "10.0.0.2 172.17.0.1 "; else echo "203.0.113.2 172.17.0.1 "; fi\n`,
+  ss: `${head}
+falla puertos && echo 'LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("apache2",pid=7,fd=4))'
+if falla web-docker || [ -f "$EST/corre-web" ]; then echo 'LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=8,fd=7))'; fi
+exit 0
+`,
+  // The packages of the server. Ubuntu's Docker owns the program unless something else put it.
+  "dpkg-query": `${head}
+if [ "$1" = -S ]; then falla docker-suelto && { echo "dpkg-query: no path found" >&2; exit 1; }; echo "docker.io: /usr/bin/docker"; exit 0; fi
+echo "un  docker-ce"; echo "rc  docker-ce-cli"
+falla docker-ce && echo "ii  containerd.io"
+exit 0
+`,
+  "ssh-keygen": `${head}[ "$1 $2" = "-l -f" ] && grep -qs '^\\(command=.* \\)*ssh-' "$3"\n`,
+  systemctl: `${head}
+echo "systemctl $*" >> "$EST/argv.log"
+falla mudo-systemctl && exit 0
+case "$1" in enable) shift 2; touch "$EST/unidad-$1" ;; is-enabled) if [ -f "$EST/unidad-$2" ]; then echo enabled; else echo disabled; exit 1; fi ;; esac
+`,
   flock: `${head}falla ocupado && exit 1; exit 0\n`,
   "ssh-add": `${head}exit 2\n`,
   "ssh-agent": `${head}[ "$1" = -k ] && exit 0; echo 'SSH_AGENT_PID=1; export SSH_AGENT_PID;'\n`,
@@ -326,6 +360,7 @@ if [ "\${SUDO_USER:-}" = operador ]; then
   touch "$EST/root_cerrado"
   echo "Todo bien."
 else
+  mkdir -p "$OC_RAIZ/home-operador/.ssh"; cp "$OC_RAIZ/home-\${SUDO_USER:-root}/.ssh/authorized_keys" "$OC_RAIZ/home-operador/.ssh/"
   echo "Preparado, menos ese paso."
 fi
 `;
@@ -402,10 +437,11 @@ function server(like) {
     cpSync(like.dir, dir, { recursive: true });
     git(join(raiz, "srv/opencovers"), "remote", "set-url", "origin", repo);
   } else {
-    for (const d of [join(repo, "scripts"), join(raiz, "etc"), join(raiz, "proc"), join(raiz, "var"), join(est, "db"), join(dir, "aqui")]) mkdirSync(d, { recursive: true });
+    for (const d of [join(repo, "scripts"), join(raiz, "etc"), join(raiz, "home-root/.ssh"), join(raiz, "home-ana/.ssh"), join(raiz, "proc"), join(raiz, "var"), join(est, "db"), join(dir, "aqui")]) mkdirSync(d, { recursive: true });
     writeFileSync(join(raiz, "etc/os-release"), 'ID=ubuntu\nVERSION_ID="24.04"\n');
     writeFileSync(join(raiz, "proc/meminfo"), "MemTotal:        8000000 kB\n");
     writeFileSync(join(est, "argv.log"), "");
+    for (const who of ["root", "ana"]) writeFileSync(join(raiz, `home-${who}/.ssh/authorized_keys`), "ssh-ed25519 AAAA llave\n");
     git(repo, "init", "-q", "-b", "main");
     copyFileSync(join(root, ".env.prod.example"), join(repo, ".env.prod.example"));
     const init = readFileSync(join(root, "scripts/env-prod-init.sh"), "utf8");
@@ -542,7 +578,13 @@ const beforeTheYes = [
   ["red", 2, /no consigo llegar a tu servidor/],
   ["llave", 2, /no reconoce la llave de este ordenador/],
   ["huella", 2, /no es el mismo que la última vez/],
-  ["puertos", 3, /otra página web/],
+  ["puertos", 3, /otra página web u otro programa abierto a internet \(apache2\)[^\n]*\nQué hacer: OpenCovers necesita un servidor para él solo/],
+  ["web-docker", 3, /otra página web u otro programa abierto a internet \(mi-web\)/],
+  ["web-local", 3, /otra página web u otro programa abierto a internet \(proxy\)/],
+  ["otro-puerto", 3, /otra página web u otro programa abierto a internet \(panel-1\)/],
+  ["docker-ce", 3, /otro Docker instalado \(containerd\.io\)[^\n]*\nQué hacer: OpenCovers necesita un servidor para él solo/],
+  ["docker-suelto", 3, /otro Docker instalado \(\S*docker\)/],
+  ["dns-privada", 5, /lleva a 10\.0\.0\.2, una dirección privada[^\n]*\nQué hacer: [^\n]*pon el valor 203\.0\.113\.2 en el registro A/],
   ["disco", 3, /menos de 8 GB/],
   ["dns", 5, /lleva a otro servidor/],
   ["dns-falta", 5, /todavía no existe en internet/],
@@ -573,6 +615,114 @@ test("stops at step 3 on a server that is not Ubuntu 24.04 or is too small", () 
     assert.match(r.stdout, says);
     assert.match(r.stdout, nothingChanged);
   }
+});
+
+test("stops at step 3 when the server holds no key that the new user could take", () => {
+  for (const keys of ["", 'command="echo no" ssh-ed25519 AAAA llave\n']) {
+    const s = server();
+    writeFileSync(s.at("home-root/.ssh/authorized_keys"), keys);
+    const r = install(s);
+    assert.match(r.stdout, /PARADO en el paso 3:[\s\S]*no encuentro una llave tuya que sirva para el usuario nuevo/, r.out);
+    assert.match(r.stdout, nothingChanged);
+  }
+});
+
+test("the same command with root@ still gets in after the script itself closed root", () => {
+  const s = server();
+  const args = ["root@servidor.test"];
+  const cut = install(s, { fail: "construir", args });
+  assert.match(cut.stdout, /PARADO en el paso 11:/, cut.out);
+  assert.ok(existsSync(join(s.est, "root_cerrado")));
+  const again = s.run([CLAVE, "sí"], { args });
+  assert.match(again.stdout, /Con «root» ya no se entra: esta orden lo cierra al instalar\. Entro con «operador»\./, again.out);
+  assert.equal(again.status, 0, again.out);
+  s.release();
+  const updated = s.run([CLAVE, "sí"], { args });
+  assert.match(updated.stdout, /HECHO\. OpenCovers está actualizado/, updated.out);
+});
+
+test("installs from another user, asks for the password of that one, and does not say that it is closed", () => {
+  const s = server();
+  writeFileSync(join(s.est, "usuario"), "la de ana");
+  const args = ["ana@servidor.test"];
+  const r = s.run(["la de ana", APP, BOOK, CLAVE, CLAVE, BLOQUEO, "", COPIA, "sí"], { args });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /Contraseña de «ana» en el servidor/);
+  assert.match(r.stdout, /El usuario «ana» no cambia: con su llave se seguirá entrando/);
+  assert.doesNotMatch(r.stdout, /solo se entra|solo con operador/);
+  const refused = s.run([CLAVE], { args, fail: "sin-ana" });
+  assert.match(refused.stdout, /Con «ana» no se entra\. Entro con «operador»[\s\S]*Nada que hacer/, refused.out);
+});
+
+test("behind a provider's NAT compares the names with the address that this computer reached the server at", () => {
+  const good = server();
+  const r = install(good, { fail: "nat" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /BIEN {2}las direcciones llevan a tu servidor/);
+  for (const [fail, says] of [["nat,dns", /lleva a otro servidor, no a este/], ["nat,dns-privada", /una dirección privada/]]) {
+    const s = install(server(), { fail });
+    assert.match(s.stdout, /PARADO en el paso 5:/, s.out);
+    assert.match(s.stdout, says);
+    assert.match(s.stdout, /pon el valor 203\.0\.113\.2 en el registro A/);
+    assert.match(s.stdout, nothingChanged);
+  }
+});
+
+test("says that it cannot check the names when nobody knows the server's public address, and never that they are right", () => {
+  const r = install(server(), { fail: "nat-ciego" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /AVISO {2}no puedo comprobar que las direcciones lleven a tu servidor desde internet\. Ahora llevan a: 203\.0\.113\.2\n/);
+  assert.doesNotMatch(r.stdout, /BIEN {2}las direcciones/);
+  const s = install(server(), { fail: "nat-ciego,dns-privada" });
+  assert.match(s.stdout, /PARADO en el paso 5:[\s\S]*pon la dirección pública de tu servidor, que sale en el panel de tu proveedor/, s.out);
+});
+
+test("updates an installed server of a private network, and says that it cannot check the names", () => {
+  const s = installed();
+  s.release();
+  const r = update(s, { fail: "nat-ciego,dns-privada" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /AVISO {2}no puedo comprobar[^\n]*Ahora llevan a: 10\.0\.0\.2\n/);
+  assert.doesNotMatch(r.stdout, /BIEN {2}las direcciones/);
+});
+
+test("takes a sender with an apostrophe, and names the signs that it does not take", () => {
+  const s = server();
+  const r = s.run([APP, BOOK, CLAVE, CLAVE, BLOQUEO, RESEND, "L'Olivo <reservas@ejemplo.test>", COPIA, "sí"]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(readFileSync(s.at("srv/opencovers/.env.prod"), "utf8"), /^RESEND_FROM_EMAIL="L'Olivo <reservas@ejemplo\.test>"$/m);
+  const bad = server().run([APP, BOOK, CLAVE, CLAVE, BLOQUEO, RESEND, ...Array(3).fill('"L\'Olivo" <reservas@ejemplo.test>')]);
+  assert.match(bad.stdout, /PARADO en el paso 6:[\s\S]*no puede llevar ninguno de estos signos: " \$ \\ `/, bad.out);
+});
+
+test("the backups that updates leave go away after 30 days, with or without the hourly ones", () => {
+  const s = installed();
+  s.release();
+  const muted = update(s, { fail: "mudo-systemctl" });
+  assert.match(muted.stdout, /PARADO en el paso 8:[\s\S]*No he podido dejar puesto el borrado de las copias/, muted.out);
+  assert.match(muted.stdout, /La aplicación está abierta/);
+  assert.equal(update(s).status, 0);
+  assert.ok(existsSync(join(s.est, "unidad-opencovers-copias.timer")));
+  const service = readFileSync(s.at("etc/systemd/system/opencovers-copias.service"), "utf8");
+  assert.match(service, /^ConditionPathExists=!\/etc\/systemd\/system\/opencovers-backup\.timer$/m, "the hourly job has its own retention");
+  const byCron = /^ExecCondition=\/bin\/sh -c '(.*)'$/m.exec(service)[1].replaceAll(" /", ` ${s.raiz}/`);
+  const runs = () => spawnSync("sh", ["-c", byCron]).status === 0;
+  assert.ok(runs());
+  mkdirSync(s.at("etc/cron.d"));
+  writeFileSync(s.at("etc/cron.d/copias"), "# 0 * * * * root scripts/backup.sh\n");
+  assert.ok(runs());
+  writeFileSync(s.at("etc/cron.d/copias"), "0 * * * * root cd /srv/opencovers && scripts/backup.sh\n");
+  assert.ok(!runs(), "so does a job in cron");
+  const dir = s.at("var/backups/opencovers");
+  const [recent] = readdirSync(dir);
+  const old = new Date(Date.now() - 31 * 86_400_000);
+  for (const name of ["opencovers-2026-01-01T0000.dump.age", ".opencovers-2026-01-01T0000.dump.age.7.partial", "mia.dump.age"]) {
+    writeFileSync(join(dir, name), "x");
+    utimesSync(join(dir, name), old, old);
+  }
+  const [program, ...args] = /^ExecStart=(.*)$/m.exec(service)[1].split(" ");
+  assert.equal(spawnSync(program, args).status, 0);
+  assert.deepEqual(readdirSync(dir).sort(), ["mia.dump.age", recent].sort());
 });
 
 test("stops at step 1 when this computer lacks a tool", () => {

@@ -181,7 +181,7 @@ Then `systemctl enable --now opencovers-backup.timer`, and read the outcome with
 0 * * * * cd /srv/opencovers && BACKUP_REMOTE=rclone:storagebox:opencovers scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers >> /var/log/opencovers-backup.log 2>&1
 ```
 
-Nothing alerts you when a run fails unless you set `BACKUP_PING_FAIL_URL` and `BACKUP_PING_OK_URL` (table above). Give the monitor the success address with a grace period, so that a run that never happens is noticed too. `scripts/backup-setup.sh` installs the timer, the addresses and the Storage Box remote on an Ubuntu server; [instalar.md](instalar.md) (in Spanish) is the step by step guide around it.
+Nothing alerts you when a run fails unless you set `BACKUP_PING_FAIL_URL` and `BACKUP_PING_OK_URL` (table above). Give the monitor the success address with a grace period, so that a run that never happens is noticed too. `scripts/backup-setup.sh` installs the timer, the addresses and the Storage Box remote on an Ubuntu server; [instalar.md](instalar.md) (in Spanish) is the step by step guide around it. Where neither systemd nor cron runs `backup.sh`, an update with `scripts/instalar.sh` installs `opencovers-copias.timer`, which only deletes the dumps older than 30 days in `/var/backups/opencovers`.
 
 Manual fallback, with no script and no encryption (encrypt the file yourself before it leaves the machine):
 

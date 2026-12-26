@@ -46,7 +46,7 @@ echo >&2
 if [ -n "$resend" ]; then
   [[ "$resend" =~ ^re_[A-Za-z0-9_-]+$ ]] || fail "una clave de Resend empieza por re_"
   ask "Remitente (ejemplo Reservas <reservas@example.com>)" from
-  [[ "$from" == *?@?* && "$from" != *[\"\$\\\`\']* ]] || fail "remitente no válido"
+  [[ "$from" == *?@?* && "$from" != *[\"\$\\\`]* ]] || fail 'el remitente tiene que llevar una dirección con @, y no puede llevar ninguno de estos signos: " $ \ `'
 fi
 
 umask 077

@@ -2,7 +2,12 @@
 
 ## La vía corta: una sola orden
 
-Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Necesitas un servidor con Ubuntu 24.04 y 4 GB de memoria o más, poder entrar en él con tu llave (paso 2) y dos direcciones de internet que lleven a él (paso 3).
+Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Necesitas:
+
+- Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otra web u otro Docker, la orden se para antes de tocar nada.
+- Poder entrar en él con tu llave (paso 2).
+- Dos direcciones de internet que lleven a su **IP pública** (paso 3). Es la que sale en el panel de tu proveedor.
+- Si tu proveedor tiene un cortafuegos en su panel, los puertos 22, 80 y 443 abiertos en él. Eso la orden no lo puede mirar.
 
 En tu ordenador con Ubuntu:
 
@@ -15,6 +20,8 @@ En un Mac:
 ```sh
 curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/scripts/instalar.sh && bash instalar.sh TU-SERVIDOR
 ```
+
+Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un usuario, ponlo delante, como `root@TU-SERVIDOR`. La misma orden te sirve siempre: al instalar se cierra la entrada con root, y desde entonces entra sola con «operador».
 
 **Ten a mano**, en tu gestor de contraseñas:
 

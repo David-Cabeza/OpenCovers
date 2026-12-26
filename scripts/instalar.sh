@@ -302,6 +302,33 @@ se_puede_reservar() {
   salud "$(dominio SITE_ADDRESS)" "$(dominio WIDGET_ADDRESS)" "${1:-0}"
 }
 
+# Whose key opens the account of USER, for `ssh-keygen` to judge.
+llaves_de() { printf '%s/.ssh/authorized_keys' "$(getent passwd "$1" | cut -d: -f6)"; }
+# What would stop the install half way, asked while nothing has changed yet: `WHAT|WHAT TO DO` of the first thing found.
+estorbo() {
+  local v f de=${SUDO_USER:-root} solo="OpenCovers necesita un servidor para él solo: usa uno vacío, o pide ayuda para quitar lo que hay."
+  # Docker's packages and Microsoft's, and a Docker that apt did not put: Ubuntu's does not install beside them.
+  v=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'docker-ce*' 'docker-*-plugin' containerd.io 'moby-*' podman-docker 2> /dev/null | awk '$1 !~ /^.[nc]/ { print $2; exit }' || true)
+  if [ -z "$v" ] && v=$(command -v docker); then
+    if dpkg-query -S "$(readlink -f "$v")" 2> /dev/null | grep -qE '^docker(\.io|-cli)[:,]'; then v=""; fi
+  fi
+  [ -z "$v" ] || { say "el servidor ya tiene otro Docker instalado ($v), que no puede estar con el que pone OpenCovers|$solo Si al crearlo elegiste «Ubuntu con Docker», hace falta «Ubuntu 24.04» sin nada más."; return 0; }
+  v=$(ss -tlnpH 2> /dev/null | awk '$4 ~ /:(80|443)$/ && !/docker-proxy/ { if (!sub(/.*users:\(\("?/, "")) $0 = "?"; sub(/[^A-Za-z0-9._-].*/, ""); print ($0 == "" ? "otro programa" : $0); exit }' || true)
+  # Of another container, any port that is open to the outside: server-setup.sh does not accept it.
+  [ -n "$v" ] || v=$(timeout 60 docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}' 2> /dev/null | awk -F '|' '$1 != "opencovers" {
+      n = split($3, p, ", ")
+      for (i = 1; i <= n; i++) if (p[i] ~ /->/ && (p[i] !~ /^(127\.|\[::1\])/ || p[i] ~ /:(80|443)->/)) { print $2; exit }
+    }' || true)
+  [ -z "$v" ] || { say "el servidor ya tiene otra página web u otro programa abierto a internet ($v)|$solo"; return 0; }
+  f=$(llaves_de operador)
+  if ! ssh-keygen -l -f "$f" > /dev/null 2>&1; then
+    f=$(llaves_de "$de")
+    if ! ssh-keygen -l -f "$f" > /dev/null 2>&1 || grep -q 'command=' "$f"; then
+      say "en el servidor no encuentro una llave tuya que sirva para el usuario nuevo, «operador» (miro en $f)|Sin ella no podrías volver a entrar. Pon tu llave pública en ese archivo, o pide ayuda, y repite la orden."
+    fi
+  fi
+}
+
 # mirar REHEARSAL. Changes nothing, and what it writes to see whether the database takes it is undone. The exception is
 # the script's own note of the first install: once there is data it has nothing left to say, and in a rehearsal it stays.
 mirar() {
@@ -317,20 +344,19 @@ mirar() {
   ! clave_parece_valer || say "copias=1"
   [ ! -f "$etc/backup.env" ] || say "fuera=1"
   [ ! -f "$R/var/run/reboot-required" ] || say "reinicio=1"
-  p=$(ss -tlnpH 2> /dev/null | awk '$4 ~ /:(80|443)$/ && !/docker-proxy/ { print $4 }' | head -n 1 || true)
-  [ -z "$p" ] || say "puerto_ocupado=1"
   if [ -f "$app_dir/.env.prod" ]; then
     say "env=1"
     say "app=$(dominio SITE_ADDRESS)"
     say "book=$(dominio WIDGET_ADDRESS)"
   fi
-  hay_volumen || return 0
+  hay_volumen || { say "estorbo=$(estorbo)"; return 0; }
   [ -f "$app_dir/.env.prod" ] || motivo "En el servidor hay datos de OpenCovers, pero falta su archivo de configuración" "No reinstales ni borres nada. Pide ayuda: hay que volver a poner la configuración que guardaste en tu gestor de contraseñas."
   # What is on the server decides, not a mark: with an account or a venue there, it is an update.
   r=0
   tiene_datos || r=$?
   if [ "$r" != 0 ] && [ -f "$instalando" ]; then
     if [ "$r" = 1 ]; then say "leida=1"; else say "ilegible=1"; fi
+    say "estorbo=$(estorbo)"
     return 0
   fi
   [ "$r" != 0 ] || [ "${1:-1}" = 1 ] || rm -f "$instalando" || true
@@ -344,23 +370,38 @@ mirar() {
   [ "$r" = 0 ] || say "fallo=$FALLO"
 }
 
-# The server must hold the address each name points to, and no IPv6 one (docs/instalar.md).
+# An address that nobody reaches from the internet.
+privada() { [[ "$1" =~ ^(0|10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2[0-9]|3[01])\.|^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]]; }
+# dns MODE SEEN NAME...: each name has to point to this server, and have no IPv6 address (docs/instalar.md). Behind a
+# provider's NAT the server does not know its public address. SEEN is the one that the owner's computer reached it at,
+# or `-`. `dudosa` is what could not be checked.
 dns() {
-  local ip=$1 d v4 v6 a mias
-  shift
-  mias=" $(hostname -I) $ip "
+  local modo=$1 d v4 v6 a mias publica="" dudosas="" poner
+  mias=" $(hostname -I) $2 "
+  shift 2
+  for a in $mias; do
+    if [[ "$a" =~ ^[0-9.]+$ ]] && ! privada "$a"; then publica=$a; break; fi
+  done
+  poner="el valor $publica"
+  [ -n "$publica" ] || poner="la dirección pública de tu servidor, que sale en el panel de tu proveedor como «IP pública»,"
   for d in "$@"; do
     v4=$(getent ahostsv4 "$d" | awk '{ print $1 }' | sort -u || true)
-    [ -n "$v4" ] || motivo "La dirección $d todavía no existe en internet" "Entra en la web donde compraste el dominio, busca el apartado «DNS» y crea un registro de tipo A con el nombre $d y el valor $ip. Espera unos minutos y repite la orden."
+    [ -n "$v4" ] || motivo "La dirección $d todavía no existe en internet" "Entra en la web donde compraste el dominio, busca el apartado «DNS», crea un registro de tipo A con el nombre $d y pon en él $poner. Espera unos minutos y repite la orden."
     for a in $v4; do
-      case "$mias" in
-        *" $a "*) ;;
-        *) motivo "La dirección $d lleva a otro servidor, no a este" "Entra en la web donde llevas el dominio, apartado «DNS», y pon el valor $ip en el registro A de $d. Si es Cloudflare, pulsa la nube naranja de esa línea hasta que quede gris («Solo DNS»). Espera unos minutos y repite la orden." ;;
-      esac
+      if privada "$a"; then
+        # An installed one that already answers may live in a private network.
+        [ "$modo" = actualizar ] && [[ "$mias" == *" $a "* ]] \
+          || motivo "La dirección $d lleva a $a, una dirección privada a la que no se llega desde internet" "Entra en la web donde llevas el dominio, apartado «DNS», y pon $poner en el registro A de $d. Espera unos minutos y repite la orden."
+        dudosas="$dudosas $a"
+      elif [[ "$mias" == *" $a "* ]]; then :
+      elif [ -n "$publica" ]; then
+        motivo "La dirección $d lleva a otro servidor, no a este" "Entra en la web donde llevas el dominio, apartado «DNS», y pon $poner en el registro A de $d. Si es Cloudflare, pulsa la nube naranja de esa línea hasta que quede gris («Solo DNS»). Espera unos minutos y repite la orden."
+      else dudosas="$dudosas $a"; fi
     done
     v6=$(getent ahostsv6 "$d" | awk '$1 !~ /^::ffff:/ { print $1 }' || true)
     [ -z "$v6" ] || motivo "La dirección $d tiene una segunda entrada, de tipo AAAA, que aquí estorba" "Entra en la web donde llevas el dominio, apartado «DNS», y borra la línea de tipo AAAA de $d. Deja la de tipo A. Espera unos minutos y repite la orden."
   done
+  [ -z "$dudosas" ] || say "dudosa=$(tr ' ' '\n' <<< "$dudosas" | sort -u | xargs)"
 }
 
 # Taking the latest for the one in place would end in «nothing to do» on a server that runs an older one.
@@ -482,7 +523,7 @@ preparar() {
   hecho "OpenCovers descargado"
   say "  Preparando Ubuntu (varios minutos)..."
   # The second line is of the first run, as root, which stays open until operador has got in.
-  printf '%s\n' "$clave" | dice 'Todo bien\.|Preparado, menos ese paso\.' bash "$app_dir/scripts/server-setup.sh" \
+  printf '%s\n' "$clave" | dice 'Todo bien\.|Preparado, menos ese paso\.' bash "$app_dir/scripts/server-setup.sh" -u operador \
     || motivo "La preparación del servidor ha fallado: $(queja)" "$otra_vez"
   command -v age-keygen > /dev/null && docker compose version > /dev/null 2>&1 \
     || motivo "Faltan programas en el servidor (Docker o age)" "$otra_vez"
@@ -491,10 +532,10 @@ preparar() {
 
 cerrar_root() {
   solo_uno
-  say "  Cerrando la entrada con el usuario inicial (root) y repasando..."
-  dice 'Todo bien\.' bash "$app_dir/scripts/server-setup.sh" < /dev/null \
+  say "  Cerrando la entrada con root y repasando..."
+  dice 'Todo bien\.' bash "$app_dir/scripts/server-setup.sh" -u operador < /dev/null \
     || motivo "El repaso del servidor ha encontrado algo mal: $(queja)" "$otra_vez"
-  hecho "Al servidor solo se entra ya con el usuario operador y tu llave"
+  hecho "Al servidor ya no se entra con root ni con contraseña: tú entras con operador y tu llave"
 }
 
 # The backup of an update is also encrypted to a key that dies with it, which would hide that the owner has none: nobody
@@ -621,7 +662,7 @@ arrancar() {
 
 comprobar_instalacion() {
   solo_uno
-  salud "$1" "$2" "${OC_SEGUNDOS:-300}" toda || motivo "Todavía no va todo: $FALLO" "Espera 5 minutos y vuelve a lanzar la misma orden: la primera vez, el certificado de seguridad de la web puede tardar. Si se repite, pide ayuda."
+  salud "$1" "$2" "${OC_SEGUNDOS:-300}" toda || motivo "Todavía no va todo: $FALLO" "Espera 5 minutos y vuelve a lanzar la misma orden: la primera vez, el certificado de seguridad de la web puede tardar. Si tu proveedor tiene un cortafuegos en su panel, abre en él los puertos 80 y 443. Si se repite, pide ayuda."
   borrar "$instalando"
 }
 
@@ -640,6 +681,17 @@ con_age() {
   poner_age \
     || motivo "Falta «age» en el servidor, el programa que cierra con llave las copias de seguridad, y no he podido instalarlo" "Vuelve a lanzar la misma orden dentro de una hora: lo intenta otra vez. Si se repite, pide a quien te ayuda que lo instale en el servidor con: sudo apt install age"
 }
+# The backup of an update holds guests who may ask to be erased later, so it lasts 30 days, as the hourly ones do
+# (ADR-0045). Where backup.sh is scheduled it deletes both kinds, after the days that the owner chose. Elsewhere this
+# timer does.
+caducar_copias() {
+  local unidad=$R/etc/systemd/system/opencovers-copias
+  mkdir -p "$copias" "${unidad%/*}" && chmod 700 "$copias"
+  printf '[Unit]\nDescription=Deletes the OpenCovers backups older than 30 days\nConditionPathExists=!/etc/systemd/system/opencovers-backup.timer\n\n[Service]\nType=oneshot\nExecCondition=/bin/sh -c '\''! grep -rqs "^[^#]*backup[.]sh" /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /var/spool/cron'\''\nExecStart=/usr/bin/find %s -maxdepth 1 -type f ( -name opencovers-*.dump.age -o -name .opencovers-*.partial ) -mmin +43200 -delete\n' "$copias" > "$unidad.service"
+  printf '[Unit]\nDescription=Deletes the OpenCovers backups older than 30 days\n\n[Timer]\nOnCalendar=hourly\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$unidad.timer"
+  sync
+  quiet systemctl daemon-reload && quiet systemctl enable --now opencovers-copias.timer && [ "$(systemctl is-enabled opencovers-copias.timer 2>> "$log")" = enabled ]
+}
 # Builds the new version beside the running one. Nothing that runs changes.
 # stdin: the backup key, when the server has none that works.
 construir() {
@@ -649,6 +701,7 @@ construir() {
   IFS= read -r copia || true
   con_age
   guardar_llave "$copia"
+  caducar_copias || motivo "No he podido dejar puesto el borrado de las copias de seguridad a los 30 días" "$otra_vez"
   traer "$sha" "$rama" "$repo"
   solo_adelante "$sha"
   borrar "$nueva"
@@ -1065,7 +1118,7 @@ v_direccion() { [[ "$1" =~ ^([a-z_][a-z0-9_-]*@)?[A-Za-z0-9._:-]+$ ]] && [[ "$1"
 v_bloqueo() { [[ "$1" =~ ^MCowBQYDK2VuAyEA[A-Za-z0-9+/]{43}=$ ]]; }
 v_copia() { [[ "$1" =~ ^age1[0-9a-z]{58}$ ]]; }
 v_resend() { [[ -z "$1" || "$1" =~ ^re_[A-Za-z0-9_-]+$ ]]; }
-v_remitente() { [[ "$1" == *?@?* && "$1" != *[\"\$\\\`\']* ]]; }
+v_remitente() { [[ "$1" == *?@?* && "$1" != *[\"\$\\\`]* ]]; }
 v_clave_nueva() { [ "${#1}" -ge 12 ]; }
 v_clave() { [ -n "$1" ]; }
 
@@ -1077,17 +1130,17 @@ corte_si() {
   fi
 }
 
-pedir_clave_operador() {
-  local intentos=0 r
+pedir_clave_sudo() {
+  local intentos=0 r de=", el usuario que administra el servidor" cual="Es la que elegiste al instalar; está en tu gestor de contraseñas."
+  [ "$login" = operador ] || de=" en el servidor" cual="Es la que ese usuario escribe allí para usar sudo."
   while :; do
-    preguntar clave "Contraseña de «operador», el usuario que administra el servidor (al escribir no se ve nada, es normal)" 1 v_clave \
-      "Es la que elegiste al instalar; está en tu gestor de contraseñas."
+    preguntar clave "Contraseña de «${login}»$de (al escribir no se ve nada, es normal)" 1 v_clave "$cual"
     r=0
     printf '%s\n' "$clave" | conectar "sudo -k -S -p '' true" > /dev/null 2>&1 || r=$?
     [ "$r" != 0 ] || return 0
     corte_si "$r"
     intentos=$((intentos + 1))
-    [ "$intentos" -lt 3 ] || parar "la contraseña de operador no es correcta" "Búscala en tu gestor de contraseñas y vuelve a lanzar la misma orden."
+    [ "$intentos" -lt 3 ] || parar "la contraseña de $login no es correcta" "Búscala en tu gestor de contraseñas y vuelve a lanzar la misma orden."
     printf '  Esa contraseña no entra.\n'
   done
 }
@@ -1105,6 +1158,14 @@ probar_entrada() {
   detalle_ssh=$(tail -n 1 "$tmp/ssh.err")
   parar "no consigo llegar a tu servidor${detalle_ssh:+ ($detalle_ssh)}" \
     "Comprueba que la dirección está bien escrita, que tienes internet y que el servidor está encendido (se ve en el panel de tu proveedor). Si te ha pedido la frase de tu llave, repite y contesta antes de 2 minutos."
+}
+
+# The IPv4 address that this computer reaches the server at, or `-`. On a connection of its own: an open one does not say.
+direccion_vista() {
+  local v
+  v=$(ssh -o LogLevel=DEBUG1 -o ControlPath=none -o BatchMode=yes "${ssh_opciones[@]}" "$login@$direccion" true < /dev/null 2>&1 \
+    | sed -n 's/^debug1: Connecting to .* \[\([0-9.]*\)\] port .*/\1/p' | tail -n 1) || v=""
+  printf '%s' "${v:--}"
 }
 
 # A login from scratch, not one more session on a connection that is already open.
@@ -1162,26 +1223,28 @@ main() {
   preparar_agente
   printf '  Si ahora sale en inglés «Enter passphrase for key», tu ordenador te pide la frase de tu llave (el archivo que te\n'
   printf '  deja entrar en el servidor). Es la que pusiste al crearla. Al escribirla no se ve nada, es normal. Tienes 2 minutos.\n'
-  if [ -n "$usuario" ] && probar_entrada "$usuario"; then
-    login=$usuario
-  elif [ -z "$usuario" ] && probar_entrada root; then
-    login=root
-  elif [ -z "$usuario" ] && probar_entrada operador; then
+  if probar_entrada "${usuario:-root}"; then
+    login=${usuario:-root}
+  elif [ "$usuario" != operador ] && probar_entrada operador; then
     login=operador
+    case "$usuario" in
+      "") ;;
+      root) printf '  Con «root» ya no se entra: esta orden lo cierra al instalar. Entro con «operador».\n' ;;
+      *) printf '  Con «%s» no se entra. Entro con «operador», el usuario que administra el servidor.\n' "$usuario" ;;
+    esac
   else
     parar "el servidor no reconoce la llave de este ordenador" \
       "Usa el mismo ordenador y el mismo usuario con los que creaste la llave. Si el servidor es nuevo, añade tu llave pública en el panel del proveedor. Cómo se hace: $guia#paso-2-comprueba-tu-llave-ssh"
   fi
   bien "he entrado en tu servidor"
 
-  local ip r=0
-  ip=$(conectar 'echo "$SSH_CONNECTION"' < /dev/null | awk '{ print $3 }') || { corte_si $?; ip=""; }
+  local r=0
   if [ "$login" != root ]; then
     conectar 'sudo -n true' < /dev/null > /dev/null 2>&1 || r=$?
     corte_si "$r"
     if [ "$r" != 0 ]; then
       sudo_clave=1
-      pedir_clave_operador
+      pedir_clave_sudo
     fi
   fi
 
@@ -1216,9 +1279,9 @@ main() {
   fi
   [ "$(valor_de ram)" -ge 3500000 ] || parar "el servidor tiene poca memoria" "Hacen falta 4 GB o más: cambia a un plan mayor en el panel de tu proveedor."
   [ "$(valor_de disco)" -ge 8000000 ] || parar "quedan menos de 8 GB libres en el disco del servidor" "Pon un disco más grande desde el panel de tu proveedor, o pide ayuda, y repite la orden."
-  if [ "$modo" = instalar ] && [ -n "$(valor_de puerto_ocupado)" ]; then
-    parar "el servidor ya tiene otra página web funcionando" "OpenCovers necesita un servidor para él solo: usa uno vacío, o pide ayuda para quitar lo que hay."
-  fi
+  local estorbo
+  estorbo=$(valor_de estorbo)
+  [ -z "$estorbo" ] || parar "${estorbo%%|*}" "${estorbo#*|}"
   [ -z "$(valor_de ultimo)" ] || printf '  La última vez: %s.\n' "$(valor_de ultimo)"
   bien "el servidor sirve: sistema, memoria y disco"
   if [ -n "$(valor_de ilegible)" ]; then bien "esta orden no llegó a terminar la instalación: la retomo"
@@ -1265,8 +1328,15 @@ main() {
     preguntar book "Dirección donde reservarán tus clientes (como book.example.com)" 0 v_dominio "Va en minúsculas, sin https:// ni barras."
   fi
   [ "$app" != "$book" ] || parar "las dos direcciones son la misma" "Hacen falta dos distintas, por ejemplo app. y book. delante de tu dominio."
-  mirar_servidor "$tmp/salida" dns "'$ip'" "'$app'" ${book:+"'$book'"}
-  bien "las direcciones llevan a tu servidor"
+  mirar_servidor "$tmp/salida" dns "$modo" "'$(direccion_vista)'" "'$app'" ${book:+"'$book'"}
+  local dudosa
+  dudosa=$(sed -n 's/^dudosa=//p' "$tmp/salida")
+  if [ -z "$dudosa" ]; then bien "las direcciones llevan a tu servidor"
+  else
+    printf '  AVISO  no puedo comprobar que las direcciones lleven a tu servidor desde internet. Ahora llevan a: %s\n' "$dudosa"
+    printf '         Mira en el panel de tu proveedor la dirección pública de tu servidor («IP pública»). Si no es esa, sal y\n'
+    printf '         corrígela en la web donde llevas el dominio, apartado «DNS».\n'
+  fi
 
   paso "Las claves"
   local bloqueo="" resend="" remitente="" copia="" otra=""
@@ -1296,7 +1366,7 @@ main() {
     if [ -n "$resend" ]; then
       printf '     Los correos llegarán a tus clientes con el nombre y la dirección que pongas ahora. La dirección tiene que ser\n'
       printf '     del dominio que diste de alta en Resend. Ejemplo: Reservas <reservas@example.com>\n'
-      preguntar remitente "Nombre y dirección de los correos" 0 v_remitente "Tiene que llevar una dirección con @."
+      preguntar remitente "Nombre y dirección de los correos" 0 v_remitente 'Tiene que llevar una dirección con @, y no puede llevar ninguno de estos signos: " $ \ `.'
     fi
   fi
   if [ -z "$(valor_de copias)" ]; then
@@ -1318,7 +1388,8 @@ main() {
   printf '\n  En el servidor %s:\n' "$direccion"
   if [ "$modo" = instalar ]; then
     printf '  - Se pone al día el servidor y se crea «operador», el usuario que lo administra.\n'
-    printf '  - Ya no se podrá entrar con el usuario inicial (root), solo con operador y tu llave.\n'
+    printf '  - Ya no se podrá entrar con root ni con contraseña. Tú entrarás con operador y tu llave.\n'
+    case "$login" in root | operador) ;; *) printf '    El usuario «%s» no cambia: con su llave se seguirá entrando.\n' "$login" ;; esac
     printf '  - Se cierran todas las puertas del servidor menos la de administrarlo y las de la web.\n'
     printf '  - Se instala OpenCovers en %s y %s.\n' "$app" "$book"
     printf '  Si algo falla: te lo digo, con lo que hay que hacer.\n'
@@ -1340,7 +1411,7 @@ main() {
 
   if [ "$ensayo" = 1 ]; then
     if [ "$modo" = instalar ]; then
-      for h in "Preparar el servidor" "Cerrar la entrada con el usuario inicial" "Escribir la configuración" \
+      for h in "Preparar el servidor" "Cerrar la entrada con root" "Escribir la configuración" \
         "Construir y arrancar la aplicación" "Comprobar que todo responde"; do
         paso "$h"; printf '  ENSAYO: aquí se haría; no se ha tocado nada.\n'
       done
@@ -1360,7 +1431,7 @@ main() {
     entrada="${clave_op:-$clave}"$'\n'
     remoto preparar "$sha" "$rama" "$repo"
 
-    paso "Cerrar la entrada con el usuario inicial"
+    paso "Cerrar la entrada con root"
     if [ "$login" != operador ]; then
       entrada_nueva operador || parar "el usuario nuevo, operador, todavía no puede entrar con tu llave" "No se ha cerrado nada: sigues pudiendo entrar como hasta ahora. Vuelve a lanzar la misma orden. Si se repite, pide ayuda."
       conectar "rm -rf '$rdir'" < /dev/null > /dev/null 2>&1 || true

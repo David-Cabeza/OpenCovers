@@ -44,7 +44,9 @@ What follows from the rule:
 The rest:
 
 - **The version is the tip of `main` whose `test` check succeeded**, not a release tag.
-- **Checks run before the yes**, and only read, except for opening an application found closed.
+- **Checks run before the yes**, and only read, except for opening an application found closed. A first install also stops there on whatever would stop it half way: a Docker that is not Ubuntu's, another program or container open to the internet, or no key that `operador` could take. Before, it found out after it had closed root.
+- **The names are compared with a public address, and "right" is only said of one.** Behind a provider's NAT the server knows only its private address, so the script also uses the one that the owner's computer reached it at. A name that points to a private address stops an install. If no public address is known, the script says that it cannot check, shows where the names point, and goes on.
+- **The same command works for ever.** If the user it was given no longer gets in, the script tries `operador` and says so. It closes root and passwords, and no other user: if the owner came in with another one, the screen says that it stays open.
 - **Keys** are read without echo and sent on standard input, never as arguments.
 - **A new server's SSH key is accepted on first use.** A key that changed stops the script.
 - **The server decides between install and update.** A database with an account or a venue is updated, even when the install never finished.
@@ -58,11 +60,12 @@ The rest:
 - If the power goes in the second between the opening and the deletion, the old database stays until the next run.
 - An update needs free disk for about four times the database, and 8 GB in all.
 - An instance can run a commit between two releases.
-- The backup made by the update stays on the server. The hourly job copies off the machine as always.
+- The backup made by the update stays on the server for 30 days, the limit of ADR-0045. The hourly job deletes it and copies off the machine as always. An instance without that job gets a timer that only deletes, `opencovers-copias.timer`, which the update sets before it builds anything. It does nothing where `backup.sh` is scheduled, in systemd or in cron.
 - The test booking proves that the new version can save one, not that every restaurant's settings work with it. Its restaurant is made up.
 - A database administrator can still defeat this by hand: writing to `opencovers_antes`, or turning the setting off.
 - `update.sh` run by hand does none of this.
-- A server whose public address is not one of its own interfaces (NAT) fails the DNS check.
+- The provider's own firewall cannot be checked beforehand. If it keeps ports 80 and 443 closed, the install stops at its last check and says to open them.
+- Behind a NAT that does not let the server reach its own public address, that last check fails too.
 
 ## Alternatives considered
 
