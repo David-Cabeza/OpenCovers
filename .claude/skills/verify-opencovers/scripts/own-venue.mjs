@@ -14,7 +14,7 @@ export async function send(context, method, route, body) {
   return { status: res.status(), body: await res.json().catch(() => null) };
 }
 
-/** Signs `page` up as `who` and gives it a restaurant: its id, its route and a writer for what is not under proof. */
+/** Signs `page` up as `who` and gives it a restaurant. `userId` is how the audit log names that admin. */
 export async function ownVenue(page, who, { config, tables = [], services = [] } = {}) {
   const context = page.context();
   const ok = async (method, route, body) => {
@@ -24,7 +24,7 @@ export async function ownVenue(page, who, { config, tables = [], services = [] }
   };
   const email = emailOf(who);
   const name = `Prueba ${who} ${RUN}`;
-  await ok("POST", "/api/auth/sign-up/email", { name: `Admin ${who}`, email, password: PASSWORD });
+  const { user } = await ok("POST", "/api/auth/sign-up/email", { name: `Admin ${who}`, email, password: PASSWORD });
   const { venue } = await ok("POST", "/v1/venues", { name, timezone: "Europe/Madrid" });
   const V = `/v1/venues/${venue.id}`;
   for (const service of services) await ok("POST", `${V}/services`, service);
@@ -33,7 +33,7 @@ export async function ownVenue(page, who, { config, tables = [], services = [] }
     await ok("PATCH", `${V}/tables/${table.id}`, { x, y });
   }
   if (config) await ok("PUT", `${V}/config`, config);
-  return { id: venue.id, V, name, email };
+  return { id: venue.id, V, name, email, userId: user.id };
 }
 
 /**
@@ -52,10 +52,3 @@ export async function show(locator) {
   await locator.waitFor();
   await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
 }
-
-/** Writes "…" over a secret in the page, so that no screenshot holds it. */
-export const hide = (page, secret) =>
-  page.evaluate((secret) => {
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) texts.currentNode.data = texts.currentNode.data.replaceAll(secret, "…");
-  }, secret);

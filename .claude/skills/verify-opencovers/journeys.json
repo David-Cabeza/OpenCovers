@@ -105,10 +105,13 @@
   },
   "room-setup": {
     "journey": "room-setup.mjs",
+    "passes": [
+      "tablet",
+      "phone"
+    ],
     "local": true,
     "limits": [
-      "removing a table or a service (removing-a-table)",
-      "the plan on a phone"
+      "removing a table or a service (removing-a-table)"
     ]
   },
   "venue-settings": {

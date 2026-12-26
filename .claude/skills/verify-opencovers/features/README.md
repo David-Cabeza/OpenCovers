@@ -15,7 +15,7 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `guests`: search, record, merge and undo, erasure | [guests.md](guests.md) | `guests.mjs` | Tablet, phone, keyboard | Yes |
 | `removing-a-table`: removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English | Tablet in Spanish |
 | `venue-export`: venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet | Yes |
-| `room-setup`: tables, services and the editor of the plan | [room-setup.md](room-setup.md) | `room-setup.mjs` | Tablet | No |
+| `room-setup`: tables, services and the editor of the plan | [room-setup.md](room-setup.md) | `room-setup.mjs` | Tablet, phone | No |
 | `venue-settings`: booking rules, guest data, policy, mail account, public profile, booking page, logo | [venue-settings.md](venue-settings.md) | `venue-settings.mjs` | Tablet | No |
 | `developers`: make, copy and revoke an API key, setup for Claude | [developers.md](developers.md) | `developers.mjs` | Tablet | No |
 | `team`: invite, change a role, remove, audit log | [team.md](team.md) | `team.mjs` | Two tablets | No |

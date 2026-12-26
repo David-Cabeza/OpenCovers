@@ -9,6 +9,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { gitState, openRecorrido, servedState } from "./evidence.mjs";
 import { classify, globRegExp, problems, readMap } from "./map.mjs";
+import { redact } from "./secrets.mjs";
 import { stepper } from "./step.mjs";
 
 const folders = [];
@@ -131,7 +132,7 @@ async function stepOn(page, fn = () => {}) {
   return { kept, failure };
 }
 
-const styled = { url: () => "http://localhost/", waitForLoadState: async () => {}, evaluate: async () => ({ broken: [], used: 10, styled: 9 }), screenshot: async () => "png" };
+const styled = { url: () => "http://localhost/", waitForLoadState: async () => {}, evaluate: async () => ({ broken: [], used: 10, styled: 9 }), evaluateHandle: async () => ({ evaluate: async () => {} }), screenshot: async () => "png" };
 
 test("a step whose screenshot cannot be taken fails, and so does one with nothing to show", async () => {
   assert.deepEqual(await stepOn(styled), { kept: ["pasa png"], failure: null });
@@ -161,6 +162,60 @@ test("a page without its styles fails its step", async (t) => {
     assert.match((await open("css=raw")).failure, /no styles: 0 of its 4 classes/);
     assert.match((await open("")).failure, /no styles/);
     assert.match((await open("css=all&css=missing")).failure, /no styles from .*missing\.css/);
+  } finally {
+    await browser.close();
+  }
+});
+
+const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const SECRET = "Zm9vYmFyYmF6cXV4-_Zm9vYmFyYmF6cXV4Zm9vYmFy";
+const KEY = "oc_0123456789abcdef0123456789abcdef";
+
+test("no text of the evidence keeps a key or a private link", () => {
+  for (const secret of [
+    `page.goto: Timeout at http://localhost:1/#/invite?token=${ID}.${SECRET}`,
+    `http://localhost:1/r?lang=es#${ID}.${SECRET}`,
+    `http://localhost:1/r/waitlist#${SECRET}`,
+    `{"selfServiceToken": "${SECRET}"}`,
+    `claude mcp add opencovers --env OPENCOVERS_API_KEY=${KEY} --`,
+    `Unexpected token 'c', "OPENCOVERS_API_KEY=${KEY.slice(0, 20)}"... is not valid JSON`,
+    "re_prueba_abc123",
+  ]) {
+    const clean = redact(secret);
+    assert.match(clean, /…/, secret);
+    for (const part of [SECRET, KEY.slice(3, 20), "prueba_abc123"]) assert.ok(!clean.includes(part), clean);
+    assert.equal(redact(clean), clean);
+  }
+  const plain = `{"id": "${ID}", "logo": "/logos/${ID}.png", "bookingKey": "pk_${SECRET}"}`;
+  assert.equal(redact(plain), plain);
+});
+
+test("a step covers what is secret in its screenshot, also when it fails, and leaves the page as it was", async (t) => {
+  const { chromium } = createRequire(path.join(import.meta.dirname, "../../../../apps/site/package.json"))("playwright-core");
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }).catch(() => null);
+  if (!browser) return t.skip("no Google Chrome here");
+  try {
+    const page = await browser.newPage();
+    // What the page shows at the moment of the screenshot.
+    const seen = [];
+    const look = () => page.evaluate(() => [document.querySelector("code").innerText, document.querySelector("input").style.webkitTextSecurity]);
+    const watched = new Proxy(page, {
+      get: (target, name) => {
+        if (name === "screenshot") return async () => { seen.push(await look()); return "png"; };
+        const value = target[name];
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const fill = () => page.setContent(`<code>${KEY}</code><input value="http://localhost/r#${ID}.${SECRET}">`);
+    await fill();
+    const styles = { ...styled, url: () => "http://localhost/" };
+    for (const fails of [false, true]) {
+      const on = new Proxy(watched, { get: (target, name) => (["url", "waitForLoadState", "evaluate"].includes(name) ? styles[name] : target[name]) });
+      const { kept } = await stepOn(on, () => { if (fails) throw new Error("no"); });
+      assert.deepEqual(kept, [fails ? "falla png" : "pasa png"]);
+      assert.deepEqual(seen.pop(), ["oc_…", "disc"]);
+      assert.deepEqual(await look(), [KEY, ""]);
+    }
   } finally {
     await browser.close();
   }

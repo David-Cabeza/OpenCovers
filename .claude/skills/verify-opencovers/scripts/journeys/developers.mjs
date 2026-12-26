@@ -1,11 +1,11 @@
-// Settings > Developers on a tablet: make an API key, copy it and the setup for Claude, use it, and revoke it. The key
-// is not written to any evidence.
+// Settings > Developers on a tablet: make an API key, copy it and the setup for Claude, use it, and revoke it. Each
+// change is read back from the server, or proved by using the key.
 import { API, run, WEB } from "../harness.mjs";
-import { hide, need, ownClipboard, ownVenue, RUN } from "../own-venue.mjs";
+import { need, ownClipboard, ownVenue, RUN } from "../own-venue.mjs";
 
 const principal = `prueba-${RUN}`;
 
-await run("developers", async ({ page, step, read, answer }) => {
+await run("developers", async ({ page, person, step, read, answer }) => {
   const copied = await ownClipboard(page);
   const dialog = page.getByRole("dialog");
   const revoke = page.getByRole("button", { name: `Revocar la clave de ${principal}` });
@@ -45,16 +45,18 @@ await run("developers", async ({ page, step, read, answer }) => {
     key = await copied();
     need(/^oc_[0-9a-f]{32}$/.test(key), "what is copied is not a key");
     need((await dialog.locator("code").first().innerText()) === key, "the copied key is not the one shown");
-    await hide(page, key);
   });
   await step("the setup for Claude carries that key and this address", async () => {
     await dialog.getByRole("button", { name: "Copiar la configuración de Claude Desktop" }).tap();
-    const { command, args, env } = JSON.parse(await copied()).mcpServers.opencovers;
+    const setup = await copied();
+    let server;
+    // What JSON.parse says of a text it cannot read quotes it, and it has the key.
+    try { server = JSON.parse(setup).mcpServers.opencovers; } catch { throw new Error("what is copied is not a setup for Claude Desktop"); }
+    const { command, args, env } = server;
     need(command === "npx" && args.join(" ") === "-y @opencovers/mcp", `it runs ${command} ${args}`);
     need(env.OPENCOVERS_API_KEY === key && env.OPENCOVERS_BASE_URL === WEB, "another key or address");
     await dialog.getByRole("button", { name: "Copiar el comando de Claude Code" }).tap();
-    const line = await copied();
-    need(line.startsWith("claude mcp add opencovers ") && line.includes(`OPENCOVERS_API_KEY=${key}`) && line.includes(`OPENCOVERS_BASE_URL=${WEB}`), "the command lacks the key or the address");
+    need((await copied()) === `claude mcp add opencovers --env OPENCOVERS_API_KEY=${key} --env OPENCOVERS_BASE_URL=${WEB} -- npx -y @opencovers/mcp`, "the command for Claude Code is another one");
     await dialog.getByRole("button", { name: "Copiar el id del local" }).tap();
     need((await copied()) === venue.id, "another restaurant's id");
   });
@@ -70,18 +72,35 @@ await run("developers", async ({ page, step, read, answer }) => {
     need(keys.length === 1 && keys[0].principal === principal && keys[0].role === "write", "not that key alone");
     need(!JSON.stringify(keys).includes(key), "the list gives the key away");
   });
-  await step("the key reaches this restaurant alone, and writes", async () => {
+  await step("the key reaches this restaurant alone", async () => {
     const { body } = await ask("the restaurants of the key", "GET", "/v1/venues");
     need(body.venues.length === 1 && body.venues[0].id === venue.id, "not this restaurant alone");
-    const added = await ask("a party added to the waitlist", "POST", `${venue.V}/waitlist`, { partySize: 2, guest: { name: `Prueba clave ${RUN}` } });
-    need(added.status < 300, `the write answers ${added.status}`);
+    need((await ask("the tables of this restaurant", "GET", `${venue.V}/tables`)).status === 200, "it does not read this one");
+    const another = await ownVenue(await person(), "ajeno");
+    const { status } = await ask("the tables of the restaurant of someone else", "GET", `${another.V}/tables`);
+    need(status === 404, `the other one answers ${status}`);
+  });
+  await step("and writes in it", async () => {
+    const name = `Prueba clave ${RUN}`;
+    const added = await ask("a party added to the waitlist", "POST", `${venue.V}/waitlist`, { partySize: 2, guest: { name } });
+    need(added.status === 201, `the write answers ${added.status}`);
+    const { entries } = await read(`${venue.V}/waitlist`);
+    need(entries.length === 1 && entries[0].guestName === name, "the admin does not find it");
   });
 
   await step("a key can be kept when asked", async () => {
+    const revoked = [];
+    page.on("request", (r) => { if (r.method() === "DELETE") revoked.push(r.url()); });
     await revoke.tap();
     await dialog.getByRole("button", { name: "Conservar clave" }).tap();
     await dialog.waitFor({ state: "detached" });
+    need(revoked.length === 0, "it asked the server to revoke it");
+    await page.reload();
     await revoke.waitFor();
+  });
+  await step("the server keeps it, and it still works", async () => {
+    need((await read(`${venue.V}/keys`)).keys.length === 1, "it is not in the list");
+    need((await ask("the restaurants of the key that was kept", "GET", "/v1/venues")).status === 200, "it opens nothing");
   });
   await step("revoke it", async () => {
     await revoke.tap();

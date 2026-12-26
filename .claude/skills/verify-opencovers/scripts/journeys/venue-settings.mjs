@@ -1,6 +1,6 @@
 // Settings on a tablet, for a new restaurant. `node venue-settings.mjs [general|online]`: the General section (rules,
-// guest data, booking policy) or the Online one (public profile, booking page, logo, guest email). Each result is read
-// back from the server, or from the page that a guest or a search engine opens.
+// guest data, booking policy) or the Online one (public profile, booking page, logo, guest email). Each change,
+// and each refusal, is read back from the server, or from the page that a guest or a search engine opens.
 import path from "node:path";
 import { ROOT, run, WEB } from "../harness.mjs";
 import { need, ownVenue, RUN, show } from "../own-venue.mjs";
@@ -17,6 +17,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
   const heading = (name) => page.getByRole("heading", { name, exact: true });
   const toast = (text) => page.locator("[data-sonner-toast]").filter({ hasText: text }).first();
   let V;
+  let admin;
   const config = () => read(`${V}/config`);
   const online = () => read(`${V}/online-booking`);
   /** Presses a save button and waits until the server took it. */
@@ -35,7 +36,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
 
   const general = async () => {
     await step("open the settings of a new restaurant", async () => {
-      ({ V } = await ownVenue(page, "general", { services: [{ name: "cena", openStart: "19:00", openEnd: "02:00" }] }));
+      ({ V, userId: admin } = await ownVenue(page, "general", { services: [{ name: "cena", openStart: "19:00", openEnd: "02:00" }] }));
       await page.goto(`${WEB}/?view=setup`);
       await heading("Ajustes").waitFor();
       need((await page.getByRole("tab").allInnerTexts()).join() === "General,En línea,Sala,Desarrolladores", "not those four sections");
@@ -117,12 +118,19 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       need((await config()).retentionDays === 60, "another period");
       const [last] = (await read(`${V}/audit`)).entries;
       need(last.action === "retention_changed" && last.retentionDaysFrom === kept && last.retentionDaysTo === 60, "the log does not say it");
+      need(last.actorUserId === admin, `the log says it was ${last.actorUserId}`);
     });
     const years = page.getByLabel("Años que se conservan bloqueados los datos borrados");
+    let blocked;
     await step("nine years of blocked data are refused", async () => {
+      blocked = Number(await years.inputValue());
       await years.fill("9");
+      await button("Guardar ajustes").tap();
       await page.getByText("Escribe un número entero de 1 a 6.").waitFor();
       await show(years);
+    });
+    await step("the server keeps the old years", async () => {
+      need((await config()).blockingYears === blocked, "another period");
     });
     await step("keep them blocked for two", async () => {
       await years.fill("2");
@@ -141,6 +149,10 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await page.getByLabel("Fechas bloqueadas").fill("2027-02-30");
       await button("Guardar política de reservas").tap();
       await page.getByText("no es una fecha válida").waitFor();
+    });
+    await step("the server has no booking policy yet", async () => {
+      const c = await config();
+      need(c.maxAdvanceDays !== 60 && c.maxActivePerGuestPerDay !== 2 && c.blockedDates.length === 0, "it saved a part");
     });
     await step("save a day and a range as closed", async () => {
       await page.getByLabel("Fechas bloqueadas").fill("2027-12-31..2028-01-02\n2027-12-25");
@@ -197,7 +209,9 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
     await step("a search engine reads it", async () => {
       const { status, text } = await visit(profileUrl);
       const data = JSON.parse(text);
-      need(status === 200 && data.name === venue.name && data.address.streetAddress === "Calle de Prueba 1" && data.priceRange === "$$", "not what was typed");
+      need(status === 200 && data.name === venue.name && data.telephone === "+34 910 000 000" && data.servesCuisine === "Española" && data.priceRange === "$$", "not what was typed");
+      const { streetAddress, addressLocality, addressCountry } = data.address;
+      need(streetAddress === "Calle de Prueba 1" && addressLocality === "Madrid" && addressCountry === "ES", `it is in ${streetAddress}, ${addressLocality}, ${addressCountry}`);
     });
 
     await step("the booking page asks for a privacy notice, and for a restaurant that takes bookings", async () => {
@@ -205,6 +219,9 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await page.getByText("Para activar la reserva en línea, añade la dirección de tu aviso de privacidad.").waitFor();
       await page.getByText("No basta con activar la reserva en línea").waitFor();
       await show(page.locator("#ob-enabled"));
+    });
+    await step("the server has it off", async () => {
+      need((await online()).enabled === false, "it is on");
     });
     await step("follow its button to take bookings, and lose nothing typed", async () => {
       await page.getByLabel("Dirección del aviso de privacidad").fill(PRIVACY);
@@ -238,6 +255,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       const o = await online();
       key = o.bookingKey;
       need(o.enabled && key, "it is off");
+      need((await config()).enabled, "the restaurant takes no bookings");
       need(o.maxPartySize === 6 && o.leadTimeMinutes === 90 && o.maxAdvanceDays === 30, "other limits");
       need(o.publicZones.join() === "Sala,Terraza" && o.showServiceNames, "other zones");
       need(o.privacyNoticeUrl === PRIVACY && o.controllerName === "Prueba, S. L." && o.controllerContact === "datos@example.com", "another privacy notice");
@@ -247,8 +265,9 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
     await step("the code to embed it has its address", async () => {
       const code = page.getByLabel("Código para incrustar con altura automática (recomendado)");
       await show(code);
-      need((await code.inputValue()).includes(key), "the script lacks the key");
-      need((await page.getByLabel("Código para incrustar con altura fija").inputValue()).includes(`${WEB}/w/${key}`), "the frame has another address");
+      const script = await code.inputValue();
+      need(script.includes(`src="${WEB}/w/embed.js"`) && script.includes(`data-key="${key}"`), `the script is ${script}`);
+      need((await page.getByLabel("Código para incrustar con altura fija").inputValue()).includes(`src="${WEB}/w/${key}`), "the frame has another address");
     });
     await step("the guest sees the colour of the restaurant", async () => {
       await page.goto(`${WEB}/w/${key}`);
@@ -265,10 +284,18 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       const warning = page.getByText("Guardado, pero el color del texto tiene un contraste");
       await show(warning);
     });
+    await step("the server has that text colour", async () => {
+      const { colors } = (await online()).theme;
+      need(colors.text === "#bbbbbb" && colors.primary === "#7a1f3d", `text ${colors.text}, buttons ${colors.primary}`);
+    });
     await step("go back to the look of the start", async () => {
       await button("Restablecer el aspecto por defecto").tap();
       await save("Guardar reserva en línea");
       need((await page.getByLabel("Texto", { exact: true }).inputValue()) === "#1c1b19", "another colour");
+    });
+    await step("the server has no look of its own left", async () => {
+      const { theme } = await online();
+      need(Object.keys(theme).length === 0, `it keeps ${JSON.stringify(theme)}`);
     });
 
     const file = page.getByTestId("logo-file");
@@ -276,6 +303,9 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await file.setInputFiles({ name: "logo.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
       const problem = page.locator("#ob-logo-upload-error");
       await show(problem);
+    });
+    await step("the server has no logo", async () => {
+      need((await online()).logo === null, "it took it");
     });
     await step("upload a logo", async () => {
       await file.setInputFiles(LOGO);

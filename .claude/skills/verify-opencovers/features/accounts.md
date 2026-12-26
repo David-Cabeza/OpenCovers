@@ -15,5 +15,6 @@ Open the app with no session, or open an invitation link.
 ## Gotchas
 
 - The token goes in the fragment of the link and leaves the address as soon as the page reads it.
+- The screen of a used link only asks whether it works (`/v1/invitations/check`). The walk also redeems it through the API, which must refuse.
 - Load the link with a full navigation: a change of the fragment alone does not open the invitation.
 - Not covered: closed sign-up, and an invitation that expires.
