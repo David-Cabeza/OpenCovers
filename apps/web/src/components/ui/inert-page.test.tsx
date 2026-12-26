@@ -84,8 +84,8 @@ function renderMenu() {
 
 describe("what is behind an open menu or list", () => {
   // What a browser does with a finger: it clicks when the finger lifts, unless `touchend` is refused.
-  function finger(node: Element) {
-    fireEvent.pointerDown(document.documentElement, { pointerType: "touch" })
+  function finger(node: Element, pointerType = "touch") {
+    fireEvent.pointerDown(document.documentElement, { pointerType })
     return () => {
       if (fireEvent.touchEnd(node)) fireEvent.click(node)
     }
@@ -135,6 +135,24 @@ describe("what is behind an open menu or list", () => {
     expect(behind).toHaveFocus()
   })
 
+  it("leaves inert what already was", async () => {
+    const user = userEvent.setup()
+    renderPage(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+        <DropdownMenuContent><DropdownMenuItem>One</DropdownMenuItem></DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    const already = document.createElement("div")
+    already.setAttribute("inert", "")
+    document.getElementById("root")!.append(already)
+    await user.click(screen.getByRole("button", { name: "Open menu" }))
+    await screen.findByRole("menu")
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument())
+    expect([...document.querySelectorAll("[inert]")]).toEqual([already])
+  })
+
   it("includes the dialog that a select is in, until the list closes", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     renderPage(
@@ -161,7 +179,12 @@ describe("what is behind an open menu or list", () => {
     expect(document.querySelector("[inert]")).toBeNull()
   })
 
-  it.each(["menu", "list"])("lets the tap that closes a %s press nothing else, and takes the next one", async (kind) => {
+  it.each([
+    ["finger", "menu"],
+    ["finger", "list"],
+    ["pen", "menu"],
+    ["pen that sends no touch events", "menu"],
+  ])("lets the tap of a %s that closes a %s press nothing else, and takes the next one", async (tool, kind) => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     const pressed = vi.fn()
     renderPage(
@@ -181,9 +204,9 @@ describe("what is behind an open menu or list", () => {
     await user.click(screen.getByRole(kind === "menu" ? "button" : "combobox", { name: `Open ${kind}` }))
     await screen.findByRole(popup)
     await act(() => new Promise((done) => setTimeout(done, 0)))
-    const lift = finger(screen.getByText("Behind"))
+    const lift = finger(screen.getByText("Behind"), tool === "finger" ? "touch" : "pen")
     await waitFor(() => expect(screen.queryByRole(popup)).not.toBeInTheDocument())
-    lift()
+    if (!tool.includes("no touch")) lift()
     expect(pressed).not.toHaveBeenCalled()
     finger(screen.getByText("Behind"))()
     expect(pressed).toHaveBeenCalledTimes(1)
