@@ -145,6 +145,8 @@ scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-re
 
 It writes `opencovers-YYYY-MM-DDTHHMM.dump.age` (UTC; a second dump in the same minute takes the seconds too, so it replaces nothing) and logs file names, sizes and counts, never data. The plaintext dump goes through a pipe into `age` and is never written to disk. A failure at any step exits non-zero with a message, and no partial file is left behind. The check is that the file is not empty and starts with the age header. With `BACKUP_VERIFY_IDENTITY=/path/to/dump-private.key` set on a machine that may read backups, it also decrypts the dump and lists it with `pg_restore --list`.
 
+A run that does everything, the off-machine copy and the rotation included, ends by writing `.last-good` in the same directory: when it began, in seconds and in words (UTC), and the name of its file. A failed run leaves the mark of the last good one as it was. `scripts/instalar.sh` reads it, and warns when it is over 24 hours old, missing or cannot be read. `BACKUP_MARK=0` writes none: `update.sh` and `instalar.sh` set it, because the dump of an update does not show that the hourly ones work.
+
 | Variable | Meaning |
 | --- | --- |
 | `BACKUP_RETENTION_DAYS` | Days to keep encrypted dumps, local and remote. Default 30. The script refuses more than 30 unless `BACKUP_ALLOW_LONG_RETENTION=1`, because the rotation is what bounds how long an erased value survives in a backup ([ADR-0045](adr/0045-erased-data-is-blocked-before-it-is-destroyed.md), decision 10). Write the reason in the venue's register if you override it. |

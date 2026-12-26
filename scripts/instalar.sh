@@ -335,6 +335,23 @@ estorbo() {
   fi
 }
 
+# `copia=STATE|SECONDS OLD|WHEN` of the last hourly backup that ended well. Only the mark of `backup.sh` proves one, and only
+# while its file is there.
+copia_de_cada_hora() {
+  local dir=$R/var/backups/opencovers marca edad
+  marca=$dir/.last-good
+  if ! ls "$dir/" > /dev/null 2>&1 && { [ -e "$dir" ] || [ -L "$dir" ]; }; then say "copia=ilegible"; return 0; fi
+  if [ ! -e "$marca" ] && [ ! -L "$marca" ]; then say "copia=ninguna"; return 0; fi
+  if ! [[ "$(cat "$marca" 2> /dev/null)" =~ ^([1-9][0-9]{0,10})\ ([0-9-]{10})\ ([0-9:]{5})\ (opencovers-[0-9T-]+\.dump\.age)$ ]]; then
+    say "copia=ilegible"
+    return 0
+  fi
+  if [ ! -s "$dir/${BASH_REMATCH[4]}" ]; then say "copia=ninguna"; return 0; fi
+  edad=$(($(date +%s) - BASH_REMATCH[1]))
+  if [ "$edad" -lt 0 ]; then marca=futura; elif [ "$edad" -le 86400 ]; then marca=buena; else marca=vieja; fi
+  say "copia=$marca|$edad|${BASH_REMATCH[2]} a las ${BASH_REMATCH[3]}, hora UTC"
+}
+
 # mirar REHEARSAL. Changes nothing, and what it writes to see whether the database takes it is undone. The exception is
 # the script's own note of the first install: once there is data it has nothing left to say, and in a rehearsal it stays.
 mirar() {
@@ -349,6 +366,7 @@ mirar() {
   [ ! -d "$app_dir/.git" ] || say "version=$(git_app rev-parse HEAD 2> /dev/null || true)"
   ! clave_parece_valer || say "copias=1"
   [ ! -f "$etc/backup.env" ] || say "fuera=1"
+  copia_de_cada_hora
   [ ! -f "$R/var/run/reboot-required" ] || say "reinicio=1"
   if [ -f "$app_dir/.env.prod" ]; then
     say "env=1"
@@ -785,7 +803,7 @@ copia_probada() {
   FALLO="no se ha podido hacer la copia de seguridad"
   # The empty line: a file written by hand may lack its last line break, and the two keys would become one.
   { cat "$llaves"; echo; age-keygen -y "$trabajo/llave"; } > "$trabajo/destinatarios" 2>> "$log" && clave_vale "$trabajo/destinatarios" || return 1
-  fichero=$(DB_NAME=$antes bash "$guiones/backup.sh" -f "$app_dir/compose.prod.yaml" -e "$app_dir/.env.prod" -r "$trabajo/destinatarios" -d "$copias" \
+  fichero=$(BACKUP_MARK=0 DB_NAME=$antes bash "$guiones/backup.sh" -f "$app_dir/compose.prod.yaml" -e "$app_dir/.env.prod" -r "$trabajo/destinatarios" -d "$copias" \
     2>> "$log" < /dev/null | tee -a "$log" | sed -n 's/.* wrote \(.*\.dump\.age\) (.*/\1/p') || return 1
   # One lock per key in the header of the file: the owner's, and the one of this step.
   [ -s "$fichero" ] && [ "$(sed -n '/^---/q; /^-> /p' "$fichero" | wc -l)" -ge "$(grep -cE '^[[:space:]]*(age1|ssh-)' "$trabajo/destinatarios")" ] || return 1
@@ -946,6 +964,50 @@ anota() { hechos="$hechos  - $1"$'\n'; }
 nadie() { if [ "$cerrada" = quizas ]; then printf 'PUEDE QUE AHORA MISMO NADIE PUEDA RESERVAR'; else printf 'AHORA MISMO NADIE PUEDE RESERVAR'; fi; }
 avisar() { [ -z "$aviso" ] || printf 'AVISO: %s\n' "$aviso"; }
 
+# copias_hora START_OR_END: what to say of the hourly backup, from what step 3 saw. Nothing when a good one is a day old at
+# most, or when step 3 did not get to look. It stops nothing.
+copias_hora() {
+  local estado edad cuando que titulo="NO TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS" orden="sudo systemctl start opencovers-backup; sudo journalctl -u opencovers-backup -n 8 --no-pager"
+  [ -n "$modo" ] || return 0
+  IFS='|' read -r estado edad cuando <<< "$(valor_de copia)"
+  if [ "$estado" = buena ]; then return 0; fi
+  if [ "$modo$estado" = instalarninguna ]; then
+    if [ "$1" = principio ]; then
+      printf '  Copias de seguridad de cada hora: aún no hay ninguna. En una instalación nueva es normal. Al acabar te digo cómo se ponen.\n'
+    else
+      printf '\nTe falta un paso antes de abrir: las copias de seguridad de cada hora. Aún no hay ninguna, y en una instalación nueva es normal.\n'
+      printf 'Un restaurante real no abre sin ellas y sin haber probado a recuperar una.\n'
+      printf '  Cómo se ponen: %s#parte-4-la-copia-de-cada-hora\n' "$guia"
+      printf '  Cómo se prueba: %s#parte-6-ensayo-de-restauración\n' "$guia"
+    fi
+    return 0
+  fi
+  case "$estado" in
+    vieja)
+      if [ "$edad" -lt 172800 ]; then que="hace $((edad / 3600)) horas"; else que="hace $((edad / 86400)) días"; fi
+      que="La última copia buena de cada hora es de $que ($cuando)." ;;
+    futura)
+      titulo="NO SÉ SI TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS"
+      que="La última copia buena de cada hora tiene una fecha que aún no ha llegado ($cuando). El reloj del servidor ha cambiado, así que no sé de cuándo es."
+      orden="date; $orden" ;;
+    ninguna) que="No consta ninguna copia buena de cada hora." ;;
+    *)
+      titulo="NO SÉ SI TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS"
+      que="No he podido leer cuándo fue la última copia buena de cada hora." ;;
+  esac
+  printf '\nAVISO: %s.\n' "$titulo"
+  printf '  %s\n  Si el servidor se estropea, puedes perder las reservas.\n' "$que"
+  if [ -z "$(valor_de fuera)" ]; then
+    printf '  Qué hacer: no veo que las copias de cada hora estén puestas. Ponlas hoy: %s#parte-4-la-copia-de-cada-hora\n' "$guia"
+  else
+    printf '  Qué hacer: cuando acabe esta orden, haz una. Copia esta línea y pulsa Intro:\n    ssh -t %s "%s"\n' "$login@$direccion" "$orden"
+    if [ "$estado" = futura ]; then printf '  La primera línea que sale es la hora del servidor. Si no es la de ahora, pide ayuda.\n'; fi
+    printf '  Ha ido bien si sale «backup: done». Si sale ERROR, esa línea dice por qué. Más: %s#paso-20-hacer-la-primera-copia\n' "$guia"
+    if [ "$estado" = ninguna ]; then printf '  Si es la primera vez que actualizas con esta orden, puede que vayan bien: las versiones de antes no lo apuntaban.\n'; fi
+  fi
+  if [ "$1" = principio ]; then printf '  Esto no para la actualización. Te lo repito al acabar.\n'; fi
+}
+
 # Everything that ends early goes through here. When nobody can book, that is the first line.
 parar() {
   terminado=1
@@ -972,13 +1034,14 @@ parar() {
 }
 
 limpiar() {
-  local status=$?
+  local status=$? copias=""
   trap '' INT TERM HUP
   set +e
   if [ -t 0 ]; then stty echo 2> /dev/null; fi
   if [ "$status" != 0 ] && [ "$terminado" = 0 ]; then
     (parar "se ha interrumpido" "Vuelve a lanzar la misma orden. Si el servidor sigue trabajando, te lo dirá.")
   fi
+  if [ "$status" = 0 ] || [ "$modo" = actualizar ]; then copias=$(copias_hora final); fi
   if [ -n "$rdir" ] && [ -n "$login" ]; then
     conectar "rm -rf '$rdir'" < /dev/null > /dev/null 2>&1
   fi
@@ -987,6 +1050,8 @@ limpiar() {
     cerrar_conexion
     rm -rf "$tmp"
   fi
+  # The last thing on the screen, however the run ends.
+  [ -z "$copias" ] || printf '%s\n' "$copias"
   exit "$status"
 }
 
@@ -1294,6 +1359,7 @@ main() {
   elif [ -n "$(valor_de leida)" ]; then bien "la aplicación todavía no tiene cuentas ni restaurantes: se instala"
   elif [ "$modo" = instalar ]; then bien "se instala OpenCovers en él"
   else bien "OpenCovers ya está instalado: se actualiza"; fi
+  copias_hora principio
 
   paso "La última versión está lista"
   local sha runs total resultados
@@ -1478,10 +1544,6 @@ main() {
     terminado=1
     printf '\nHECHO. OpenCovers está actualizado y se puede reservar.\n'
     avisar
-  fi
-  if [ -z "$(valor_de fuera)" ]; then
-    printf 'Te falta algo importante: las copias de seguridad de cada hora. Ahora mismo este servidor no hace ninguna por su\n'
-    printf 'cuenta: si se estropea, pierdes las reservas. Cómo se ponen: %s#parte-4-la-copia-de-cada-hora\n' "$guia"
   fi
   if [ -n "$(valor_de reinicio)" ]; then printf 'El servidor se reiniciará solo de madrugada para acabar de ponerse al día. La aplicación vuelve sola.\n'; fi
 }

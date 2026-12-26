@@ -38,7 +38,11 @@ Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un 
 
 **Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Con el servidor muy cargado puede tardar bastante más: déjalo acabar. Si la versión nueva falla, se queda la de antes con todos sus datos.
 
-**Las copias que hace la actualización se borran a los 30 días**, también la última. Si en 30 días no actualizas ni has puesto las copias de cada hora, en el servidor no queda ninguna. Por eso conviene poner la parte 4 cuanto antes.
+**Las copias que hace la actualización se borran a los 30 días**, también la última. Si en 30 días no actualizas ni has puesto las copias de cada hora, en el servidor no queda ninguna.
+
+**Un restaurante real no abre sin las copias de cada hora puestas ([parte 4](#parte-4-la-copia-de-cada-hora)) y una recuperación probada ([parte 6](#parte-6-ensayo-de-restauración)).** Recién instalado es normal que aún no haya ninguna copia.
+
+**Si al actualizar sale «AVISO: NO TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS»**, o que no se sabe si la tienes, la actualización sigue igual, pero haz lo que dice el aviso. Sale al empezar y al acabar. Cuenta la última copia de cada hora que terminó del todo, también su envío fuera del servidor. La que hace la propia actualización no cuenta.
 
 Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar, la pantalla dice qué hacer después.
 
@@ -412,6 +416,8 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod logs api | grep -i
 
 ## Parte 4. La copia de cada hora
 
+Un restaurante real no abre sin esto puesto y sin haber probado a recuperar una copia (parte 6).
+
 ### Paso 18. El vigilante de las copias (Healthchecks.io)
 
 El plan gratuito (Hobbyist) avisa por correo y por aplicaciones como Telegram. **No incluye SMS, WhatsApp ni llamadas**, y no tiene aplicación propia: para el móvil usa Telegram.
@@ -612,7 +618,7 @@ alias oc='sudo docker compose -f compose.prod.yaml --env-file .env.prod'
 | La API ve la dirección de cada visitante | `oc exec api printenv TRUST_PROXY` | `true` |
 | Solo el dueño tiene cuenta | `oc exec api printenv SIGNUP` | `first-user` |
 | Avisos de fuentes no seguras apagados | `oc exec api printenv WEBHOOK_ALLOW_INSECURE` | nada |
-| Copia, fuera del servidor, y ensayo | pasos 20 y 25 | hechos |
+| Copias de cada hora, fuera del servidor, y una recuperación probada. Sin las dos cosas, un restaurante real no abre | pasos 20 y 25 | hechos |
 | Clave de bloqueo y apertura de prueba | pasos 6 y 26 | hechos |
 
 Y el límite de intentos de entrada, desde tu ordenador (después **no entres en la aplicación durante 15 minutos**):

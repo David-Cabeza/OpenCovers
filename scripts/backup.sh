@@ -25,8 +25,12 @@
 #                                never fails the backup. The addresses are secrets: they are never printed.
 #   BACKUP_VERIFY_IDENTITY       Optional path to an age identity file. When set (a machine that may read backups),
 #                                the dump is decrypted and read with `pg_restore --list`. Leave unset on the server.
+#   BACKUP_MARK                  Set to 0 to leave no mark (below). update.sh and instalar.sh do, for the dump of an update.
 #   DB_USER, DB_NAME             Default opencovers, as in compose.prod.yaml.
 #   OC_DOCKER                    The docker command, default `docker`.
+#
+# A run that does everything, the off-machine copy included, ends by writing TARGET_DIR/.last-good: when it began, in
+# seconds and in words (UTC), and its file. A dump in the directory proves less: its run can have failed afterwards.
 set -euo pipefail
 
 usage() {
@@ -98,6 +102,7 @@ mkdir -p "$target"
 
 oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
 
+began=$(date -u '+%s %d-%m-%Y %H:%M')
 stamp=$(date -u +%Y-%m-%dT%H%M)
 name="opencovers-$stamp.dump.age"
 # One per run: an update and the hourly timer can dump at once.
@@ -154,6 +159,10 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
     *) fail "BACKUP_REMOTE must start with rclone: or scp:" ;;
   esac
   log "copied $name to the remote and rotated it ($retention days)"
+fi
+if [ "${BACKUP_MARK:-1}" != 0 ]; then
+  { printf '%s %s\n' "$began" "$name" > "$target/.last-good.$$" && mv -f "$target/.last-good.$$" "$target/.last-good"; } \
+    || log "warning: could not write $target/.last-good, so an update will say that this backup is missing"
 fi
 log "done"
 finished=1

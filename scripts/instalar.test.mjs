@@ -390,6 +390,7 @@ done
 echo "check-images: 7 files are the ones of this version"
 `;
 const backupSh = `${head}
+echo "$BACKUP_MARK" >> "$EST/marca"
 falla copia && exit 1
 falla mudo-copia && exit 0
 while getopts "f:e:r:d:" o; do case "$o" in d) dir=$OPTARG ;; r) cp "$OPTARG" "$EST/destinatarios" ;; esac; done
@@ -1464,9 +1465,131 @@ test("does not talk about bookings when the busy server is on its first install"
   assert.doesNotMatch(install(s, { fail: "ocupado" }).stdout, /nadie pueda reservar/i);
 });
 
-test("says that no backup is made at all until the guide's part 4", () => {
-  const s = server();
-  assert.match(install(s).stdout, /Ahora mismo este servidor no hace ninguna/);
+const HOUR = 3600;
+/** The hourly backup as `backup-setup.sh` and `backup.sh` leave it: a dump, and the mark of the last run that ended well. */
+const hourly = (s, { good, dump = true, configured = true } = {}) => {
+  const dir = s.at("var/backups/opencovers");
+  const name = "opencovers-2026-12-20T0520.dump.age";
+  mkdirSync(dir, { recursive: true });
+  if (configured) writeFileSync(s.at("etc/opencovers/backup.env"), "");
+  if (dump) writeFileSync(join(dir, name), "x");
+  if (good !== undefined) writeFileSync(join(dir, ".last-good"), `${Math.floor(Date.now() / 1000) - good} 20-12-2026 05:20 ${name}\n`);
+  return dir;
+};
+const NOT_GOOD = "AVISO: NO TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS.";
+const NOT_KNOWN = "AVISO: NO SÉ SI TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS.";
+/** Both warnings: one in step 3, before anything is asked or done, and one that is the last thing on the screen. */
+const warned = (r, title, says) => {
+  const [before, ...parts] = r.stdout.split(`\n${title}\n`);
+  assert.equal(parts.length, 2, `it has to say it twice\n${r.out}`);
+  const [start, end] = parts;
+  assert.match(before, /\nPaso 3\. (?![\s\S]*\nPaso 4\.)/, "the first one comes in step 3");
+  assert.match(start, /\nPaso 4\. /);
+  assert.match(end, /Si el servidor se estropea, puedes perder las reservas\.\n {2}Qué hacer: /);
+  assert.ok(end.split("\n").filter(Boolean).every((l) => l.startsWith("  ")), `something comes after the last one:\n${end}`);
+  for (const part of parts) assert.match(part, says);
+};
+const RUN_ONE = /ssh -t operador@servidor\.test "(date; )?sudo systemctl start opencovers-backup; sudo journalctl/;
+
+// [what the server holds, what to do to it, the title, what it says]
+const badBackups = [
+  ["no backup at all", () => {}, NOT_GOOD, /No consta ninguna copia buena de cada hora\.[\s\S]*Ponlas hoy: https:\S+#parte-4-la-copia-de-cada-hora/],
+  ["backup.env and no backup", (s) => hourly(s, { dump: false }), NOT_GOOD, /No consta ninguna copia buena de cada hora\./],
+  ["a good one of 25 hours ago", (s) => hourly(s, { good: 25 * HOUR }), NOT_GOOD, /es de hace 25 horas \(20-12-2026 a las 05:20, hora UTC\)/],
+  ["a good one of a minute over 24 hours", (s) => hourly(s, { good: 24 * HOUR + 60 }), NOT_GOOD, /es de hace 24 horas/],
+  ["a good one of five days ago", (s) => hourly(s, { good: 5 * 24 * HOUR }), NOT_GOOD, /es de hace 5 días/],
+  ["a dump of now whose run failed, after a good one of 25 hours ago", (s) => writeFileSync(join(hourly(s, { good: 25 * HOUR }), "opencovers-2026-12-21T0620.dump.age"), "x"), NOT_GOOD, /es de hace 25 horas/],
+  ["the mark of a file that is gone", (s) => hourly(s, { good: HOUR, dump: false }), NOT_GOOD, /No consta ninguna copia buena de cada hora\./],
+  ["a clock that was put back", (s) => hourly(s, { good: -2 * HOUR }), NOT_KNOWN, /una fecha que aún no ha llegado[^\n]*El reloj del servidor ha cambiado[\s\S]*La primera línea que sale es la hora del servidor/],
+  ["a clock that was put forward", (s) => hourly(s, { good: 40 * 24 * HOUR }), NOT_GOOD, /es de hace 40 días/],
+  ["a mark that a power cut left empty", (s) => writeFileSync(join(hourly(s), ".last-good"), ""), NOT_KNOWN, /No he podido leer/],
+  ["a mark that cannot be read", (s) => mkdirSync(join(hourly(s), ".last-good")), NOT_KNOWN, /No he podido leer/],
+  ["a folder on a disk that is not there", (s) => { mkdirSync(s.at("var/backups"), { recursive: true }); symlinkSync("/no-existe", s.at("var/backups/opencovers")); writeFileSync(s.at("etc/opencovers/backup.env"), ""); }, NOT_KNOWN, /No he podido leer/],
+];
+for (const [holds, prepare, title, says] of badBackups) {
+  test(`updates all the same, and warns at the start and at the end, with ${holds}`, () => {
+    const s = installed();
+    prepare(s);
+    const next = s.release();
+    const r = update(s);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /HECHO\. OpenCovers está actualizado/);
+    assert.equal(s.version(), next);
+    warned(r, title, says);
+    if (holds !== "no backup at all") warned(r, title, RUN_ONE);
+  });
+}
+
+test("believes the real backup.sh: a run that failed after writing its file is no backup, and one that did everything is", () => {
+  const s = installed();
+  const dir = hourly(s, { dump: false });
+  const programs = join(s.dir, "programas");
+  mkdirSync(programs);
+  executable(join(programs, "age"), '#!/usr/bin/env bash\n{ echo age-encryption.org/v1; cat; } > "$4"\n');
+  executable(join(programs, "docker"), "#!/usr/bin/env bash\nhead -c 2000 /dev/zero\n");
+  const backup = (remote) => {
+    executable(join(programs, "rclone"), `#!/usr/bin/env bash\nexit ${remote}\n`);
+    return spawnSync("bash", [join(root, "scripts/backup.sh"), "-f", s.at("srv/opencovers/compose.prod.yaml"), "-e", s.at("srv/opencovers/.env.prod"), "-r", s.at("etc/opencovers/backup-recipients.txt"), "-d", dir], {
+      env: { ...process.env, PATH: `${programs}:${process.env.PATH}`, BACKUP_REMOTE: "rclone:caja:oc" },
+    }).status;
+  };
+  assert.equal(backup(1), 1);
+  assert.equal(readdirSync(dir).length, 1, "the file of the failed run is there");
+  warned(s.run([CLAVE]), NOT_GOOD, /No consta ninguna copia buena de cada hora\./);
+  assert.equal(backup(0), 0);
+  const r = s.run([CLAVE]);
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.stdout, /AVISO/, r.out);
+});
+
+test("says nothing about the hourly backup when the last good one is of the last 24 hours", () => {
+  for (const good of [0, 23 * HOUR]) {
+    const s = installed();
+    hourly(s, { good });
+    s.release();
+    const r = update(s);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(r.stdout, /AVISO|copia de seguridad buena|copias? (buena )?de cada hora/i, r.out);
+  }
+});
+
+test("the backup of the update itself does not count as the hourly one", () => {
+  const s = installed();
+  s.release();
+  assert.equal(update(s).status, 0);
+  assert.equal(readdirSync(s.at("var/backups/opencovers-actualizaciones")).length, 1);
+  s.release("72", "otra");
+  warned(update(s), NOT_GOOD, /No consta ninguna/);
+  assert.match(readFileSync(join(s.est, "marca"), "utf8"), /^(0\n)+$/, "and it is told to leave no mark");
+});
+
+test("warns of the hourly backup however the run ends, and the way it ends does not change", () => {
+  const s = installed();
+  hourly(s, { good: 25 * HOUR });
+  const same = s.run([CLAVE]);
+  assert.equal(same.status, 0, same.out);
+  assert.match(same.stdout, /Nada que hacer/);
+  warned(same, NOT_GOOD, /hace 25 horas/);
+  s.release();
+  const rehearsal = s.run(["servidor.test", CLAVE, "sí"], { args: ["ensayo"] });
+  assert.equal(rehearsal.status, 0, rehearsal.out);
+  warned(rehearsal, NOT_GOOD, /hace 25 horas/);
+  const no = s.run([CLAVE, "no"]);
+  assert.equal(no.status, 1, no.out);
+  warned(no, NOT_GOOD, /hace 25 horas/);
+  const stopped = update(s, { fail: "copia" });
+  assert.equal(stopped.status, 1, stopped.out);
+  assert.match(stopped.stdout, /PARADO en el paso 9/);
+  warned(stopped, NOT_GOOD, /hace 25 horas/);
+});
+
+test("a new install says that it is normal to have no hourly backup yet, and what is missing before opening", () => {
+  const r = install(server());
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.stdout, /AVISO/);
+  const [start, end] = r.stdout.split("\nPaso 4. ");
+  assert.match(start, /aún no hay ninguna\. En una instalación nueva es normal/);
+  assert.match(end, /HECHO[\s\S]*Te falta un paso antes de abrir[\s\S]*en una instalación nueva es normal[\s\S]*Un restaurante real no abre sin ellas y sin haber probado a recuperar una\.\n[^\n]*#parte-4-la-copia-de-cada-hora\n[^\n]*#parte-6-ensayo-de-restauración\n$/);
 });
 
 test("says so when a copy with guest data cannot be deleted, and the next run deletes it", () => {

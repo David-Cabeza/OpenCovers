@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,7 +80,7 @@ test("round trip: dump, encrypt, decrypt, restore, row counts match", { skip: sk
     assert.ok(!files.includes(basename(old)), "old dump should be rotated out");
     assert.ok(files.includes(basename(recent)), "recent dump should stay");
     // No plaintext dump and no partial file left behind.
-    assert.deepEqual(files.filter((f) => /\.(dump|partial)$/.test(f) || f.startsWith(".")), []);
+    assert.deepEqual(files.filter((f) => /\.(dump|partial)$/.test(f) || f.startsWith(".")), [".last-good"]);
     assert.match(b.stdout, /deleted 1 local dump/);
     assert.doesNotMatch(b.stdout + b.stderr, /guest \d/);
 
@@ -155,6 +155,47 @@ test("a run that works calls the success address once, with no data and without 
   assert.equal(r.status, 0, r.output);
   assert.deepEqual(r.calls, [{ method: "GET", url: "/secret-ok", bytes: 0 }]);
   assert.doesNotMatch(r.output, /secret-|127\.0\.0\.1/);
+});
+
+test("only a run that does everything leaves the mark of a good backup", () => {
+  const t = join(work, "mark");
+  const bin = join(work, "mark-bin");
+  mkdirSync(bin);
+  const program = (name, body) => {
+    writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  const rclone = (body) => program("rclone", body);
+  program("age", '{ echo age-encryption.org/v1; cat; } > "$4"');
+  const recipients = join(work, "mark-recipients.txt");
+  writeFileSync(recipients, `age1${"q".repeat(58)}\n`);
+  const go = (env = {}) => run(backup, args(t, recipients), { OC_DOCKER: fakeDump(), PATH: `${bin}:${process.env.PATH}`, BACKUP_REMOTE: "rclone:box:oc", ...env });
+  const dumps = () => readdirSync(t).filter((f) => f.endsWith(".age"));
+  const mark = () => readdirSync(t).filter((f) => !f.endsWith(".age"));
+
+  rclone("exit 1");
+  assert.equal(go().status, 1);
+  assert.equal(dumps().length, 1, "the dump of the failed run is there");
+  assert.deepEqual(mark(), [], "and nothing calls it good");
+  rclone('[ "$1" != delete ]');
+  assert.equal(go().status, 1);
+  assert.deepEqual(mark(), [], "nor when only the rotation fails");
+
+  rclone("exit 0");
+  assert.equal(go({ BACKUP_MARK: "0" }).status, 0);
+  assert.deepEqual(mark(), [], "the dump of an update is not the hourly one");
+  const before = dumps();
+  const from = Math.floor(Date.now() / 1000);
+  assert.equal(go().status, 0);
+  assert.deepEqual(mark(), [".last-good"]);
+  const good = readFileSync(join(t, ".last-good"), "utf8");
+  const [, when, name] = /^(\d+) \d\d-\d\d-\d{4} \d\d:\d\d (\S+)\n$/.exec(good);
+  assert.ok(Number(when) >= from && Number(when) <= Date.now() / 1000, good);
+  assert.ok(dumps().includes(name) && !before.includes(name), good);
+
+  rclone("exit 1");
+  assert.equal(go().status, 1);
+  assert.equal(readFileSync(join(t, ".last-good"), "utf8"), good, "a failed run leaves the mark of the last good one");
 });
 
 test("a run that fails calls the failure address, and still fails", async () => {
