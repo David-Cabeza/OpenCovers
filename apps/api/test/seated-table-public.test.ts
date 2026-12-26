@@ -1,4 +1,4 @@
-// C156 on the public channel: the booking page offers no table where people still sit, and books none.
+// C159 on the public channel: the booking page offers no table where people still sit, and books none.
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 

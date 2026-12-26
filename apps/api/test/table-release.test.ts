@@ -60,7 +60,7 @@ async function attend(venueId: string, id: string) {
   expect((await setStatus(db, venueId, id, "attended", `${id}-attend`)).ok).toBe(true);
 }
 
-/** A guest without a booking, on the evening of the bookings: one of a night that is over is refused (C156). */
+/** A guest without a booking, on the evening of the bookings: one of a night that is over is refused (C159). */
 const sit = (venueId: string, key: string) =>
   onTheDay("2026-11-12", () => walkIn(db, venueId, { date: "2026-11-12", time: "21:30", partySize: 2 }, key), "21:30");
 

@@ -189,11 +189,20 @@ If the API keeps running:
 
 **No proxy in front of the API may keep the query string.** A guest search (`GET /v1/venues/{venueId}/guests?name=` or `?contact=`), which the Guests screen of the staff app sends, carries a guest's name, email or phone in the address. A log that records the address keeps that value outside the database, where erasure and retention do not reach it.
 
-- The shipped Caddyfile keeps those values out of what Caddy logs, in the production, demo and tunnel stacks. A logged request loses its query (`?REDACTED`) and all its headers, because a `Referer` or a header added by an access proxy can repeat them. The method, host, path, status, error and client IP address stay. `pnpm check:proxy-logs` runs Caddy with each stack's settings, makes requests fail and reads the log.
+- The shipped Caddyfile keeps those values out of what Caddy logs, in the production, demo and tunnel stacks. A logged request loses its query (`?REDACTED`) and all its headers, because a `Referer` or a header added by an access proxy can repeat them. The method, host, path, status, error and client IP address stay, the path up to 200 characters and the host up to 255; a longer path ends in `?REDACTED` too. `pnpm check:proxy-logs` runs Caddy with each stack's settings, makes requests fail and reads the log.
 - A `log` directive with nothing else in a site block goes through the same filter. One with its own `output` or `format` does not: give it the same filter.
 - What is left is what other proxies keep. In your own reverse proxy, load balancer or CDN, turn the access log off, or log the path without the query and without the headers. Check the error log too.
 - Behind a Cloudflare Tunnel, Cloudflare sees every address. `cloudflared` logs the whole address, query included, of a request it cannot complete, such as one that arrives while `web` restarts (`Request failed`, field `dest`; read in the source of `cloudflared` 2026.11.2, not run against Cloudflare). Treat its log as personal data: limit who reads it and how long it is kept.
 - Logs that `web` wrote before it had this filter still hold the values. An update recreates the container, and Docker deletes a container's own log with it. Copies sent elsewhere, such as journald or a log service, stay.
+
+## Size of the logs
+
+The production, demo and tunnel compose files keep at most 30 MB of log per container, in three files of 10 MB (`logging`, driver `json-file`), and Docker drops the oldest. PostgreSQL logs an error without its detail line, which can hold the values of a row (`log_error_verbosity=terse`).
+
+- The limit belongs to the container, so it applies once the container is created again. The updates in this guide do it by themselves. The first update that brings the limit creates every container again, the database's too, with its data kept in the volume. Requests wait some seconds more than in other updates, and one in progress can fail. Docker deletes the log of the old containers, so copy it first if you need it.
+- `docker compose restart` does not apply it, and neither does a change to `/etc/docker/daemon.json` for a container that exists.
+- To see the limit of the running containers: `docker inspect -f '{{.Name}} {{json .HostConfig.LogConfig}}' $(docker ps -q)`.
+- These services now use `json-file` whatever the default driver of the Docker daemon is. To send their logs elsewhere, set `logging` for them in a compose file of your own that comes after this one.
 
 ## Booking widget
 
@@ -339,6 +348,7 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT` | `on` when `NODE_ENV=production`, otherwise `off` | `on` or `off`. An explicit value always wins. |
 | `TRUST_PROXY` | `false`, `true` in `compose.prod.yaml` | Read the client address from the last `X-Forwarded-For` entry. Turn it on only when a reverse proxy is the sole way to reach the API. |
 | `RATE_LIMIT_AUTH` | `30/15m` | Sign-in and every other write under `/api/auth` except sign-up. |
+| `RATE_LIMIT_AUTH_READ` | `300/15m` | Every `GET` under `/api/auth` except the session read, `/api/auth/get-session`: the links and redirects of a sign-in. |
 | `RATE_LIMIT_SIGNUP` | `5/1h` | Sign-up. |
 | `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem` and a sign-up that carries `X-Invitation-Token`. |
 | `RATE_LIMIT_VENUE_CREATION` | `10/1h` | `POST /v1/venues`. Every call counts, including one refused with `401`, `403` or `400`. |
@@ -459,7 +469,7 @@ The repository ships the pieces. The project's own demo is `demo.opencovers.dev`
 
 **3. Google sign-in (optional).** In Google Cloud, create an OAuth client of type Web application and a consent screen. Add the authorized redirect URI `https://demo.opencovers.dev/api/auth/callback/google`. Put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Set both or neither. The consent screen needs the privacy policy link and, before it leaves testing mode, Google's own verification.
 
-**4. The server.** Any VPS with Docker Engine and the Compose plugin. 2 vCPU and 2 GB of RAM are a reasonable start for the default caps (a guess, not measured). A deploy rebuilds the images on the server, and the build plus PostgreSQL can run out of memory on 2 GB, so use 4 GB or add swap. Docker keeps container logs without a size limit by default: set `log-driver` `json-file` with `max-size` and `max-file` in `/etc/docker/daemon.json` so they cannot fill the disk. Create a user for the deploy, let it use Docker, and clone the repository once:
+**4. The server.** Any VPS with Docker Engine and the Compose plugin. 2 vCPU and 2 GB of RAM are a reasonable start for the default caps (a guess, not measured). A deploy rebuilds the images on the server, and the build plus PostgreSQL can run out of memory on 2 GB, so use 4 GB or add swap. The compose file limits [the logs of its containers](#size-of-the-logs). For any other container on the server, set `log-driver` `json-file` with `max-size` and `max-file` in `/etc/docker/daemon.json`. Create a user for the deploy, let it use Docker, and clone the repository once:
 
 ```sh
 git clone https://github.com/David-Cabeza/OpenCovers.git opencovers   # in the deploy user's home
@@ -702,7 +712,7 @@ The API reads these variables regardless of host:
 | `SIGNUP` | no | `open` (default), `first-user` or `closed`. See Sign-up control. |
 | `RATE_LIMIT` | no | `on` or `off`. Default `on` in `compose.prod.yaml`. See Rate limiting. |
 | `TRUST_PROXY` | no | `false` (default) or `true`. See Rate limiting. |
-| `RATE_LIMIT_AUTH`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
+| `RATE_LIMIT_AUTH`, `RATE_LIMIT_AUTH_READ`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
 | `MCP_REMOTE` | no | `experimental` or `off` (default). `on` is refused until the `/mcp` endpoint is built, so the API does not start with it. Experimental, the API runs the OAuth authorization server only (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The `/mcp` endpoint does not exist yet (issue #67, parts 2 and 3), so a remote MCP client cannot connect. An authorization request must name a scope and the `/mcp` resource, never skips consent and is refused to an account that is a member of no venue. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, and refuses `DEMO_MODE=1`. Set it for the `web` service too. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=experimental` only. Budgets as `max/window`. See Rate limiting. |
 | `OAUTH_CLIENT_RETENTION_DAYS` | no | With `MCP_REMOTE=experimental` only. Days an OAuth client stored from a metadata document is kept with no token and no consent before the retention job deletes it (default `30`; whole number from 1 up, else the default). Clients an operator registered by hand are kept. |

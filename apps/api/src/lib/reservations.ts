@@ -180,7 +180,7 @@ export interface Reservation {
   lateMinutes: number | null;
   lateReportedAt: string | null;
   lateAcknowledgedAt: string | null;
-  /** C156. Worked out on every read, never stored. Staff answers only. */
+  /** C159. Worked out on every read, never stored. Staff answers only. */
   overdueMinutes: number | null;
   guestLocale: string | null;
   tableIds: string[];
@@ -741,7 +741,7 @@ const overlapping = <T extends { startsAt: Date; endsAt: Date }>(rows: T[], star
   return rows.filter((r) => r.startsAt.getTime() < to && r.endsAt.getTime() > from);
 };
 
-/** The window a booking asks for and, when the write seats the party, what the party holds from now on (C156). */
+/** The window a booking asks for and, when the write seats the party, what the party holds from now on (C159). */
 type Slot = Window & { seated?: Window };
 
 type SeatedParty = Window & { tableId: string };
@@ -2100,7 +2100,7 @@ export interface FloorTable {
   reservationId?: string;
   partySize?: number;
   guestName?: string;
-  /** C156. On an occupied table only. */
+  /** C159. On an occupied table only. */
   overdueMinutes?: number | null;
 }
 
@@ -2134,7 +2134,7 @@ export async function getFloorPlan(
   const { from, to } = nightsBounds(tonight, addDays(tonight, 1), venue.dayChangeTime, venue.timezone);
   const nextInstant = new Date(point.getTime() + 1);
   // One read for the whole room, however many tables it has. Around tonight it reads the nights a seated party can hold
-  // on from (C156), and any other moment alone. The moment is asked as its index holds the bookings, a range: two
+  // on from (C159), and any other moment alone. The moment is asked as its index holds the bookings, a range: two
   // comparisons would read all the venue has active.
   const read = point >= from && point < to ? holdsDuring(from, to) : holdsDuring(point, nextInstant);
   const rows = await db

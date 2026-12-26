@@ -15,7 +15,7 @@
       "apps/web/src/stores/**",
       "apps/web/src/i18n/{boundary.tsx,index.ts,define.ts,locales.ts}",
       "apps/web/src/i18n/catalog/{index,common,dates,errors,elements,layout,auth,venue}.ts",
-      "apps/api/src/lib/{auth,memberships,staff-origin}.ts",
+      "apps/api/src/lib/{auth,auth-body,memberships,staff-origin}.ts",
       "apps/web/{vite.config.ts,package.json,tsconfig.json}",
       "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
     ],
@@ -173,7 +173,7 @@
     ],
     "http-api": [
       "apps/api/src/{app,index}.ts",
-      "apps/api/src/lib/{reservations,seated-hold,idempotency,body,query,contract-queries,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable}.ts",
+      "apps/api/src/lib/{reservations,seated-hold,idempotency,body,query,contract-queries,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable,readable-request}.ts",
       "apps/api/{package.json,tsconfig.json}",
       "apps/api/migrations/**",
       "apps/api/src/db/{schema,stored-types}.ts",

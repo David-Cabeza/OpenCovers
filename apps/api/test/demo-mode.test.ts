@@ -1,4 +1,5 @@
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { inspect } from "node:util";
+import { and, count, DrizzleQueryError, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -188,6 +189,23 @@ describe("languages in the demo", () => {
 });
 
 describe("sandbox provisioning", () => {
+  it("lets the visitor in when the build fails, and logs the failure without the values of the query", async () => {
+    const email = freshEmail();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = new DrizzleQueryError("insert into guests", [email], new Error("the database is gone"));
+    const build = vi.spyOn(db, "transaction").mockRejectedValue(failed);
+    const { account, cookie } = await signInWithMagicLink(email).finally(() => build.mockRestore());
+    const lines = logged.mock.calls.filter(([what]) => what === "demo sandbox provisioning failed");
+    logged.mockRestore();
+
+    expect(account.email).toBe(email);
+    expect(cookie).toContain("session_token");
+    expect(await sandboxOf(email)).toBeUndefined();
+    expect(lines).toHaveLength(1);
+    expect(inspect(lines, { depth: 10 })).toContain("the database is gone");
+    expect(inspect(lines, { depth: 10 })).not.toContain(email);
+  });
+
   it("holds one guest twice, under two addresses, so the Guests screen has a merge to show", async () => {
     const email = freshEmail();
     const { cookie } = await signInWithMagicLink(email);

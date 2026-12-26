@@ -11,7 +11,7 @@ export function saturdayAhead(): string {
   return date;
 }
 
-/** Runs `write` with the clock on `date` in Madrid: a party is seated on the day of its booking, not before (C156). */
+/** Runs `write` with the clock on `date` in Madrid: a party is seated on the day of its booking, not before (C159). */
 export async function onTheDay<T>(date: string, write: () => T | Promise<T>, time = "21:00"): Promise<T> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(toTimestamp(date, time, "Europe/Madrid"));

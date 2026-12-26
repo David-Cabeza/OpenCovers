@@ -363,7 +363,7 @@ export type Settlement =
  * What happened to the bookings of tonight and earlier whose time has passed at `now` (`created` are the ones that
  * exist, in plan order), the seating of those marked `seated`, and one change to a booking of tomorrow, so the trace
  * of a booking shows more than its creation. A booking that has not started stays `booked`. A party of `slots` whose
- * turn is over has left: it would keep its table (C156), and the ones seated after it need it.
+ * turn is over has left: it would keep its table (C159), and the ones seated after it need it.
  */
 export function settle(
   template: DemoTemplate,

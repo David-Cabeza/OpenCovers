@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, daysAhead, newVenue, type Venue } from "./kit";
 
 const DATE = daysAhead(20);
-/** For the bookings that are seated: one of a day to come is refused (C156). */
+/** For the bookings that are seated: one of a day to come is refused (C159). */
 const YESTERDAY = daysAhead(-1);
 const TIME = "21:00";
 

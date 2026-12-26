@@ -22,9 +22,9 @@ export const ERRORS = {
   slot_taken: { status: 409, retryable: false },
   no_suitable_table: { status: 409, retryable: false },
   table_required: { status: 409, retryable: false },
-  // A move to `seated` at a table where another party still sits (C156).
+  // A move to `seated` at a table where another party still sits (C159).
   table_occupied: { status: 409, retryable: false },
-  // A party of a later day, seated by its booking or as a walk-in (C156).
+  // A party of a later day, seated by its booking or as a walk-in (C159).
   not_today: { status: 409, retryable: false },
   invalid_transition: { status: 409, retryable: false },
   // A new booking by a key at a venue whose `enabled` is off (C108).
@@ -72,6 +72,8 @@ export const ERRORS = {
   privacy_notice_required: { status: 409, retryable: false },
   // The digest sent to confirm the email identity is not the one stored now (ADR-0041, C115).
   email_identity_changed: { status: 409, retryable: false },
+  // A body of a type the route under `/api/auth` does not take (lib/auth-body.ts).
+  unsupported_media_type: { status: 415, retryable: false },
   // The venue logo upload of ADR-0042 (C118, C119).
   logo_too_large: { status: 413, retryable: false },
   logo_unsupported_type: { status: 415, retryable: false },

@@ -109,13 +109,20 @@ info:
     another (C28).
 
     A request body over 16 KB under `/public/`, or over 256 KB elsewhere,
-    fails with `invalid_request`. A write made with a staff session
+    fails with `invalid_request`. So does a request whose `Host` names no
+    valid host, and one whose address is over 1,024 characters and holds
+    percent escapes that are not UTF-8. A write made with a staff session
     cookie, not a key (an empty `apikey` header counts as no key), fails with `forbidden` when its `Origin` is not a
     trusted origin of the instance, and with `invalid_request` when its
     body is not `application/json`. The logo upload is the exception: its
     body is the image, up to 200 KB (`logo_too_large`), and it refuses
     with `invalid_request` only a type a page can send without a CORS
     preflight.
+
+    The routes under `/api/auth` take JSON. A body of another type fails
+    with `unsupported_media_type` and is not read. With
+    `MCP_REMOTE=experimental` the OAuth routes that take a form take one
+    of up to 8 KB; a larger one fails with `invalid_request`.
 
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number
@@ -676,7 +683,7 @@ paths:
         ceiling, so it holds a table or fails: an auto-assigned walk-in with
         no free tables of one zone that seat the party (C127) fails with
         `no_suitable_table`. A table where a
-        seated party still is counts as taken (C156). A walk-in is here now:
+        seated party still is counts as taken (C159). A walk-in is here now:
         one whose `date` and `time` fall on an earlier night than the current
         one (C100), or on a later one and more than 30 minutes ahead, fails
         with `not_today`. Leave both out for a guest who has just arrived.
@@ -879,7 +886,7 @@ paths:
 
         A modify that would leave a `seated` reservation without tables fails
         with `table_required`. A table that another booking holds, or where
-        a seated party still is (C156), fails with
+        a seated party still is (C159), fails with
         `slot_taken`. A table id that is not a table of the venue, or a
         repeated id, fails with `invalid_request`, as on create. A `version`
         other than the stored one fails with `reservation_changed` (`409`).
@@ -939,7 +946,7 @@ paths:
         nothing, so the same key can be sent again after the assignment.
 
         A move to `seated` fails with `table_occupied` while another party
-        still sits at one of the reservation's tables (C156). It writes
+        still sits at one of the reservation's tables (C159). It writes
         nothing either. Staff mark that party `attended` once it has left,
         or give this reservation another table with a modify.
 
@@ -949,7 +956,10 @@ paths:
         that starts within 30 minutes can be seated although its night has
         not begun, and holds its tables at once. One of an earlier night can
         still be moved to `seated` and `attended`, to close the list, and
-        puts nobody at a table.
+        puts nobody at a table. In one rare case it fails with
+        `table_occupied` for a while: its planned hours run past the change
+        of the night, and a party of the new night sits at one of its tables
+        before its own hour (C159).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -1713,7 +1723,7 @@ paths:
         four.
 
         A party `seated` on the venue's current day holds its tables beyond
-        its hours (C156): from the start of that day while its start has not
+        its hours (C159): from the start of that day while its start has not
         come, and once its planned end has come, until it is marked or the
         day changes at `dayChangeTime`. One seated up to 30 minutes before a
         start that is after the day change holds them from that moment. It is the one shown when a booking
@@ -5484,7 +5494,7 @@ components:
           readOnly: true
           description: |
             Whole minutes since the planned end of a `seated` party that
-            nobody has marked, while it keeps its tables (C156). Null while
+            nobody has marked, while it keeps its tables (C159). Null while
             it is within its time and in the first minute after, in every
             other status, and once the venue's day has changed. Worked out on each read, so it is
             never in an event, a webhook, the venue export or an email.
@@ -6796,7 +6806,7 @@ components:
           type: boolean
           description: |
             True when an active hold covers the moment asked, or a seated
-            party still has the table then (C156).
+            party still has the table then (C159).
         reservationId:
           type: string
           description: The reservation that holds the table. Only when `occupied`.
@@ -6815,7 +6825,7 @@ components:
           nullable: true
           description: |
             Whole minutes since the planned end of the party that still sits
-            at the table (C156), at the hour asked for when that is earlier
+            at the table (C159), at the hour asked for when that is earlier
             than now. Null while it is within its time and in the first
             minute after, and for a booking. Only when `occupied`.
 
@@ -8348,6 +8358,7 @@ components:
         - unauthorized
         - forbidden
         - rate_limited
+        - unsupported_media_type
         - slot_taken
         - party_size_too_large
         - party_size_too_small
