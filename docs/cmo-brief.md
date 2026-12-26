@@ -151,7 +151,7 @@ TypeScript, Node.js, Hono (API), PostgreSQL (base de datos), React + Tailwind (i
 | Web pública | `apps/site` | Landing en español, página `/en/` en inglés y `llms.txt` para agentes |
 | README | `README.md` | Primera impresión en GitHub |
 
-Todos los activos están en el repositorio y versionados. El GIF se reproduce inline en GitHub; el MP4 es para descarga o para subir como adjunto (que es como GitHub lo reproduce inline).
+Todos los activos están en el repositorio y versionados. El GIF se reproduce inline en GitHub.
 
 ---
 
