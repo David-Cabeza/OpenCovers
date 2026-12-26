@@ -9,6 +9,7 @@ import { backfillGuests } from "../src/lib/guests";
 import { createReservation } from "../src/lib/reservations";
 import { erase } from "../src/lib/venue";
 import { addWaitlist } from "../src/lib/waitlist";
+import { onTheDay } from "./dates";
 
 const headers = { apikey: "guests-key", "content-type": "application/json" };
 let requestCounter = 0;
@@ -136,7 +137,9 @@ describe("guest linking on booking", () => {
     await seedVenue("g-none");
     const noGuest = await book("g-none");
     const nameOnly = await book("g-none", { name: "Rui" });
-    const walkIn = await call("g-none", "/reservations/walk-in", { partySize: 2, date: "2026-11-12", time: "21:30", guest: { name: "Rui" } });
+    const walkIn = await onTheDay("2026-11-12", () =>
+      call("g-none", "/reservations/walk-in", { partySize: 2, date: "2026-11-12", time: "21:30", guest: { name: "Rui" } }),
+    );
 
     expect(noGuest.guest.guestId).toBeUndefined();
     expect(nameOnly.guest.guestId).toBeUndefined();
@@ -181,12 +184,10 @@ describe("guest linking on booking", () => {
   it("links walk-ins and seated waitlist entries", async () => {
     await seedVenue("g-walk");
     const booked = await book("g-walk", { name: "Uma", contact: "uma@example.com" });
-    const walkIn = await call("g-walk", "/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-12",
-      time: "20:10",
-      guest: { name: "Uma", contact: "UMA@example.com" },
-    });
+    const guest = { name: "Uma", contact: "UMA@example.com" };
+    const walkIn = await onTheDay("2026-11-12", () =>
+      call("g-walk", "/reservations/walk-in", { partySize: 2, date: "2026-11-12", time: "20:10", guest }),
+    );
     const joined = await addWaitlist(db, "g-walk", { partySize: 2, guestName: "Uma", guestContact: "uma@example.com" });
     if (!joined.ok) throw new Error("waitlist add failed");
     const seated = await call("g-walk", `/waitlist/${joined.id}/seat`, {});

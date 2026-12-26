@@ -158,18 +158,15 @@ describe("C100: serviceDate on every staff reservation answer", () => {
   it.each(["Europe/Madrid", "America/New_York", "Asia/Kolkata", "Pacific/Honolulu"])(
     "puts a time before the day change on the night before, in %s",
     async (timezone) => {
-      const { D, NEXT } = PAST;
       const venue = await seedVenue(timezone);
       const cases = [
         [D, "23:30", D],
         [NEXT, "00:30", D],
-        [NEXT, "04:59", D],
+        [NEXT, "04:45", D],
         [NEXT, "05:00", NEXT],
       ] as const;
       for (const [i, [date, time, serviceDate]] of cases.entries()) {
-        // 04:59 is off the slot grid: only a walk-in takes it.
-        const booking = { date, time, partySize: 2, tables: [String(i + 1)] };
-        const made = await post(venue, time === "04:59" ? "/reservations/walk-in" : "/reservations", booking);
+        const made = await post(venue, "/reservations", { date, time, partySize: 2, tables: [String(i + 1)] });
         expect(made).toMatchObject({ date, time, serviceDate });
         expect(await get(venue, `/reservations/${made.id}`)).toMatchObject({ date, time, serviceDate });
       }

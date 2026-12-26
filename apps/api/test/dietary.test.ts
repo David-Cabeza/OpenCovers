@@ -26,14 +26,12 @@ import { loggable } from "../src/lib/loggable";
 import { auth } from "../src/lib/auth";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { runRetention } from "../src/lib/retention";
-import { addDays, localDateTime } from "../src/lib/time";
+import { addDays } from "../src/lib/time";
 import { runWebhookDeliveries, webhookDepsFromEnv } from "../src/lib/webhooks";
 import { onTheDay, saturdayAhead } from "./dates";
 import { writeStored } from "./stored-reservations";
 
 const DATE = saturdayAhead();
-/** A walk-in is not taken for a day to come (C156). */
-const YESTERDAY = addDays(localDateTime(new Date(), "Europe/Madrid").date, -1);
 const challenge = challengeConfigFromEnv();
 /** In every note these tests write, so a leak anywhere is one string search. */
 const MARK = "zzallergymark";
@@ -131,6 +129,10 @@ async function makeVenue(columns: Partial<typeof venues.$inferInsert> = {}) {
   return { id, keys, call, post, read, booking, create, modify, events, stored };
 }
 
+/** A guest without a booking, on the evening of the bookings: one of another night is refused (C156). */
+const sit = (v: { post: (path: string, body: unknown) => Response | Promise<Response> }, dietary: unknown) =>
+  onTheDay(DATE, () => v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: DATE, dietary }));
+
 function expectNoValue(what: unknown) {
   const text = typeof what === "string" ? what : JSON.stringify(what);
   for (const secret of SECRETS) expect(text).not.toContain(secret);
@@ -197,14 +199,14 @@ describe("the value on a reservation", () => {
       expect(created).not.toHaveProperty("dietary");
       expect(await v.read(`/reservations/${created.id}`)).not.toHaveProperty("dietary");
     }
-    const walkIn = await (await v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: YESTERDAY, dietary: null })).json();
+    const walkIn = await (await sit(v, null)).json();
     expect(walkIn.status).toBe("seated");
     expect(walkIn).not.toHaveProperty("dietary");
   });
 
   it("is stored on a walk-in and carried by the status and cancel answers", async () => {
     const v = await makeVenue();
-    const walkIn = await (await v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: YESTERDAY, dietary: VALUE })).json();
+    const walkIn = await (await sit(v, VALUE)).json();
     expect(walkIn.dietary.note).toBe(VALUE.note);
     const attended = await (await v.post(`/reservations/${walkIn.id}/status`, { status: "attended" })).json();
     expect(attended.dietary.note).toBe(VALUE.note);
@@ -284,7 +286,7 @@ describe("the value on a reservation", () => {
     const before = (await counts()).rows;
     for (const dietary of invalid) {
       await expectInvalid(await v.post("/reservations", v.booking({ dietary })));
-      await expectInvalid(await v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: YESTERDAY, dietary }));
+      await expectInvalid(await sit(v, dietary));
       await expectInvalid(await v.modify(kept.id, { dietary }));
     }
     expect((await counts()).rows).toEqual(before);
@@ -340,9 +342,7 @@ describe("consentVersion", () => {
     expect(exact.dietary.consentVersion).toBe("v".repeat(32));
     const bare = await v.create({ dietary: VALUE });
     expect(bare.dietary.consentVersion).toBeNull();
-    const walkIn = await (
-      await v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: YESTERDAY, dietary: { ...VALUE, consentVersion: "w1" } })
-    ).json();
+    const walkIn = await (await sit(v, { ...VALUE, consentVersion: "w1" })).json();
     expect(walkIn.dietary.consentVersion).toBe("w1");
     for (const secret of ["2026-12.v_1", "consentVersion"]) {
       expect(JSON.stringify(await v.events(labelled.id))).not.toContain(secret);
@@ -672,7 +672,7 @@ describe("where the value never goes", () => {
       const guest = { name: `${MARK} name`, contact: "fail@example.com" };
       for (const res of [
         await v.post("/reservations", v.booking({ guest, dietary: VALUE })),
-        await v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: YESTERDAY, dietary: VALUE }),
+        await sit(v, VALUE),
         await v.modify(kept.id, { dietary: VALUE }),
       ]) {
         expect(res.status).toBe(500);

@@ -17,7 +17,7 @@ import { addMembership } from "../src/lib/memberships";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { findLink } from "../src/lib/self-service";
 import { addDays } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 
 const SATURDAY = saturdayAhead();
 /** For what is seated: a day to come refuses it (C156), and a session signed in now has expired by then. */
@@ -151,7 +151,8 @@ describe("event channel and actor", () => {
 
   it("records a waitlist seating and a walk-in with the caller's origin", async () => {
     const who = { apikey: "origin-writer", channel: "mcp" };
-    const walk = await send(who, "POST", "/reservations/walk-in", { date: PAST_SATURDAY, time: "22:00", partySize: 2, tables: ["t11"] });
+    const body = { date: SATURDAY, time: "22:00", partySize: 2, tables: ["t11"] };
+    const walk = await onTheDay(SATURDAY, () => send(who, "POST", "/reservations/walk-in", body), body.time);
     expect(walk.status).toBe(200);
     const row = (await trail((await walk.json()).id))[0];
     expect(row.channel).toBe("mcp");

@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { onTheDay } from "./dates";
 
 const VENUE = "consent";
 const headers = { apikey: "consent-key", "content-type": "application/json" };
@@ -131,13 +132,8 @@ describe("per-reservation contact consent", () => {
   });
 
   it("accepts consent on a walk-in", async () => {
-    const res = await post("/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-12",
-      time: "20:00",
-      tables: ["40"],
-      guest: { consent: "granted" },
-    });
+    const body = { partySize: 2, date: "2026-11-12", time: "20:00", tables: ["40"], guest: { consent: "granted" } };
+    const res = await onTheDay(body.date, () => post("/reservations/walk-in", body), body.time);
     expect(res.status).toBe(200);
     expect((await res.json()).guest.consent).toBe("granted");
 

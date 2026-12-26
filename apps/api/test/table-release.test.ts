@@ -12,6 +12,7 @@ import {
   setStatus,
   walkIn,
 } from "../src/lib/reservations";
+import { onTheDay } from "./dates";
 
 async function seedTwoTopVenue(venueId: string) {
   await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid" });
@@ -59,6 +60,10 @@ async function attend(venueId: string, id: string) {
   expect((await setStatus(db, venueId, id, "attended", `${id}-attend`)).ok).toBe(true);
 }
 
+/** A guest without a booking, on the evening of the bookings: one of a night that is over is refused (C156). */
+const sit = (venueId: string, key: string) =>
+  onTheDay("2026-11-12", () => walkIn(db, venueId, { date: "2026-11-12", time: "21:30", partySize: 2 }, key), "21:30");
+
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
@@ -72,18 +77,8 @@ describe("tables released after the visit", () => {
     const earlier = await bookOnTableOne("release-attended", "k1");
     await attend("release-attended", earlier);
 
-    const first = await walkIn(
-      db,
-      "release-attended",
-      { date: "2026-11-12", time: "21:30", partySize: 2 },
-      "w1",
-    );
-    const second = await walkIn(
-      db,
-      "release-attended",
-      { date: "2026-11-12", time: "21:30", partySize: 2 },
-      "w2",
-    );
+    const first = await sit("release-attended", "w1");
+    const second = await sit("release-attended", "w2");
     if (!first.ok || !second.ok) throw new Error("walk-in failed");
     const seated = [
       ...(await allocatedTableIds(first.id)),
@@ -185,12 +180,7 @@ describe("tables released after the visit", () => {
       "k3",
     );
     expect(overlap).toEqual({ ok: false, code: "slot_taken" });
-    const walk = await walkIn(
-      db,
-      "hold-seated",
-      { date: "2026-11-12", time: "21:30", partySize: 2 },
-      "k4",
-    );
+    const walk = await sit("hold-seated", "k4");
     expect(walk).toEqual({ ok: false, code: "no_suitable_table" });
   });
 });

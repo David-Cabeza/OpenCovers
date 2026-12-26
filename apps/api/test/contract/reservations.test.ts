@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { daysAhead, newVenue, type Reply, type Venue } from "./kit";
+import { afterEach, describe, expect, it } from "vitest";
+import { daysAhead, instantAt, needsClock, newVenue, type Reply, resetClock, setClock, type Venue } from "./kit";
 
 const SERVICES = [
   { name: "lunch", openStart: "12:00", openEnd: "16:00" },
@@ -39,8 +39,13 @@ const create = (venue: Venue, body: Record<string, unknown> = {}, key = venue.wr
 /** For what is seated: a day to come is refused (C156). */
 const YESTERDAY = daysAhead(-1);
 
-const walkIn = (venue: Venue, body: Record<string, unknown>) =>
-  venue.post("/reservations/walk-in", { date: YESTERDAY, ...body });
+/** A guest who is here now: the clock goes to the hour given. */
+async function walkIn(venue: Venue, body: { time: string } & Record<string, unknown>) {
+  await setClock(instantAt(input.date, body.time));
+  return venue.post("/reservations/walk-in", { date: input.date, ...body });
+}
+
+afterEach(resetClock);
 
 async function created(venue: Venue, body: Record<string, unknown> = {}) {
   const reply = await create(venue, body);
@@ -229,8 +234,8 @@ describe("zones", () => {
   });
 });
 
-describe("walk-in", () => {
-  const seated = async (venue: Venue, body: Record<string, unknown>) => {
+describe("walk-in", needsClock, () => {
+  const seated = async (venue: Venue, body: { time: string } & Record<string, unknown>) => {
     const res = await walkIn(venue, body);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return (await venue.get(`/reservations/${res.body.id}`)).body as { status: string; tables: string[] };
@@ -274,7 +279,7 @@ describe("booking rules", () => {
     refused(await create(venue, { date: "2020-01-01" }), 400, "lead_time_violation");
   });
 
-  it("lets a walk-in bypass the slot grid", async () => {
+  it("lets a walk-in bypass the slot grid", needsClock, async () => {
     const venue = await seedVenue();
     expect((await walkIn(venue, { time: "19:10", partySize: 2, tables: ["1"] })).status).toBe(200);
   });
