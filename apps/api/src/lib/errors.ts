@@ -72,6 +72,8 @@ export const ERRORS = {
   privacy_notice_required: { status: 409, retryable: false },
   // The digest sent to confirm the email identity is not the one stored now (ADR-0041, C115).
   email_identity_changed: { status: 409, retryable: false },
+  // A body of a type the route under `/api/auth` does not take (lib/auth-body.ts).
+  unsupported_media_type: { status: 415, retryable: false },
   // The venue logo upload of ADR-0042 (C118, C119).
   logo_too_large: { status: 413, retryable: false },
   logo_unsupported_type: { status: 415, retryable: false },

@@ -47,6 +47,7 @@ const NOT_THROUGH_MCP: Record<string, string> = {
   member_not_found: SESSION_ROUTES,
   last_admin: SESSION_ROUTES,
   venue_creation_closed: SESSION_ROUTES,
+  unsupported_media_type: SESSION_ROUTES,
   guest_not_found: NO_TOOL,
   guest_merged: NO_TOOL,
   guest_not_merged: NO_TOOL,
