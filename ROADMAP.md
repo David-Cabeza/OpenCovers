@@ -23,15 +23,14 @@ This page is the plan. It does not list what is done.
 
 **That a restaurant runs a full service on software it can read, host and leave, and that anyone can check it works.**
 
-Three numbers measure progress. All three are zero today.
+Two numbers measure progress. Both are zero today.
 
 | Measure | Today | Goal |
 | --- | --- | --- |
-| Venues in service | 0 | 10, at least 3 run by someone other than the maintainer |
 | Third parties that pass the conformance kit on their own deployment | 0 | 3 |
 | Outside people credited in [CONTRIBUTORS.md](CONTRIBUTORS.md) | 0 | 25, of them 12 with a merged pull request |
 
-A venue is "in service" when a real restaurant has taken all its bookings on OpenCovers for four weeks in a row, under a signed agreement, on an instance whose restore has been rehearsed. The demo does not count.
+The goal for venues in service is 10, at least 3 run by someone other than the maintainer. A venue is "in service" when a real restaurant has taken all its bookings on OpenCovers for four weeks in a row, under a signed agreement, on an instance whose restore has been rehearsed. The demo does not count.
 
 One maintainer runs the project, and AI agents write most of the code under review. Code is rarely what holds an item back. A venue, a server and people from outside are, so every item below says which.
 

@@ -59,7 +59,6 @@ function Counters() {
           <span className="v">{c.value}</span>
           <span className="l">{c.label}</span>
           <span className="o">{c.value} de {c.goal}</span>
-          {c.note && <span className="o">{c.note}</span>}
         </li>
       ))}
     </ul>

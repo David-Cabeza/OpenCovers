@@ -29,7 +29,7 @@ export type Commitment = {
   amendments: Amendment[];
 };
 
-export type Counter = { label: string; value: number; goal: number; note?: string };
+export type Counter = { label: string; value: number; goal: number };
 
 export type Milestone = {
   name: string;
@@ -69,13 +69,12 @@ export const manifesto: string[] = [
 ];
 
 export const counters: Counter[] = [
-  { label: "Locales en servicio", value: 0, goal: 10, note: "Servicios servidos sin doble reserva: 0" },
   { label: "Terceros que pasan el kit de conformidad", value: 0, goal: 3 },
   { label: "Personas de fuera acreditadas", value: 0, goal: 25 },
 ];
 
 export const countersNote =
-  "Los tres están a cero y así los publicamos. Las metas no tienen fecha. Un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
+  "Los dos están a cero y así los publicamos. Las metas no tienen fecha. En los compromisos, un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
 
 export const boardRule =
   "\"Cumplido\" exige un enlace a la prueba. Un compromiso solo se recorta o se retira aquí, a la vista y con su causa. El que no puede avanzar se queda en el cuadro y dice de qué depende.";
