@@ -34,7 +34,7 @@ function dumpOf(db) {
     encoding: "utf8",
   });
   assert.equal(r.status, 0, r.stderr);
-  const [name] = readdirSync(dir);
+  const [name] = readdirSync(dir).filter((f) => f.endsWith(".age"));
   return { dir, file: join(dir, name), name };
 }
 

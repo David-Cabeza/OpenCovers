@@ -74,7 +74,7 @@ log "running $prev_version ($prev_ref, ${prev_sha:0:12}); target $tag (${new_sha
 mkdir -p "$target"
 before=$(find "$target" -maxdepth 1 -name 'opencovers-*.dump.age' | sort)
 log "running backup.sh"
-bash "$here/backup.sh" -f "$compose" -e "$envfile" -r "$recipients" -d "$target" || fail "the backup failed; nothing was changed"
+BACKUP_MARK=0 bash "$here/backup.sh" -f "$compose" -e "$envfile" -r "$recipients" -d "$target" || fail "the backup failed; nothing was changed"
 after=$(find "$target" -maxdepth 1 -name 'opencovers-*.dump.age' | sort)
 backup_file=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -n 1)
 [ -n "$backup_file" ] || fail "backup.sh wrote no new file in $target; nothing was changed"

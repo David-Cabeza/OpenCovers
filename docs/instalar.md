@@ -1,6 +1,56 @@
 # Instalar tu instancia estable, paso a paso
 
-> **Antes de empezar: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.1**. La v0.3.1 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
+## La vía corta: una sola orden
+
+Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Necesitas:
+
+- Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otro Docker u otro programa abierto a internet, la orden se para antes de tocar nada.
+- Poder entrar en él con tu llave (paso 2).
+- Dos direcciones de internet que lleven a su **IP pública** (paso 3). Es la que sale en el panel de tu proveedor.
+- Si tu proveedor tiene un cortafuegos en su panel, los puertos 22, 80 y 443 abiertos en él. Eso la orden no lo puede mirar.
+
+En tu ordenador con Ubuntu:
+
+```sh
+wget -qO instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/scripts/instalar.sh && bash instalar.sh TU-SERVIDOR
+```
+
+En un Mac:
+
+```sh
+curl -fsSLo instalar.sh https://raw.githubusercontent.com/David-Cabeza/OpenCovers/main/scripts/instalar.sh && bash instalar.sh TU-SERVIDOR
+```
+
+Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un usuario, ponlo delante, como `root@TU-SERVIDOR`. La misma orden te sirve siempre: al instalar se cierra la entrada con root, y desde entonces entra sola con «operador».
+
+**Ten a mano**, en tu gestor de contraseñas:
+
+- La frase de tu llave, si le pusiste una.
+- Una contraseña nueva, de 12 letras o más, para administrar el servidor. Te la pedirá cada vez que actualices.
+- La clave **pública** de las copias (`age1...`, paso 5) y la de datos borrados (`MCow...`, paso 6). Si aún no las tienes, créalas en un ordenador con Ubuntu.
+- La clave de Resend (paso 7), si quieres que tus clientes reciban correos.
+
+**Si se para**, haz lo que dice «Qué hacer». Casi siempre es lanzar la misma orden, que sigue desde donde quedó, también si cerraste la ventana. Si nadie puede reservar, lo dice la primera línea.
+
+**Si se va la luz en la primera instalación**, lanza la misma orden. A veces la base de datos queda dañada y la orden no puede terminar ni saber si hay datos. **Si alguien ha llegado a abrir OpenCovers en ese servidor o ha recuperado ahí una copia de seguridad, o no lo sabes, no reinstales ni borres nada: pide ayuda.** Si seguro que no, empieza de cero: reinstala Ubuntu 24.04 desde el panel de tu proveedor y repite desde el principio. También puede salir si el servidor va lentísimo dos veces seguidas. **Con OpenCovers ya instalado** no hace falta: tras un apagón, la misma orden sigue desde donde quedó.
+
+**Si te pide la clave pública de copias al actualizar**, es que en el servidor falta, está vacía o no es correcta. Pega la mitad `age1...` de tu gestor (paso 5). Sin ella no actualiza, porque nadie podría abrir la copia que hace antes. La aplicación sigue abierta.
+
+**Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Con el servidor muy cargado puede tardar bastante más: déjalo acabar. Si la versión nueva falla, se queda la de antes con todos sus datos.
+
+**Las copias que hace la actualización se borran a los 30 días**, también la última. Si en 30 días no actualizas ni has puesto las copias de cada hora, en el servidor no queda ninguna.
+
+**Un restaurante real no abre sin las copias de cada hora puestas ([parte 4](#parte-4-la-copia-de-cada-hora)) y una recuperación probada ([parte 6](#parte-6-ensayo-de-restauración)).** Recién instalado es normal que aún no haya ninguna copia.
+
+**Si al actualizar sale «AVISO: NO TIENES UNA COPIA DE SEGURIDAD BUENA DE LAS ÚLTIMAS 24 HORAS»**, o que no se sabe si la tienes, la actualización sigue igual, pero haz lo que dice el aviso. Sale al empezar y al acabar. Cuenta la última copia de cada hora que terminó del todo, también su envío fuera del servidor. La que hace la propia actualización no cuenta.
+
+Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar, la pantalla dice qué hacer después.
+
+---
+
+El resto de la guía es el camino paso a paso. Con la vía corta te ahorras los pasos 9, 10, 13, 14 y 16.
+
+> **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.1**. La v0.3.1 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
 
 Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
 
@@ -289,7 +339,7 @@ Te pregunta, en orden: los dos dominios, la mitad **pública** de la clave de bl
 
 Sin estas claves, una copia restaurada no sirve del todo.
 
-**Dónde:** el servidor.
+**Dónde:** el servidor. Se entra con `ssh operador@TU-SERVIDOR`.
 
 ```sh
 cd /srv/opencovers
@@ -365,6 +415,8 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod logs api | grep -i
 ---
 
 ## Parte 4. La copia de cada hora
+
+Un restaurante real no abre sin esto puesto y sin haber probado a recuperar una copia (parte 6).
 
 ### Paso 18. El vigilante de las copias (Healthchecks.io)
 
@@ -462,6 +514,8 @@ El plan gratuito mira cada 5 minutos y avisa por **correo** y por **notificació
    | HTTP(s) | `https://book.example.com/favicon.ico` | responde |
 
    Las dos primeras van **sin barra al final**: `/health/ready/` devuelve la propia web con un `200`, y un vigilante que no exija `"ok":true` seguiría en verde con la base de datos caída.
+
+   El primero es el que más importa. También avisa si una actualización se quedó a mitad, por un apagón por ejemplo: la web se ve, pero nadie puede reservar. Se arregla lanzando otra vez la orden de instalar y actualizar.
 
 4. En un vigilante, usa **Test notification**.
 
@@ -564,7 +618,7 @@ alias oc='sudo docker compose -f compose.prod.yaml --env-file .env.prod'
 | La API ve la dirección de cada visitante | `oc exec api printenv TRUST_PROXY` | `true` |
 | Solo el dueño tiene cuenta | `oc exec api printenv SIGNUP` | `first-user` |
 | Avisos de fuentes no seguras apagados | `oc exec api printenv WEBHOOK_ALLOW_INSECURE` | nada |
-| Copia, fuera del servidor, y ensayo | pasos 20 y 25 | hechos |
+| Copias de cada hora, fuera del servidor, y una recuperación probada. Sin las dos cosas, un restaurante real no abre | pasos 20 y 25 | hechos |
 | Clave de bloqueo y apertura de prueba | pasos 6 y 26 | hechos |
 
 Y el límite de intentos de entrada, desde tu ordenador (después **no entres en la aplicación durante 15 minutos**):
@@ -583,7 +637,7 @@ A mano, en la aplicación: cada clave de agente con el permiso más bajo que sir
 
 **El servidor se reinicia solo** a las 05:00 cuando una actualización lo pide, y la aplicación vuelve sola.
 
-**Si te llega un aviso de la web** (UptimeRobot): entra en el servidor y pega:
+**Si te llega un aviso de la web** (UptimeRobot) mientras actualizas, espera a que la orden termine. Si la orden se paró a mitad, repítela: es lo que vuelve a abrir la web, y las órdenes de aquí abajo no lo hacen. En los demás casos, entra en el servidor y pega:
 
 ```sh
 cd /srv/opencovers
@@ -607,7 +661,7 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod logs --tail 30 api
 
 **Si te llega un aviso de las copias** (Healthchecks.io): `sudo journalctl -u opencovers-backup -n 20 --no-pager`. Un fallo suelto hacia las 06:00 puede ser una actualización de Docker y arreglarse solo a la hora siguiente.
 
-**Actualizar a una versión nueva.** Hace antes una copia, y se para si no puede.
+**Actualizar a una versión nueva.** Si instalaste con [la orden de arriba](#la-vía-corta-una-sola-orden), usa siempre esa misma orden. Si lo hiciste paso a paso, usa esto, que hace antes una copia y se para si no puede:
 
 ```sh
 cd /srv/opencovers
