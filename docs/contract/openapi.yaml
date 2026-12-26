@@ -954,7 +954,10 @@ paths:
         that starts within 30 minutes can be seated although its night has
         not begun, and holds its tables at once. One of an earlier night can
         still be moved to `seated` and `attended`, to close the list, and
-        puts nobody at a table.
+        puts nobody at a table. In one rare case it fails with
+        `table_occupied` for a while: its planned hours run past the change
+        of the night, and a party of the new night sits at one of its tables
+        before its own hour (C159).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"

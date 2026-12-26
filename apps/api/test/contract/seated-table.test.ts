@@ -148,6 +148,21 @@ describe("a party past its planned end", needsClock, () => {
     expect(await plan(venue)).toEqual({ 1: null, 2: other, 3: party });
     await ok(walkIn(venue, { tables: ["1"] }));
   });
+
+  it("does not give its table to a booking that changes its hour and names it", async () => {
+    const venue = await room([table("1"), table("2")]);
+    await at("12:00");
+    const other = await ok(book(venue, "22:30", ["2"]));
+    const party = await seated(venue, "18:00", "18:00", ["1"]);
+    await at("20:05");
+    const move = { time: "20:15", tables: ["1"], version: 1 };
+    expect(await modify(venue, other.id, move)).toMatchObject({ status: 409, body: { code: "slot_taken" } });
+    expect(await read(venue, other.id)).toMatchObject({ time: "22:30", tables: ["2"], version: 1 });
+
+    await ok(status(venue, party, "attended"));
+    await ok(modify(venue, other.id, move));
+    expect(await read(venue, other.id)).toMatchObject({ time: "20:15", tables: ["1"], version: 2 });
+  });
 });
 
 describe("a party seated before its hour", needsClock, () => {
