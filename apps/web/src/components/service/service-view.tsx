@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
-import { statusLabel, StatusBadge } from "@/components/agenda/status-badge";
+import { StatusBadge } from "@/components/agenda/status-badge";
 import { BookingTime } from "@/components/booking-time";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
 import { guestsText } from "@/components/floor/guests-text";
@@ -16,6 +16,7 @@ import { LoadError } from "@/components/load-error";
 import { NightGate } from "@/components/night-gate";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { NoShowDialog } from "@/components/reservation/no-show-dialog";
 import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
@@ -26,6 +27,7 @@ import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
+import { useStatusChange } from "@/hooks/use-status-change";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT } from "@/i18n";
@@ -35,7 +37,7 @@ import { isAllergyRisk } from "@/lib/dietary";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
-import { byStart, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, type ServiceFilter } from "@/lib/service";
+import { byStart, hasStarted, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, type ServiceFilter } from "@/lib/service";
 import { ReservationPanel } from "./reservation-panel";
 import { SwipeRow } from "./swipe-row";
 import { useDragToTable } from "./use-drag-to-table";
@@ -62,6 +64,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
   const [assigning, setAssigning] = useState<Reservation | null>(null);
+  const [absent, setAbsent] = useState<Reservation | null>(null);
   const [editing, setEditing] = useState<Reservation | null>(null);
   const [walkInTable, setWalkInTable] = useState<{ id: string; name: string } | null>(null);
 
@@ -164,27 +167,9 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     }
   }
 
-  const setStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) => api.setStatus(venueId, id, status),
-    onSuccess: (saved, { status }) => {
-      toast.success(t("agenda.statusChanged", { status: statusLabel(status) }));
-      rememberReservation(queryClient, venueId, saved);
-      refreshBookings(queryClient, venueId);
-    },
-    onError: (err, { id }) => {
-      if (isApiError(err, "table_required")) {
-        toast.error(errorMessage(err, t("agenda.assignFirst")));
-        setAssigning(byId.get(id) ?? (reservation?.id === id ? reservation : null));
-        return;
-      }
-      if (isApiError(err, "table_occupied")) {
-        toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
-        refreshBookings(queryClient, venueId);
-        return;
-      }
-      toast.error(errorMessage(err, t("agenda.updateFailed")));
-    },
-  });
+  const { change, savingId } = useStatusChange(venueId, setAssigning);
+  const setStatus = (r: Reservation, status: string) =>
+    status === "no_show" ? setAbsent(r) : change.mutate({ reservation: r, status });
 
   const chips: { filter: ServiceFilter; label: string; value: number }[] = [
     { filter: "late", label: t("service.late", { count: count("late") }), value: count("late") },
@@ -238,9 +223,10 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               tableNames={tableNames}
               seatsMissing={bookingSeatsMissing(reservation, tables)}
               canWrite={canWrite}
-              saving={setStatus.isPending}
+              started={hasStarted(reservation, now)}
+              saving={savingId !== null}
               onBack={() => setSelection(null)}
-              onStatus={(status) => setStatus.mutate({ id: reservation.id, status })}
+              onStatus={(status) => setStatus(reservation, status)}
               onTables={() => setAssigning(reservation)}
               onEdit={() => setEditing(reservation)}
             />
@@ -313,12 +299,12 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                         onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
                       >
                         <SwipeRow
-                          start={movable ? [{ label: t(r.status === "booked" ? "service.seat" : "service.attended"), tone: "primary", onPick: () => setStatus.mutate({ id: r.id, status }) }] : []}
+                          start={movable ? [{ label: t(r.status === "booked" ? "service.seat" : "service.attended"), tone: "primary", onPick: () => setStatus(r, status) }] : []}
                           end={
                             movable
                               ? [
                                   { label: t("service.rowTable"), tone: "neutral", onPick: () => setAssigning(r) },
-                                  ...(r.status === "booked" ? [{ label: t("service.noShow"), tone: "danger" as const, onPick: () => setStatus.mutate({ id: r.id, status: "no_show" }) }] : []),
+                                  ...(r.status === "booked" && hasStarted(r, now) ? [{ label: t("service.noShow"), tone: "danger" as const, onPick: () => setStatus(r, "no_show") }] : []),
                                 ]
                               : []
                           }
@@ -389,6 +375,14 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       </div>
 
       <AssignTablesDialog venueId={venueId} reservation={assigning} onOpenChange={(open) => !open && setAssigning(null)} />
+      <NoShowDialog
+        reservation={absent}
+        pending={change.isPending}
+        onConfirm={() =>
+          absent && change.mutate({ reservation: absent, status: "no_show" }, { onSettled: () => setAbsent(null) })
+        }
+        onClose={() => setAbsent(null)}
+      />
       <EditReservationDialog venueId={venueId} reservation={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <WalkInDialog
         venueId={venueId}

@@ -32,8 +32,8 @@
     ],
     "agenda": [
       "apps/web/src/components/agenda/{agenda-view,status-badge}.tsx",
-      "apps/web/src/components/reservation/{edit-reservation-dialog,cancel-reservation-dialog,move-reservation-dialog,assign-tables-dialog,reservation-trace-dialog,seats-missing,overdue,conflict-notice,consent-select}.tsx",
-      "apps/web/src/hooks/{use-agenda,use-reservation-conflict,use-reservation-trace,use-tables,use-availability}.ts",
+      "apps/web/src/components/reservation/{edit-reservation-dialog,cancel-reservation-dialog,no-show-dialog,move-reservation-dialog,assign-tables-dialog,reservation-trace-dialog,seats-missing,overdue,conflict-notice,consent-select}.tsx",
+      "apps/web/src/hooks/{use-agenda,use-status-change,use-reservation-conflict,use-reservation-trace,use-tables,use-availability}.ts",
       "apps/web/src/lib/{reservation-cache,reservation-trace,seats}.ts",
       "apps/web/src/i18n/catalog/{agenda,reservation}.ts",
       "apps/api/src/lib/{reservations,reservation-trace}.ts",

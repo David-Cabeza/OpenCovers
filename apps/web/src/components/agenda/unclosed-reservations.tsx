@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isOpen, UNCLOSED_NIGHTS } from "@/hooks/use-unclosed-reservations";
+import { useStatusChange } from "@/hooks/use-status-change";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
@@ -42,26 +43,42 @@ export function UnclosedReservations({
   const t = useT();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+  // Each booking being closed, with the version its last write left. A later one is unlocked: somebody undid the change.
+  const [locks, setLocks] = useState<ReadonlyMap<string, number>>(new Map());
   const [problems, setProblems] = useState<Record<string, Problem | undefined>>({});
   // A ref as well as state: a second press can land before the screen draws the first one.
-  const inFlight = useRef(new Set<string>());
+  const inFlight = useRef(new Map<string, number>());
+  const { announce } = useStatusChange(venueId);
   const viewingDay = useRef(false);
 
   const say = (id: string, problem?: Problem) => setProblems((all) => ({ ...all, [id]: problem }));
 
-  async function close({ id, status }: Reservation, outcome: Outcome) {
-    if (inFlight.current.has(id)) return;
-    inFlight.current.add(id);
-    setSaving(new Set(inFlight.current));
+  const locked = (held: ReadonlyMap<string, number>, r: Reservation) => r.version <= (held.get(r.id) ?? -1);
+  const lock = (id: string, version: number | null) => {
+    if (version === null) inFlight.current.delete(id);
+    else inFlight.current.set(id, version);
+    setLocks(new Map(inFlight.current));
+  };
+
+  async function close(r: Reservation, outcome: Outcome) {
+    const { id, status } = r;
+    if (locked(inFlight.current, r)) return;
+    lock(id, Infinity);
     say(id);
-    const write = async (to: string) => rememberReservation(queryClient, venueId, await api.setStatus(venueId, id, to));
+    const write = async (to: string) => {
+      const saved = await api.setStatus(venueId, id, to);
+      rememberReservation(queryClient, venueId, saved);
+      return saved;
+    };
     try {
       // The engine takes `attended` only from `seated`.
-      if (outcome === "attended" && status === "booked") await write("seated");
-      await write(outcome);
-      toast.success(t("agenda.statusChanged", { status: statusLabel(outcome) }));
-      // The lock stays: the row is closed for good, and can still be on screen for a moment.
+      const two = outcome === "attended" && status === "booked";
+      if (two) await write("seated");
+      const saved = await write(outcome);
+      // Undoing the second of two changes would leave it seated, which is not where it was.
+      announce(two ? { ...saved, undoTo: null } : saved, r.lateMinutes);
+      // Closed, and it can still be on screen for a moment.
+      lock(id, saved.version);
     } catch (err) {
       // Whatever failed, the row must show what is stored now: the first of two writes may have gone through.
       const fresh = await rereadReservation(venueId, id);
@@ -73,8 +90,7 @@ export function UnclosedReservations({
         say(id, { text: t("agenda.unclosed.needsTable"), needsTable: true });
       } else if (isApiError(err, "invalid_transition")) say(id, { text: t("agenda.unclosed.changed") });
       else say(id, { text: errorMessage(err, t("agenda.updateFailed")) });
-      inFlight.current.delete(id);
-      setSaving(new Set(inFlight.current));
+      lock(id, null);
     } finally {
       refreshBookings(queryClient, venueId);
     }
@@ -150,7 +166,7 @@ export function UnclosedReservations({
                     <UnclosedRow
                       key={r.id}
                       reservation={r}
-                      saving={saving.has(r.id)}
+                      saving={locked(locks, r)}
                       problem={problems[r.id]}
                       onFocus={() => (focused.current = { id: r.id, index: ids.indexOf(r.id) })}
                       onClose={(outcome) => void close(r, outcome)}

@@ -99,7 +99,7 @@ describe("AgendaView actions", () => {
     try {
       const { user } = setup(reservation({ date }));
       await openRowMenu(user);
-      expect(await screen.findByRole("menuitem", { name: "No-show" })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: "Cancel" })).toBeInTheDocument();
       expect(screen.queryAllByRole("menuitem", { name: "Seat" })).toHaveLength(offered ? 1 : 0);
     } finally {
       vi.useRealTimers();
@@ -148,6 +148,7 @@ describe("AgendaView actions", () => {
     await openRowMenu(user);
 
     await user.click(await screen.findByRole("menuitem", { name: "No-show" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "No-show" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "no_show" });

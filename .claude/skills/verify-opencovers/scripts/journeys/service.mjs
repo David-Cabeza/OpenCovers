@@ -1,5 +1,5 @@
 // Service screen on a tablet, by finger: plan tap, zones, swipe a row, hold and drag a booking to another table, seat one, mark
-// one as not come, and seat a walk-in at a free table. Each result is read back from the server.
+// one as not come, undo a wrong touch on each, and seat a walk-in at a free table. Each result is read back from the server.
 import { run, WEB } from "../harness.mjs";
 
 const RUN = Date.now().toString(36).slice(-4);
@@ -84,18 +84,24 @@ await run("service", async ({ page, step, log, get, read, finger, center }) => {
     await rows.filter({ hasText: name }).getByRole("button", { name }).first().tap();
     await list.getByRole("heading", { name }).waitFor();
   };
-  const statusOf = async (name) => {
+  // Not the one of a message that is leaving.
+  const undo = () => page.locator("[data-sonner-toast][data-removed=false]").getByRole("button", { name: "Deshacer", exact: true }).tap();
+  // The quarter just begun: a booking can be a no-show from its hour on.
+  const lastQuarter = () => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" }).format(Math.floor(Date.now() / 900_000) * 900_000);
+  const stored = async (name) => {
     const { id } = (await get("/v1/venues")).venues[0];
     const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
     const { reservations } = await get(`/v1/venues/${id}/reservations/search?nightStart=${day(-1)}&nightEnd=${day(2)}`);
-    return (await read(`/v1/venues/${id}/reservations/${reservations.find((r) => r.guest.name === name).id}`)).status;
+    return read(`/v1/venues/${id}/reservations/${reservations.find((r) => r.guest.name === name).id}`);
   };
+  const statusOf = async (name) => (await stored(name)).status;
 
   await step("make two bookings for tonight in the agenda", async () => {
     await page.goto(`${WEB}/?view=agenda`);
     for (const name of [COMES, ABSENT]) {
       await page.getByRole("button", { name: "Nueva reserva", exact: true }).tap();
       await dialog.getByLabel("Nombre del cliente").fill(name);
+      if (name === ABSENT) await dialog.getByLabel("Hora").fill(lastQuarter());
       await dialog.getByRole("button", { name: "Crear reserva" }).tap();
       await dialog.waitFor({ state: "detached" });
     }
@@ -106,11 +112,68 @@ await run("service", async ({ page, step, log, get, read, finger, center }) => {
     await list.getByRole("button", { name: "Sentar", exact: true }).tap();
     await list.getByRole("button", { name: "Marcar como atendida" }).waitFor();
   });
-  await step("the server has it seated", async () => need((await statusOf(COMES)) === "seated", "not seated"));
-  await step("the other one did not come", async () => {
+  let before;
+  await step("the server has it seated", async () => {
+    before = await stored(COMES);
+    need(before.status === "seated", "not seated");
+  });
+  await step("a wrong touch: undo it from the message", async () => {
+    await undo();
+    await list.getByRole("button", { name: "Sentar", exact: true }).waitFor();
+  });
+  await step("the server has it booked at the same table", async () => {
+    const now = await stored(COMES);
+    need(now.status === "booked" && now.tables.join() === before.tables.join(), JSON.stringify(now));
+  });
+  await step("seat it again, and undo a wrong attended", async () => {
+    await list.getByRole("button", { name: "Sentar", exact: true }).tap();
+    await list.getByRole("button", { name: "Marcar como atendida" }).tap();
+    await page.getByText("Estado cambiado a Atendida").waitFor();
+    await undo();
+    await page.getByText("Deshecho: vuelve a estar sentada.").waitFor();
+    await list.getByRole("button", { name: "Marcar como atendida" }).waitFor();
+  });
+  await step("the server has it seated at the same table", async () => {
+    const now = await stored(COMES);
+    need(now.status === "seated" && now.tables.join() === before.tables.join(), JSON.stringify(now));
+  });
+  const row = rows.filter({ hasText: ABSENT });
+  const slideToNoShow = async () => {
+    const from = await center(row);
+    await finger(from, { x: from.x - 220, y: from.y });
+    await page.waitForTimeout(300);
+    await row.getByRole("button", { name: "No vino" }).tap();
+  };
+  await step("sliding a row and touching No vino asks first, and waiting changes nothing", async () => {
     await list.getByRole("button", { name: "Volver a la lista" }).tap();
+    await list.getByRole("button", { name: "Por llegar", exact: true }).tap();
+    await list.getByRole("searchbox", { name: "Buscar por nombre" }).fill(ABSENT);
+    before = await stored(ABSENT);
+    await slideToNoShow();
+    await dialog.getByText(`a nombre de ${ABSENT}. Su mesa queda libre y se podrá volver a dar.`).waitFor();
+    await dialog.getByRole("button", { name: "Seguir esperando" }).tap();
+    await dialog.waitFor({ state: "detached" });
+    need((await stored(ABSENT)).version === before.version, "something was written");
+  });
+  await step("the other one did not come", async () => {
+    await slideToNoShow();
+    await dialog.getByRole("button", { name: "No se presentó" }).tap();
+    await dialog.waitFor({ state: "detached" });
+    await row.waitFor({ state: "detached" });
+  });
+  await step("undo it: the row is back to arrive", async () => {
+    await undo();
+    await row.waitFor();
+  });
+  await step("the server has it booked at the same table again", async () => {
+    const now = await stored(ABSENT);
+    need(now.status === "booked" && now.tables.length > 0 && now.tables.join() === before.tables.join(), JSON.stringify(now));
+  });
+  await step("nobody came after all, from its panel", async () => {
     await openBooking("Por llegar", ABSENT);
     await list.getByRole("button", { name: "No vino" }).tap();
+    await dialog.getByRole("button", { name: "No se presentó" }).tap();
+    await dialog.waitFor({ state: "detached" });
     await list.getByRole("button", { name: "No vino" }).waitFor({ state: "detached" });
   });
   await step("the server has it as a no-show", async () => need((await statusOf(ABSENT)) === "no_show", "not a no-show"));

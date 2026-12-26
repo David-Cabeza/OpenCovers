@@ -258,6 +258,8 @@ export interface Reservation {
   lateAcknowledgedAt?: string | null;
   /** C156. Whole minutes past the planned end of a party still at its table. Null in every other case. */
   overdueMinutes?: number | null;
+  /** C158. The status that undoing the last change gives back. Null when there is nothing to undo, as for a walk-in that sat down. */
+  undoTo?: "booked" | "seated" | null;
 }
 
 export interface AvailabilitySlot {
@@ -759,6 +761,14 @@ export const api = {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({ status }),
+    }),
+
+  /** Takes back the last status change (C158). `version` is the one that change left: `reservation_changed` if anything came after it. */
+  undoStatus: (venueId: string, id: string, version: number) =>
+    request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/status/undo`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ version }),
     }),
 
   walkIn: (

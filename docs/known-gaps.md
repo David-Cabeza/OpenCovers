@@ -34,7 +34,7 @@ The owner decides these.
 - The dialog that removes a table or a service counts the bookings of the next 1,000 nights, the furthest horizon a venue can set, and says so. A venue with no horizon can hold later ones. If one does, an API read that counts by table or service, with no date limit, would close it.
 
 - Changing `dayChangeTime` with people seated frees the tables of the night it ends, or brings back until the new hour a party of the night before that nobody marked (C156, [ADR-0033](adr/0033-key-venue-discovery.md), amendment of 2026-12-26). Change it with the room empty.
-- On the night the clocks change, the Agenda and the API can disagree for up to an hour about whether a booking of the next night can be seated yet (C156). The Agenda subtracts wall-clock times and the API counts real minutes, so in March the button can be missing when the API would take it, and in October it can show when the API answers `not_today`. It needs a venue whose day changes at about 02:00 or 03:00 and that is open then.
+- On the night the clocks change, the Agenda and the API can disagree for up to an hour about whether a booking of the next night can be seated yet (C156), or marked as a no-show (C157). The Agenda subtracts wall-clock times and the API counts real minutes, so in March the button can be missing when the API would take it, and in October it can show when the API answers `not_today`. It needs a venue whose day changes at about 02:00 or 03:00 and that is open then.
 
 ## Not covered by a test or a check
 
