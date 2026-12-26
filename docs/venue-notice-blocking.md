@@ -7,6 +7,7 @@ This page is a starting text for one section of that notice, in Spanish because 
 ## What to set first
 
 - **The period.** In **Settings → General → Blocking period**, an admin sets the years the engine keeps erased data sealed: from 1 to 6, 3 by default. Write the same number in the text below. When you change it, change the notice too. A change applies to data blocked after it. What is already sealed keeps its date.
+- **When the period to keep a guest ends.** **Settings → General → Guest data** sets the days. They count from the guest's last visit, and a cancelled booking is not a visit. A guest whose bookings were all cancelled counts from their first booking ([ADR-0064](adr/0064-a-cancelled-booking-is-not-a-visit.md)). To change the day of a guest who has not come for a long time, move the booking. If you cancel it, their record and the name on that booking can be cleared within the hour.
 - **The instance.** The text assumes `BLOCKING` is on, which is the default. A venue on an instance that turned it off, or on the hosted demo, keeps no sealed copy and must not use this section.
 - **The people.** The engine returns no sealed value through the API, an app or an agent. Only an operator command opens it, with a private key that is not on the server, a venue and the reference of a request. On a hosted instance the operator runs it for you. Name who that is in your record.
 

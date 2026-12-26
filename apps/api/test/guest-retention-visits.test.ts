@@ -94,6 +94,35 @@ async function expectAllExpired(venueId: string, bookings: number) {
   for (const row of held) expect(row).toMatchObject({ erased: true, guestName: "", guestContact: "", guestId: null });
 }
 
+/**
+ * Runs `write` after the run has read whom to expire in the venue and before it locks them. No caller can hold that
+ * window open, so the choosing statement is made to wait inside it.
+ */
+async function whileChoosing<T>(venueId: string, write: () => Promise<T>): Promise<T> {
+  await db.execute(sql.raw(`create or replace function test_choosing_park() returns boolean language plpgsql as
+    $$ begin perform pg_advisory_xact_lock_shared(4242); return true; end $$`));
+  const query = pg.Query.prototype as unknown as { submit: (this: { text: string; values?: unknown[] }, c: unknown) => unknown };
+  const submit = query.submit;
+  query.submit = function (connection) {
+    if (this.values?.includes(venueId) && /from "guests".*skip locked/s.test(this.text)) {
+      this.text = this.text.replace(" where (", " where (test_choosing_park() and ");
+    }
+    return submit.call(this, connection);
+  };
+  const hold = await holdPark();
+  try {
+    const run = runRetention(db);
+    await waitUntil(async () => (await parked()) > 0, "the run to stop while it chooses");
+    const written = await write();
+    await hold.release();
+    expect((await run).failures).toEqual([]);
+    return written;
+  } finally {
+    query.submit = submit;
+    await db.execute(sql`drop function test_choosing_park()`);
+  }
+}
+
 beforeAll(async () => {
   await migrateDb();
   await db.execute(
@@ -218,32 +247,30 @@ describe("no guest goes before their time", () => {
     expect(await emailsIn(v)).toEqual([null]);
   });
 
+  it("starts a new record for a guest who comes back after expiring, and a cancellation does not clear it", async () => {
+    const v = await makeVenue();
+    const { contact } = await lapsedGuest(v);
+    await runRetention(db);
+    await cancel(v, await book(v, AHEAD, contact));
+    await runRetention(db);
+    expect((await emailsIn(v)).sort()).toEqual([contact, null]);
+  });
+
   it("keeps a guest whose booking commits while the run is choosing whom to expire", async () => {
     const v = await makeVenue();
     const { contact, visit } = await lapsedGuest(v);
-    // Stops the choosing statement after its snapshot and before its row locks, a window no caller can hold open.
-    await db.execute(sql.raw(`create or replace function test_choosing_park() returns boolean language plpgsql as
-      $$ begin perform pg_advisory_xact_lock_shared(4242); return true; end $$`));
-    const query = pg.Query.prototype as unknown as { submit: (this: { text: string; values?: unknown[] }, c: unknown) => unknown };
-    const submit = query.submit;
-    query.submit = function (connection) {
-      if (this.values?.includes(v) && /from "guests".*skip locked/s.test(this.text)) {
-        this.text = this.text.replace(" where (", " where (test_choosing_park() and ");
-      }
-      return submit.call(this, connection);
-    };
-    const hold = await holdPark();
-    try {
-      const run = runRetention(db);
-      await waitUntil(async () => (await parked()) > 0, "the run to stop while it chooses");
-      const id = await book(v, AHEAD, contact);
-      await hold.release();
-      expect((await run).failures).toEqual([]);
-      expect(await emailsIn(v)).toEqual([contact]);
-      for (const kept of [visit, id]) expect(await bookingRow(kept)).toMatchObject({ erased: false, guestContact: contact });
-    } finally {
-      query.submit = submit;
-      await db.execute(sql`drop function test_choosing_park()`);
-    }
+    const id = await whileChoosing(v, () => book(v, AHEAD, contact));
+    expect(await emailsIn(v)).toEqual([contact]);
+    for (const kept of [visit, id]) expect(await bookingRow(kept)).toMatchObject({ erased: false, guestContact: contact });
+  });
+
+  it("keeps both guests when a recent one is merged into a lapsed one while the run is choosing", async () => {
+    const v = await makeVenue();
+    const { contact, visit } = await lapsedGuest(v);
+    const recent = await book(v, AHEAD, "recent@example.com");
+    const [target, source] = [(await bookingRow(visit)).guestId, (await bookingRow(recent)).guestId];
+    await whileChoosing(v, () => send(`/v1/venues/${v}/guests/${source}/merge`, admin(v), { intoGuestId: target }));
+    expect((await emailsIn(v)).sort()).toEqual([contact, "recent@example.com"].sort());
+    for (const kept of [visit, recent]) expect(await bookingRow(kept)).toMatchObject({ erased: false, guestId: target });
   });
 });
