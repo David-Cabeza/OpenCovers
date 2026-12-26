@@ -1,4 +1,4 @@
-// C156: a party past its planned end is said in words on the plan, on the Service screen and in the Agenda.
+// C159: a party past its planned end is said in words on the plan, on the Service screen and in the Agenda.
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

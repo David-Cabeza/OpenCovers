@@ -97,6 +97,15 @@ describe("rate limiting on the real app", () => {
     expect(await res.json()).toEqual({ code: "rate_limited", message: expect.any(String), retryable: true });
   });
 
+  it("refuses a body that is not JSON before it counts, spent budget or not", async () => {
+    const ip = freshIp();
+    const form = async () => (await post("/api/auth/sign-in/email", ip, {}, { "content-type": "application/x-www-form-urlencoded" })).status;
+    for (let i = 0; i < 6; i += 1) expect(await form()).toBe(415);
+    for (let i = 0; i < 3; i += 1) expect((await signIn(ip, "nobody@example.com")).status).toBe(401);
+    expect((await signIn(ip, "nobody@example.com")).status).toBe(429);
+    expect(await form()).toBe(415);
+  });
+
   it("is the only limiter, so better-auth never answers its own 429", async () => {
     const context = await auth.$context;
     expect(context.rateLimit.enabled).toBe(false);

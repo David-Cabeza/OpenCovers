@@ -224,7 +224,7 @@ describe("the events lock under load", () => {
       await seedVenue(venueId, 3, { overbookingCeiling: 4, maxActivePerGuestPerDay: 3, retentionDays: 1 });
       const ana = "ana@example.com";
       const bea = "bea@example.com";
-      // Days that are over: one of these writes seats a booking, which a day to come refuses (C156).
+      // Days that are over: one of these writes seats a booking, which a day to come refuses (C159).
       const date = day(round - 100);
       const make = async (key: string, extra: Record<string, unknown>) => {
         const res = await createReservation(

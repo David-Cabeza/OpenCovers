@@ -15,7 +15,7 @@ Nothing is lost when a booking is marked. Its table allocations stay with `activ
 1. **`POST /venues/{venueId}/reservations/{reservationId}/status/undo`**, with `{ "version" }` and an `Idempotency-Key`. `no_show` and `seated` go back to `booked`, and `attended` to `seated`. The version is the one the person sees, so it never undoes what somebody else did after.
 2. **It comes back whole or not at all.** The same tables are held again, in one transaction and under the planner lock. If another booking took one of them, the call fails with `slot_taken` and writes nothing. It never picks another table: the person who corrects a mistake has to know that something changed.
 3. **No time limit.** It works while the tables are free and the guest's data is not erased, so an earlier night can be corrected too.
-4. **It is a correction, not a booking.** Hours, notice, the blocklist and the guest's daily cap are not asked again. What the room can hold is: the tables, who sits at them now (C156), and `overbookingCeiling` for a booking without tables.
+4. **It is a correction, not a booking.** Hours, notice, the blocklist and the guest's daily cap are not asked again. What the room can hold is: the tables, who sits at them now (C159), and `overbookingCeiling` for a booking without tables.
 5. **A guest who sat without a booking has no "seated" to undo.** That reservation was never `booked`. Its history has no move to `seated`, which is how the engine knows. Staff cancel it, which frees the table.
 6. **`undoTo` on the reservation** says what an undo would give back, `booked`, `seated` or null, so a client offers it only where it exists and does not copy the rule.
 7. **The event is `modified` with `changed: ["status"]`.** The history keeps both lines, the mark and the undo, each with who and when.
@@ -34,7 +34,7 @@ The guest's late notice. ADR-0043 deletes it when the booking stops being `booke
 - Undoing can take a guest above their daily cap, if they booked again meanwhile.
 - The guest's link reads as confirmed again. No email goes out, as none went out when the booking was marked.
 - In a demo sandbox a finished booking can turn active again, so the undo counts against the cap of active bookings (ADR-0022, amended).
-- A party still sitting at the table does not stop a no-show from going back to `booked`, when their planned hours do not overlap. The booking waits for its table, as every booking behind a late party does (C156), and cannot be seated there until it is free.
+- A party still sitting at the table does not stop a no-show from going back to `booked`, when their planned hours do not overlap. The booking waits for its table, as every booking behind a late party does (C159), and cannot be seated there until it is free.
 
 ## Alternatives considered
 

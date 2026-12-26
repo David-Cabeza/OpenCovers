@@ -20,7 +20,7 @@ import { addDays } from "../src/lib/time";
 import { onTheDay, saturdayAhead } from "./dates";
 
 const SATURDAY = saturdayAhead();
-/** For what is seated: a day to come refuses it (C156), and a session signed in now has expired by then. */
+/** For what is seated: a day to come refuses it (C159), and a session signed in now has expired by then. */
 const PAST_SATURDAY = addDays(SATURDAY, -364);
 const config = challengeConfigFromEnv();
 const VENUE = "origin-1";

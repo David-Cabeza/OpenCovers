@@ -92,7 +92,7 @@ A reservation cannot be seated without a table. A move to `seated` needs at leas
 
 A seated party holds its tables until it is marked or the venue's day changes, also past its planned end, and another reservation cannot be seated there meanwhile: it fails with `table_occupied`. Seating happens now, so a reservation or a walk-in of a later day is not seated and fails with `not_today`, unless it starts within 30 minutes. A walk-in of an earlier day fails the same way. A reservation of an earlier day can still be closed.
 
-Acceptance: the engine refuses a status it does not define, and a transition that is not allowed fails. Conformance cases C26, C156, C157 and C158. A booking without tables cannot be seated, and a table that another booking holds is refused when staff assign it.
+Acceptance: the engine refuses a status it does not define, and a transition that is not allowed fails. Conformance cases C26, C159, C157 and C158. A booking without tables cannot be seated, and a table that another booking holds is refused when staff assign it.
 
 ### REQ-B7 Explicit overbooking ceiling
 

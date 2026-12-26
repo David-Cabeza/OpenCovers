@@ -227,7 +227,7 @@ async function covers(venue: Venue, date: string, times: string[]) {
 
 describe("C102: pacing counts what each slot holds", () => {
   it("counts booked and seated reservations of this venue only", async () => {
-    // A year before: a booking of a day to come cannot be seated (C156).
+    // A year before: a booking of a day to come cannot be seated (C159).
     const [night, next] = [addDays(D, -364), addDays(NEXT, -364)];
     const venue = await seedVenue("Europe/Madrid", [DINNER]);
     const other = await seedVenue("Europe/Madrid", [DINNER]);

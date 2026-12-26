@@ -30,7 +30,7 @@ import { addDays, localDateTime } from "../src/lib/time";
 const TIMEZONE = "Europe/Madrid";
 const TODAY = localDateTime(new Date(), TIMEZONE).date;
 const DATE = addDays(TODAY, 7);
-/** A booking to be seated is of a day that has come: one of a later day is refused (C156). */
+/** A booking to be seated is of a day that has come: one of a later day is refused (C159). */
 const YESTERDAY = addDays(TODAY, -1);
 const NAME = "Nombre Inventado";
 const CONTACT = "comensal.inventado@example.com";
@@ -47,6 +47,7 @@ const NOT_THROUGH_MCP: Record<string, string> = {
   member_not_found: SESSION_ROUTES,
   last_admin: SESSION_ROUTES,
   venue_creation_closed: SESSION_ROUTES,
+  unsupported_media_type: SESSION_ROUTES,
   guest_not_found: NO_TOOL,
   guest_merged: NO_TOOL,
   guest_not_merged: NO_TOOL,

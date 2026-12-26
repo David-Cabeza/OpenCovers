@@ -129,7 +129,7 @@ async function makeVenue(columns: Partial<typeof venues.$inferInsert> = {}) {
   return { id, keys, call, post, read, booking, create, modify, events, stored };
 }
 
-/** A guest without a booking, on the evening of the bookings: one of another night is refused (C156). */
+/** A guest without a booking, on the evening of the bookings: one of another night is refused (C159). */
 const sit = (v: { post: (path: string, body: unknown) => Response | Promise<Response> }, dietary: unknown) =>
   onTheDay(DATE, () => v.post("/reservations/walk-in", { partySize: 2, time: "21:00", date: DATE, dietary }));
 

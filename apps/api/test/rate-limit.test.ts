@@ -85,6 +85,7 @@ describe("rateLimitConfigFromEnv", () => {
       invitation: { max: 10, windowMs: 15 * 60_000 },
       venue_creation: { max: 10, windowMs: 60 * 60_000 },
       public_read: { max: 300, windowMs: 15 * 60_000 },
+      auth_read: { max: 300, windowMs: 15 * 60_000 },
       public_booking: { max: 10, windowMs: 60 * 60_000 },
       public_venue: { max: 100, windowMs: 60 * 60_000 },
       public_resend: { max: 100, windowMs: 60 * 60_000 },
@@ -455,6 +456,15 @@ describe("what is limited", () => {
       const out = await statuses(40, () => call(app, method, path, { ip: "203.0.113.1" }));
       expect(new Set(out), `${method} ${path}`).not.toContain(429);
     }
+  });
+
+  it("limits the other reads under /api/auth on their own budget, and never the session read", async () => {
+    const { app } = build({ ...TRUST, RATE_LIMIT_AUTH_READ: "2/1m", RATE_LIMIT_AUTH: "1/1m" });
+    const paths = ["/api/auth/verify-email?token=x", "/api/auth//error/", "/api/auth/callback/google"];
+    expect(await statuses(3, (i) => call(app, i === 1 ? "HEAD" : "GET", paths[i]!, { ip: "203.0.113.45" }))).toEqual([200, 200, 429]);
+    expect(new Set(await statuses(5, () => call(app, "GET", "/api/auth/get-session", { ip: "203.0.113.45" })))).toEqual(new Set([200]));
+    expect((await call(app, "POST", SIGN_IN, { ip: "203.0.113.45" })).status).toBe(200);
+    expect((await call(app, "GET", paths[0]!, { ip: "203.0.113.46" })).status).toBe(200);
   });
 
   it("limits venue creation on its own budget, however the path is written", async () => {
