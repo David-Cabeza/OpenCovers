@@ -1,6 +1,6 @@
 {
-  "id": "1f0d80cb-f5b0-4e33-a5ee-1c4f3255523a",
-  "prevId": "602083f1-ad7a-4ed1-8e8a-813c93ae2fe3",
+  "id": "1d465b1c-491d-4eed-a2f3-8736bdf21155",
+  "prevId": "1f0d80cb-f5b0-4e33-a5ee-1c4f3255523a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -846,6 +846,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "left_ids": {
+          "name": "left_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
         "occurred_at": {
           "name": "occurred_at",
           "type": "timestamp with time zone",
@@ -855,6 +861,22 @@
         }
       },
       "indexes": {
+        "idx_guest_audit_left": {
+          "name": "idx_guest_audit_left",
+          "columns": [
+            {
+              "expression": "venue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"guest_audit\".\"left_ids\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "idx_guest_audit_venue_guest": {
           "name": "idx_guest_audit_venue_guest",
           "columns": [
@@ -2848,6 +2870,12 @@
           "notNull": true,
           "default": "''"
         },
+        "contact_key": {
+          "name": "contact_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "guest_id": {
           "name": "guest_id",
           "type": "text",
@@ -4785,6 +4813,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "contact_key": {
+          "name": "contact_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",

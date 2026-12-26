@@ -166,7 +166,7 @@ if [ "$status" != 0 ]; then
 fi
 
 log "restored in ${restore_seconds}s, checking it"
-# Constraints and triggers a restore can lose without any query noticing on today's rows (ADR-0048, ADR-0049).
+# Constraints and triggers a restore can lose without any query noticing on today's rows (ADR-0003, ADR-0048, ADR-0049).
 if missing=$(query <<'SQL'
 SELECT 'missing_constraint_' || w.name
 FROM (VALUES
@@ -178,7 +178,8 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_namespace n ON n.oid = c
                   WHERE n.nspname = 'public' AND c.conname = w.name AND c.contype::text = w.type)
 UNION ALL
 SELECT 'missing_trigger_' || w.name
-FROM (VALUES ('table_allocations_follow_reservation'), ('reservations_allocations_follow')) w(name)
+FROM (VALUES ('table_allocations_follow_reservation'), ('reservations_allocations_follow'),
+  ('reservations_contact_key_follows')) w(name)
 WHERE NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgname = w.name AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A'));
 SQL
 ); then

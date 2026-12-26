@@ -62,6 +62,7 @@ async function book(venueId: string, date: string, guest: { name: string; contac
 const SEALED_FIELDS = [
   "guestName",
   "guestContact",
+  "contactKey",
   "guestId",
   "guestLocale",
   "consent",
@@ -149,7 +150,7 @@ describe("erasure seals what it clears (C129)", () => {
     }
     const [mergeEntry] = await db.select().from(guestAudit).where(and(eq(guestAudit.venueId, v), eq(guestAudit.action, "merged")));
     expected.set(`merge_state:${mergeEntry.id}`, mergeEntry.priorState);
-    expected.set(`waitlist:${added.id}`, { guestName: name, guestContact: email, consentAt: "2026-11-01T10:00:00.000Z" });
+    expected.set(`waitlist:${added.id}`, { guestName: name, guestContact: email, contactKey: email, consentAt: "2026-11-01T10:00:00.000Z" });
 
     const before = Date.now();
     const result = await erase(db, v, root.guestId as string, undefined, "admin");
@@ -194,6 +195,8 @@ describe("erasure seals what it clears (C129)", () => {
       erasedGuests: 0,
       erasedWaitlistEntries: 0,
       blocklistEntriesKept: 0,
+      possibleMatchesKept: 0,
+      possibleMatches: [],
       blockedUntil: null,
     });
     expect((await kinds(v)).length).toBe(count);
@@ -324,7 +327,7 @@ describe("retention and a blocklist removal seal what they clear (C130)", () => 
       expected.set(`guest:${g.id}`, { email: g.email, phone: g.phone, name: g.name });
     }
     for (const w of await db.select().from(waitlist).where(eq(waitlist.venueId, v))) {
-      expected.set(`waitlist:${w.id}`, JSON.parse(JSON.stringify({ guestName: w.guestName, guestContact: w.guestContact, consentAt: w.consentAt })));
+      expected.set(`waitlist:${w.id}`, JSON.parse(JSON.stringify({ guestName: w.guestName, guestContact: w.guestContact, contactKey: w.contactKey, consentAt: w.consentAt })));
     }
     const untouched = await book(other, "2024-01-10", { name: unique("Otra"), contact: `${unique("otra")}@example.com` });
     await db.update(venues).set({ retentionDays: 3650 }).where(eq(venues.id, other));
