@@ -201,29 +201,76 @@ The `caddy_data` volume holds certificates. Caddy can issue new ones, so backing
 
 Rehearse this on a spare machine with the database running (`oc up -d --wait db` is enough), before you need it. `scripts/restore.sh` decrypts into a pipe and restores with `pg_restore`. The private key is read from a file, or from standard input with `-k -`, and is never copied.
 
-**To put a copy in the place of the live database**, paste this block whole:
+**On a server set up with [instalar.md](instalar.md)**, become root before anything else: only root reads `.env.prod` and reaches Docker there. Without it the script says that the database does not answer.
+
+```sh
+sudo -i
+```
+
+Then, in the shell that opens, go to the checkout. `oc` is a short name for this instance's `docker compose`, used by every command below. It lasts until you close the shell. Anywhere else, run the second line from your checkout.
+
+```sh
+cd /srv/opencovers
+alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
+```
+
+**Look first which `restore.sh` the server has.** This page can be newer than the server. The old script deletes the live database before it reads the copy, so with a cut file you lose both.
+
+```sh
+grep -q 'NOT CHANGED' scripts/restore.sh && echo 'NEW: go on' || echo 'OLD: do not use -L yet'
+```
+
+If it says `OLD`, do one of these and look again:
+
+- **Bring only the new script**, the quick way when the service is down. It works on a server that is not updated.
+
+  ```sh
+  git fetch https://github.com/David-Cabeza/OpenCovers.git main &&
+  git show FETCH_HEAD:scripts/restore.sh > scripts/restore.sh
+  ```
+
+  When the restore is over, put back the one of your release with `git checkout -- scripts/restore.sh`. An update refuses a checkout with changes.
+- **Update the instance**, when it still works: [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
+
+**To put a copy in the place of the live database**, with the new script, write the paths of your key and your copy and paste this block whole:
 
 ```sh
 oc stop api web &&
+{ grep -q 'NOT CHANGED' scripts/restore.sh || { echo 'OLD restore.sh: nothing was touched. Start the service with: oc up -d'; false; }; } &&
 scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i opencovers-2026-12-09T0800.dump.age -L &&
 oc up -d
 ```
 
-The live database stays as it is until the copy is known to be good. The script restores the copy beside it, reads it to the end, checks that it is of this instance, and only then changes the names of the two databases, in one step, and deletes the old one. If something fails, `oc up -d` does not run and the last line says which of three things happened and the command to go on:
+With the new script, and only with it, the live database stays as it is until the copy is known to be good. The script restores the copy beside it, reads it to the end, checks that it is of this instance, and only then changes the names of the two databases, in one step, and deletes the old one. If something fails, `oc up -d` does not run and the last line says which of three things happened and the command to go on:
 
-- `NOT CHANGED`: `opencovers` is the database from before. A bad copy always ends here.
+- `NOT CHANGED`: this run left `opencovers` as it was. A bad copy always ends here.
 - `CHANGED`: `opencovers` is the restored copy, whole and checked, but the server stopped answering before the old one was deleted.
-- `NOT KNOWN`: the server stopped answering during the change. `opencovers` is whole, and the line says how to see which of the two it is.
+- `NOT KNOWN`: the server stopped answering during the change. `opencovers` is whole, and the line says how to see which of the two it is. Start the database before you do anything else, also before you paste the block again: `oc up -d --wait db`. With it stopped, a second run only says `NOT CHANGED`, and not where the database from before is.
 
-Pasting the block again is safe after any of them. The database from before, `opencovers_replaced_` and the date and time, is not deleted until a new copy has taken its place. To go back to it instead, with the API stopped:
+With the database running, pasting the block again is safe after any of them. The database from before is `opencovers_replaced_` with the date and time, and it is not deleted until a new copy has taken its place. This lists what there is:
 
 ```sh
-oc exec db psql -U opencovers -d postgres \
-  -c "ALTER DATABASE opencovers RENAME TO opencovers_restoring" \
-  -c "ALTER DATABASE opencovers_replaced_20261227_210000 RENAME TO opencovers"
+oc exec db psql -U opencovers -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'opencovers%'"
 ```
 
-The next restore deletes `opencovers_restoring`. If a run was killed with no last line, look for these names in `oc exec db psql -U opencovers -d postgres -l`: they hold guest data.
+**To go back to the database from before**, write its name from that list in the second line, in place of `DATE_TIME`. The third line opens it and counts its bookings. Only if it opens do the names change, both or neither:
+
+```sh
+oc stop api web &&
+before=opencovers_replaced_DATE_TIME &&
+oc exec db psql -U opencovers -d "$before" -c "SELECT count(*) FROM reservations" &&
+oc exec db psql -U opencovers -d postgres -1 -v ON_ERROR_STOP=1 \
+  -c "ALTER DATABASE opencovers RENAME TO opencovers_restoring" \
+  -c "ALTER DATABASE $before RENAME TO opencovers" &&
+oc up -d
+```
+
+If it stops with an error, no name has changed:
+
+- `does not exist`: the name in the second line is not one of the list. Correct it and paste the block again.
+- `cannot connect to invalid database`: the server went down while it was being deleted, and it cannot be recovered. Stay with `opencovers`, the restored copy: `oc up -d`. Then delete the broken one: `oc exec db dropdb --force -U opencovers NAME`.
+
+After going back, the restored copy is `opencovers_restoring`, with any booking made on it, and the next restore deletes it. If a run was killed with no last line, look for these names in the list: they hold guest data.
 
 - **The API is stopped first** because a booking taken while the copy is restored would be lost with the old database.
 - **Disk for both databases.** The script works out how much it needs and refuses before it starts when it does not fit. Free some disk, enlarge it or restore on another machine.
