@@ -1,16 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { refreshGuests, useGuestRecord } from "@/hooks/use-guests";
 import { useT } from "@/i18n";
@@ -59,111 +52,82 @@ export function MergeDialog({
     merge.reset();
     setSourceId(guestId);
   };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && !merge.isPending && onClose()}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)]">
-        <DialogHeader>
-          <DialogTitle>{t("guests.merge.title")}</DialogTitle>
-          <DialogDescription className="break-words">
-            {sourceId === null ? t("guests.merge.find", { name: guestName(target) }) : t("guests.merge.review")}
-          </DialogDescription>
-        </DialogHeader>
-        {sourceId === null ? (
-          <div className="space-y-4">
-            <GuestSearchForm search={search} onSearch={setSearch} />
-            <GuestResults
-              venueId={venueId}
-              search={search}
-              timeZone={timeZone}
-              excludeId={target.id}
-              onSelect={choose}
-              empty={<p className="text-sm text-muted-foreground">{t("guests.merge.none")}</p>}
-            />
-          </div>
-        ) : (
-          <Confirmation
-            venueId={venueId}
-            target={target}
-            sourceId={sourceId}
-            pending={merge.isPending}
-            error={merge.error}
-            onAnother={() => choose(null)}
-            onConfirm={() => merge.mutate(sourceId)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Confirmation({
-  venueId,
-  target,
-  sourceId,
-  pending,
-  error,
-  onAnother,
-  onConfirm,
-}: {
-  venueId: string;
-  target: GuestDetail;
-  sourceId: string;
-  pending: boolean;
-  error: Error | null;
-  onAnother: () => void;
-  onConfirm: () => void;
-}) {
-  const t = useT();
   const source = useGuestRecord(venueId, sourceId);
   const gone = isApiError(source.error, "guest_not_found");
   const duplicate = gone ? undefined : source.data;
 
   return (
-    <div className="space-y-4 text-sm">
-      {gone ? (
-        <p role="alert">{t("errors.api.guest_not_found")}</p>
-      ) : duplicate ? (
-        <>
-          <dl className="space-y-3">
-            {[
-              [t("guests.merge.stays"), target] as const,
-              [t("guests.merge.goes"), duplicate] as const,
-            ].map(([label, guest]) => (
-              <div key={guest.id} className="rounded-lg border px-3 py-2">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd>
-                  <span className="block font-medium break-words">{guestName(guest)}</span>
-                  <GuestContact guest={guest} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p>{t("guests.merge.moves", { count: duplicate.visitCount })}</p>
-          <p>{t("guests.merge.later")}</p>
-          <p>{t("guests.merge.reversible")}</p>
-        </>
-      ) : source.isError ? (
-        <LoadError compact title={t("guests.record.loadFailed")} error={source.error} onRetry={() => void source.refetch()} />
-      ) : (
-        <Loading>
-          <Skeleton className="h-40 w-full" />
-        </Loading>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive">
-          {errorMessage(error, t("guests.merge.failed"))}
-        </p>
-      )}
-      <DialogFooter>
-        {/* The row that was pressed is gone, so the focus comes here. */}
-        <Button type="button" variant="outline" autoFocus disabled={pending} onClick={onAnother}>
-          {t("guests.merge.another")}
-        </Button>
-        <Button type="button" disabled={!duplicate || pending} onClick={onConfirm}>
-          {pending ? t("guests.merge.pending") : t("guests.merge.confirm")}
-        </Button>
-      </DialogFooter>
-    </div>
+    <ConfirmDialog
+      open
+      title={t("guests.merge.title")}
+      description={t("guests.merge.review")}
+      details={
+        <div className="space-y-4">
+          {gone ? (
+            <p role="alert">{t("errors.api.guest_not_found")}</p>
+          ) : duplicate ? (
+            <>
+              <dl className="space-y-3">
+                {[
+                  [t("guests.merge.stays"), target] as const,
+                  [t("guests.merge.goes"), duplicate] as const,
+                ].map(([label, guest]) => (
+                  <div key={guest.id} className="rounded-lg border px-3 py-2">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd>
+                      <span className="block font-medium break-words">{guestName(guest)}</span>
+                      <GuestContact guest={guest} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p>{t("guests.merge.moves", { count: duplicate.visitCount })}</p>
+              <p>{t("guests.merge.later")}</p>
+              <p>{t("guests.merge.reversible")}</p>
+            </>
+          ) : source.isError ? (
+            <LoadError compact title={t("guests.record.loadFailed")} error={source.error} onRetry={() => void source.refetch()} />
+          ) : (
+            <Loading>
+              <Skeleton className="h-40 w-full" />
+            </Loading>
+          )}
+          {merge.error && (
+            <p role="alert" className="text-destructive">
+              {errorMessage(merge.error, t("guests.merge.failed"))}
+            </p>
+          )}
+        </div>
+      }
+      confirmLabel={merge.isPending ? t("guests.merge.pending") : t("guests.merge.confirm")}
+      confirmVariant="default"
+      keepLabel={t("guests.merge.another")}
+      pending={merge.isPending}
+      unready={!duplicate}
+      before={
+        sourceId === null ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{t("guests.merge.title")}</DialogTitle>
+              <DialogDescription className="break-words">{t("guests.merge.find", { name: guestName(target) })}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <GuestSearchForm search={search} onSearch={setSearch} />
+              <GuestResults
+                venueId={venueId}
+                search={search}
+                timeZone={timeZone}
+                excludeId={target.id}
+                onSelect={choose}
+                empty={<p className="text-sm text-muted-foreground">{t("guests.merge.none")}</p>}
+              />
+            </div>
+          </>
+        ) : undefined
+      }
+      onBack={() => choose(null)}
+      onConfirm={() => sourceId !== null && merge.mutate(sourceId)}
+      onClose={() => !merge.isPending && onClose()}
+    />
   );
 }

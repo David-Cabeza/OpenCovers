@@ -189,6 +189,9 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     onSettled: () => setCancelling(null),
   });
 
+  // Somebody can seat the party while the question is open, and then the question is another.
+  const askedToCancel = cancelling && (reservations.find((r) => r.id === cancelling.id && r.status === "seated") ?? cancelling);
+
   const { change, undo, savingId } = useStatusChange(venueId, setAssigning);
 
   // A body of `dietary: null` alone, which the engine takes on every status, so a withdrawal always works.
@@ -354,9 +357,12 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         }}
       />
       <CancelReservationDialog
-        reservation={cancelling}
-        pending={cancel.isPending}
-        onConfirm={() => cancelling && cancel.mutate(cancelling.id)}
+        reservation={askedToCancel}
+        pending={cancel.isPending || change.isPending}
+        onConfirm={() => askedToCancel && cancel.mutate(askedToCancel.id)}
+        onAttended={() =>
+          askedToCancel && change.mutate({ reservation: askedToCancel, status: "attended" }, { onSettled: () => setCancelling(null) })
+        }
         onClose={() => setCancelling(null)}
       />
       <NoShowDialog

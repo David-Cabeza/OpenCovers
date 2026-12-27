@@ -27,10 +27,13 @@
 /apps/api/src/lib/invitations.ts @David-Cabeza
 /apps/api/src/lib/mcp-remote.ts @David-Cabeza
 /apps/api/src/lib/member*.ts @David-Cabeza
+/apps/api/src/lib/oauth-grants.ts @David-Cabeza
+/apps/api/src/lib/password-reset.ts @David-Cabeza
 /apps/api/src/lib/self-service.ts @David-Cabeza
 /apps/api/src/lib/signup.ts @David-Cabeza
 /apps/api/src/lib/staff-origin.ts @David-Cabeza
 /apps/api/src/lib/startup-secrets.ts @David-Cabeza
+/apps/api/src/db/password-reset.ts @David-Cabeza
 /scripts/invariants/ @David-Cabeza
 
 # Listed until a test covers a fault in them that deletes data or reaches another venue

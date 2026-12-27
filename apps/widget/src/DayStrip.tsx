@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import type { PublicDay } from "./api";
 import { formatDate, formatWeekdayShort } from "./dates";
 import type { MessageId, Translate } from "./messages";
@@ -45,17 +45,17 @@ export function DayStrip(props: {
   onNext?: () => void;
 }) {
   const { days, selected, t, locale } = props;
-  const scroller = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
 
-  // Keeps the selected chip in view by moving the strip itself, never the page: scrollIntoView would also scroll
-  // the host page when the widget is framed.
-  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
-      useEffect(() => {
-    const box = scroller.current;
-    const chip = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!box || !chip) return;
-    box.scrollLeft = chip.offsetLeft - box.clientWidth / 2 + chip.offsetWidth / 2;
-  }, [selected, days]);
+  // Runs once for each day that becomes the chosen one, and jumps: a strip that slides puts another day under the
+  // finger. A day the guest pressed is already in view, so it stays where it is. Moves the strip itself, never the page:
+  // scrollIntoView would also scroll the host page when the widget is framed.
+  const bringIntoView = useCallback((chip: HTMLElement | null) => {
+    if (!chip) return;
+    const box = chip.parentElement!;
+    if (!pressed.current) box.scrollLeft = chip.offsetLeft - box.clientWidth / 2 + chip.offsetWidth / 2;
+    pressed.current = false;
+  }, []);
 
   return (
     <div className="space-y-2">
@@ -67,11 +67,10 @@ export function DayStrip(props: {
             give back only half, so a day scrolled partly out still stops short of the arrow. No tab stop of its own:
             Firefox adds one, the mask cuts its ring, and each day is a button. */}
         <div
-          ref={scroller}
           role="group"
           aria-label={t("strip.label")}
           tabIndex={-1}
-          className="relative -mx-0.5 -mt-1 flex min-w-0 flex-1 snap-x gap-1 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
+          className="relative -mx-0.5 -mt-1 flex min-w-0 flex-1 snap-x gap-1 overflow-x-auto p-1 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {days.map((day) => {
             const status = day.status === "outside_window" ? "closed" : day.status;
@@ -80,12 +79,17 @@ export function DayStrip(props: {
             return (
               <button
                 key={day.date}
+                ref={isSelected ? bringIntoView : undefined}
                 type="button"
                 // Starts with the text drawn on the chip (weekday and number), so the name contains what is visible.
                 aria-label={`${formatWeekdayShort(day.date, locale)} ${Number(day.date.slice(8))}, ${t(NAME[status], { date: formatDate(day.date, locale) })}`}
                 aria-pressed={selectable ? isSelected : undefined}
                 aria-disabled={selectable ? undefined : true}
-                onClick={() => selectable && props.onSelect(day.date)}
+                onClick={() => {
+                  if (!selectable) return;
+                  pressed.current = !isSelected;
+                  props.onSelect(day.date);
+                }}
                 className={
                   "flex min-h-14 min-w-11 shrink-0 snap-center flex-col items-center justify-center rounded-oc border px-1 " +
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary " +

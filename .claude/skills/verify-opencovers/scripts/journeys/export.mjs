@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { run, WEB } from "../harness.mjs";
 
-await run("export", async ({ page, step, log, answer, dir }) => {
+await run("export", async ({ page, step, log, answer, dir, reply }) => {
   await step("open settings", async () => {
     await page.goto(`${WEB}/?view=setup`);
     await page.getByRole("button", { name: "Exportar datos" }).waitFor();
@@ -11,7 +11,7 @@ await run("export", async ({ page, step, log, answer, dir }) => {
   await step("confirm and download a complete file", async () => {
     await page.getByRole("button", { name: "Exportar datos" }).tap();
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Descargar", exact: true }).tap();
+    await reply(page.getByRole("button", { name: "Descargar", exact: true }));
     const file = path.join(dir, "export.json");
     await (await download).saveAs(file);
     const data = JSON.parse(readFileSync(file, "utf8"));

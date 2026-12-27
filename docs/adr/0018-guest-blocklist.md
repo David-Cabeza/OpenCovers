@@ -139,7 +139,9 @@ A walk-in bypasses the list, as it bypasses the booking policy in ADR-0013. The 
 
 Every other create is checked, whoever calls it. A staff session booking a blocked guest by phone gets `booking_declined`, which tells the staff member what they need to know. An admin who wants to take the booking removes the entry first.
 
-Adding an entry never cancels or changes an existing booking. A booking cannot change its contact, so it continues. Staff cancel it by hand if they want to.
+Adding an entry never cancels or changes an existing booking. It continues, and staff cancel it by hand if they want to.
+
+**Amendment ([ADR-0065](0065-staff-correct-the-name-and-contact-of-a-booking.md)).** This section first said that a booking cannot change its contact. Staff can now correct it, and a correction that moves a `booked` booking to another email or phone asks the list as a staff create does: a blocked one gets `booking_declined`. A change of the name, or of how the same contact is written, asks nothing, and a `seated` or `attended` booking is not checked, as a walk-in is not.
 
 ### What a refused guest sees
 

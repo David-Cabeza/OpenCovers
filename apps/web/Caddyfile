@@ -10,6 +10,10 @@
 				request>uri regexp "^([^?]{200}).+|\?.*" "$1?REDACTED"
 				request>host regexp "^(.{255}).+" "$1"
 				request>headers delete
+				# Where `log` and `debug`, off as shipped, would write a query.
+				uri regexp \?.* ?REDACTED
+				headers>Location regexp \?.* ?REDACTED
+				resp_headers>Location regexp \?.* ?REDACTED
 			}
 		}
 	}

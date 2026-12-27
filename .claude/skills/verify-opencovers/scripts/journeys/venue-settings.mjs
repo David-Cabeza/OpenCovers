@@ -9,7 +9,7 @@ const pass = process.argv[2] ?? "general";
 const LOGO = path.join(ROOT, "apps/api/src/demo/template-logo.png");
 const PRIVACY = "https://example.com/privacidad";
 
-await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
+await run(`venue-settings-${pass}`, async ({ page, step, read, answer, twice, center, reply }) => {
   page.setDefaultTimeout(15_000);
   const dialog = page.getByRole("dialog");
   const tab = (name) => page.getByRole("tab", { name, exact: true });
@@ -101,7 +101,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     });
     await step("and can be left as it was", async () => {
-      await dialog.getByRole("button", { name: `Seguir con ${kept} días` }).tap();
+      await reply(dialog.getByRole("button", { name: `Seguir con ${kept} días` }));
       await dialog.waitFor({ state: "detached" });
       need(Number(await days.inputValue()) === kept, "the field keeps 60");
     });
@@ -111,7 +111,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
     await step("shorten it", async () => {
       await days.fill("60");
       await button("Guardar ajustes").tap();
-      await dialog.getByRole("button", { name: "Acortar a 60 días" }).tap();
+      await reply(dialog.getByRole("button", { name: "Acortar a 60 días" }));
       await dialog.waitFor({ state: "detached" });
       await toast("Ajustes guardados").waitFor();
     });
@@ -324,7 +324,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
     });
     await step("take the logo off, after being asked", async () => {
       await button("Quitar logotipo").tap();
-      await dialog.getByRole("button", { name: "Quitar logotipo" }).tap();
+      await reply(dialog.getByRole("button", { name: "Quitar logotipo" }));
       await dialog.waitFor({ state: "detached" });
       await page.getByText("No hay logotipo subido").waitFor();
     });
@@ -368,7 +368,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await save("Guardar ajustes");
       await page.getByText("No se está enviando email a los clientes.").waitFor();
       await button("Quitar la clave guardada").tap();
-      await dialog.getByRole("button", { name: "Quitar clave" }).tap();
+      await reply(dialog.getByRole("button", { name: "Quitar clave" }));
       await dialog.waitFor({ state: "detached" });
       await button("Quitar la clave guardada").waitFor({ state: "detached" });
     });
@@ -379,8 +379,11 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
 
     await step("change the key of the booking page, after being asked", async () => {
       await tab("En línea").tap();
-      await button("Cambiar clave").tap();
-      await dialog.getByRole("button", { name: "Cambiar clave" }).tap();
+      await button("Cambiar clave").scrollIntoViewIfNeeded();
+      await twice(await center(button("Cambiar clave")), 150);
+      await page.waitForTimeout(400);
+      need((await dialog.isVisible()) && (await online()).bookingKey === key, "the second tap of a double tap answered");
+      await reply(dialog.getByRole("button", { name: "Cambiar clave" }));
       await dialog.waitFor({ state: "detached" });
       await page.waitForFunction((old) => document.querySelector("#ob-key").value !== old, key);
       await show(page.locator("#ob-key"));

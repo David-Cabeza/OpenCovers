@@ -142,18 +142,26 @@ export interface Joined {
 }
 
 /**
- * `network`: no answer arrived, so the request may or may not have reached the engine. `local`: the browser
- * could not prepare the request, such as a proof of work outside a secure context.
+ * `network`: no answer arrived. `local`: the browser could not prepare the request, such as a proof of work outside
+ * a secure context. `unanswered`: a write left the browser and nothing says whether the engine carried it out.
  */
-export type Failure =
+export type Failure = (
   | { kind: "network" }
   | { kind: "local" }
-  | { kind: "error"; code: string; retryable: boolean };
+  | { kind: "error"; code: string; retryable: boolean }
+) & { unanswered?: true };
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 async function call<T>(fetcher: Fetch, path: string, init: RequestInit = {}): Promise<Result<T>> {
+  const write = init.method === "POST";
+  // Only `false` is certain: a browser with no network sends nothing, and one that says it has some may have none.
+  const offline = globalThis.navigator?.onLine === false;
+  const noAnswer = (sent: boolean): Result<T> => ({
+    ok: false,
+    failure: { kind: "network", ...(write && sent ? { unanswered: true } : {}) },
+  });
   let res: Response;
   try {
     res = await fetcher(path, {
@@ -164,17 +172,24 @@ async function call<T>(fetcher: Fetch, path: string, init: RequestInit = {}): Pr
       headers: { Accept: "application/json", ...init.headers },
     });
   } catch {
-    return { ok: false, failure: { kind: "network" } };
+    return noAnswer(!offline);
   }
   const body: unknown = await res.json().catch(() => null);
-  if (res.ok && body !== null) return { ok: true, value: body as T };
+  // A success that cannot be read, cut halfway or written by something else, is no answer.
+  if (res.ok) return body === null ? noAnswer(true) : { ok: true, value: body as T };
   const error = (body ?? {}) as { code?: unknown; retryable?: unknown };
+  const code = typeof error.code === "string" ? error.code : null;
+  // Only the engine's `code` says what became of a write. Without one, whatever the status, a server in between may
+  // have answered after the engine saved, so the write is repeated with the same key.
+  const unanswered = write && code === null;
+  const retryable = typeof error.retryable === "boolean" ? error.retryable : res.status >= 500 || res.status === 429;
   return {
     ok: false,
     failure: {
       kind: "error",
-      code: typeof error.code === "string" ? error.code : "unknown",
-      retryable: typeof error.retryable === "boolean" ? error.retryable : res.status >= 500 || res.status === 429,
+      code: code ?? "unknown",
+      retryable: unanswered || retryable,
+      ...(unanswered ? { unanswered: true } : {}),
     },
   };
 }

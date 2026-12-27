@@ -6,7 +6,7 @@ const RUN = Date.now().toString(36).slice(-4);
 const [COMES, ABSENT, WALK_IN] = ["llega", "falta", "sin reserva"].map((what) => `Prueba ${what} ${RUN}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
-await run("service", async ({ page, step, log, get, read, finger, center }) => {
+await run("service", async ({ page, step, log, get, read, finger, center, reply, undo }) => {
   const list = page.getByRole("region", { name: "Reservas de esta noche" });
   const rows = list.locator("li[data-drag-reservation]");
   const tables = page.locator("[data-object^='table:']");
@@ -84,8 +84,6 @@ await run("service", async ({ page, step, log, get, read, finger, center }) => {
     await rows.filter({ hasText: name }).getByRole("button", { name }).first().tap();
     await list.getByRole("heading", { name }).waitFor();
   };
-  // Not the one of a message that is leaving.
-  const undo = () => page.locator("[data-sonner-toast][data-removed=false]").getByRole("button", { name: "Deshacer", exact: true }).tap();
   // The quarter just begun: a booking can be a no-show from its hour on.
   const lastQuarter = () => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" }).format(Math.floor(Date.now() / 900_000) * 900_000);
   const stored = async (name) => {
@@ -151,13 +149,13 @@ await run("service", async ({ page, step, log, get, read, finger, center }) => {
     before = await stored(ABSENT);
     await slideToNoShow();
     await dialog.getByText(`a nombre de ${ABSENT}. Su mesa queda libre y se podrá volver a dar.`).waitFor();
-    await dialog.getByRole("button", { name: "Seguir esperando" }).tap();
+    await reply(dialog.getByRole("button", { name: "Seguir esperando" }));
     await dialog.waitFor({ state: "detached" });
     need((await stored(ABSENT)).version === before.version, "something was written");
   });
   await step("the other one did not come", async () => {
     await slideToNoShow();
-    await dialog.getByRole("button", { name: "No se presentó" }).tap();
+    await reply(dialog.getByRole("button", { name: "No se presentó" }));
     await dialog.waitFor({ state: "detached" });
     await row.waitFor({ state: "detached" });
   });
@@ -172,7 +170,7 @@ await run("service", async ({ page, step, log, get, read, finger, center }) => {
   await step("nobody came after all, from its panel", async () => {
     await openBooking("Por llegar", ABSENT);
     await list.getByRole("button", { name: "No vino" }).tap();
-    await dialog.getByRole("button", { name: "No se presentó" }).tap();
+    await reply(dialog.getByRole("button", { name: "No se presentó" }));
     await dialog.waitFor({ state: "detached" });
     await list.getByRole("button", { name: "No vino" }).waitFor({ state: "detached" });
   });

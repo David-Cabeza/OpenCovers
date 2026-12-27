@@ -27,7 +27,7 @@ export default defineMessages({
     "guests.record.placeholder": "Choose a guest to see their record",
     "guests.record.back": "Back to the list",
     "guests.record.loadFailed": "Could not load this guest",
-    "guests.record.goneHint": "Their data may have been erased, or their record merged into another one.",
+    "guests.record.goneHint": "Their data may have been erased, their record merged into another one, or the contact of their only booking corrected.",
     "guests.record.bookings": "Bookings",
     "guests.record.firstBooking": "First booking",
     "guests.record.lastActivity": "Last activity",
@@ -63,7 +63,7 @@ export default defineMessages({
 
     "guests.unmerge.title": "Undo this merge?",
     "guests.unmerge.description":
-      "{name} returns to the guest list, with the bookings that moved at the merge and any made later with its email or phone.",
+      "{name} returns to the guest list, with the bookings that now have its email or phone, or those of a record merged into it before.",
     "guests.unmerge.done": "Merge undone",
     "guests.unmerge.failed": "Could not undo the merge.",
   },
@@ -93,7 +93,7 @@ export default defineMessages({
     "guests.record.placeholder": "Elige un cliente para ver su ficha",
     "guests.record.back": "Volver a la lista",
     "guests.record.loadFailed": "No se pudo cargar este cliente",
-    "guests.record.goneHint": "Puede que sus datos se hayan borrado, o que su ficha se haya fusionado con otra.",
+    "guests.record.goneHint": "Puede que sus datos se hayan borrado, que su ficha se haya fusionado con otra o que se haya corregido el contacto de su única reserva.",
     "guests.record.bookings": "Reservas",
     "guests.record.firstBooking": "Primera reserva",
     "guests.record.lastActivity": "Última actividad",
@@ -129,7 +129,7 @@ export default defineMessages({
 
     "guests.unmerge.title": "¿Deshacer la fusión?",
     "guests.unmerge.description":
-      "{name} vuelve a la lista de clientes, con las reservas que pasaron al fusionar y las que se hicieron después con su email o teléfono.",
+      "{name} vuelve a la lista de clientes, con las reservas que ahora tienen su email o teléfono, o los de una ficha que se fusionó antes con la suya.",
     "guests.unmerge.done": "Fusión deshecha",
     "guests.unmerge.failed": "No se pudo deshacer la fusión.",
   },

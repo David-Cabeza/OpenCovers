@@ -87,6 +87,29 @@ describe("erasure of a merged guest", () => {
   });
 });
 
+describe("an unmerge of a guest that others were merged into", () => {
+  it("takes back a booking made meanwhile with the contact of one of them", async () => {
+    const venueId = "unmerge-chain";
+    await seedVenue(venueId);
+    const LUIS = "luis@example.com";
+    await book(venueId, EVA, "Eva", "1", "12:00");
+    await book(venueId, LUIS, "Luis", "2", "12:00");
+    const anaOwn = await book(venueId, ANA, "Ana", "3", "12:00");
+    const [eva, luis, ana] = [await guestId(venueId, EVA), await guestId(venueId, LUIS), await guestId(venueId, ANA)];
+    expect((await mergeGuest(db, venueId, eva, luis, "unmerge-chain-1", "test")).ok).toBe(true);
+    expect((await mergeGuest(db, venueId, luis, ana, "unmerge-chain-2", "test")).ok).toBe(true);
+    const later = await book(venueId, EVA, "Eva", "1", "14:00");
+    const holder = async (id: string) => (await db.select().from(reservations).where(eq(reservations.id, id)))[0].guestId;
+    expect(await holder(later)).toBe(ana);
+
+    expect((await unmergeGuest(db, venueId, luis, "test")).ok).toBe(true);
+    expect([await holder(later), await holder(anaOwn)]).toEqual([luis, ana]);
+
+    expect((await unmergeGuest(db, venueId, eva, "test")).ok).toBe(true);
+    expect(await holder(later)).toBe(eva);
+  });
+});
+
 describe("erasure of a guest after an unmerge", () => {
   async function inClear(venueId: string, values: string[]) {
     const text = JSON.stringify(await db.select().from(reservations).where(eq(reservations.venueId, venueId)));

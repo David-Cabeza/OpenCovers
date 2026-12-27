@@ -1,6 +1,7 @@
 // The agenda on a tablet: what happens to a booking after it is made. Its note, its time, its table, its history, moved to
-// today to be seated and attended, a no-show and a cancellation. A wrong touch on each of the three marks is undone, and one
-// is refused because the table was given away. Each result is read back from the server.
+// today to be seated and attended, a no-show and a cancellation, which warns when the party is seated. A wrong touch on
+// each of the three marks is undone, and one is refused because the table was given away. Each result is read back from
+// the server.
 import { run, WEB } from "../harness.mjs";
 
 const RUN = Date.now().toString(36).slice(-4);
@@ -17,7 +18,7 @@ let night = ahead;
 const nextDay = (day) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
-await run("agenda", async ({ page, step, log, get, read }) => {
+await run("agenda", async ({ page, step, log, get, read, twice, center, reply, undo }) => {
   const dialog = page.getByRole("dialog");
   const row = (name) => page.locator("[data-slot=reservation-row]").filter({ hasText: name });
   const menu = async (name, item) => {
@@ -44,9 +45,6 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await page.getByRole("button", { name: "Nueva reserva", exact: true }).waitFor();
   });
 
-  // Not the one of a message that is leaving.
-  const undo = () => page.locator("[data-sonner-toast][data-removed=false]").getByRole("button", { name: "Deshacer", exact: true }).tap();
-
   await step("make two bookings", async () => {
     for (const name of [MAIN, GONE]) {
       await page.getByRole("button", { name: "Nueva reserva", exact: true }).tap();
@@ -67,6 +65,65 @@ await run("agenda", async ({ page, step, log, get, read }) => {
   });
   await step("the server has the note", async () => {
     before = await saved(MAIN, "note", (r) => r.commentary === `Junto a la ventana ${RUN}` && r.version > before.version);
+  });
+
+  // A booking of tomorrow taken wrong on the phone, corrected on one. It is cancelled after, out of the other walks' way.
+  const tomorrow = nextDay(tonight);
+  const [TYPO, FIXED] = [`Prueba mal apuntada ${RUN}`, `Prueba corregida ${RUN}`];
+  const digits = String(Date.now()).slice(-5);
+  const [WRONG, RIGHT] = [`+346001${digits}`, `+346002${digits}`];
+  const ofTomorrow = async () => (await get(`${V}/agenda?night=${tomorrow}`)).reservations;
+  const records = async () => (await get(`${V}/guests?limit=100`)).guests;
+  let typo, othersBefore, recordsBefore;
+
+  await step("take down a name and a phone wrong, for tomorrow", async () => {
+    await page.goto(`${WEB}/?view=agenda&date=${tomorrow}`);
+    await page.getByRole("button", { name: "Nueva reserva", exact: true }).tap();
+    await dialog.getByLabel("Nombre del cliente").fill(TYPO);
+    await dialog.getByLabel("Contacto").fill(WRONG);
+    await dialog.getByRole("button", { name: "Crear reserva" }).tap();
+    await dialog.waitFor({ state: "detached" });
+    await row(TYPO).waitFor();
+    const all = await ofTomorrow();
+    typo = all.find((r) => r.guest.name === TYPO);
+    need(typo.guest.guestId, "the number typed wrong has no record to clear");
+    othersBefore = JSON.stringify(all.filter((r) => r.id !== typo.id));
+    recordsBefore = JSON.stringify((await records()).filter((g) => g.id !== typo.guest.guestId));
+  });
+
+  const size = page.viewportSize();
+  await step("correct both from the booking's details, at a phone's size", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await menu(TYPO, "Editar detalles");
+    await dialog.getByLabel("Nombre del cliente").fill(FIXED);
+    await dialog.getByLabel("Contacto", { exact: true }).fill(RIGHT);
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  });
+  await step("save it, and the row reads the new ones", async () => {
+    await dialog.locator("button[type=submit]").tap();
+    await dialog.waitFor({ state: "detached" });
+    await reload(FIXED);
+    await row(FIXED).getByText(RIGHT).waitFor();
+    await page.setViewportSize(size);
+  });
+  await step("the server has them, and no other booking or guest record changed", async () => {
+    const all = await ofTomorrow();
+    const found = all.find((r) => r.id === typo.id);
+    need(found.guest.name === FIXED && found.guest.contact === RIGHT, `correction: ${JSON.stringify(found.guest)}`);
+    need(found.time === typo.time && found.partySize === typo.partySize && found.tables.join() === typo.tables.join(), "the correction moved the booking");
+    need(JSON.stringify(all.filter((r) => r.id !== typo.id)) === othersBefore, "another booking of tomorrow changed");
+    const now = await records();
+    need(JSON.stringify(now.filter((g) => g.id !== found.guest.guestId)) === recordsBefore, "another guest record changed");
+    need(now.filter((g) => g.id === found.guest.guestId && g.phone === RIGHT && g.name === FIXED).length === 1, "no record holds the new phone");
+    need(!now.some((g) => g.phone === WRONG), "a record still holds the wrong phone");
+    await read(`${V}/reservations/${typo.id}`);
+  });
+  await step("cancel it, and go back to the night ahead", async () => {
+    await menu(FIXED, "Cancelar");
+    await reply(dialog.getByRole("button", { name: "Cancelar reserva" }));
+    await dialog.waitFor({ state: "detached" });
+    await page.goto(`${WEB}/?view=agenda&date=${night}`);
+    await row(MAIN).waitFor();
   });
 
   await step("move it to another time", async () => {
@@ -164,8 +221,97 @@ await run("agenda", async ({ page, step, log, get, read }) => {
   await step("the server has it seated at the same table", async () => {
     await saved(MAIN, "undo attended", (r) => r.status === "seated" && r.tables.join() === before.tables.join());
   });
-  await step("mark it attended", async () => {
-    await menu(MAIN, "Marcar como atendida");
+  const answers = ["Dejar sentada", "Cancelar reserva", "Marcar como atendida"];
+  // For its screenshot: a dialog fades in.
+  const still = () => dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await step("cancelling a seated party says that the visit stops counting", async () => {
+    before = await booking(MAIN);
+    await menu(MAIN, "Cancelar");
+    await page.getByRole("dialog", { name: "¿Cancelar a un grupo que ya está sentado?" }).waitFor();
+    await dialog.getByText("Si cancelas, esta visita deja de contar, como si no hubieran venido, y no se puede deshacer.").waitFor();
+    await still();
+  });
+  const tablet = page.viewportSize();
+  await step("the same question fits a phone, with its three answers", async () => {
+    const phone = { width: 390, height: 844 };
+    await page.setViewportSize(phone);
+    await still();
+    for (const name of answers) {
+      const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+      need(box.x >= 0 && box.x + box.width <= phone.width && box.y >= 0 && box.y + box.height <= phone.height, `${name} is off the phone: ${JSON.stringify(box)}`);
+    }
+  });
+  await step("with a keyboard it starts on the answer that changes nothing", async () => {
+    await page.setViewportSize(tablet);
+    for (const name of answers) {
+      const focused = await page.evaluate(() => document.activeElement?.textContent);
+      need(focused === name, `the focus is on "${focused}", not on "${name}"`);
+      await page.keyboard.press("Tab");
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    need(await page.evaluate((id) => document.activeElement?.getAttribute("data-row-actions") === id, before.id), "the focus did not go back to the row");
+  });
+  // The row goes where its "Cancelar" lies over each answer of the question, so the second tap lands on that answer.
+  const over = async (name) => {
+    await menu(MAIN, "Cancelar");
+    await still();
+    const under = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    const item = page.getByRole("menuitem", { name: "Cancelar", exact: true });
+    for (let tries = 0; tries < 6; tries++) {
+      await row(MAIN).getByRole("button", { name: new RegExp(`^Acciones de la reserva .*${MAIN}$`) }).tap();
+      const { y } = await center(item);
+      const off = y - (under.y + under.height / 2);
+      if (Math.abs(off) < under.height / 4) {
+        const box = await item.boundingBox();
+        const left = Math.max(box.x, under.x);
+        const right = Math.min(box.x + box.width, under.x + under.width);
+        need(right - left > 8, `the menu is not over "${name}"`);
+        return { x: (left + right) / 2, y };
+      }
+      await page.keyboard.press("Escape");
+      await item.waitFor({ state: "detached" });
+      await page.evaluate((by) => scrollBy({ top: by, behavior: "instant" }), off);
+    }
+    throw new Error(`the menu does not come over "${name}"`);
+  };
+  for (const [size, screen, names] of [
+    ["a phone", { width: 390, height: 844 }, ["Cancelar reserva", "Marcar como atendida", "Dejar sentada"]],
+    // Wider ones have no answer under the menu.
+    ["a small tablet", { width: 744, height: 1133 }, ["Marcar como atendida"]],
+  ]) {
+    await step(`on ${size}, a double tap on Cancelar answers nothing`, async () => {
+      await page.setViewportSize(screen);
+      // Room to bring the row to any height.
+      await page.evaluate(() => { document.body.style.paddingBlock = "100vh"; });
+      for (const name of names) {
+        for (const gap of [120, 200, 300]) {
+          await twice(await over(name), gap);
+          await page.waitForTimeout(400);
+          const { status, version } = await get(`${V}/reservations/${before.id}`);
+          need(status === "seated" && version === before.version, `over "${name}", ${gap} ms: the server says ${status}`);
+          need(await dialog.isVisible(), `over "${name}", ${gap} ms: the question is gone`);
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "detached" });
+        }
+      }
+      await menu(MAIN, "Cancelar");
+      await still();
+    });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+  }
+  await page.setViewportSize(tablet);
+  await reload();
+  await step("the server still has it seated", async () => {
+    await saved(MAIN, "keep seated", (r) => r.status === "seated" && r.version === before.version);
+  });
+  await step("mark it attended from that question", async () => {
+    await menu(MAIN, "Cancelar");
+    await reply(dialog.getByRole("button", { name: "Marcar como atendida" }));
+    await dialog.waitFor({ state: "detached" });
     await row(MAIN).getByText("Atendida").waitFor();
     await reload();
     await row(MAIN).getByText("Atendida").waitFor();
@@ -187,13 +333,13 @@ await run("agenda", async ({ page, step, log, get, read }) => {
   await step("a no-show asks first, and waiting changes nothing", async () => {
     await menu(ABSENT, "No se presentó");
     await dialog.getByText(`a nombre de ${ABSENT}. Su mesa queda libre y se podrá volver a dar.`).waitFor();
-    await dialog.getByRole("button", { name: "Seguir esperando" }).tap();
+    await reply(dialog.getByRole("button", { name: "Seguir esperando" }));
     await dialog.waitFor({ state: "detached" });
     await saved(ABSENT, "keep waiting", (r) => r.status === "booked" && r.version === before.version);
   });
   const absent = async () => {
     await menu(ABSENT, "No se presentó");
-    await dialog.getByRole("button", { name: "No se presentó" }).tap();
+    await reply(dialog.getByRole("button", { name: "No se presentó" }));
     await dialog.waitFor({ state: "detached" });
     await row(ABSENT).getByText("No se presentó").waitFor();
   };
@@ -232,11 +378,24 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await saved(ABSENT, "undo refused", (r) => r.status === "no_show");
   });
 
+  await step("cancel a seated party all the same", async () => {
+    await reload(OTHER);
+    await menu(OTHER, "Sentar");
+    await row(OTHER).getByText("Sentada").waitFor();
+    await menu(OTHER, "Cancelar");
+    await reply(dialog.getByRole("button", { name: "Cancelar reserva" }));
+    await dialog.waitFor({ state: "detached" });
+    await row(OTHER).getByText("Cancelada").waitFor();
+  });
+  await step("the server says it is cancelled, with nothing to undo", async () => {
+    await saved(OTHER, "cancel seated", (r) => r.status === "cancelled" && r.undoTo === null);
+  });
+
   await step("cancel the other one, after being asked", async () => {
     night = ahead;
     await page.goto(`${WEB}/?view=agenda&date=${night}`);
     await menu(GONE, "Cancelar");
-    await dialog.getByRole("button", { name: "Cancelar reserva" }).tap();
+    await reply(dialog.getByRole("button", { name: "Cancelar reserva" }));
     await dialog.waitFor({ state: "detached" });
     await reload(GONE);
     await row(GONE).getByText("Cancelada").waitFor();

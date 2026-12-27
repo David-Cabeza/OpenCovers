@@ -23,6 +23,7 @@ import { magicLinkChallenges, type MagicLinkChallenges } from "../demo/magic-lin
 import { provisionSandbox } from "../demo/provision";
 import { demoSettings, type DemoSettings } from "../demo/settings";
 import { deleteSandboxlessAccount } from "../demo/cleanup";
+import { noteStoredPassword, refuseSessionOfReplacedPassword, storeChangedPassword } from "./auth-password";
 import { authSecretFromEnv } from "./startup-secrets";
 import {
   INVITATION_TOKEN_HEADER,
@@ -40,6 +41,7 @@ import {
   mcpResourceUri,
 } from "./mcp-remote";
 import { loggable } from "./loggable";
+import { deleteOAuthGrants } from "./oauth-grants";
 import { buildMagicLinkEmail, sendEmail } from "./mailer";
 import { LOCALE_CODES } from "./online-booking";
 import { decideSignup, isCreator, signupMode } from "./signup";
@@ -242,12 +244,7 @@ async function revokeOAuthGrants(ctx: HookContext) {
   const session = await getSessionFromCtx(ctx);
   if (!session) return;
   const userId = session.user.id;
-  // Access tokens first: they reference refresh tokens.
-  await db.transaction(async (tx) => {
-    await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
-    await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId));
-    await tx.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
-  });
+  await db.transaction((tx) => deleteOAuthGrants(tx, userId));
 }
 
 /**
@@ -450,6 +447,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       : {}),
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await noteStoredPassword(ctx);
         if (mcpRemote) {
           if (REVOKES_OAUTH_GRANTS.has(ctx.path)) await revokeOAuthGrants(ctx);
           if (ctx.path === "/oauth2/token") await endExpiredGrants();
@@ -533,9 +531,16 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       },
       account: {
         create: { before: async (data) => withoutOAuthTokens(data) },
-        update: { before: async (data) => withoutOAuthTokens(data) },
+        update: {
+          before: async (data, context) => {
+            const changing = context?.path === "/change-password" ? context.context.session : null;
+            if (!context || !changing || typeof data.password !== "string") return withoutOAuthTokens(data);
+            await storeChangedPassword(context, changing.user.id, data.password);
+            return false;
+          },
+        },
       },
-      ...(demo ? { session: { create: { after: onSession } } } : {}),
+      session: { create: { after: demo ? onSession : refuseSessionOfReplacedPassword } },
     },
     trustedOrigins,
     ...(deps.disableOriginCheck === undefined ? {} : { advanced: { disableOriginCheck: deps.disableOriginCheck } }),
