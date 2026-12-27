@@ -85,6 +85,6 @@ The second part took the files that needed the clock. A file of the same name in
 ### Left open
 
 - The kit signs in through `/api/auth`, which the contract leaves out. For C6, either those two routes enter the contract or the kit takes a session it is given.
-- Where the kit is published, and under which licence. The cases are under `apps/api`, so AGPL-3.0-only today.
+- Where the kit is published, and under which licence. The cases are under `apps/api`, so they have its licence today ([LICENSING.md](../../LICENSING.md)).
 - The other race files (`overlap-races`, `overbooking-races`, the property tests) hold writers with database triggers. They are converted with the first tests that need the database.
 - Whether a booking may be made for a day gone by. The server takes one from staff today. The test of that stays outside `contract/`.

@@ -129,7 +129,7 @@ export function resetClock(): void {
 
 /** The calendar date `days` after today in `timezone`. For a case that only needs its day to be in the future. */
 export function daysAhead(days: number, timezone = "Europe/Madrid"): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(Date.now() + days * 86_400_000);
+  return addDays(new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(Date.now()), days);
 }
 
 export function addDays(date: string, days: number): string {

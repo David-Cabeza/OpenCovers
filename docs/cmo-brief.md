@@ -6,7 +6,7 @@
 
 ## 1. Resumen ejecutivo
 
-OpenCovers es el **motor de reservas open source para restaurantes**: disponibilidad, reservas, mesas y el flujo de eventos, expuestos a través de una API y de un servidor MCP para que cualquier plataforma o agente de IA opere un local.
+OpenCovers es el **motor de reservas para restaurantes con el código a la vista**: disponibilidad, reservas, mesas y el flujo de eventos, expuestos a través de una API y de un servidor MCP para que cualquier plataforma o agente de IA opere un local.
 
 La idea central es una sola: **el libro de reservas debe ser independiente**. Hoy la mayoría de sistemas de reservas están atados a un CRM, a un TPV o a un único proveedor. Si el restaurante cambia de front, de proveedor de mensajería o de plataforma, arriesga perder su libro de reservas. OpenCovers separa el motor de todo lo demás.
 
@@ -23,7 +23,7 @@ OpenCovers tiene cuatro piezas que comparten un mismo contrato:
 3. **El widget de reserva** — la página que el local pone en su web para que el comensal reserve: tira de días con el estado de cada día, siete idiomas (es, en, ca, fr, de, it, pt; catalán, francés, alemán, italiano y portugués esperan revisión de un hablante nativo), modo oscuro opcional y colores, tipografía y logo del local. Además, un enlace de autoservicio para que el comensal vea, cambie o cancele su reserva.
 4. **El servidor MCP** — el mismo catálogo de operaciones, por stdio, para que asistentes de IA (Claude, Cursor y otros) operen un local directamente. Está publicado en npm y en el registro de MCP.
 
-Todo es **open source**: el motor y la app de sala con AGPL-3.0; el widget, el servidor MCP y el contrato con Apache-2.0. Cualquier plataforma, agente o desarrollador lee la disponibilidad, crea una reserva, la mueve o la cancela por el mismo camino.
+Todo tiene **el código a la vista**: el motor y la app de sala con FSL-1.1-ALv2; el widget, el servidor MCP y el contrato con Apache-2.0. El programa completo es gratis para cada restaurante, también si lo aloja él. Lo que la FSL no permite es ofrecer el motor o la app de sala a otros en un producto o servicio comercial que sustituya a OpenCovers, que sustituya a otro producto o servicio que ya ofrezcamos con él, o que haga lo mismo o casi lo mismo. Cualquier plataforma, agente o desarrollador lee la disponibilidad, crea una reserva, la mueve o la cancela por el mismo camino.
 
 ---
 
@@ -50,7 +50,7 @@ En la fase actual (pre-alfa, con demo abierta), el público realista para la dif
 
 ## 5. Posicionamiento y mensajes clave
 
-**Posicionamiento:** "El motor de reservas open source para restaurantes".
+**Posicionamiento:** "El motor de reservas para restaurantes con el código a la vista".
 
 **Mensajes de apoyo:**
 
@@ -58,7 +58,7 @@ En la fase actual (pre-alfa, con demo abierta), el público realista para la dif
 - *Sin dobles reservas, garantizado.* Lo impone la base de datos, no el código.
 - *Humanos y máquinas, de primera.* Personal con sesión; plataformas y agentes con claves.
 - *Una API y un servidor MCP.* El mismo contrato para todos.
-- *Open source (AGPL-3.0 y Apache-2.0).* Auditable, extensible, sin lock-in.
+- *Código a la vista (FSL-1.1-ALv2 y Apache-2.0).* Auditable, extensible, sin lock-in.
 
 **Lo que NO es (para no crear expectativas equivocadas):**
 - No es un CRM, ni un TPV, ni un procesador de pagos. Es solo el motor de reservas.
@@ -147,11 +147,11 @@ TypeScript, Node.js, Hono (API), PostgreSQL (base de datos), React + Tailwind (i
 | Captura — plano (vista) | `docs/assets/floor-plan.webp` | Post visual |
 | Captura — editor de plano | `docs/assets/floor-editor.webp` | Post visual |
 | Capturas — reserva online, widget, autoservicio, equipo y lista de espera | `docs/assets/` (webp) | Posts de producto |
-| Vídeo/GIF demo | `docs/assets/opencovers-demo.gif` (inline) y `opencovers-demo.mp4` (calidad completa) | Redes, README, "cómo funciona" |
+| GIF demo | `docs/assets/opencovers-demo.gif` | Redes, README, "cómo funciona" |
 | Web pública | `apps/site` | Landing en español, página `/en/` en inglés y `llms.txt` para agentes |
 | README | `README.md` | Primera impresión en GitHub |
 
-Todos los activos están en el repositorio y versionados. El GIF se reproduce inline en GitHub; el MP4 es para descarga o para subir como adjunto (que es como GitHub lo reproduce inline).
+Todos los activos están en el repositorio y versionados. El GIF se reproduce inline en GitHub.
 
 ---
 

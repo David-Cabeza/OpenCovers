@@ -81,6 +81,8 @@ export function resolveSender(
 /** A self-service or waitlist leave token in a link's fragment: `#<uuid>.<secret>`. */
 const CAPABILITY_LINK = /#[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\./;
 
+const ANY_ADDRESS = /[^\s"'<>(),;:]+@[^\s"'<>(),;:]+/g;
+
 const MAIL_ATTEMPTS = 3;
 const MAIL_ATTEMPT_MS = 10_000;
 const MAIL_RETRY_PAUSE_MS = 1_000;
@@ -154,8 +156,9 @@ export async function sendEmail(
   if (refusal && attachments.length > 0 && (refusal.status === 400 || refusal.status === 422)) {
     refusal = await post(`${idempotencyKey}/no-attachments`, false);
   }
-  // A provider may quote the mail in its refusal, and a mail with a capability link must not reach a log.
-  if (refusal) throw new Error(`Resend ${refusal.status}${CAPABILITY_LINK.test(text) ? "" : `: ${refusal.text}`}`);
+  // A provider may quote the mail in its refusal: no address reaches a log, and nothing of a mail with a capability link.
+  const reason = (said: string) => (CAPABILITY_LINK.test(text) ? "" : `: ${said.replace(ANY_ADDRESS, "<address>")}`);
+  if (refusal) throw new Error(`Resend ${refusal.status}${reason(refusal.text)}`);
 }
 
 /** The subject for `base` (`confirmation.subject` and `confirmation.subjectNoVenue`), cut to `MAX_SUBJECT_LENGTH`. */

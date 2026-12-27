@@ -16,6 +16,7 @@ import {
 } from "../src/lib/reservations";
 import { localDateTime } from "../src/lib/time";
 import { addWaitlist, seatWaitlist } from "../src/lib/waitlist";
+import { saturdayAhead } from "./dates";
 import { PARK, dropParkTrigger, holdPark, installParkTrigger, parked, waitUntil } from "./event-park";
 
 // C1 under pressure (#414): writes of different kinds race for the same table at the same time.
@@ -36,7 +37,7 @@ const CLAIM_GATE = 41401; // before a table allocation is inserted
 const FREED_GATE = 41402; // after a table allocation is deleted
 const PARKED: Origin = { channel: "api", actor: PARK };
 
-const booking = { date: "2027-03-12", time: "21:00", durationMinutes: 120, partySize: 2 };
+const booking = { date: saturdayAhead(), time: "21:00", durationMinutes: 120, partySize: 2 };
 
 let venueCount = 0;
 
@@ -114,7 +115,8 @@ async function releasedTogether(gate: number, ...calls: Call[]): Promise<{ outco
     await waitUntil(async () => early.length > 0 || (await lockWaiters()) >= calls.length, "every write to wait");
     expect(early, "no write may finish while the gate is closed").toEqual([]);
     const { rows } = await client.query(
-      "select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted and classid = 0 and objid = $1",
+      `select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted and classid = 0 and objid = $1
+         and database = (select oid from pg_database where datname = current_database())`,
       [gate],
     );
     atGate = rows[0].n;

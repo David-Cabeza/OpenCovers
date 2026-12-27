@@ -55,6 +55,16 @@ function get(port, host, path, headers = {}) {
   });
 }
 
+// The log keeps 200 characters of a path and 255 of a host.
+const LONG = "a".repeat(1000);
+const LONG_CASES = [
+  [STAFF, `/v1/${LONG}`],
+  [STAFF, `/v1/venues/c11/${LONG}?contact=${encoded(EMAIL)}`],
+  [WIDGET, `/w/${LONG}`],
+  [`${STAFF}:${"1".repeat(1000)}`, "/v1/c12"],
+];
+const LONGEST_LINE = 1000;
+
 /** Percent escapes read as the bytes they stand for, `+` as a space, all in lower case. */
 function readable(text) {
   const decode = (s) => s.replace(/(%[0-9a-f]{2})+/gi, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"));
@@ -92,8 +102,12 @@ for (const stack of STACKS) {
       assert.equal(await get(port, host, `${path}?${query}`, HEADERS), 502, `${host}${path}`);
     }
 
+    for (const [host, path] of LONG_CASES) assert.equal(await get(port, host, path), 502, path.slice(0, 20));
+
     const failed = () => logs().split("\n").filter((line) => /"status":502\b/.test(line));
-    for (let attempt = 0; attempt < 50 && failed().length < CASES.length; attempt += 1) await sleep(200);
+    const sent = CASES.length + LONG_CASES.length;
+    for (let attempt = 0; attempt < 50 && failed().length < sent; attempt += 1) await sleep(200);
+    assert.equal(failed().length, sent, "a log line per request");
     // Without a logged line per request there would be nothing to leak, and the check below would prove nothing.
     for (const [host, path] of CASES) {
       assert.ok(
@@ -109,6 +123,8 @@ for (const stack of STACKS) {
         return found.length ? [`${found.join(", ")} in: ${line}`] : [];
       });
     assert.equal(leaks.length, 0, `${leaks.length} log lines hold guest data. The first:\n${leaks[0]}`);
-    console.log(`${stack.file}: ${failed().length} logged 502s, no guest data. One of them:\n${failed()[0]}`);
+    const longest = Math.max(...logs().split("\n").map((line) => line.length));
+    assert.ok(longest <= LONGEST_LINE, `a log line takes ${longest} characters, more than ${LONGEST_LINE}`);
+    console.log(`${stack.file}: ${failed().length} logged 502s, ${longest} characters at most, no guest data. One of them:\n${failed()[0]}`);
   });
 }
