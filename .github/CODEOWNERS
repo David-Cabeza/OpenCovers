@@ -37,12 +37,13 @@
 /apps/api/src/db/schema.ts @David-Cabeza
 /apps/api/src/db/stored-types.ts @David-Cabeza
 
-# Legal and privacy texts
+# Legal and privacy texts, and the programs that write the legal notice
 LICENS* @David-Cabeza
 NOTICE @David-Cabeza
 /apps/site/public/aviso-legal.html @David-Cabeza
 /apps/site/public/condiciones.html @David-Cabeza
 /apps/site/public/privacidad.html @David-Cabeza
+/apps/site/scripts/ @David-Cabeza
 /apps/widget/src/PrivacyLayer.tsx @David-Cabeza
 /docs/legal* @David-Cabeza
 /docs/venue-notice-blocking.md @David-Cabeza
