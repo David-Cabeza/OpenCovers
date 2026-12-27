@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const script = path.resolve(import.meta.dirname, "release.sh");
+const NIF = "12345678Z"; // Invented, as every number here.
 const [OLD, NEW, HEAD] = ["a", "b", "c"].map((c) => c.repeat(40));
 let dir;
 
@@ -128,7 +129,7 @@ describe("release.sh prepare", () => {
     };
     const [first, second] = [commit("Primera"), commit("Segunda")];
     git(repo, "update-ref", "refs/remotes/origin/main", second);
-    const prepare = (from, to) => release(["prepare", from, to, path.join(repo, "out")], { PATH: `${bin}${path.delimiter}${process.env.PATH}` }, repo);
+    const prepare = (from, to, env) => release(["prepare", from, to, path.join(repo, "out")], { PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...env }, repo);
     return { repo, first, second, unmerged: commit("Sin fusionar"), prepare };
   };
 
@@ -159,7 +160,7 @@ if (process.env.REQUIRE_LEGAL === "1") fs.writeFileSync(page, fs.readFileSync(pa
     );
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "fill");
-    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, PUBLISHED: second, CANDIDATE: git(repo, "rev-parse", "HEAD"), RUNNER_TEMP: path.join(repo, "tmp"), GITHUB_STEP_SUMMARY: path.join(repo, "summary.md") };
+    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, LEGAL_TAX_ID: NIF, PUBLISHED: second, CANDIDATE: git(repo, "rev-parse", "HEAD"), RUNNER_TEMP: path.join(repo, "tmp"), GITHUB_STEP_SUMMARY: path.join(repo, "summary.md") };
     // The steps of the workflow itself, from the one that makes the list to the end of the job.
     const workflow = readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/deploy-site.yml"), "utf8");
     const steps = workflow.match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1].split(/^ {6}- /m);
@@ -174,6 +175,38 @@ if (process.env.REQUIRE_LEGAL === "1") fs.writeFileSync(page, fs.readFileSync(pa
   it("takes a candidate that is not merged yet, as a pull request has", () => {
     const { prepare, second, unmerged } = site();
     expect(prepare(second, unmerged).status).toBe(0);
+  });
+
+  it.each([
+    ["a digit too many", "123456789Z"],
+    ["a digit too few", "1234567L"],
+    ["the letter of another number", "12345678A"],
+    ["no letter", "12345678"],
+    ["a small letter", "12345678z"],
+    ["a hyphen", "12345678-Z"],
+    ["a space inside", "12345678 Z"],
+    ["a space before", " 12345678Z"],
+    ["a space after", "12345678Z "],
+    ["a line break after", "12345678Z\n"],
+    ["nothing", ""],
+  ])("builds nothing, not even an earlier commit, when the NIF has %s, and does not show it", (_, LEGAL_TAX_ID) => {
+    const { prepare, repo, first, second } = site();
+    // SHELLOPTS turns on `set -x`, which prints every value that bash handles.
+    for (const trace of [{}, { SHELLOPTS: "xtrace" }]) {
+      const { status, out, err } = prepare(second, first, { REQUIRE_LEGAL: "1", LEGAL_TAX_ID, ...trace });
+      expect(status).toBe(1);
+      expect(err).toContain("SITE_LEGAL_TAX_ID is not a valid NIF");
+      const printed = `${out}${err}`.replaceAll(/[0-9a-f]{40}/g, "");
+      for (let i = 0; i + 4 <= LEGAL_TAX_ID.length; i++) expect(printed).not.toContain(LEGAL_TAX_ID.slice(i, i + 4));
+    }
+    expect(existsSync(builds)).toBe(false);
+    expect(existsSync(path.join(repo, "out"))).toBe(false);
+  });
+
+  it("builds with a valid NIF, and without one in a pull request, which has no legal details", () => {
+    const { prepare, first, second } = site();
+    expect(prepare(first, second, { REQUIRE_LEGAL: "1", LEGAL_TAX_ID: NIF }).status).toBe(0);
+    expect(prepare(first, second, { REQUIRE_LEGAL: "", LEGAL_TAX_ID: "" }).status).toBe(0);
   });
 });
 

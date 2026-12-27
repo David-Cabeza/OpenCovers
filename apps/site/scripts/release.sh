@@ -3,7 +3,8 @@
 #   release.sh published                  prints the commit that opencovers.dev serves now
 #   release.sh check COMMIT               fails unless COMMIT is a full SHA that is already on main
 #   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes DIR/summary.md.
-#                                         FROM, the published commit, has to be on main
+#                                         FROM, the published commit, has to be on main. With REQUIRE_LEGAL=1 it
+#                                         builds nothing unless LEGAL_TAX_ID is a valid NIF
 #   release.sh replace                    cancels the earlier runs that still wait for approval
 #   release.sh gate FROM                  fails unless this run was approved, nothing else is being published and
 #                                         FROM is still what is published
@@ -55,6 +56,10 @@ build() {
 prepare() {
   local from=$1 to=$2 dir=$3 range="$1...$2" order old new
   check "$from"
+  # Here and not in the build, which runs the files of the commit it builds: an earlier commit has no such check.
+  if [ "${REQUIRE_LEGAL:-}" = 1 ]; then
+    node "$here/check-nif.mjs" || fail "SITE_LEGAL_TAX_ID is not a valid NIF, so nothing was built. It has to be eight digits and their letter, in capitals, with nothing before, between or after. See docs/deploy.md#legal-details."
+  fi
   build "$from" "$dir/published" >&2 & old=$!
   build "$to" "$dir/candidate" >&2 & new=$!
   wait "$old" || fail "The site does not build at $from, the published commit, so there is nothing to compare with."
