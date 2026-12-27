@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -113,7 +113,7 @@ describe("release.sh prepare", () => {
     bin = mkdtempSync(path.join(dir, "bin-"));
     builds = path.join(bin, "builds");
     // Stands for the install and the build, and writes down where each one ran.
-    writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\necho "$PWD" >> "${builds}"\nmkdir -p apps/site/dist && cp page.html apps/site/dist/index.html\n`);
+    writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\necho "$PWD" >> "${builds}"\nmkdir -p apps/site/dist && cp page.html apps/site/dist/index.html\nfill=apps/site/scripts/inject-legal.mjs\n[ ! -f "$fill" ] || node "$fill"\n`);
     chmodSync(path.join(bin, "pnpm"), 0o755);
   });
   const site = () => {
@@ -146,6 +146,29 @@ describe("release.sh prepare", () => {
     const summary = readFileSync(path.join(repo, "out/summary.md"), "utf8");
     expect(summary).toContain("Es una vuelta atrás");
     expect(summary).toContain("Primera");
+  });
+
+  it("lists what the script that fills in the legal details changes in the pages, whatever step runs it", () => {
+    const { repo, second } = site();
+    mkdirSync(path.join(repo, "apps/site/scripts"), { recursive: true });
+    writeFileSync(
+      path.join(repo, "apps/site/scripts/inject-legal.mjs"),
+      `import fs from "node:fs";
+const page = new URL("../dist/index.html", import.meta.url);
+if (process.env.REQUIRE_LEGAL === "1") fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("</body>", "<p>Frase nueva</p></body>"));`,
+    );
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "fill");
+    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, PUBLISHED: second, CANDIDATE: git(repo, "rev-parse", "HEAD"), RUNNER_TEMP: path.join(repo, "tmp"), GITHUB_STEP_SUMMARY: path.join(repo, "summary.md") };
+    // The steps of the workflow itself, from the one that makes the list to the end of the job.
+    const workflow = readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/deploy-site.yml"), "utf8");
+    const steps = workflow.match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1].split(/^ {6}- /m);
+    for (const step of steps.slice(steps.findIndex((s) => s.includes("release.sh prepare")))) {
+      const run = step.match(/^ {8}run: (?:\|\n)?([\s\S]*)/m)?.[1].replaceAll("apps/site/scripts/release.sh", script);
+      if (run) execFileSync("bash", ["-e", "-c", run], { cwd: repo, stdio: "pipe", env: { ...process.env, ...env, ...(step.includes("REQUIRE_LEGAL:") && { REQUIRE_LEGAL: "1" }) } });
+    }
+    expect(readFileSync(path.join(repo, "tmp/site/candidate/apps/site/dist/index.html"), "utf8")).toContain("Frase nueva");
+    expect(readFileSync(env.GITHUB_STEP_SUMMARY, "utf8")).toContain("Frase nueva");
   });
 
   it("takes a candidate that is not merged yet, as a pull request has", () => {

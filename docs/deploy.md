@@ -643,7 +643,7 @@ Each push to `main` runs `deploy-site`, which builds the site and writes in the 
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
-The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. The legal details appear as `{{LEGAL_NAME}}` and the like, so a new value in the [`site-legal` environment](#legal-details) does not show.
+The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are built with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
 
 1. Start a run on the commit to publish. Actions, `deploy-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run deploy-site.yml -f commit=SHA`. Anyone with write access can do this step. It publishes nothing.
 2. Open the run. When `build` ends, read the list in its summary.
