@@ -3,7 +3,7 @@ import { selfServiceUrl, type Created, type Joined, type Failure, type PublicApi
 import { copyField } from "./clipboard";
 import { DayStrip } from "./DayStrip";
 import { addDays, formatDate, isoWeekday, todayLocal } from "./dates";
-import { explain, type Explanation } from "./errors";
+import { explain, explainBooking, type Explanation } from "./errors";
 import { LostLink } from "./LostLink";
 import { NoteField } from "./NoteField";
 import type { Translate } from "./messages";
@@ -41,6 +41,11 @@ type Step = "choose" | "summary" | "details" | "waitlist";
 
 // A stable function, so the waitlist form keeps its idempotency key across renders.
 const newKey = () => crypto.randomUUID();
+
+// Stable, so it runs when a notice appears and not on every keystroke after it. jsdom has no `scrollIntoView`.
+const bringToScreen = (notice: HTMLElement | null) => {
+  notice?.scrollIntoView?.({ block: "center" });
+};
 
 type Sending = null | { kind: "checking" } | { kind: "sending" };
 
@@ -281,7 +286,7 @@ function BookingForm(props: {
     const result = await submit({ date: slot.date, time: slot.time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
     setSending(null);
     if (result.ok) return onDone(result.value, slot.nextDay ? date : null);
-    const explanation = explain(result.failure);
+    const explanation = explainBooking(result.failure, contact);
     setNotice(explanation);
     if (explanation.back === "time") {
       setSlot(null);
@@ -292,7 +297,7 @@ function BookingForm(props: {
 
   const alert = (
     <div role="alert" className={notice ? "rounded-oc border border-danger p-3 text-danger" : undefined}>
-      {notice ? noticeText(notice) : null}
+      {notice ? <p ref={bringToScreen}>{noticeText(notice)}</p> : null}
     </div>
   );
 

@@ -20,7 +20,7 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `developers`: make, copy and revoke an API key, setup for Claude | [developers.md](developers.md) | `developers.mjs` | Tablet | No |
 | `team`: invite, change a role, remove, audit log | [team.md](team.md) | `team.mjs` | Two tablets | No |
 | `accounts`: sign up, first restaurant, join from an invitation | [accounts.md](accounts.md) | `accounts.mjs` | Tablet | No |
-| `widget-booking`: guest booking widget | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone | Yes |
+| `widget-booking`: guest booking widget, and a connection cut while it sends | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone | Booking |
 | `guest-link`: the guest changes and cancels from the private link | [guest-link.md](guest-link.md) | `guest-link.mjs` | Phone | No |
 | `blocklist`: a blocked guest cannot book online | [blocklist.md](blocklist.md) | `blocklist.mjs` | API, seen on tablet | No |
 | `http-api`: availability and the life of one booking, with a key | [http-api.md](http-api.md) | `http-api.mjs` | No screen | No |
