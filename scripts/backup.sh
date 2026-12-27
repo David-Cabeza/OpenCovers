@@ -40,15 +40,8 @@ usage() {
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 fail() { printf '%s backup: ERROR: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; exit 1; }
 
-# The address reaches curl on standard input, so it is not in the process list, and curl's own messages are dropped
-# because they can quote it.
-notify() {
-  [ -n "$1" ] || return 0
-  local status=0
-  printf 'url = "%s"\n' "$1" | curl -q --config - --globoff --fail --silent --output /dev/null --max-time 10 --retry 2 \
-    2> /dev/null || status=$?
-  [ "$status" = 0 ] || log "warning: could not call the $2 address (curl exit $status)"
-}
+# shellcheck source=lib-ping.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib-ping.sh"
 
 partial="" finished=0
 on_exit() {

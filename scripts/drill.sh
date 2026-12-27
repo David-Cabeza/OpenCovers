@@ -21,6 +21,9 @@
 # The drill must run from the release the dump's instance runs: a query for a newer schema fails the drill.
 #
 # Environment: DB_USER, DB_NAME, OC_DOCKER, as in restore.sh.
+#   DRILL_PING_OK_URL    Optional address to call (GET, no data) when the drill passes.
+#   DRILL_PING_FAIL_URL  Optional address to call when it fails. A monitor that also expects the success call once a week
+#                        notices a drill that never ran. The addresses are secrets: they are never printed.
 set -euo pipefail
 
 usage() {
@@ -58,6 +61,8 @@ fi
 docker_bin=${OC_DOCKER:-docker}
 db_user=${DB_USER:-opencovers}
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib-ping.sh
+. "$here/lib-ping.sh"
 
 start=$(date +%s)
 reason="" file="" bytes=null age_minutes=null restore_seconds=null migrations=null venues=null checks_run=0
@@ -103,7 +108,12 @@ finish() {
     "$migrations" "$venues" "$checks_run" "$(json_list "${quoted[@]}")" "$(json_list "${warnings[@]}")")
   printf '%s\n' "$line"
   if [ -n "$report" ] && ! printf '%s\n' "$line" >> "$report"; then result=fail; fi
-  [ "$result" = pass ] && exit 0
+  # Standard error: the report stays the last line of standard output.
+  if [ "$result" = pass ]; then
+    notify "${DRILL_PING_OK_URL:-}" success >&2
+    exit 0
+  fi
+  notify "${DRILL_PING_FAIL_URL:-}" failure >&2
   exit 1
 }
 trap finish EXIT

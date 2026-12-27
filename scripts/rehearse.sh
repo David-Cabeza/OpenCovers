@@ -19,6 +19,7 @@ for tool in docker age age-keygen curl node; do command -v "$tool" >/dev/null 2>
 
 # Nothing from the caller's environment may point backup.sh or restore.sh at a real remote or stack.
 unset OC_DOCKER BACKUP_REMOTE BACKUP_VERIFY_IDENTITY BACKUP_RETENTION_DAYS COMPOSE_FILE COMPOSE_PROFILES
+unset DRILL_PING_OK_URL DRILL_PING_FAIL_URL
 export COMPOSE_PROJECT_NAME="opencovers-rehearsal-$$-$RANDOM"
 export DB_USER=postgres DB_NAME=opencovers
 restored=opencovers_rehearsal
