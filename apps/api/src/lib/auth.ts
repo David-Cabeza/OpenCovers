@@ -40,6 +40,7 @@ import {
   mcpResourceUri,
 } from "./mcp-remote";
 import { loggable } from "./loggable";
+import { deleteOAuthGrants } from "./oauth-grants";
 import { buildMagicLinkEmail, sendEmail } from "./mailer";
 import { LOCALE_CODES } from "./online-booking";
 import { decideSignup, isCreator, signupMode } from "./signup";
@@ -242,12 +243,7 @@ async function revokeOAuthGrants(ctx: HookContext) {
   const session = await getSessionFromCtx(ctx);
   if (!session) return;
   const userId = session.user.id;
-  // Access tokens first: they reference refresh tokens.
-  await db.transaction(async (tx) => {
-    await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
-    await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId));
-    await tx.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
-  });
+  await db.transaction((tx) => deleteOAuthGrants(tx, userId));
 }
 
 /**

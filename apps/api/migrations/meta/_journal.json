@@ -519,6 +519,13 @@
       "when": 1798332242420,
       "tag": "0073_email_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798366460868,
+      "tag": "0074_password_reset_audit",
+      "breakpoints": true
     }
   ]
 }

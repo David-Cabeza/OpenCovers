@@ -15,7 +15,7 @@
       "apps/web/src/stores/**",
       "apps/web/src/i18n/{boundary.tsx,index.ts,define.ts,locales.ts}",
       "apps/web/src/i18n/catalog/{index,common,dates,errors,elements,layout,auth,venue}.ts",
-      "apps/api/src/lib/{auth,auth-body,memberships,staff-origin}.ts",
+      "apps/api/src/lib/{auth,auth-body,memberships,oauth-grants,staff-origin}.ts",
       "apps/web/{vite.config.ts,package.json,tsconfig.json}",
       "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
     ],
@@ -206,8 +206,8 @@
       "apps/api/Dockerfile"
     ],
     "operator-commands": [
-      "apps/api/src/lib/blocked-export.ts",
-      "apps/api/src/db/{blocked-export,logo-remove,seed-demo,try-booking,venue-export}.ts",
+      "apps/api/src/lib/{blocked-export,password-reset}.ts",
+      "apps/api/src/db/{blocked-export,logo-remove,password-reset,seed-demo,try-booking,venue-export}.ts",
       "scripts/{backup,backup-setup,check-images,env-prod-init,instalar,lib-storagebox,restore,server-setup,update}.sh"
     ],
     "site": [

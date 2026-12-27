@@ -1,6 +1,6 @@
 {
-  "id": "8a909f64-05dd-4d96-9e21-2368831d65ee",
-  "prevId": "1d465b1c-491d-4eed-a2f3-8736bdf21155",
+  "id": "64c23f10-07d0-44d1-a1d0-4a2f0de56553",
+  "prevId": "8a909f64-05dd-4d96-9e21-2368831d65ee",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1831,7 +1831,7 @@
       "checkConstraints": {
         "membership_audit_action": {
           "name": "membership_audit_action",
-          "value": "\"membership_audit\".\"action\" IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed', 'email_identity_confirmed', 'venue_exported')"
+          "value": "\"membership_audit\".\"action\" IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed', 'email_identity_confirmed', 'venue_exported', 'password_reset')"
         }
       },
       "isRLSEnabled": false
