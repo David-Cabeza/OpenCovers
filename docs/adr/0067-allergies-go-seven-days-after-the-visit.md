@@ -21,10 +21,12 @@ The clear value is in one place, the `dietary` column of the reservation. The gu
 5. **Nothing brings a value back.** A cancel cannot be undone ([ADR-0063](0063-undo-a-status-change.md)), and undoing a status change later than the seven days returns the booking without the value. If an undo of a cancel is ever built, the booking comes back without its allergies, and staff ask again.
 6. **Both paths seal the value first**, with reason `retention`, as [ADR-0045](0045-erased-data-is-blocked-before-it-is-destroyed.md) (points 6 and 8) says for what retention clears. That record does not change. If sealing fails, the cancel fails and cancels nothing, and the retention step clears nothing and runs again an hour later.
 7. **The retention step writes no version and no event.** An event whose only news is that a value went would tell every reader of the feed, for the whole retention period, that this booking had an allergy. An integrator that copied the value deletes its copy when the booking is cancelled and seven days after the visit.
+8. **Retention runs a minute after the API starts**, and then every hour. It used to run for the first time after an hour, so an API that restarted more often than that never deleted anything. `/health/retention` answers `503` when no pass has finished 15 minutes after the start. It used to wait three hours, which a restart always hid.
 
 ## Consequences
 
-- Values already stored follow the same rule. The first runs after the update clear them, up to 5,000 per venue and hour, cancelled bookings included. No migration and no index are needed.
+- Values already stored follow the same rule. The first runs after the update clear them, from a minute after the API starts and up to 5,000 per venue and run, cancelled bookings included. No migration and no index are needed.
+- Retention trusts the server's clock. With the clock eight days ahead, a run clears the value of a visit that is tomorrow. The guides ask for a synchronized clock.
 - A visit after midnight belongs to the night before (C100). With the day changing at 05:00, a booking for 01:00 on the 10th is of the night of the 9th, and its value goes from 05:00 on the 16th.
 - Encrypted backups keep a cleared value until they rotate, 30 days by default. A restored dump brings values back, and the first retention run clears them again.
 - The answer to a cancel no longer carries `dietary`.

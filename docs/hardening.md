@@ -232,7 +232,7 @@ A restore brings back every guest value that was erased after the dump was taken
 
 1. List the erasures made since the dump's date. Keep that list outside the database, in each venue's register of rights requests (date, venue id, guest id or contact), because the database that recorded them may be the one you lost.
 2. Run each of them again, in order, with `POST /v1/venues/{venueId}/erasure` or the MCP tool `reservation.erasure`, as they were first run. Each one seals what it clears again, with a new destroy date counted from this run, a few days later than the first.
-3. Let retention run. The first run is one hour after the API starts. It expires and seals what passed the retention period since the dump, and the allergies and diets of cancelled bookings and of visits seven days old or more.
+3. Let retention run. It runs a minute after the API starts, then every hour. It expires and seals what passed the retention period since the dump, and the allergies and diets of cancelled bookings and of visits seven days old or more.
 4. Write down in the venue's register that the restore happened and which erasures you replayed. Exports run with `blocked:export` since the dump lost their access rows with the database.
 
 Sealed copies made after the dump are gone with it. The values they held come back in clear and are sealed again by step 2.
@@ -431,4 +431,5 @@ Close these before you serve real guests, or accept the risk knowingly.
 - [ ] `BLOCKING_PUBLIC_KEY` is set, or `BLOCKING=off` where the law does not ask for blocking. The private key is in a password manager and on no server, and you ran `blocked:export` once against the spare machine. See [Blocked data](#blocked-data).
 - [ ] `WEBHOOK_ALLOW_INSECURE` is unset.
 - [ ] Each agent key has the lowest role it needs and a named `principal`.
+- [ ] The server's clock is synchronized: `timedatectl show -p NTPSynchronized --value` prints `yes`. Retention deletes guest data by that clock, for good.
 - [ ] The venue's retention period is set, and you have read every text the venue sends its guests. The venue answers for them, and the project's texts are provisional.

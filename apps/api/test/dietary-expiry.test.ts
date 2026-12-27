@@ -18,7 +18,7 @@ import { DEV_PRIVATE_KEY, openSealed } from "../src/lib/blocking";
 import type { DietaryValue, StoredDietary } from "../src/lib/dietary";
 import { startVenueExport } from "../src/lib/export";
 import { cancelReservation, createReservation, modifyReservation, setStatus } from "../src/lib/reservations";
-import { runRetention } from "../src/lib/retention";
+import { RETENTION_BATCH, runRetention } from "../src/lib/retention";
 import { runScheduledRetention } from "../src/lib/retention-status";
 import { mintLink } from "../src/lib/self-service";
 import { addDays, localDateTime, nightOf, toTimestamp } from "../src/lib/time";
@@ -138,16 +138,16 @@ async function exportText(venueId: string) {
   return text;
 }
 
-/** Makes the database refuse to store a sealed row of this venue while `run` lasts. */
-async function withSealingRefused(venueId: string, run: () => Promise<void>) {
+/** Makes the database refuse to store a row of this venue in `table` while `run` lasts. */
+async function withInsertsRefused(table: "blocked_data" | "events", venueId: string, run: () => Promise<void>) {
   await db.execute(sql`create or replace function expiry_refuse() returns trigger language plpgsql as $$
-    begin raise exception 'sealing refused'; end $$`);
-  await db.execute(sql.raw(`create trigger expiry_refuse before insert on blocked_data for each row
+    begin raise exception 'insert refused'; end $$`);
+  await db.execute(sql.raw(`create trigger expiry_refuse before insert on ${table} for each row
     when (new.venue_id = '${venueId}') execute function expiry_refuse()`));
   try {
     await run();
   } finally {
-    await db.execute(sql`drop trigger expiry_refuse on blocked_data`);
+    await db.execute(sql.raw(`drop trigger expiry_refuse on ${table}`));
     await db.execute(sql`drop function expiry_refuse()`);
   }
 }
@@ -290,6 +290,15 @@ describe("what is left after a retention run", () => {
     expect(left).toEqual([4, 2, 1, 1]);
     expect((await row(ahead.id)).dietary?.note).toBe(ahead.mark);
   });
+
+  it("clears 25 batches of 200 in one run, so a backlog does not go one batch an hour", async () => {
+    expect(RETENTION_BATCH).toEqual({ size: 200, perRun: 25 });
+    const v = await makeVenue("Europe/Madrid");
+    for (let i = 0; i < 26; i++) await v.book(-8);
+    await runRetention(db, NOW, { ...RETENTION_BATCH, size: 1 });
+    expect((await marksByTable()).reservations).toHaveLength(1);
+    expect(await sealed(v.id)).toHaveLength(25);
+  });
 });
 
 describe("retention against other work", () => {
@@ -341,7 +350,7 @@ describe("retention against other work", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const health = async () => (await app.request("/health/retention")).status;
 
-    await withSealingRefused(broken.id, () => runScheduledRetention(db));
+    await withInsertsRefused("blocked_data", broken.id, () => runScheduledRetention(db));
 
     expect(drainRetentionFailures()).toEqual([{ venueId: broken.id, step: "allergies and diets" }]);
     expect(await marksByTable()).toEqual({ reservations: [stuck.mark] });
@@ -411,11 +420,25 @@ describe("a cancel", () => {
     const v = await makeVenue("Europe/Madrid");
     const booking = await v.book(5);
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await withSealingRefused(v.id, async () => {
+    await withInsertsRefused("blocked_data", v.id, async () => {
       expect((await cancels.staff(v, booking.id)).status).toBe(500);
     });
     expect(await row(booking.id)).toMatchObject({ status: "booked", version: 1, dietary: { note: booking.mark } });
     expect((await cancels.staff(v, booking.id)).status).toBe(200);
     expect(await marksByTable()).toEqual({});
+  });
+
+  it("that fails after sealing the allergy leaves no sealed copy behind", async () => {
+    const v = await makeVenue("Europe/Madrid");
+    const booking = await v.book(5);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await withInsertsRefused("events", v.id, async () => {
+      expect((await cancels.staff(v, booking.id)).status).toBe(500);
+    });
+    expect(await row(booking.id)).toMatchObject({ status: "booked", version: 1, dietary: { note: booking.mark } });
+    expect(await sealed(v.id)).toEqual([]);
+
+    expect((await cancels.staff(v, booking.id)).status).toBe(200);
+    expect(await sealed(v.id)).toHaveLength(1);
   });
 });
