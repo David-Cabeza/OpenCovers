@@ -113,6 +113,13 @@ case "$url" in
     falla limite && github 403 '{"message":"API rate limit exceeded"}'
     falla github-roto && github 503
     case "$url" in
+      */check-runs\?*)
+        falla ci-red && github 000
+        c='"success"'
+        falla ci-rojo && c='"failure"'
+        falla ci-pendiente && c=null
+        falla ci-sin && github 200 '{ "total_count": 0, "check_runs": [] }'
+        github 200 "$(printf '{ "total_count": 1, "check_runs": [ { "name": "test", "conclusion": %s } ] }' "$c")" ;;
       */releases\?*) github 200 "$(publicaciones)" ;;
       */commits/tags/* | */commits/heads/*) ref=\${url##*/commits/}; github 200 "$(git -C "$REPO" rev-parse "refs/$ref^{commit}" | tr -d '\\n')" ;;
       */contents/*) falla sin-instalador && github 404; github 200 '{}' ;;
@@ -638,6 +645,10 @@ const nothingChanged = /esta orden no ha cambiado nada en el servidor/;
 // [what is broken, step it must stop in, what it must say]
 const beforeTheYes = [
   ["version", 4, /no puedo saber cuál es la última versión/],
+  ["ci-red", 4, /no puedo saber si la versión 0\.4\.0 ha pasado sus pruebas: GitHub no contesta\./],
+  ["ci-rojo", 4, /la versión 0\.4\.0 no pasa sus pruebas/],
+  ["ci-pendiente", 4, /las pruebas de la versión 0\.4\.0 todavía no han terminado\.\nQué hacer: Espera 15 minutos/],
+  ["ci-sin", 4, /la versión 0\.4\.0 no tiene ninguna ejecución de sus pruebas en GitHub/],
   ["github-mudo", 4, /GitHub no contesta\.\nQué hacer: Comprueba que tienes internet/],
   ["limite", 4, /GitHub no admite más consultas desde tu conexión[^\n]*\nQué hacer: Espera una hora/],
   ["github-roto", 4, /GitHub ha contestado con un error \(503\)/],
@@ -986,12 +997,39 @@ test("the latest published version is the highest number, never a draft, a trial
   assert.match(r.stdout, /es la 0\.4\.10\./);
 });
 
+test("asks GitHub for the tests of the commit that the release is, and installs it when they passed", () => {
+  const s = server();
+  const r = install(s);
+  assert.equal(r.status, 0, r.out);
+  assert.match(s.read(join(s.est, "argv.log")), new RegExp(`/commits/${tagged(s, "v0.4.0")}/check-runs\\?check_name=test`));
+  assert.match(r.stdout.split("Escribe  sí")[0], /la versión 0\.4\.0 ha pasado sus pruebas/);
+});
+
+for (const fail of ["ci-red", "ci-rojo", "ci-pendiente", "ci-sin"]) {
+  test(`does not update when "${fail}": the version in place stays and nothing changes`, () => {
+    const s = installed();
+    const old = s.version();
+    s.release();
+    const r = s.run([CLAVE, "sí"], { fail });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.stdout, /PARADO en el paso 4:/);
+    assert.match(r.stdout, nothingChanged);
+    assert.equal(s.version(), old);
+    healthy(s, "1");
+  });
+}
+
+test("asks for the tests of the branch in a rehearsal too", () => {
+  const r = server().run([], { fail: "ci-rojo", env: { OPENCOVERS_RAMA: "main" } });
+  assert.match(r.stdout, /Qué ha pasado: la rama main no pasa sus pruebas/, r.out);
+});
+
 test("asks GitHub with wget when there is no curl, and says the same when it refuses", () => {
   const s = server();
   const hide = join(s.dir, "sin-curl.sh");
   writeFileSync(hide, 'command() { [ "$*" != "-v curl" ] && builtin command "$@"; }\n');
   const env = { BASH_ENV: hide };
-  for (const [fail, says] of [["limite", /no admite más consultas/], ["github-mudo", /GitHub no contesta/], ["sin-instalador", /es anterior a esta orden/]]) {
+  for (const [fail, says] of [["limite", /no admite más consultas/], ["github-mudo", /GitHub no contesta/], ["sin-instalador", /es anterior a esta orden/], ["ci-rojo", /no pasa sus pruebas/], ["ci-sin", /ninguna ejecución/]]) {
     const r = s.run([], { fail, env });
     assert.match(r.stdout, says, `${fail}\n${r.out}`);
     assert.match(r.stdout, nothingChanged);
@@ -1010,18 +1048,27 @@ test("an update says from which version to which", () => {
   assert.match(r.stdout.split("Escribe  sí")[0], /Se pasa de la versión 0\.4\.0 a la 0\.4\.1\./);
 });
 
-test("updates from a release made on a branch of its own to the next one of main", () => {
+test("updates to the latest of the branch when a tag has the same short name", () => {
+  const s = installed();
+  git(s.repo, "tag", "origin/main");
+  const next = s.release();
+  const r = update(s, { env: { OPENCOVERS_RAMA: "main" } });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.version(), next);
+});
+
+test("does not move to a higher release that does not contain the version in place", () => {
   const s = server();
   git(s.repo, "checkout", "-q", "-b", "release-0.4");
   const patch = s.release("70", "parche", "v0.4.1");
   git(s.repo, "checkout", "-q", "main");
   assert.equal(install(s).status, 0);
-  assert.equal(s.version(), patch);
-  const next = s.release("71", "nueva", "v0.5.0");
+  s.release("71", "nueva", "v0.5.0");
   const r = update(s);
-  assert.equal(r.status, 0, r.out);
-  assert.equal(s.version(), next);
-  healthy(s, "nueva");
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /PARADO en el paso 8:[\s\S]*tiene una versión más nueva que la publicada, o distinta/);
+  assert.equal(s.version(), patch);
+  healthy(s, "parche");
 });
 
 test("never goes down to an older version, and says so", () => {
@@ -1047,24 +1094,6 @@ test("does not put a release over a later commit of main that the server runs", 
   assert.match(r.stdout, /PARADO en el paso 8:[\s\S]*tiene una versión más nueva que la publicada, o distinta/);
   assert.equal(s.version(), unpublished);
   healthy(s, "nueva");
-});
-
-test("does not go to a higher number that lacks a change to the data that the server has", () => {
-  const s = installed();
-  git(s.repo, "checkout", "-q", "-b", "release-0.4");
-  const journal = join(s.repo, "apps/api/migrations/meta/_journal.json");
-  writeFileSync(join(s.repo, "version.txt"), "parche\n");
-  writeFileSync(join(s.repo, "migraciones.txt"), "72\n");
-  writeFileSync(journal, JSON.stringify({ entries: [{ idx: 0, when: 9, tag: "first" }, { idx: 1, when: 70, tag: "last" }, { idx: 2, when: 72, tag: "solo-en-el-parche" }] }, null, 2));
-  git(s.repo, "commit", "-q", "-am", "patch");
-  git(s.repo, "tag", "v0.4.1");
-  assert.equal(update(s).status, 0);
-  git(s.repo, "checkout", "-q", "main");
-  s.release("73", "sin-el-parche", "v0.5.0");
-  const r = update(s);
-  assert.equal(r.status, 1, r.out);
-  assert.match(r.stdout, /PARADO en el paso 8:[\s\S]*la 0\.5\.0 no trae un cambio en los datos que la versión del servidor sí tiene/);
-  healthy(s, "parche");
 });
 
 test("a rehearsal of a branch installs its latest commit, and says that it is not a published version", () => {
@@ -1225,8 +1254,8 @@ const cutEverywhere = async (fail) => {
     if (!existsSync(join(s.est, "sin_luz"))) return false;
     assert.notEqual(first.status, 0, `${why}\n${first.out}`);
     nothingLostYet(s, why);
-    // The next run finds GitHub refusing to answer. Whatever the cut left, it opens the application before it stops.
-    const second = await go(s, { fail: "limite", env: { FUERA: "b" } });
+    // The next run finds the tests of the release red. Whatever the cut left, it opens the application before it stops.
+    const second = await go(s, { fail: "ci-rojo", env: { FUERA: "b" } });
     assert.match(second.stdout, /PARADO en el paso 4:|Nada que hacer/, `${why}\n${second.out}`);
     assert.doesNotMatch(second.stdout, closedFirst, `${why}\n${second.out}`);
     openWithAll(s, why);
@@ -1261,7 +1290,7 @@ for (const fail of ["", "ruta-nueva"]) {
 }
 
 test("opens a closed application before it looks at the version, the disk or GitHub, and says so on the first line if it cannot", () => {
-  for (const fail of ["version", "limite", "disco"]) {
+  for (const fail of ["version", "ci-rojo", "disco"]) {
     const s = installed();
     s.release();
     rmSync(join(s.est, "corre-api"));
