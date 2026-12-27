@@ -73,7 +73,7 @@ await run("agenda", async ({ page, step, log, get, read }) => {
   const tomorrow = nextDay(tonight);
   const [TYPO, FIXED] = [`Prueba mal apuntada ${RUN}`, `Prueba corregida ${RUN}`];
   const digits = String(Date.now()).slice(-5);
-  const [WRONG, RIGHT] = [`+346001${digits}0`, `+346002${digits}0`];
+  const [WRONG, RIGHT] = [`+346001${digits}`, `+346002${digits}`];
   const ofTomorrow = async () => (await get(`${V}/agenda?night=${tomorrow}`)).reservations;
   const records = async () => (await get(`${V}/guests?limit=100`)).guests;
   let typo, othersBefore, recordsBefore;
@@ -88,6 +88,7 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await row(TYPO).waitFor();
     const all = await ofTomorrow();
     typo = all.find((r) => r.guest.name === TYPO);
+    need(typo.guest.guestId, "the number typed wrong has no record to clear");
     othersBefore = JSON.stringify(all.filter((r) => r.id !== typo.id));
     recordsBefore = JSON.stringify((await records()).filter((g) => g.id !== typo.guest.guestId));
   });
