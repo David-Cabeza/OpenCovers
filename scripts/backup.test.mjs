@@ -57,6 +57,25 @@ test("restore refuses the live database without -L", () => {
   assert.match(r.stderr, /is the live database/);
 });
 
+test("a wrong path is said before the API stops, and by the script with how to go on", () => {
+  const there = join(work, "there");
+  const missing = join(work, "missing");
+  writeFileSync(there, "x");
+  for (const [dump, key, message] of [[missing, there, /ERROR: dump not found/], [there, missing, /ERROR: key file not found/]]) {
+    const guide = followGuide(dump, { key, env: { LC_ALL: "C" } });
+    assert.notEqual(guide.status, 0);
+    assert.match(guide.stderr, /missing.*No such file or directory/);
+    assert.deepEqual(guide.ran, []);
+
+    const r = run(restore, ["-f", composeFile, "-e", envFile, "-k", key, "-i", dump, "-L"]);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, message);
+    const last = r.stderr.trim().split("\n").at(-1);
+    assert.match(last, /NOT CHANGED: this run did not touch the live database/);
+    assert.ok(last.endsWith(`docker compose -f ${composeFile} --env-file ${envFile} up -d`), last);
+  }
+});
+
 test("round trip: dump, encrypt, decrypt, restore, row counts match", { skip: skipRoundTrip }, () => {
   psql("postgres", `CREATE DATABASE ${srcDb}`);
   try {
@@ -181,14 +200,14 @@ const ours = () => psql("postgres", `SELECT coalesce(string_agg(datname, ' ' ORD
  */
 function followGuide(dump, { key = priv, env = {}, input } = {}) {
   const guide = readFileSync(join(root, "docs/hardening.md"), "utf8");
-  const block = /^```sh\n(oc stop api web[\s\S]*?)^```$/m.exec(guide)?.[1];
-  assert.ok(block, "docs/hardening.md has no block that starts with `oc stop api web`");
-  const here = block
-    .replace("scripts/restore.sh", restore)
+  const block = /^```sh\n(copy=[\s\S]*?)^```$/m.exec(guide)?.[1];
+  assert.match(block ?? "", /^oc stop api web &&$/m, "docs/hardening.md has no block that sets `copy=` and stops the API");
+  const here = (key === "-" ? block.replace(" /dev/shm/dump-private.key >", " >") : block)
+    .replaceAll("scripts/restore.sh", restore)
     .replace("compose.prod.yaml", composeFile)
     .replace(".env.prod", envFile)
-    .replace("dump-private.key", key)
-    .replace(/opencovers-\S+\.dump\.age/, dump);
+    .replaceAll("/dev/shm/dump-private.key", key)
+    .replace(/^copy=.*$/m, `copy=${dump}`);
   const r = spawnSync("bash", ["-c", `oc() { echo "RAN oc $*"; }\n${here}`], { env: { ...baseEnv, ...env }, encoding: "utf8", input });
   return { ...r, ran: r.stdout.split("\n").filter((line) => line.startsWith("RAN ")).map((line) => line.slice(4)) };
 }

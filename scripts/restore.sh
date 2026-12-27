@@ -44,16 +44,6 @@ live_db=${DB_NAME:-opencovers}
 
 [ -f "$compose" ] || fail "compose file not found: $compose"
 [ -f "$envfile" ] || fail "env file not found: $envfile"
-[ -f "$dump" ] || fail "dump not found: $dump"
-if [ "$keyfile" != "-" ] && [ ! -f "$keyfile" ]; then fail "key file not found: $keyfile"; fi
-case "$newdb" in
-  ''|[0-9]*|*[!a-z0-9_]*) fail "database name must be lowercase letters, digits and underscores, not starting with a digit" ;;
-esac
-if [ "$newdb" = "$live_db" ] && [ "$live" != "1" ]; then
-  fail "'$newdb' is the live database. Restore into a new one (default opencovers_restore) on a spare machine, or pass -L to put the copy in its place"
-fi
-if [ "$live" = "1" ]; then newdb=$live_db; fi
-command -v age >/dev/null 2>&1 || fail "age is not installed (apt install age)"
 
 oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
 psql_in() { oc exec -T db psql -U "$db_user" -d "$1" -v ON_ERROR_STOP=1 -qAt "${@:2}"; }
@@ -110,6 +100,17 @@ on_exit() {
   esac
 }
 trap on_exit EXIT
+
+[ -f "$dump" ] || fail "dump not found: $dump"
+if [ "$keyfile" != "-" ] && [ ! -f "$keyfile" ]; then fail "key file not found: $keyfile"; fi
+case "$newdb" in
+  ''|[0-9]*|*[!a-z0-9_]*) fail "database name must be lowercase letters, digits and underscores, not starting with a digit" ;;
+esac
+if [ "$newdb" = "$live_db" ] && [ "$live" != "1" ]; then
+  fail "'$newdb' is the live database. Restore into a new one (default opencovers_restore) on a spare machine, or pass -L to put the copy in its place"
+fi
+if [ "$live" = "1" ]; then newdb=$live_db; fi
+command -v age >/dev/null 2>&1 || fail "age is not installed (apt install age)"
 
 start=$(date +%s)
 exists=$(oid_of "$target") || fail "the database server does not answer. Start it: $here up -d --wait db"
