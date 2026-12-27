@@ -119,6 +119,12 @@ info:
     with `invalid_request` only a type a page can send without a CORS
     preflight.
 
+    A NUL character (U+0000) in the query, or in any text of the JSON body
+    a route takes, fails with `invalid_request` under `/v1`. The caller is
+    identified after the query is checked, and before the body is on every
+    route that needs credentials. The error names no field of the body
+    (C61).
+
     The routes under `/api/auth` take JSON. A body of another type fails
     with `unsupported_media_type` and is not read. With
     `MCP_REMOTE=experimental` the OAuth routes that take a form take one
@@ -2388,16 +2394,20 @@ paths:
         counts and the `erased` event stay as they are, with no value.
 
         `guestId` is the guest record id, as returned in `guest.guestId`.
-        Erasure by guest id blanks every reservation linked to that guest and
-        to any guest merged into it, unlinks them, and deletes those guest
-        records. It also blanks every other reservation stored with an email
-        or phone of those guests, whichever guest it
-        links to, such as one booked with the contact while the guest was
+        Erasure by guest id deletes that guest record and any guest merged
+        into it, and unlinks every reservation linked to them. It blanks
+        every reservation stored with an email or phone of those guests,
+        whichever guest it links to, such as one booked with the contact while the guest was
         merged into another, which links to the merge target. The target and
         its other reservations stay. The engine stores with each reservation
         and waitlist entry the contact as it read it when it was written, and
         an erasure compares that value (ADR-0003). A row stored with another
-        contact, or with none, stays. If it can still be this person's,
+        contact stays, and so does one whose contact the engine could not
+        read: a reservation linked to the guest only loses the link. A row
+        written before the engine stored the contact is read with the venue's
+        country, unless that text can also be another phone the venue holds.
+        A reservation that old goes with the guest it links to, unless another
+        guest of the same merges can be its owner (C5). If a row that stays can still be this person's,
         `possibleMatchesKept` counts it. Each erased reservation keeps its date,
         party size, and status, so cover counts survive. It also deletes the venue's waitlist
         entries stored with one of the guest's contacts, the
@@ -2417,14 +2427,21 @@ paths:
         matches, plus any reservation and waitlist entry stored with it. Send
         a phone with its country prefix. One without it that can be more than
         one number the venue holds erases nothing, and `possibleMatchesKept`
-        counts the rows and guest records of all of them. A contact that no
-        country reads covers the rows `unreadContact` does. This fallback is kept for one version.
+        counts the rows and guest records of all of them. If the venue's
+        country cannot read it, a single number it can be is enough to erase
+        nothing. When it does erase, a contact that is not an email or a phone
+        with its prefix also covers the rows `unreadContact` does. This
+        fallback is kept for one version.
 
         `unreadContact` is a contact exactly as it was typed. It blanks the
         reservations and deletes the waitlist entries that hold that text,
-        have no contact stored, because the engine could not read one, and
-        link to no guest. It takes all of them, so check first that a common
-        text, such as the name of a hotel, is one person's. It erases no guest
+        have no contact stored and link to no guest. No contact is stored
+        when the engine could not read one, and in a row written before the
+        engine stored it, even if the venue's country reads its phone. So it
+        also erases an old row that an erasure left in doubt, once a person
+        has decided whose it is. An email, or a phone with its country
+        prefix, covers no row here. It takes all of them, so check first
+        that a common text, such as the name of a hotel, is one person's. It erases no guest
         record and no reservation that links to one: `possibleMatchesKept`
         counts those.
 
@@ -2440,10 +2457,12 @@ paths:
         waitlist. `erasedGuests` counts the guest records deleted.
 
         A guest record also expires on its own after the venue's retention
-        period, counted from its latest visit. Its reservations are blanked
-        the same way and emit the same `erased` events. A reservation with no
-        guest record that holds a name or contact also expires, once its end
-        is older than the retention period. It is blanked the same way.
+        period, counted from its latest visit. A cancelled booking is not a
+        visit, and a guest with none counts from when its record was made
+        (ADR-0064). Its reservations are blanked the same way and emit the
+        same `erased` events. A reservation with no guest record that holds a
+        name or contact also expires, once its end is older than the retention
+        period. It is blanked the same way.
 
         Erasure keeps the venue's guest blocklist entries (ADR-0018). An
         entry is not linked to a guest, and removing it on request would let
@@ -2456,9 +2475,9 @@ paths:
         and counts only what it erased itself. After an erasure by a guest
         record id, a repeat erases nothing, whenever it is made: the record
         is gone. `possibleMatchesKept` still counts what the first call left
-        and is still there. After one by principal, or by contact through the
-        deprecated fallback, a repeat also erases what was written since the
-        first call, so read before sending one again.
+        and is still there. After one by principal, by `unreadContact`, or by
+        contact through the deprecated fallback, a repeat also erases what
+        was written since the first call, so read before sending one again.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -3987,7 +4006,8 @@ paths:
         each link carries its own booking's stored locale, each falling
         back to the venue's `locale` and then `es`; the request's own
         language is never used (ADR-0024, C67). A body without one
-        email address fails with `invalid_request`. An unknown or disabled
+        email address, or with a NUL character in it (C61), fails with
+        `invalid_request`. An unknown or disabled
         key, and a venue whose `enabled` is false (C108), give
         `venue_not_found`. Limited by `public_booking` (per
         address) and `public_resend` (per booking key, 100 an hour). A resend
@@ -4046,8 +4066,8 @@ paths:
         challenge, solution, `honeypot` and `captchaToken` of the public
         create. No note, no phone and no marketing field. A contact that is
         a phone or does not normalize, a missing name, a name over 100
-        characters, and any field the body does not list fail with
-        `invalid_request`.
+        characters, a text that holds a NUL character (C61), and any field
+        the body does not list fail with `invalid_request`.
 
         Consent (ADR-0040). `emailConsent` is optional since `0.6.0`. Absent
         or `true`, the join goes ahead. Any other value, `false` and `null`
@@ -5125,8 +5145,11 @@ components:
           description: |
             The start of the guest's latest reservation, never later than now:
             a booking that has not started yet counts from the moment it was
-            made. Retention counts from it, and keeps a guest while any of its
-            bookings that is not cancelled ends inside the retention period.
+            made. A cancelled booking still counts here and not for retention,
+            which keeps a guest while any of its bookings that is not cancelled
+            ends inside the retention period. A guest whose bookings were all
+            cancelled is kept for that period from when its record was made
+            (ADR-0064).
 
     GuestDetail:
       allOf:
@@ -6615,7 +6638,9 @@ components:
             How many days the venue keeps guest data (C111), 400 for a venue
             that never set it. It carries no `default` on purpose: a client
             that filled one into a save would shorten a longer period. A guest record
-            and its reservations are cleared that long after the latest visit,
+            and its reservations are cleared that long after the latest visit
+            ends (a cancelled booking is not a visit, and a guest with none
+            counts from when its record was made, ADR-0064),
             a reservation with no guest record that long after it ends,
             waitlist entries and events that long after they were written, and
             a blocklist entry that long after it was added. The membership
@@ -7097,8 +7122,10 @@ components:
           type: string
           pattern: '\S'
           description: |
-            A contact as it was typed, for the rows whose contact the engine
-            could not read and that link to no guest. New in `0.18.0`.
+            A contact as it was typed, for the rows with that text that have
+            no stored contact and link to no guest: those the engine could
+            not read, and those written before it stored the contact. New in
+            `0.18.0`.
 
     PossibleMatch:
       type: object
@@ -7157,7 +7184,9 @@ components:
             It carries no name and no contact, because they can be another
             person's. `GET /venues/{venueId}/waitlist` returns only waiting
             entries. An entry that has ended is found by its id in `waitlist`
-            in the venue's export. New in `0.18.0`.
+            in the venue's export, which a person signed in as an admin has
+            to ask for: an API key, an `admin` one included, gets `403`
+            `forbidden` (C138). New in `0.18.0`.
         blockedUntil:
           type: string
           format: date-time
@@ -8011,7 +8040,8 @@ components:
         `invalid_request`, and so does a `zone` that is not one of the
         config's `zones` (C66). `basis`, `ownerPrincipal`, `bookedVia`,
         `source` and `service` are ignored. There is no allergy, diet or
-        health field.
+        health field. A text that holds a NUL character fails with
+        `invalid_request` (C61).
       properties:
         locale:
           type: string
@@ -8076,7 +8106,8 @@ components:
       minProperties: 2
       description: |
         `date`, `time`, `tables`, `zone`, `rating` and `reconfirmation` fail
-        with `invalid_request`.
+        with `invalid_request`, and so does a `commentary` that holds a NUL
+        character (C61).
       properties:
         version:
           type: integer
