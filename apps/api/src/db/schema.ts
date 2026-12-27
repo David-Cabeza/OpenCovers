@@ -191,11 +191,15 @@ export const guestAudit = pgTable(
     targetGuestId: text("target_guest_id"),
     priorState: jsonb("prior_state").$type<GuestSnapshot>(),
     reservationIds: jsonb("reservation_ids").$type<string[]>(),
+    // The rows and guest records an erasure left because they can be the erased guest's. Each goes when its own contact
+    // does (lib/guests.ts, forgetLeft).
+    leftIds: text("left_ids").array(),
     occurredAt: timestamp("occurred_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
+    index("idx_guest_audit_left").on(t.venueId).where(sql`${t.leftIds} IS NOT NULL`),
     index("idx_guest_audit_venue_guest").on(t.venueId, t.guestId),
     index("idx_guest_audit_venue_target").on(t.venueId, t.targetGuestId),
   ],
@@ -221,6 +225,9 @@ export const reservations = pgTable(
     ownerPrincipal: text("owner_principal").notNull().default(""),
     guestName: text("guest_name").notNull().default(""),
     guestContact: text("guest_contact").notNull().default(""),
+    // `guestContact` normalized when the row was written, with the country the venue had then (ADR-0003). Empty when it
+    // could not be read. Null with no contact, and in a row older than the column that the migration could not settle.
+    contactKey: text("contact_key"),
     guestId: text("guest_id").references(() => guests.id),
     consent: text("consent").$type<Consent>().notNull().default("unknown"),
     consentRecordedAt: timestamp("consent_recorded_at", { withTimezone: true }),
@@ -404,6 +411,8 @@ export const waitlist = pgTable(
     zone: text("zone").notNull().default(""),
     guestName: text("guest_name").notNull().default(""),
     guestContact: text("guest_contact").notNull().default(""),
+    // As in `reservations`.
+    contactKey: text("contact_key"),
     status: text("status").notNull().default("waiting"),
     reservationId: text("reservation_id"),
     createdAt: timestamp("created_at", { withTimezone: true })

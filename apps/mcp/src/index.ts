@@ -650,24 +650,28 @@ export function createServer(): McpServer {
     {
       title: "Erase personal data",
       description:
-        "Needs an admin key, a write key gets forbidden. Erase guest data for a venue, by guest id or owner principal. It cannot be undone. A guest id erases the guest record and every guest merged into it, every reservation linked to any of them or booked with the same email or phone, whichever guest it is linked to, and the venue's waitlist entries with the same contact. An owner principal erases the reservations it owns and the guest records left with no other visit, with the guests merged into them; it does not touch the waitlist. An erased reservation keeps its date, time, party size, status, service, zone and who made it, and loses its guest name, contact, language, consent, note, allergies and diets, rating, reconfirmation and late notice; its guest link stops working. A merge can no longer be undone once one of its guests is erased. Blocklist entries stay, and blocklistEntriesKept counts those of the erased guest. A guest id that is not a record is read as a contact, which is deprecated. Returns counts of erased reservations, guest records, and waitlist entries, and blockedUntil: where the law asks for it the engine seals the cleared values, unreadable to any tool, until that date and then destroys them; null when nothing was sealed. Takes no idempotency key. After a lost answer, read before sending it again: with a principal or a contact, a second call also erases what was booked since.",
+        "Needs an admin key, a write key gets forbidden. Erase guest data for a venue, by guest id, owner principal or unread contact: send exactly one. It cannot be undone. A guest id erases the guest record and every guest merged into it, every reservation stored with the same email or phone, whichever guest it is linked to, and the venue's waitlist entries with the same contact. An owner principal erases the reservations it owns and the guest records left with no other visit, with the guests merged into them; it does not touch the waitlist. An erased reservation keeps its date, time, party size, status, service, zone and who made it, and loses its guest name, contact, language, consent, note, allergies and diets, rating, reconfirmation and late notice; its guest link stops working. A merge can no longer be undone once one of its guests is erased. Blocklist entries stay, and blocklistEntriesKept counts those of the erased guest. A guest id that is not a record is read as a contact, which is deprecated. Returns counts of erased reservations, guest records, and waitlist entries; possibleMatchesKept, how many records were left because they can be this person's or another's, and possibleMatches, the type, id and date of each, 100 at most, so above 0 tell the user that the erasure may not be complete and that a person of the restaurant has to check those records and decide (waitlist.list shows only waiting entries, and one that has ended is only in the venue export, which a person signed in as an admin has to ask for: an API key, this one included, gets forbidden); and blockedUntil: where the law asks for it the engine seals the cleared values, unreadable to any tool, until that date and then destroys them; null when nothing was sealed. Takes no idempotency key. After a lost answer, read before sending it again: with a principal, a contact or an unread contact, a second call also erases what was booked since.",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
         guestId: z
           .string()
           .optional()
-          .describe("Guest record id from a reservation's guest.guestId. A contact still works for one version and is deprecated; send it exactly as an answer shows it, any [U+XXXX] included."),
+          .describe("Guest record id from a reservation's guest.guestId. A contact still works for one version and is deprecated; send it exactly as an answer shows it, any [U+XXXX] included. Send a phone with its country prefix: one without it that can be another number the venue holds erases nothing."),
         principal: z.string().optional().describe("Owner principal to erase."),
+        unreadContact: z
+          .string()
+          .optional()
+          .describe("A contact as it was typed, for bookings and waitlist entries that link to no guest record and have no stored contact: it could not be read as a phone or an email, or they are older than the stored contact, even if their phone can be read. So it also erases an old one left in doubt, once a person has decided whose it is. An email or a phone with its country prefix matches none. Takes every one with that text, so check first that they are one person's. Erases no guest record and no booking that links to one."),
       }),
     },
-    async ({ venueId, guestId, principal }) => {
+    async ({ venueId, guestId, principal, unreadContact }) => {
       try {
         return ok(
           await request(apiPath`/v1/venues/${venueId}/erasure`, {
             method: "POST",
             keyless: "reservation.erasure",
-            body: { guestId, principal },
+            body: { guestId, principal, unreadContact },
           }),
         );
       } catch (err) {

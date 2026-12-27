@@ -142,11 +142,13 @@ test("a dump without the exclusion constraint or a trigger fails", { skip }, () 
     "ALTER TABLE table_allocations DROP CONSTRAINT table_allocations_no_overlap",
     "DROP TRIGGER reservations_allocations_follow ON reservations",
     "ALTER TABLE table_allocations DISABLE TRIGGER table_allocations_follow_reservation",
+    "DROP TRIGGER reservations_contact_key_follows ON reservations",
   );
   assert.notEqual(status, 0);
   assert.deepEqual(report.failed.sort(), [
     "missing_constraint_table_allocations_no_overlap",
     "missing_trigger_reservations_allocations_follow",
+    "missing_trigger_reservations_contact_key_follows",
     "missing_trigger_table_allocations_follow_reservation",
   ]);
 });

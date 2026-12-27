@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gte, inArray, ne, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, or } from "drizzle-orm";
 import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
+  guestAudit,
   guests,
   reservations,
   services,
@@ -15,20 +16,21 @@ import * as schema from "../db/schema";
 import type { CountryCode } from "libphonenumber-js";
 import type { DateRange } from "./booking-policy";
 import type { FieldProblem } from "./body";
+import { poolSettings } from "../demo/settings";
 import { consentColumns } from "./consent";
 import { dietaryEnabled, dietaryValuesHidden } from "./dietary";
 import { appendEvents, type NewEvent } from "./events";
 import type { Origin } from "./origin";
 import { countBlocklistEntries, guestContactKeys } from "./blocklist";
 import { laterOf, seal, type BlockedReason } from "./blocking";
-import { normalizeContact, venueCountry } from "./contact";
+import { MAX_CONTACT_LENGTH, normalizeContact, venueCountry, type ContactKey } from "./contact";
+import { canBeAnothers, NOTHING, scopeOf, stillHeld, type ErasureScope, type PossibleMatch } from "./erasure-scope";
 import {
   auditGuests,
-  bookedWithContact,
+  forgetLeft,
   forgetMergeState,
   lockChains,
   lockReservations,
-  movedAtMerge,
   withMerged,
 } from "./guests";
 import {
@@ -45,6 +47,7 @@ import { NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns } from "./reconfirmation";
 import { boundLockWaits, isLockFailure, lockAcceptingOff, lockOverbooking, sha256Hex } from "./reservations";
 import { deleteLinks } from "./self-service";
+import { createSlots } from "./slots";
 import { nightOf, normalizeMinute, serviceWindow, toMinutes } from "./time";
 import type { TurnTime } from "./turn-times";
 import { resendKeyring, sealResendKey } from "./resend-key";
@@ -53,7 +56,7 @@ export type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** The `info.version` of docs/contract/openapi.yaml. */
-export const CONTRACT_VERSION = "0.18.0";
+export const CONTRACT_VERSION = "0.19.0";
 
 /** What the instance supports, so a client can know before it asks (ADR-0029 rule (d), C97). Read only. */
 export const SUPPORT = {
@@ -149,6 +152,10 @@ export interface ErasureResult {
   erasedGuests: number;
   erasedWaitlistEntries: number;
   blocklistEntriesKept: number;
+  /** Rows left in place because they can be this person's or another's (C5). */
+  possibleMatchesKept: number;
+  /** Where a person looks at them: the first `MATCHES_SHOWN`, with no contact. */
+  possibleMatches: PossibleMatch[];
   /** When the sealed copy of what the erasure cleared is destroyed. Null when nothing was sealed (C129, C134, C136). */
   blockedUntil: Date | null;
 }
@@ -458,6 +465,19 @@ async function movedNightWarnings(
   return [{ code: "nights_moved", message: `Upcoming reservations that moved to another night: ${count}.`, count }];
 }
 
+interface ErasureTarget {
+  guestId?: string;
+  principal?: string;
+  /** A contact as it was typed, for the rows whose contact nobody could read. */
+  unreadContact?: string;
+}
+
+/** The matches an erasure shows. The count is of all of them, and a repeat shows the next ones once these are gone. */
+const MATCHES_SHOWN = 100;
+
+/** An erasure holds a connection while it compares every row of the venue, so a few at once would leave none for the rest. */
+const inErasureSlot = createSlots(Math.max(1, Math.min(2, Math.floor(poolSettings().max / 4))));
+
 export async function erase(
   db: Db,
   venueId: string,
@@ -465,14 +485,15 @@ export async function erase(
   principal?: string,
   actor = "",
   origin: Origin | null = null,
+  unreadContact?: string,
 ): Promise<ErasureResult> {
   const venue = (await db.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
-  if (!venue || (!guestId && !principal)) {
-    return { erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null };
+  if (!venue || (!guestId && !principal && !unreadContact)) {
+    return { erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: null };
   }
   for (;;) {
     try {
-      return await eraseOnce(db, venue, venueId, guestId, principal, actor, origin);
+      return await inErasureSlot(() => eraseOnce(db, venue, { guestId, principal, unreadContact }, actor, origin));
     } catch (error) {
       if (!(error instanceof LateRowHeld)) throw error;
     }
@@ -489,38 +510,26 @@ class LateRowHeld extends Error {}
 function eraseOnce(
   db: Db,
   venue: typeof venues.$inferSelect,
-  venueId: string,
-  guestId: string | undefined,
-  principal: string | undefined,
+  target: ErasureTarget,
   actor: string,
   origin: Origin | null,
 ): Promise<ErasureResult> {
+  const venueId = venue.id;
   return db.transaction(async (tx) => {
     // Lock order, shared with the other writers: reservation rows (by id), then their links, then the waitlist
     // entry, then the guests, a merged guest before its root (lockChains). A first pass reads without locks to learn
     // what to lock; the second pass repeats the reads under the guest locks and so also sees what committed in between.
     // It never waits for a reservation or an entry it finds then (LateRowHeld).
-    const first = await resolveTargets(tx, venue, venueId, guestId, principal, false);
+    const first = await resolveTargets(tx, venue, target, false);
     await lockReservations(tx, venueId, first.matches.map((m) => m.id));
-    await deleteLinks(tx, venueId, first.matches.map((m) => m.id));
-    const early = guestId
-      ? await deleteWaitlist(tx, venue, first.contact, [
-          ...first.byGuest.flatMap((g) => [g.email, g.phone]),
-          first.contactKey?.value ?? null,
-        ])
-      : { count: 0, blockedUntil: null };
+    const kept = new Set(first.scope.unlinked);
+    await deleteLinks(tx, venueId, first.matches.flatMap((m) => (kept.has(m.id) ? [] : [m.id])));
+    const early = await deleteWaitlist(tx, venueId, first.scope.entries);
     await lockChains(tx, venueId, first.byGuest);
-    const { contact, contactKey, byGuest, matches } = await resolveTargets(
-      tx,
-      venue,
-      venueId,
-      guestId,
-      principal,
-      true,
-    );
-    const linked = guestId
-      ? []
-      : [...new Set(matches.flatMap((m) => (m.guestId ? [m.guestId] : [])))];
+    const { contactKey, byGuest, matches: held, scope } = await resolveTargets(tx, venue, target, true);
+    const unlinked = new Set(scope.unlinked);
+    const matches = held.filter((m) => !unlinked.has(m.id));
+    const linked = target.principal ? [...new Set(matches.flatMap((m) => (m.guestId ? [m.guestId] : [])))] : [];
     if (linked.length > 0) {
       const unlocked = await tx
         .select()
@@ -539,22 +548,26 @@ function eraseOnce(
     const family = await withMerged(tx, venueId, linkedGuests);
     const erased = await eraseReservations(tx, venueId, matches, "erasure", origin);
 
-    const targets = guestId ? byGuest : await unreferenced(tx, venueId, family);
+    if (unlinked.size > 0) {
+      await tx
+        .update(reservations)
+        .set({ guestId: null })
+        .where(and(eq(reservations.venueId, venueId), anyOf(reservations.id, scope.unlinked)));
+    }
+
+    const targets = target.principal ? await unreferenced(tx, venueId, family) : byGuest;
     const targetIds = targets.map((g) => g.id);
 
     const guestsSealed = await sealGuests(tx, venueId, targets, "erasure");
     if (targetIds.length > 0) {
       await tx.delete(guests).where(and(eq(guests.venueId, venueId), anyOf(guests.id, targetIds)));
-      await auditGuests(tx, venueId, targetIds, "erased", actor);
+      await auditGuests(tx, venueId, targetIds, "erased", actor, scope.possible);
     }
     const mergesSealed = await forgetMergeState(tx, venueId, targetIds, "erasure");
 
-    const late = guestId
-      ? await deleteWaitlist(tx, venue, contact, [
-          ...byGuest.flatMap((g) => [g.email, g.phone]),
-          contactKey?.value ?? null,
-        ], true)
-      : { count: 0, blockedUntil: null };
+    const late = await deleteWaitlist(tx, venueId, scope.entries, true);
+    await forgetLeft(tx, venueId);
+    const possible = await stillHeld(tx, venue, scope.possible);
     const blocklistEntriesKept = await countBlocklistEntries(tx, venueId, [
       ...targets.flatMap(guestContactKeys),
       ...(contactKey ? [contactKey] : []),
@@ -565,6 +578,8 @@ function eraseOnce(
       erasedGuests: targetIds.length,
       erasedWaitlistEntries: early.count + late.count,
       blocklistEntriesKept,
+      possibleMatchesKept: possible.length,
+      possibleMatches: possible.slice(0, MATCHES_SHOWN),
       blockedUntil: [erased.blockedUntil, guestsSealed, mergesSealed, early.blockedUntil, late.blockedUntil].reduce(
         laterOf,
         null,
@@ -576,28 +591,31 @@ function eraseOnce(
 type Matched = { id: string; version: number; guestId: string | null };
 
 /**
- * Who and what an erasure covers. With `lock` the guests and the matched reservations are row-locked
- * (reservations in id order), and a reservation another transaction holds throws LateRowHeld; without it the
- * reads take no lock, to learn what the locks must cover.
+ * Who and what an erasure covers. With `lock` the guests and the bookings it writes are row-locked (bookings in id
+ * order), and a booking another transaction holds throws LateRowHeld; without it the reads take no lock, to learn what
+ * the locks must cover.
  */
 async function resolveTargets(
   tx: DbTx,
   venue: typeof venues.$inferSelect,
-  venueId: string,
-  guestId: string | undefined,
-  principal: string | undefined,
+  target: ErasureTarget,
   lock: boolean,
-) {
+): Promise<{ contactKey: ContactKey | null; byGuest: Guest[]; matches: Matched[]; scope: ErasureScope }> {
+  const venueId = venue.id;
   let idQuery = tx
     .select()
     .from(guests)
-    .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId ?? "")))
+    .where(and(eq(guests.venueId, venueId), eq(guests.id, target.guestId ?? "")))
     .orderBy(guests.id)
     .$dynamic();
   if (lock) idQuery = idQuery.for("update");
-  const byId = guestId ? await idQuery : [];
-  const contact = guestId && byId.length === 0 ? guestId : null;
-  const contactKey = contact ? normalizeContact(contact, venueCountry(venue)) : null;
+  const byId = target.guestId ? await idQuery : [];
+  const left = target.guestId && byId.length === 0 ? await leftByErasure(tx, venueId, target.guestId) : null;
+  if (left) return { contactKey: null, byGuest: [], matches: [], scope: { ...NOTHING, possible: left } };
+  const contact = target.guestId && byId.length === 0 ? target.guestId : null;
+  const { contactKey, unread, ambiguous } = contact
+    ? await readGiven(tx, venue, contact)
+    : { contactKey: null, unread: target.unreadContact ?? null, ambiguous: false };
   let contactQuery = tx
     .select()
     .from(guests)
@@ -612,33 +630,59 @@ async function resolveTargets(
   if (lock) contactQuery = contactQuery.for("update");
   const byContact = contactKey ? await contactQuery : [];
   const byGuest = await withMerged(tx, venueId, [...byId, ...byContact], lock);
-  const moved = [
-    ...(await movedAtMerge(tx, venueId, byGuest)),
-    // Booked with the guest's contact while it was merged, so linked to another guest (ADR-0003). An unmerge made
-    // before unmerge moved such bookings back left them there.
-    ...(guestId ? await bookedWithContact(tx, venueId, venueCountry(venue), byGuest.flatMap(guestContactKeys)) : []),
-  ];
+  const keys = [...byGuest.flatMap(guestContactKeys), ...(contactKey ? [contactKey] : [])].map((k) => k.value);
+  const scope = target.principal
+    ? NOTHING
+    : await scopeOf(tx, venue, { guests: byGuest, keys, unread, ambiguous: ambiguous ? contact : null });
 
-  const owned = guestId
-    ? or(
-        byGuest.length > 0 ? anyOf(reservations.guestId, byGuest.map((g) => g.id)) : undefined,
-        moved.length > 0 ? anyOf(reservations.id, moved) : undefined,
-        contact ? eq(reservations.guestContact, contact) : undefined,
-      )
-    : eq(reservations.ownerPrincipal, principal as string);
   let matchQuery = tx
     .select({ id: reservations.id, version: reservations.version, guestId: reservations.guestId })
     .from(reservations)
-    .where(and(eq(reservations.venueId, venueId), eq(reservations.erased, false), owned))
+    .where(
+      and(
+        eq(reservations.venueId, venueId),
+        eq(reservations.erased, false),
+        target.principal
+          ? eq(reservations.ownerPrincipal, target.principal)
+          : anyOf(reservations.id, [...scope.bookings, ...scope.unlinked]),
+      ),
+    )
     .orderBy(reservations.id)
     .$dynamic();
   if (lock) matchQuery = matchQuery.for("update", { noWait: true });
-  const matches: Matched[] = owned
-    ? await matchQuery.catch((error: unknown) => {
-        throw isLockFailure(error) ? new LateRowHeld() : error;
-      })
-    : [];
-  return { contact, contactKey, byGuest, matches };
+  const matches: Matched[] = await matchQuery.catch((error: unknown) => {
+    throw isLockFailure(error) ? new LateRowHeld() : error;
+  });
+  return { contactKey, byGuest, matches, scope };
+}
+
+/** The ids an erasure of this guest record counted and left, or null when none erased it. */
+async function leftByErasure(tx: DbTx, venueId: string, guestId: string): Promise<string[] | null> {
+  const [entry] = await tx
+    .select({ left: guestAudit.leftIds })
+    .from(guestAudit)
+    .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "erased")))
+    .orderBy(desc(guestAudit.id))
+    .limit(1);
+  return entry ? (entry.left ?? []) : null;
+}
+
+/**
+ * What the contact an erasure was given names: that contact, read with the venue's country, and the rows nobody could
+ * read that hold this text. A phone without its prefix that can also be another person's is `ambiguous` and names nobody:
+ * the caller gives it with its prefix. A text longer than a contact can be is only itself.
+ */
+async function readGiven(
+  tx: DbTx,
+  venue: typeof venues.$inferSelect,
+  contact: string,
+): Promise<{ contactKey: ContactKey | null; unread: string | null; ambiguous: boolean }> {
+  const settled = normalizeContact(contact, null);
+  if (settled) return { contactKey: settled, unread: null, ambiguous: false };
+  if (contact.length > MAX_CONTACT_LENGTH) return { contactKey: null, unread: contact, ambiguous: false };
+  const contactKey = normalizeContact(contact, venueCountry(venue));
+  if (await canBeAnothers(tx, venue, contact, contactKey?.value ?? null)) return { contactKey: null, unread: null, ambiguous: true };
+  return { contactKey, unread: contact, ambiguous: false };
 }
 
 /** The personal fields of a reservation, sealed whole when erasure or retention blanks it (ADR-0045, decision 6). */
@@ -646,6 +690,7 @@ const SEALED_RESERVATION = {
   id: reservations.id,
   guestName: reservations.guestName,
   guestContact: reservations.guestContact,
+  contactKey: reservations.contactKey,
   guestId: reservations.guestId,
   guestLocale: reservations.guestLocale,
   consent: reservations.consent,
@@ -692,6 +737,7 @@ export async function eraseReservations(
       .set({
         guestName: "",
         guestContact: "",
+        contactKey: null,
         guestId: null,
         guestLocale: null,
         ...consentColumns("unknown"),
@@ -729,13 +775,14 @@ export const SEALED_WAITLIST = {
   id: waitlist.id,
   guestName: waitlist.guestName,
   guestContact: waitlist.guestContact,
+  contactKey: waitlist.contactKey,
   consentAt: waitlist.consentAt,
 };
 
 export function sealWaitlist(
   tx: DbTx,
   venueId: string,
-  rows: { id: string; guestName: string; guestContact: string; consentAt: Date | null }[],
+  rows: { id: string; guestName: string; guestContact: string; contactKey: string | null; consentAt: Date | null }[],
   reason: BlockedReason,
 ): Promise<Date | null> {
   return seal(
@@ -774,33 +821,23 @@ async function unreferenced(tx: DbTx, venueId: string, family: Guest[]): Promise
 
 async function deleteWaitlist(
   tx: DbTx,
-  venue: typeof venues.$inferSelect,
-  contact: string | null,
-  keys: (string | null)[],
+  venueId: string,
+  ids: string[],
   late = false,
 ): Promise<{ count: number; blockedUntil: Date | null }> {
-  const wanted = new Set(keys.filter((k): k is string => k !== null));
-  const country = venueCountry(venue);
-  const rows = await tx
-    .select({ id: waitlist.id, guestContact: waitlist.guestContact })
-    .from(waitlist)
-    .where(and(eq(waitlist.venueId, venue.id), ne(waitlist.guestContact, "")));
-  const ids = rows
-    .filter((r) => r.guestContact === contact || wanted.has(normalizeContact(r.guestContact, country)?.value ?? ""))
-    .map((r) => r.id);
   if (ids.length === 0) return { count: 0, blockedUntil: null };
   // Lock the entries before deleting them, the order a seat or a cancel of an entry takes. A late pass holds guests
   // already, so it never waits for an entry (LateRowHeld).
   const locked = await tx
     .select(SEALED_WAITLIST)
     .from(waitlist)
-    .where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)))
+    .where(and(eq(waitlist.venueId, venueId), anyOf(waitlist.id, ids)))
     .orderBy(waitlist.id)
     .for("update", late ? { noWait: true } : undefined)
     .catch((error: unknown) => {
       throw late && isLockFailure(error) ? new LateRowHeld() : error;
     });
-  const blockedUntil = await sealWaitlist(tx, venue.id, locked, "erasure");
-  await tx.delete(waitlist).where(and(eq(waitlist.venueId, venue.id), anyOf(waitlist.id, ids)));
-  return { count: ids.length, blockedUntil };
+  const blockedUntil = await sealWaitlist(tx, venueId, locked, "erasure");
+  await tx.delete(waitlist).where(and(eq(waitlist.venueId, venueId), anyOf(waitlist.id, ids)));
+  return { count: locked.length, blockedUntil };
 }

@@ -149,7 +149,7 @@ Every table of `apps/api/src/db/schema.ts`, 39 of them, and the decision for eac
 | `grants` | Exported with its key | `apiKeys` | `key_hash`, `venue_id` | Only the grant that names this venue: its `grantedBy`. The key's other grants are other venues'. |
 | `webhook_endpoints` | Exported | `webhooks` | `secret` | Secret. |
 | `guests` | Exported | `guests` | none | |
-| `guest_audit` | Exported | `guestAudit` | `id` | The merge and erasure history, with the prior state of a merge. `id` is an instance-wide counter. |
+| `guest_audit` | Exported | `guestAudit` | `id` | The merge and erasure history, with the prior state of a merge. `id` is an instance-wide counter. `left_ids` is left out: it ties an erased guest to rows that can be another person's. |
 | `reservations` | Exported | `reservations` | none | `dietary` included (decision 1). |
 | `table_allocations` | Exported | `tableAllocations` | none | |
 | `waitlist` | Exported | `waitlist` | none | |

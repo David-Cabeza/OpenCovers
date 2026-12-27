@@ -517,7 +517,7 @@ describe("C70 consent, contact and the join email", () => {
     expect(mailTo(contact)).toHaveLength(1);
     expect(mailTo(contact)[0]!.text).toContain(`/r/waitlist?lang=es#${waitlistToken}`);
     const [row] = await entriesOf(v.id);
-    expect(row).toMatchObject({ source: "widget", date, status: "waiting", consentAt: null });
+    expect(row).toMatchObject({ source: "widget", date, status: "waiting", consentAt: null, contactKey: contact });
     const listed = (await staffList(v, date)).body.entries;
     expect(listed).toMatchObject([{ id: row!.id, source: "widget", date }]);
     expect(JSON.stringify(listed)).not.toContain("consent");

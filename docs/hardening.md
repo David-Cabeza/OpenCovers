@@ -240,7 +240,7 @@ It restores the newest dump with `restore.sh` into a database of its own, then d
 
 - the newest dump, by the time in its name, is older than 65 minutes (`-a MINUTES`; `-a 0` turns this off for a single file given with `-i`);
 - `restore.sh` fails, or takes more than 1800 seconds (`-s SECONDS`);
-- the overlap exclusion constraint, a check constraint of [ADR-0048](adr/0048-the-database-refuses-state-that-only-code-enforced.md) or a trigger of [ADR-0049](adr/0049-allocations-follow-their-reservation-in-the-database.md) is missing or disabled, no migration is recorded, or there are fewer venues than `-v COUNT` (default 1);
+- the overlap exclusion constraint, a check constraint of [ADR-0048](adr/0048-the-database-refuses-state-that-only-code-enforced.md) or a trigger of [ADR-0003](adr/0003-guest-identity.md) or [ADR-0049](adr/0049-allocations-follow-their-reservation-in-the-database.md) is missing or disabled, no migration is recorded, or there are fewer venues than `-v COUNT` (default 1);
 - a query in [`scripts/invariants`](../scripts/invariants) returns a row, or cannot run.
 
 A query marked `drill: warn` in its file is reported as a warning instead: rows stored before the database checks existed, and a stored date that a time zone database update moved, are not a failed restore. The last line of the output is the report, one JSON object with counts, check names, the dump's name, size and age, the seconds taken and `pass` or `fail`, and no guest data. `-o FILE` appends it to a file. The exit status is 0 only on a pass.
