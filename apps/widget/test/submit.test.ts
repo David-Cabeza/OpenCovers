@@ -75,7 +75,7 @@ describe("guest language", () => {
 describe("idempotency key per attempt", () => {
   it("resends the same key, challenge and solution after a network failure", async () => {
     const { submit, sent } = submitter(["network"]);
-    expect(await submit(fields)).toEqual({ ok: false, failure: { kind: "network" } });
+    expect(await submit(fields)).toEqual({ ok: false, failure: { kind: "network", unanswered: true } });
     expect(await submit(fields)).toEqual({ ok: true, value: created });
     expect(sent.map((s) => s.key)).toEqual(["key-1", "key-1"]);
     expect(sent[1].body.challenge).toEqual(sent[0].body.challenge);

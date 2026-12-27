@@ -13,6 +13,7 @@ export interface Ticket {
 interface Attempt extends Ticket {
   key: string;
   fingerprint: string;
+  unanswered?: true;
 }
 
 export const MIN_FILL_MS = 3_500;
@@ -51,8 +52,13 @@ export function createSubmitter<F = BookingFields, T = Created>(deps: {
     }
     const current = attempt;
     const result = await deps.send(current.key, fields, current);
-    if (result.ok || !mayRetry(result.failure)) attempt = null;
-    return result;
+    if (result.ok || !mayRetry(result.failure)) {
+      attempt = null;
+      return result;
+    }
+    // A later try that fails in a way worth repeating says nothing about an earlier one that got no answer.
+    current.unanswered ??= result.failure.unanswered;
+    return current.unanswered ? { ok: false, failure: { ...result.failure, unanswered: true } } : result;
   };
 }
 

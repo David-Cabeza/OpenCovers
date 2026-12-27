@@ -39,6 +39,11 @@ export function explain(failure: Failure): Explanation {
   return BY_CODE[failure.code] ?? UNEXPECTED;
 }
 
+/** A booking that may have been saved says so before anything about why this try failed. */
+export function explainBooking(failure: Failure): Explanation {
+  return failure.unanswered ? { message: "error.unanswered" } : explain(failure);
+}
+
 /**
  * What the guest reads after asking for a lost link. Every answer but a failed connection and a rate limit reads
  * the same, so the page never tells whether the address holds a booking, whatever the engine answered.

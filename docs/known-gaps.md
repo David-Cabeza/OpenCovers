@@ -32,6 +32,7 @@ The owner decides these.
 - The staff app has no password change or reset screen, and the API sends no reset mail. Only the operator replaces a forgotten password, on the server ([ADR-0066](adr/0066-the-operator-resets-a-forgotten-password.md)). Whoever enables reset must add its path to `REVOKES_OAUTH_GRANTS` in `lib/auth.ts`.
 - `/health` does not report which version or commit is running.
 - `/health/retention` reads a status the API keeps in memory (`lib/retention-status.ts`). A restart clears a failure until the next pass, an hour later. An API restarted more often than hourly never runs retention and never reports it. A failure that the next pass clears can fall between two probes.
+- A booking widget that reads that it does not know whether the booking was saved protects against a second one only while the page stays open and the details stay the same. Reloading the page, or changing a detail and sending again, can leave the guest with two bookings.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
 - In the floor plan editor, a table or an element whose move cannot be saved because the server fails stays drawn at the new place until the plan is opened again. A message says that it failed.
 - In the staff app, a click made up to about 140 ms after a list (venue, zone, consent) closes is lost: Radix keeps the page from taking clicks until the closing animation ends. The menus do not have this.

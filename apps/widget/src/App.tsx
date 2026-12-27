@@ -3,7 +3,7 @@ import { selfServiceUrl, type Created, type Joined, type Failure, type PublicApi
 import { copyField } from "./clipboard";
 import { DayStrip } from "./DayStrip";
 import { addDays, formatDate, isoWeekday, todayLocal } from "./dates";
-import { explain, type Explanation } from "./errors";
+import { explain, explainBooking, type Explanation } from "./errors";
 import { LostLink } from "./LostLink";
 import { NoteField } from "./NoteField";
 import type { Translate } from "./messages";
@@ -281,7 +281,7 @@ function BookingForm(props: {
     const result = await submit({ date: slot.date, time: slot.time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
     setSending(null);
     if (result.ok) return onDone(result.value, slot.nextDay ? date : null);
-    const explanation = explain(result.failure);
+    const explanation = explainBooking(result.failure);
     setNotice(explanation);
     if (explanation.back === "time") {
       setSlot(null);
