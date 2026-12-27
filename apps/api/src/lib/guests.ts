@@ -55,8 +55,8 @@ function isCleared(g: Guest): boolean {
 
 /**
  * Links a booking's contact to its guest record. `lastVisitAt` never moves past now: a booking that has not
- * happened yet counts from the moment it was made, so a future booking, cancelled or not, cannot push the
- * guest's retention out. Retention keeps a guest with a live booking through that booking (`expireGuests`).
+ * happened yet counts from the moment it was made. A cancellation does not move it back, so retention counts from the
+ * bookings themselves (`expireGuests`).
  */
 export async function linkGuest(
   tx: DbTx,

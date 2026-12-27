@@ -29,7 +29,8 @@ describe("restaurants page (OpenCovers Cloud)", () => {
   it("states where the product stands and states no price, no 24/7 and no availability percentage", () => {
     const { container } = render(<RestaurantesPage />);
     const text = container.textContent ?? "";
-    expect(text).toContain("Hoy ningún restaurante usa OpenCovers");
+    expect(text).toContain("OpenCovers está en pre-alfa");
+    expect(text).toContain("ni es para el servicio de esta noche");
     expect(text).toContain("hasta tres restaurantes");
     expect(text).not.toMatch(/24\s*\/\s*7|24 horas|99[,.]\d* ?%|\d+\s?(€|euros)/i);
   });

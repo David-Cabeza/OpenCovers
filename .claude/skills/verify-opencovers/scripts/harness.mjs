@@ -5,6 +5,7 @@ import path from "node:path";
 import { openRecorrido } from "./evidence.mjs";
 import { findOwner, readState, ROOT, STATE } from "./instance.mjs";
 import { readMap } from "./map.mjs";
+import { redact } from "./secrets.mjs";
 import { stepper } from "./step.mjs";
 
 export { ROOT };
@@ -39,12 +40,21 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
   // `guests-phone` is the pass `phone` of `guests.mjs`.
   const pass = passes.find((name) => journey === `${path.basename(process.argv[1], ".mjs")}-${name.replace(" ", "-")}`);
   const evidence = openRecorrido({ dir, root: ROOT, funcion, pass, passes, limits, served: { ...state, builds: { ...state.builds, ...builds } } });
-  const log = (line) => { console.log(line); appendFileSync(path.join(dir, "steps.log"), `${line}\n`); };
+  const log = (said) => {
+    const line = redact(said);
+    console.log(line);
+    appendFileSync(path.join(dir, "steps.log"), `${line}\n`);
+  };
   const browser = await launch();
-  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
-  const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  /** A page with a session of its own. Its errors fail "no page errors", whoever it belongs to. */
+  const person = async () => {
+    const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, locale: "es-ES", acceptDownloads: true });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(String(e)));
+    return page;
+  };
+  const page = await person();
   const { step, answer } = stepper({ page, evidence, log });
 
   // With the signed-in browser's session. `read` is for the step that reads a result back: what it is answered is its
@@ -60,17 +70,19 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
     return body;
   };
 
-  const cdp = await context.newCDPSession(page);
+  const cdp = await page.context().newCDPSession(page);
   const point = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
   const center = async (locator) => {
     const b = await locator.boundingBox();
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
-  // A finger: down, optional hold, move in steps, up.
+  // A finger: down, optional hold, move in steps, stop, up. Without the stop Chrome on Linux takes it for a flick and
+  // gives no click for the next tap.
   const finger = async (from, to, { hold = 0 } = {}) => {
     await point("touchStart", from.x, from.y);
     if (hold) await page.waitForTimeout(hold);
     for (let i = 1; i <= 8; i++) await point("touchMove", from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+    await page.waitForTimeout(150);
     await point("touchEnd");
   };
 
@@ -88,12 +100,12 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
         await page.locator("#signin-email").waitFor({ state: "detached" });
       });
     }
-    await body({ page, step, log, answer, get, read, finger, center, dir });
+    await body({ page, person, step, log, answer, get, read, finger, center, dir });
     // A journey that only talks to the API never opens a page.
     if (page.url() !== "about:blank") await step("no page errors", async () => { if (errors.length) throw new Error(errors.join(" | ")); });
   } catch (e) {
     failed = true;
-    writeFileSync(path.join(dir, "error.txt"), String(e.stack ?? e));
+    writeFileSync(path.join(dir, "error.txt"), redact(String(e.stack ?? e)));
   } finally {
     await browser.close();
   }

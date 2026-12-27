@@ -86,6 +86,7 @@ export default defineMessages({
     "setup.status.off": "Off",
     "setup.form.name": "Name",
     "setup.form.nameRequired": "Name is required.",
+    "setup.form.emojiCount": "An emoji counts as two or more.",
     "setup.form.saveChanges": "Save changes",
 
     // Service dialog
@@ -142,6 +143,7 @@ export default defineMessages({
     },
     "setup.floor.addFailed": "Could not add element.",
     "setup.floor.deleteFailed": "Could not delete the element.",
+    "setup.floor.moveFailed": "Could not save the change to the floor plan.",
 
     // API keys
     "setup.keys.title": "API keys",
@@ -289,7 +291,7 @@ export default defineMessages({
     "setup.retention.forbidden": "Nothing was saved. Only a venue admin signed in to this app can change how long guest data is kept.",
     "setup.retention.confirmTitle": "Keep guest data for only {to} days?",
     "setup.retention.confirmLead": "You are shortening the period from {from} to {to} days. Starting with the next hourly run, OpenCovers permanently deletes:",
-    "setup.retention.deletes.guests": "The name, email and phone of guests whose last visit was more than {days} days ago, and the personal details on their bookings, such as notes and allergies.",
+    "setup.retention.deletes.guests": "The name, email and phone of guests whose last visit was more than {days} days ago, and the personal details on their bookings, such as notes and allergies. A cancelled booking is not a visit: if a guest cancelled all of theirs, the days count from the day they made the first one.",
     "setup.retention.deletes.bookings": "Those personal details on bookings with no guest record that ended more than {days} days ago.",
     "setup.retention.deletes.waitlist": "Waitlist entries created more than {days} days ago.",
     "setup.retention.deletes.events": "The event history older than {days} days, including the history shown on a booking. Integrations still reading from an older point get an error and have to start again, and older webhook events not yet delivered are never sent.",
@@ -417,6 +419,7 @@ export default defineMessages({
     "setup.status.off": "Desactivado",
     "setup.form.name": "Nombre",
     "setup.form.nameRequired": "El nombre es obligatorio.",
+    "setup.form.emojiCount": "Un emoji cuenta como dos o más.",
     "setup.form.saveChanges": "Guardar cambios",
 
     "setup.service.editTitle": "Editar servicio",
@@ -470,6 +473,7 @@ export default defineMessages({
     },
     "setup.floor.addFailed": "No se pudo añadir el elemento.",
     "setup.floor.deleteFailed": "No se pudo eliminar el elemento.",
+    "setup.floor.moveFailed": "No se pudo guardar el cambio en el plano.",
 
     "setup.keys.title": "Claves de API",
     "setup.keys.description": "Claves para que plataformas y agentes de IA accedan a este local.",
@@ -615,7 +619,7 @@ export default defineMessages({
     "setup.retention.forbidden": "No se ha guardado nada. Solo un admin del local que haya iniciado sesión en esta app puede cambiar cuánto tiempo se conservan los datos de clientes.",
     "setup.retention.confirmTitle": "¿Conservar los datos de clientes solo {to} días?",
     "setup.retention.confirmLead": "Vas a acortar el plazo de {from} a {to} días. A partir de la próxima limpieza, que se hace cada hora, OpenCovers borra para siempre:",
-    "setup.retention.deletes.guests": "El nombre, el email y el teléfono de los clientes cuya última visita fue hace más de {days} días, y los datos personales de sus reservas, como las notas y las alergias.",
+    "setup.retention.deletes.guests": "El nombre, el email y el teléfono de los clientes cuya última visita fue hace más de {days} días, y los datos personales de sus reservas, como las notas y las alergias. Una reserva cancelada no es una visita: si un cliente canceló todas las suyas, los días cuentan desde el día en que hizo la primera.",
     "setup.retention.deletes.bookings": "Esos datos personales en las reservas sin ficha de cliente que terminaron hace más de {days} días.",
     "setup.retention.deletes.waitlist": "Las entradas de la lista de espera creadas hace más de {days} días.",
     "setup.retention.deletes.events": "El historial de eventos de hace más de {days} días, incluido el historial que se ve en una reserva. Las integraciones que sigan leyendo desde un punto anterior reciben un error y tienen que empezar de nuevo, y los eventos de webhook antiguos que no se hayan entregado no se envían nunca.",

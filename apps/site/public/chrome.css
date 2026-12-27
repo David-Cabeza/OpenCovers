@@ -18,11 +18,11 @@
 .bar .menu nav .cta { margin-top: 8px; }
 @media (max-width: 1360px) {
   .bar .links, .bar .barcta .cta { display: none; }
-  .bar .menu { display: block; margin-left: auto; margin-right: 12px; }
+  .bar .barcta { margin-left: auto; }
+  .bar .menu { display: block; margin: 0 12px; }
 }
 @media (max-width: 860px) {
   .bar { gap: 8px; left: 12px; right: 12px; padding: 6px 6px 6px 14px; }
-  .bar .brand { margin-right: auto; }
   .bar .godemo { padding: 0 14px; font-size: 0.875rem; }
   .bar .menu { margin: 0 8px 0 0; }
 }

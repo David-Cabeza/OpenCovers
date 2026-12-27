@@ -12,12 +12,12 @@
   {
     "t": "Estado",
     "q": "¿En qué estado está?",
-    "a": "Pre-alfa. Funcionan hoy el motor y su API, la app de sala, el servidor MCP, las copias cifradas con su script de restauración y una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. En pruebas están el widget de reservas para la web del local, la lista de espera pública y los emails al comensal, solo en español y con texto provisional. Sin construir: pagos y depósitos, SMS y WhatsApp, recordatorios y adaptadores de TPV. Ningún restaurante lo usa hoy y aún no recomendamos usarlo para reservas reales. OpenCovers Cloud todavía no está abierto. Los textos legales de la demo no los ha revisado un abogado."
+    "a": "Pre-alfa. Funcionan hoy el motor y su API, la app de sala, el servidor MCP, las copias cifradas con su script de restauración y una demo abierta en demo.opencovers.dev, donde cada visitante recibe un restaurante de prueba con datos inventados. En pruebas están el widget de reservas para la web del local, la lista de espera pública y los emails al comensal, solo en español y con texto provisional. Sin construir: pagos y depósitos, SMS y WhatsApp, recordatorios y adaptadores de TPV. Todavía no recomendamos usarlo para reservas reales. OpenCovers Cloud todavía no está abierto. Los textos legales de la demo no los ha revisado un abogado."
   },
   {
     "t": "Hosting",
     "q": "¿Puedo autohospedarlo?",
-    "a": "Sí. El motor y la app de sala son AGPL-3.0; el widget, el servidor MCP y el contrato, Apache-2.0. Para probarlo basta Node.js, pnpm y Docker. Para producción, el repositorio incluye un Compose con PostgreSQL, la API y Caddy (que obtiene el certificado HTTPS), un runbook de despliegue y una guía de refuerzo. Sigue siendo pre-alfa."
+    "a": "Sí, y es gratis para tu restaurante. El motor y la app de sala son FSL-1.1-ALv2; el widget, el servidor MCP y el contrato, Apache-2.0. La FSL deja leer, usar y cambiar el código, pero no ofrecer el motor ni la app a otros en un producto o servicio comercial que sustituya a OpenCovers, que sustituya a otro producto o servicio que ya ofrezcamos con él, o que haga lo mismo o casi lo mismo. Las versiones 0.3 y anteriores siguen con Apache-2.0 y lo que se publicó con AGPL-3.0 sigue con AGPL-3.0. Cada versión que publicamos con FSL-1.1-ALv2 pasa a estar también con Apache-2.0 a los dos años de publicarla. Para probarlo basta Node.js, pnpm y Docker. Para producción, el repositorio incluye un Compose con PostgreSQL, la API y Caddy (que obtiene el certificado HTTPS), un runbook de despliegue y una guía de refuerzo. Sigue siendo pre-alfa."
   },
   {
     "t": "Accesibilidad",
@@ -37,6 +37,6 @@
   {
     "t": "Precio",
     "q": "¿Cuánto cuesta?",
-    "a": "El motor y la app son gratis y open source: los instalas tú y no pagas nada. OpenCovers Cloud es el servicio que los opera por ti, y es de pago. Todavía no está abierto: hay hasta tres plazas de local fundador, con precio de fundador o sin coste a cambio de participar. Sin cifras todavía. Está explicado en la página para restaurantes."
+    "a": "El programa completo es gratis para cada restaurante, también si lo aloja él. OpenCovers Cloud es el servicio que lo opera por ti, y es de pago. Todavía no está abierto: hay hasta tres plazas de local fundador, con precio de fundador o sin coste a cambio de participar. Sin cifras todavía. Está explicado en la página para restaurantes."
   }
 ]

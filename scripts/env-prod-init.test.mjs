@@ -42,6 +42,16 @@ test("writes the addresses and new secrets to a private file, and prints no secr
   for (const name of [...secrets, "RESEND_API_KEY"]) assert.ok(!(r.stdout + r.stderr).includes(v[name]), `${name} was printed`);
 });
 
+test("takes a sender with an apostrophe, and says which signs it does not take", () => {
+  const out = join(work, "o.env");
+  const r = run(out, ["app.example.com", "book.example.com", pub, "re_test_123", "L'Olivo <reservas@example.com>"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(env(out).RESEND_FROM_EMAIL, `"L'Olivo <reservas@example.com>"`);
+  const bad = run(join(work, "o2.env"), ["app.example.com", "book.example.com", pub, "re_test_123", "$(id) <reservas@example.com>"]);
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr + bad.stdout, /" \$ \\ `/);
+});
+
 test("leaves email off when no Resend key is given", () => {
   const out = join(work, "b.env");
   const r = run(out, ["app.example.com", "book.example.com", pub, ""]);

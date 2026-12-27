@@ -24,7 +24,7 @@ const git = (cwd, ...args) =>
 // A stub backup.sh. BACKUP_MODE: ok (default) writes a valid-looking age file, fail exits 1, none exits 0 and writes nothing,
 // bad writes a file that is not an age file.
 const stubBackup = `#!/usr/bin/env bash
-echo "backup $*" >> "$LOG"
+echo "backup mark=$BACKUP_MARK $*" >> "$LOG"
 while getopts "f:e:r:d:" o; do [ "$o" = d ] && dir=$OPTARG; done
 case "\${BACKUP_MODE:-ok}" in
   fail) echo "stub backup failed" >&2; exit 1 ;;
@@ -137,7 +137,7 @@ test("update on success runs backup, checkout, up and the health probe in that o
   assert.notEqual(v1, v2);
   assert.equal(t.head(), v2);
   const lines = t.lines();
-  assert.match(lines[0], /^backup -f .*-d .*backups$/);
+  assert.match(lines[0], /^backup mark=0 -f .*-d .*backups$/);
   assert.match(lines[1], /^docker compose -f .* --env-file .* build \| head=/);
   // The stack was started on the new code, after the checkout.
   assert.ok(lines[1].endsWith(`head=${v2.slice(0, 7)}`) || lines[1].includes(`head=${v2.slice(0, 7)}`));
