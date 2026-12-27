@@ -2388,16 +2388,20 @@ paths:
         counts and the `erased` event stay as they are, with no value.
 
         `guestId` is the guest record id, as returned in `guest.guestId`.
-        Erasure by guest id blanks every reservation linked to that guest and
-        to any guest merged into it, unlinks them, and deletes those guest
-        records. It also blanks every other reservation stored with an email
-        or phone of those guests, whichever guest it
-        links to, such as one booked with the contact while the guest was
+        Erasure by guest id deletes that guest record and any guest merged
+        into it, and unlinks every reservation linked to them. It blanks
+        every reservation stored with an email or phone of those guests,
+        whichever guest it links to, such as one booked with the contact while the guest was
         merged into another, which links to the merge target. The target and
         its other reservations stay. The engine stores with each reservation
         and waitlist entry the contact as it read it when it was written, and
         an erasure compares that value (ADR-0003). A row stored with another
-        contact, or with none, stays. If it can still be this person's,
+        contact stays, and so does one whose contact the engine could not
+        read: a reservation linked to the guest only loses the link. A row
+        written before the engine stored the contact is read with the venue's
+        country, unless that text can also be another phone the venue holds.
+        A reservation that old goes with the guest it links to, unless another
+        guest of the same merges can be its owner (C5). If a row that stays can still be this person's,
         `possibleMatchesKept` counts it. Each erased reservation keeps its date,
         party size, and status, so cover counts survive. It also deletes the venue's waitlist
         entries stored with one of the guest's contacts, the
@@ -2417,14 +2421,21 @@ paths:
         matches, plus any reservation and waitlist entry stored with it. Send
         a phone with its country prefix. One without it that can be more than
         one number the venue holds erases nothing, and `possibleMatchesKept`
-        counts the rows and guest records of all of them. A contact that no
-        country reads covers the rows `unreadContact` does. This fallback is kept for one version.
+        counts the rows and guest records of all of them. If the venue's
+        country cannot read it, a single number it can be is enough to erase
+        nothing. When it does erase, a contact that is not an email or a phone
+        with its prefix also covers the rows `unreadContact` does. This
+        fallback is kept for one version.
 
         `unreadContact` is a contact exactly as it was typed. It blanks the
         reservations and deletes the waitlist entries that hold that text,
-        have no contact stored, because the engine could not read one, and
-        link to no guest. It takes all of them, so check first that a common
-        text, such as the name of a hotel, is one person's. It erases no guest
+        have no contact stored and link to no guest. No contact is stored
+        when the engine could not read one, and in a row written before the
+        engine stored it, even if the venue's country reads its phone. So it
+        also erases an old row that an erasure left in doubt, once a person
+        has decided whose it is. An email, or a phone with its country
+        prefix, covers no row here. It takes all of them, so check first
+        that a common text, such as the name of a hotel, is one person's. It erases no guest
         record and no reservation that links to one: `possibleMatchesKept`
         counts those.
 
@@ -2456,9 +2467,9 @@ paths:
         and counts only what it erased itself. After an erasure by a guest
         record id, a repeat erases nothing, whenever it is made: the record
         is gone. `possibleMatchesKept` still counts what the first call left
-        and is still there. After one by principal, or by contact through the
-        deprecated fallback, a repeat also erases what was written since the
-        first call, so read before sending one again.
+        and is still there. After one by principal, by `unreadContact`, or by
+        contact through the deprecated fallback, a repeat also erases what
+        was written since the first call, so read before sending one again.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -7097,8 +7108,10 @@ components:
           type: string
           pattern: '\S'
           description: |
-            A contact as it was typed, for the rows whose contact the engine
-            could not read and that link to no guest. New in `0.18.0`.
+            A contact as it was typed, for the rows with that text that have
+            no stored contact and link to no guest: those the engine could
+            not read, and those written before it stored the contact. New in
+            `0.18.0`.
 
     PossibleMatch:
       type: object
@@ -7157,7 +7170,9 @@ components:
             It carries no name and no contact, because they can be another
             person's. `GET /venues/{venueId}/waitlist` returns only waiting
             entries. An entry that has ended is found by its id in `waitlist`
-            in the venue's export. New in `0.18.0`.
+            in the venue's export, which a person signed in as an admin has
+            to ask for: an API key, an `admin` one included, gets `403`
+            `forbidden` (C138). New in `0.18.0`.
         blockedUntil:
           type: string
           format: date-time
