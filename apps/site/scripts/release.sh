@@ -43,7 +43,7 @@ published() {
 
 check() {
   [[ $1 =~ ^[0-9a-f]{40}$ ]] || fail "Give the full 40-character SHA of a commit. Got '$1'."
-  git merge-base --is-ancestor "$1" origin/main || fail "$1 is not on main. Only a merged commit can be published."
+  git merge-base --is-ancestor "$1" refs/remotes/origin/main || fail "$1 is not on main. Only a merged commit can be published."
 }
 
 build() {

@@ -658,6 +658,7 @@ The only difference it leaves out is the name that the build gives a file after 
 | A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
 | Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
 | The `site-legal` environment or one of its secrets is missing | The `legal` job fails and names the secrets without a value. There is nothing to approve, and the published site stays as it was. |
+| The branch rule of `site-legal` does not let `main` in | GitHub refuses the `legal` job with a message about the rules of the environment, and names no secret. Correct the rule and run the failed job again. |
 | The build fails | There is nothing to approve. The published site stays as it was. |
 | Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
 
@@ -680,12 +681,13 @@ The legal pages name the provider with three tokens. The `legal` job of `deploy-
 | `SITE_LEGAL_ADDRESS` | `{{LEGAL_ADDRESS}}` |
 
 - A push to `main` and a run that publishes both need the three values. Without one, the `legal` job fails and there is nothing to approve.
-- A pull request skips the `legal` job. It builds the pages with the tokens in them.
+- A pull request, or a run started on another branch, skips the `legal` job. It builds the pages with the tokens in them.
 - The environment has no required reviewers and no wait timer, because every push to `main` uses it. The approval that publishes stays in `github-pages`.
+- In the environment, **Deployment branches and tags** has one rule, the branch `main`, and **Allow administrators to bypass configured protection rules** is unticked.
 - The job sets `deployment: false`, so it leaves no record among the deployments of the repository.
 - GitHub does not show a stored value. To change one, the owner types it again in Settings, Environments, `site-legal`, and then [publishes the site](#publish-the-site).
 
-The environment and its secrets have to exist before a workflow that uses them reaches `main`.
+The environment and its secrets have to exist before a workflow that uses them reaches `main`. After `legal` passes on `main` for the first time, delete the old repository secrets `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS`.
 
 ### Turn publishing on
 

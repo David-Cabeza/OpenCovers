@@ -59,7 +59,7 @@ test("only the legal job of deploy-site reads the legal details, from site-legal
   assert.ok(legal, "no legal job");
   assert.doesNotMatch(before + after, /secrets\.|site-legal\n/);
   assert.deepEqual([...legal.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
-  assert.match(legal, /^    if: github\.event_name != 'pull_request'$/m);
+  assert.match(legal, /^    if: github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
   assert.match(legal, /^    environment:\n      name: site-legal\n      deployment: false$/m);
   assert.match(legal, /REQUIRE_LEGAL: "1"\n[\s\S]*release\.sh legal\n          node .*inject-legal\.mjs"/);
   assert.doesNotMatch(legal, /\b(pnpm|npm|npx|corepack|release\.sh prepare)\b|setup-node/);

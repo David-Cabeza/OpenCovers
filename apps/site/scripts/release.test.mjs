@@ -152,4 +152,20 @@ describe("release.sh check", () => {
     expect(release(["check", first.slice(0, 8)], {}, repo).err).toContain("full 40-character SHA");
     expect(release(["check", "main"], {}, repo).status).toBe(1);
   });
+
+  it("compares with the branch when a tag has the same short name", () => {
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo, encoding: "utf8" }).trim();
+    const repo = mkdtempSync(path.join(dir, "repo-"));
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    const first = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "second");
+    const second = git("rev-parse", "HEAD");
+    git("update-ref", "refs/remotes/origin/main", second);
+    git("commit", "-q", "--allow-empty", "-m", "not merged");
+    git("tag", "origin/main", "HEAD");
+    expect(release(["check", git("rev-parse", "HEAD")], {}, repo)).toMatchObject({ status: 1, err: expect.stringContaining("is not on main") });
+    git("tag", "-f", "origin/main", first);
+    expect(release(["check", second], {}, repo).status).toBe(0);
+  });
 });
