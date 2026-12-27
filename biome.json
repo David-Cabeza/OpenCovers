@@ -18,7 +18,8 @@
     "rules": {
       "preset": "none",
       "suspicious": {
-        "noImportCycles": "error"
+        "noImportCycles": "error",
+        "noAlert": "error"
       },
       "style": {
         "noRestrictedImports": {
@@ -28,6 +29,16 @@
               {
                 "group": ["**/api/src/**", "**/api/test/**", "@opencovers/api", "@opencovers/api/**"],
                 "message": "The browser apps reach the API over HTTP, not through its source (ADR-0050)."
+              },
+              {
+                "group": ["**/ui/dialog"],
+                "importNamePattern": "DialogContent",
+                "message": "A question goes through ConfirmDialog (components/confirm-dialog.tsx), which takes no double tap for an answer. A dialog that is a form or a view adds its file to the list in biome.json."
+              },
+              {
+                "group": ["radix-ui"],
+                "importNamePattern": "(Alert)?Dialog",
+                "message": "A question goes through ConfirmDialog (components/confirm-dialog.tsx), which takes no double tap for an answer."
               }
             ]
           }
@@ -36,6 +47,44 @@
     }
   },
   "overrides": [
+    {
+      "includes": [
+        "apps/web/src/components/ui/**",
+        "apps/web/src/components/confirm-dialog.tsx",
+        "apps/web/src/components/agenda/unclosed-reservations.tsx",
+        "apps/web/src/components/floor/move-dialog.tsx",
+        "apps/web/src/components/layout/sidebar.tsx",
+        "apps/web/src/components/reservation/assign-tables-dialog.tsx",
+        "apps/web/src/components/reservation/edit-reservation-dialog.tsx",
+        "apps/web/src/components/reservation/move-reservation-dialog.tsx",
+        "apps/web/src/components/reservation/new-reservation-dialog.tsx",
+        "apps/web/src/components/reservation/reservation-trace-dialog.tsx",
+        "apps/web/src/components/reservation/walk-in-dialog.tsx",
+        "apps/web/src/components/setup/create-key-dialog.tsx",
+        "apps/web/src/components/setup/service-form-dialog.tsx",
+        "apps/web/src/components/setup/table-form-dialog.tsx",
+        "apps/web/src/components/team/invite-dialog.tsx",
+        "apps/web/src/components/venue/create-venue-dialog.tsx",
+        "apps/web/src/components/waitlist/add-waitlist-dialog.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/api/src/**", "**/api/test/**", "@opencovers/api", "@opencovers/api/**"],
+                    "message": "The browser apps reach the API over HTTP, not through its source (ADR-0050)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["apps/api/src/db/schema.ts"],
       "linter": {
