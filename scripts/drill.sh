@@ -102,10 +102,11 @@ finish() {
   if [ "$result" = fail ] && [ -z "$reason" ]; then
     if [ "${#failed[@]}" -gt 0 ]; then reason="checks failed"; else reason="stopped with status $status"; fi
   fi
-  for item in "${failed[@]}"; do quoted+=("\"$item\""); done
+  # bash 3.2 (macOS) takes an empty list for an unset one under set -u: every list that can be empty needs the `+` form.
+  for item in ${failed[@]+"${failed[@]}"}; do quoted+=("\"$item\""); done
   line=$(printf '{"at":"%s","result":"%s","reason":"%s","file":"%s","bytes":%s,"age_minutes":%s,"restore_seconds":%s,"total_seconds":%s,"migrations":%s,"venues":%s,"checks_run":%s,"failed":[%s],"warnings":{%s}}' \
     "$(date -u +%FT%TZ)" "$result" "$reason" "$file" "$bytes" "$age_minutes" "$restore_seconds" "$(( $(date +%s) - start ))" \
-    "$migrations" "$venues" "$checks_run" "$(json_list "${quoted[@]}")" "$(json_list "${warnings[@]}")")
+    "$migrations" "$venues" "$checks_run" "$(json_list ${quoted[@]+"${quoted[@]}"})" "$(json_list ${warnings[@]+"${warnings[@]}"})")
   printf '%s\n' "$line"
   if [ -n "$report" ] && ! printf '%s\n' "$line" >> "$report"; then result=fail; fi
   # Standard error: the report stays the last line of standard output.
@@ -220,7 +221,7 @@ shopt -s nullglob
 checks=("$here"/invariants/*.sql)
 shopt -u nullglob
 [ "${#checks[@]}" -gt 0 ] || failed+=("no_invariant_queries")
-for check in "${checks[@]}"; do
+for check in ${checks[@]+"${checks[@]}"}; do
   name=$(basename "$check" .sql)
   checks_run=$(( checks_run + 1 ))
   if ! rows=$(printf 'SELECT count(*) FROM (\n%s\n) q;\n' "$(cat "$check")" | query) || [[ ! $rows =~ ^[0-9]+$ ]]; then
