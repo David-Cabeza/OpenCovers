@@ -7,7 +7,7 @@ type Db = NodePgDatabase<typeof schema>;
 type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** The fields of `changed`, in the order an event lists them (C91). */
-const PLACEMENT_FIELDS = ["date", "time", "service", "partySize", "zone", "tables"] as const;
+const PLACEMENT_FIELDS = ["date", "time", "service", "partySize", "zone", "tables", "status"] as const;
 
 import type { Placement, PlacementChange } from "../db/stored-types";
 export type { Placement, PlacementChange };

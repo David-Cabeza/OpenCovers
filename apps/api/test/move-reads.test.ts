@@ -506,7 +506,7 @@ describe("C92 who and what can be asked about", () => {
   it.each(["seated", "attended", "no_show", "cancelled"])("refuses a %s reservation", async (status) => {
     const r = await booked();
     if (status === "cancelled") await post(`/reservations/${r.id}/cancel`);
-    if (status === "no_show") await post(`/reservations/${r.id}/status`, { status });
+    if (status === "no_show") await onTheDay(SAT, () => post(`/reservations/${r.id}/status`, { status }));
     if (status === "seated" || status === "attended") {
       await onTheDay(SAT, () => post(`/reservations/${r.id}/status`, { status: "seated" }));
     }

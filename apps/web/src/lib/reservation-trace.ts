@@ -15,6 +15,8 @@ export interface TraceEntryDto {
   channel?: TraceChannel | null;
   actor?: string | null;
   recorded?: boolean;
+  /** On a `modified` entry, what it moved. The status is there only when a status change was undone (C158). */
+  placement?: { to: { status?: string } };
 }
 
 /** One reservation's trace as the API sends it: the booking's id and one entry per event. */
@@ -36,6 +38,8 @@ export interface TraceEntry {
   actor: string | null;
   /** False when the origin was not stored: the channel is inferred from the booking, or unknown. */
   recorded: boolean;
+  /** The status an undo gave back. Null on every other entry. */
+  undoneTo: string | null;
 }
 
 export interface Trace {
@@ -60,7 +64,9 @@ const CHANNELS: Record<TraceChannel, MessageKey> = {
 };
 
 /** A type this app does not know yet still shows, under its own name. */
-export function eventLabel(type: string): { label: string; tone: PillTone } {
+export function eventLabel({ type, undoneTo }: Pick<TraceEntry, "type" | "undoneTo">): { label: string; tone: PillTone } {
+  if (undoneTo === "booked") return { label: t("reservation.trace.event.undoneToBooked"), tone: "info" };
+  if (undoneTo === "seated") return { label: t("reservation.trace.event.undoneToSeated"), tone: "success" };
   const known = EVENT_TYPES[type];
   return known ? { label: t(known.key), tone: known.tone } : { label: type, tone: "muted" };
 }
@@ -90,17 +96,21 @@ export function actorLabel(entry: Pick<TraceEntry, "channel" | "actor" | "record
 
 export function toTrace(dto: ReservationTraceDto): Trace {
   return {
-    entries: dto.entries.map((e) => ({
-      id: e.eventId,
-      type: e.type,
-      tone: eventLabel(e.type).tone,
-      version: e.version,
-      occurredAt: e.occurredAt,
-      idempotencyKey: e.idempotencyKey,
-      channel: e.channel ?? null,
-      actor: e.actor ?? null,
-      recorded: e.recorded ?? false,
-    })),
+    entries: dto.entries.map((e) => {
+      const undoneTo = e.placement?.to.status ?? null;
+      return {
+        id: e.eventId,
+        type: e.type,
+        tone: eventLabel({ type: e.type, undoneTo }).tone,
+        version: e.version,
+        occurredAt: e.occurredAt,
+        idempotencyKey: e.idempotencyKey,
+        channel: e.channel ?? null,
+        actor: e.actor ?? null,
+        recorded: e.recorded ?? false,
+        undoneTo,
+      };
+    }),
   };
 }
 

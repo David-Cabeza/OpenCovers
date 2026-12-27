@@ -911,6 +911,15 @@ test("updates an installed server, asking only the password and the yes", () => 
   healthy(s, "nueva");
 });
 
+test("updates to the latest of the branch when a tag has the same short name", () => {
+  const s = installed();
+  git(s.repo, "tag", "origin/main");
+  const next = s.release();
+  const r = update(s);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.version(), next);
+});
+
 test("does nothing when the server already has the latest version", () => {
   const s = installed();
   const r = s.run([CLAVE]);

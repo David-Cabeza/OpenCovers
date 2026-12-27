@@ -80,6 +80,20 @@ describe("ReservationTraceDialog", () => {
     expect(screen.queryByText(/API or MCP/)).not.toBeInTheDocument();
   });
 
+  it("tells an undone status from any other change", async () => {
+    const at = "2026-11-19T18:00:00.000Z";
+    const undone = (eventId: string, from: string, to: string) => ({
+      eventId, type: "modified", version: Number(eventId), occurredAt: at, idempotencyKey: null, channel: "staff" as const, actor: "Marta Chef", recorded: true, placement: { from: { status: from }, to: { status: to } },
+    });
+    mockApi({ [TRACE]: { body: { reservationId: "r1", entries: [undone("1", "no_show", "booked"), undone("2", "attended", "seated")] } } });
+    renderWithApp(<ReservationTraceDialog venueId="v1" reservation={reservation} onOpenChange={() => {}} />);
+
+    const items = within(await screen.findByRole("list", { name: "Events" })).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Undone: booked again");
+    expect(items[0]).toHaveTextContent("Staff app · Marta Chef");
+    expect(items[1]).toHaveTextContent("Undone: seated again");
+  });
+
   it("reads an entry without a stored origin as inferred or unknown, and an older server's entries as unknown", async () => {
     const at = "2026-11-19T18:00:00.000Z";
     mockApi({

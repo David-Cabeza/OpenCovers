@@ -15,7 +15,7 @@ import type { ReactNode } from "react";
 const STEADY =
   "[--gap:max(1rem,calc(50dvh-16rem))] top-auto bottom-(--gap) max-h-[calc(100dvh-1rem-var(--gap))] translate-y-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden";
 
-/** Asks before an action that cannot be undone. Closing it, by button, Escape or outside click, does nothing. */
+/** Asks before an action that takes something away. Closing it, by button, Escape or outside click, does nothing. */
 export function ConfirmDialog({
   open,
   title,

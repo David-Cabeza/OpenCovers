@@ -68,7 +68,7 @@ Acceptance: a caller that deletes or bypasses the application check still cannot
 
 ### REQ-B3 Server-assigned table and zone
 
-The engine assigns the table and zone for a booking. A caller may request a specific table or zone when the venue allows it.
+The engine assigns the table and zone for a booking. When a party needs several tables it assigns them all in one zone (C127). A caller may request a specific table or zone when the venue allows it.
 
 Acceptance: a booking that does not name a table still gets exactly one table assigned, and the response returns it. The one exception is a venue that sets an overbooking ceiling above 0, see REQ-B7.
 
@@ -92,7 +92,7 @@ A reservation cannot be seated without a table. A move to `seated` needs at leas
 
 A seated party holds its tables until it is marked or the venue's day changes, also past its planned end, and another reservation cannot be seated there meanwhile: it fails with `table_occupied`. Seating happens now, so a reservation or a walk-in of a later day is not seated and fails with `not_today`, unless it starts within 30 minutes. A walk-in of an earlier day fails the same way. A reservation of an earlier day can still be closed.
 
-Acceptance: the engine refuses a status it does not define, and a transition that is not allowed fails. Conformance cases C26 and C159. A booking without tables cannot be seated, and a table that another booking holds is refused when staff assign it.
+Acceptance: the engine refuses a status it does not define, and a transition that is not allowed fails. Conformance cases C26, C159, C157 and C158. A booking without tables cannot be seated, and a table that another booking holds is refused when staff assign it.
 
 ### REQ-B7 Explicit overbooking ceiling
 

@@ -200,6 +200,7 @@ export type Command =
     }
   | { kind: "cancel"; target: number }
   | { kind: "status"; target: number; to: "seated" | "attended" | "no_show" }
+  | { kind: "undo"; target: number }
   | { kind: "replay"; target: number };
 
 const tablePicks = fc.oneof(
@@ -232,6 +233,7 @@ export const commandArb: fc.Arbitrary<Command> = fc.oneof(
   },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("cancel" as const), target: fc.nat() }) },
   { weight: 3, arbitrary: fc.record({ kind: fc.constant("status" as const), target: fc.nat(), to: fc.constantFrom("seated", "attended", "no_show") }) },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constant("undo" as const), target: fc.nat() }) },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("replay" as const), target: fc.nat() }) },
 );
 

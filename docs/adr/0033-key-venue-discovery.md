@@ -48,7 +48,7 @@ The rules that bind the answer:
 
 ## Amendment, 2026-12-26: a seated party holds its table until somebody marks it
 
-- Status: Accepted (owner, 2026-12-26: a table with people at it stays taken "until it is marked"). Specified as C159. That the table is let go when the day ends was told to the owner, not put as a decision of its own.
+- Status: Accepted (owner, 2026-12-26: a table with people at it stays taken "until it is marked"). Specified as C159. The owner also approved that the table is let go when the venue's day changes.
 
 Decision 6 said that a party still at its table after its planned end reads as free. The floor, availability and the assignment of tables all worked from the planned hours, so at that minute the engine gave a table with people at it to a walk-in, to a web booking or to the next booking without a table chosen, and a second party could be moved to `seated` on top of the first. A party seated before its hour had the same problem until its hour came.
 

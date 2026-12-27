@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.19.0
+  version: 0.21.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -681,12 +681,14 @@ paths:
         120 minutes when the venue has none, as in a create. With `tables`
         the engine uses exactly those tables, and they must be distinct
         tables of the venue, else `invalid_request`. With `tables` empty or
-        omitted it assigns them, inside `zone` when one is given. A table
+        omitted it assigns them, inside `zone` when one is given and in one
+        zone when none is (C127). A table
         already taken, or no table that fits, fails with `slot_taken`, and a
         party larger than the tables or the venue holds fails with
         `party_size_too_large`. A walk-in never uses the overbooking
         ceiling, so it holds a table or fails: an auto-assigned walk-in with
-        no free combination fails with `no_suitable_table`. A table where a
+        no free tables of one zone that seat the party (C127) fails with
+        `no_suitable_table`. A table where a
         seated party still is counts as taken (C159). A walk-in is here now:
         one whose `date` and `time` fall on an earlier night than the current
         one (C100), or on a later one and more than 30 minutes ahead, fails
@@ -918,6 +920,11 @@ paths:
     post:
       operationId: reservation.cancel
       summary: Cancel a reservation
+      description: |
+        Takes a `booked` or a `seated` reservation. One that is `attended` or
+        `no_show` is over: it fails with `invalid_transition`, and nothing is
+        written or sent (C9). One already cancelled fails with
+        `already_cancelled`.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -964,6 +971,10 @@ paths:
         `table_occupied` for a while: its planned hours run past the change
         of the night, and a party of the new night sits at one of its tables
         before its own hour (C159).
+
+        A move to `no_show` is taken from the start of the reservation on,
+        and fails with `invalid_transition` before it (C157). A mistaken
+        change can be undone with `reservation.undoStatus`.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -983,6 +994,48 @@ paths:
       responses:
         "200":
           description: The reservation in its new status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/reservations/{reservationId}/status/undo:
+    post:
+      operationId: reservation.undoStatus
+      summary: Undo the last status change of a reservation
+      description: |
+        From `0.21.0` (C158, ADR-0063). Gives the reservation the status in
+        its `undoTo`: `no_show` and `seated` go back to `booked`, and
+        `attended` to `seated`. It holds its tables again, all of them or
+        the call fails, and nothing else of it changes. `version` is the one
+        the caller read, and another one fails with `reservation_changed`.
+
+        Fails with `invalid_transition` when `undoTo` is null, with
+        `slot_taken` when another booking has taken one of its tables, with
+        `table_occupied` when it would sit where another party sits, with
+        `table_required` when an `attended` one has no table left, and with
+        `no_suitable_table` when a booking without tables no longer fits
+        under `overbookingCeiling`. A failed call writes nothing. It emits
+        one `modified` event with `changed: [status]` and sends no email.
+        Not exposed through MCP.
+      parameters:
+        - $ref: "#/components/parameters/venueId"
+        - $ref: "#/components/parameters/reservationId"
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: The reservation, with the status it had before
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Reservation" }
@@ -3929,8 +3982,8 @@ paths:
         sets `bookedVia: "widget"`, `ownerPrincipal: "widget"` and
         `basis: "service"`. Attribution fields in the body are ignored. The
         booking is `booked` at once. It always holds a table, and when no
-        free table combination fits the party at that time the create fails
-        with `slot_taken`, whatever the venue's ceiling. A body that names
+        free tables of one zone seat the party at that time (C127) the
+        create fails with `slot_taken`, whatever the venue's ceiling. A body that names
         `tables`, `rating` or `reconfirmation` fails with
         `invalid_request`. So will a body that names `dietary`, whatever
         the instance switch says (C82). No public
@@ -3948,7 +4001,8 @@ paths:
         in that zone, through the same table search as a staff create with
         `zone`, and when no free table or combination in that zone fits the
         party at that time the create fails with `slot_taken`. Without it
-        the create uses every table, as before. The guest view does not
+        the create looks in every zone and joins tables of one only (C127).
+        The guest view does not
         show the zone; the staff read does.
 
         The guest's contact must normalize to an email or a phone, otherwise
@@ -4337,7 +4391,7 @@ paths:
         stored one fails with `reservation_changed`. Then the rules: a party
         size outside the online party limits or the service limits fails
         with `party_size_too_small` or `party_size_too_large`, and a party
-        that no free table combination fits fails with `no_suitable_table`,
+        that no free tables of one zone seat fails with `no_suitable_table`,
         because the public channel never uses the overbooking ceiling.
 
         A modify does not rotate the link and does not change attribution.
@@ -5107,7 +5161,11 @@ components:
 
     ExplainTables:
       type: object
-      description: Details of `no_suitable_table`. Counts only, never table ids.
+      description: |
+        Details of `no_suitable_table`. Counts only, never table ids. They
+        count every zone, or the one that was named. `seatsFree` may be more
+        than the party, because the engine joins tables of one zone only
+        (C127).
       required: [partySize, tablesFree, tablesTotal, seatsFree, largestFreeTable]
       properties:
         partySize: { type: integer }
@@ -5530,6 +5588,18 @@ components:
             it is within its time and in the first minute after, in every
             other status, and once the venue's day has changed. Worked out on each read, so it is
             never in an event, a webhook, the venue export or an email.
+        undoTo:
+          type: string
+          enum: [booked, seated]
+          nullable: true
+          readOnly: true
+          description: |
+            The status that `reservation.undoStatus` would give back (C158,
+            from `0.21.0`), or null when there is nothing to undo: on a
+            `booked`, `cancelled` or erased reservation, and on a `seated`
+            one that was never `booked`, as a walk-in. Worked out on each
+            read, so it is never in an event, a webhook, the venue export or
+            an email.
         lateAcknowledgedAt:
           type: string
           format: date-time
@@ -5620,7 +5690,8 @@ components:
           type: array
           description: |
             When set, the engine must use these tables. When empty or omitted,
-            the engine assigns the tables. See the conformance cases for the
+            the engine assigns the tables, all in one zone (C127). See the
+            conformance cases for the
             conflict behavior.
           items: { type: string }
         guest:
@@ -5836,13 +5907,14 @@ components:
           type: array
           items:
             type: string
-            enum: [date, time, service, partySize, zone, tables]
+            enum: [date, time, service, partySize, zone, tables, status]
           description: |
             On `modified` events, and only there (C91): the names of the
             fields whose read value the write changed, in the order of the
             enum, never their values. Empty when only other fields changed, so
             it never names consent, rating, the note, reconfirmation or
-            `dietary`. An event written before the field has none, which means
+            `dietary`. `status` is there only when a status change was undone
+            (C158). An event written before the field has none, which means
             unknown: read the reservation.
 
     ReservationTrace:
@@ -5898,7 +5970,8 @@ components:
           type: object
           description: |
             On the entry of a `modified` event that changed the date, time,
-            service, party size, zone or tables (C91): the values before and
+            service, party size, zone or tables (C91), or that undid a status
+            change (C158): the values before and
             after that write. Absent on other entries and on events written
             before the field. No guest data. Retention deletes it with its
             event, and erasure leaves it. Not in the feed or a webhook.
@@ -5920,6 +5993,10 @@ components:
         tables:
           type: array
           items: { type: string }
+        status:
+          type: string
+          enum: [booked, seated, attended, no_show]
+          description: Only on the entry that undoes a status change (C158).
 
     Role:
       type: string
@@ -6596,8 +6673,8 @@ components:
           description: |
             The most covers, counted as party sizes, that the venue accepts
             without tables at any one time. At 0 every booking holds tables.
-            Above 0, a booking that fits the venue but finds no free table
-            combination is accepted with no tables when the covers of every
+            Above 0, a booking that fits the venue but finds no free tables
+            of one zone (C127) is accepted with no tables when the covers of every
             active booking without tables that overlaps it, plus its own
             party, stay within the ceiling. Such a booking has `tables: []`
             until staff assign tables with a modify, and the database still
@@ -8013,9 +8090,9 @@ components:
             zones. The public zones in which a free table or combination
             fits the party at this time, in the venue's order. A public
             create with one of them as `zone` books at this time. It is
-            `[]` when only a table outside the public zones fits: the time
-            is then bookable only by a create without `zone`, which uses
-            every table.
+            `[]` when only tables outside the public zones fit: the time
+            is then bookable only by a create without `zone`, which looks in
+            every zone.
         service:
           type: string
           description: |
@@ -8122,8 +8199,8 @@ components:
             a table in that zone, as a staff create with `zone`. Any other
             value, and any value while the venue has fewer than two
             effective public zones, fails with `invalid_request` and writes
-            nothing. Without it the create uses every table, as before
-            (ADR-0021, Q4).
+            nothing. Without it the create looks in every zone and joins
+            tables of one only (C127; ADR-0021, Q4).
         date: { type: string, format: date }
         time: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", example: "21:30" }
         partySize: { type: integer, minimum: 1 }

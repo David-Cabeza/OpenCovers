@@ -99,7 +99,7 @@ describe("AgendaView actions", () => {
     try {
       const { user } = setup(reservation({ date }));
       await openRowMenu(user);
-      expect(await screen.findByRole("menuitem", { name: "No-show" })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: "Cancel" })).toBeInTheDocument();
       expect(screen.queryAllByRole("menuitem", { name: "Seat" })).toHaveLength(offered ? 1 : 0);
     } finally {
       vi.useRealTimers();
@@ -148,6 +148,7 @@ describe("AgendaView actions", () => {
     await openRowMenu(user);
 
     await user.click(await screen.findByRole("menuitem", { name: "No-show" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "No-show" }));
 
     await waitFor(() => expect(api.writes()).toHaveLength(1));
     expect(api.writes()[0].body).toEqual({ status: "no_show" });
@@ -201,6 +202,21 @@ describe("AgendaView actions", () => {
 
     expect(await screen.findByText("This reservation cannot change to that status right now.")).toBeInTheDocument();
     expect(screen.getByText("Booked")).toBeInTheDocument();
+  });
+
+  it("says that a visit somebody closed meanwhile cannot be cancelled, and reads the day again", async () => {
+    const { user, state } = setup(reservation(), {
+      "POST /v1/venues/v1/reservations/r1/cancel": () => {
+        state.current = reservation({ status: "attended", version: 3 });
+        return { status: 409, body: { code: "invalid_transition" } };
+      },
+    });
+    await openRowMenu(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel reservation" }));
+
+    expect(await screen.findByText("This visit is already closed, so it cannot be cancelled. Nothing changed.")).toBeInTheDocument();
+    expect(await screen.findByText("Attended")).toBeInTheDocument();
   });
 
   it("shows the API error when a cancel is refused", async () => {

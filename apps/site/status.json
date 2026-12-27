@@ -5,13 +5,13 @@
       "id": "bookings",
       "es": {
         "area": "Reservas y disponibilidad",
-        "works": "Crear, modificar, cancelar y sentar. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.",
+        "works": "Crear, modificar, cancelar y sentar. Sentar, cerrar la visita o marcar que no se presentó se puede deshacer si su mesa sigue libre. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.",
         "preview": "",
         "missing": "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)."
       },
       "en": {
         "area": "Bookings and availability",
-        "works": "Create, modify, cancel and seat. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed.",
+        "works": "Create, modify, cancel and seat. Seating, closing a visit or marking a no-show can be undone while its table is still free. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed.",
         "preview": "",
         "missing": "Moving a booking from the MCP tools. Showing in the staff app where it was before (the API already keeps it)."
       }
@@ -20,13 +20,13 @@
       "id": "tables",
       "es": {
         "area": "Mesas y sala",
-        "works": "Zonas, combinaciones, asignación automática, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador. Una mesa con gente sigue ocupada hasta que se marca o cambia el día del local, y el plano y las listas dicen cuánto se pasa de su hora.",
+        "works": "Zonas, combinaciones, asignación automática sin repartir un grupo entre dos zonas, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador. Una mesa con gente sigue ocupada hasta que se marca o cambia el día del local, y el plano y las listas dicen cuánto se pasa de su hora.",
         "preview": "",
         "missing": ""
       },
       "en": {
         "area": "Tables and floor",
-        "works": "Zones, combinations, automatic assignment, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer. A table with people at it stays taken until it is marked or the venue's day changes, and the plan and the lists say how long it has run over.",
+        "works": "Zones, combinations, automatic assignment that never splits a party between two zones, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer. A table with people at it stays taken until it is marked or the venue's day changes, and the plan and the lists say how long it has run over.",
         "preview": "",
         "missing": ""
       }
@@ -213,8 +213,8 @@
     }
   ],
   "facts": {
-    "conformancePass": 141,
-    "conformanceTotal": 145,
+    "conformancePass": 143,
+    "conformanceTotal": 147,
     "conformancePartial": 4,
     "mcpTools": 21
   }

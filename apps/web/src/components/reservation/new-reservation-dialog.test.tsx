@@ -250,6 +250,19 @@ describe("NewReservationDialog", () => {
   });
 
   it.each([
+    ["two zones", ["Sala", "Terraza"], "No free table fits this party, not even several from the same zone together."],
+    ["a zone and a table without one", ["Sala", ""], "No free table fits this party, not even several from the same zone together."],
+    ["no zones", ["", ""], "No free table for this party at that time."],
+    ["one zone written with another space", ["Sala", "Sala "], "No free table for this party at that time."],
+  ])("speaks of zones only where the venue has them: %s", async (_name, zones, text) => {
+    const tables = TABLES.map((table, i) => ({ ...table, zone: zones[i]! }));
+    const { user } = setup({ [CREATE]: { status: 409, body: { code: "no_suitable_table" } } }, tables);
+    await screen.findByRole("radio", { name: "Automatic" });
+    await submit(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  });
+
+  it.each([
     ["slot_taken", "One of those tables is already taken at that time. Pick another table."],
     ["outside_hours", "That time is outside the venue's opening hours."],
   ])(

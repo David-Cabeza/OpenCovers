@@ -46,7 +46,16 @@ function setup(
           if (failed) return failed;
           const current = stored.get(id)!;
           if (current.status !== from[to]) return { status: 409, body: { code: "invalid_transition" } };
-          const saved = { ...current, status: to, version: current.version + 1 };
+          const saved = { ...current, status: to, version: current.version + 1, undoTo: from[to] as "booked" | "seated" };
+          stored.set(id, saved);
+          return { body: saved };
+        },
+      ],
+      [
+        `POST /v1/venues/v1/reservations/${id}/status/undo`,
+        () => {
+          const current = stored.get(id)!;
+          const saved = { ...current, status: from[current.status], version: current.version + 1, undoTo: null };
           stored.set(id, saved);
           return { body: saved };
         },
@@ -202,6 +211,51 @@ describe("reservations of earlier nights that are still open", () => {
     await press(user, "Jane Doe", "Attended");
     await screen.findByText("No reservations left to close.");
     expect(writes()).toEqual(["r1 seated", "r1 attended", "r1 attended"]);
+  });
+
+  it("asks nothing for a no-show, and a row brought back by Undo can be closed again", async () => {
+    const { user, writes } = setup([reservation()]);
+    await openReview(user);
+
+    await press(user, "Jane Doe", "No-show");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await screen.findByText("No reservations left to close.");
+    // The rule that lets a message take its taps beside an open dialog is in index.css, which jsdom does not load.
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(await screen.findByRole("button", { name: "Undo" }));
+
+    expect(await screen.findByText("Undone: it is booked again.")).toBeInTheDocument();
+    await waitFor(() => expect(row("Jane Doe")).toHaveTextContent("Booked"));
+    await press(user, "Jane Doe", "Attended");
+    await screen.findByText("No reservations left to close.");
+    expect(writes().at(-1)).toBe("r1 attended");
+  });
+
+  it("undoes two rows one after the other", async () => {
+    const { user, writes } = setup([reservation(), reservation({ id: "r2", time: "21:00", guest: { name: "John Roe" } })]);
+    await openReview(user);
+    for (const name of ["Jane Doe", "John Roe"]) {
+      await press(user, name, "No-show");
+      await userEvent.setup({ pointerEventsCheck: 0 }).click(await screen.findByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(row(name)).toHaveTextContent("Booked"));
+    }
+    expect(writes().filter((w) => w.startsWith("status"))).toHaveLength(2);
+  });
+
+  it("offers Undo for an attended one that was seated, and says where to undo one that was booked", async () => {
+    const { user } = setup([
+      reservation({ status: "seated" }),
+      reservation({ id: "r2", time: "21:00", guest: { name: "John Roe" } }),
+    ]);
+    await openReview(user);
+
+    await press(user, "John Roe", "Attended");
+    await screen.findByText("Status changed to Attended");
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(screen.getByText("Undo it in that day's Agenda, in the reservation's menu.")).toBeInTheDocument();
+
+    await press(user, "Jane Doe", "Attended");
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(undo.closest("[data-sonner-toast]")).not.toHaveTextContent("Undo it in that day's Agenda");
   });
 
   it("reads again when someone else changed the reservation, and says so", async () => {

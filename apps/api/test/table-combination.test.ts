@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { pickCombination, type FreeTable } from "../src/lib/table-combination";
+import { pickCombination, pickInOneZone, type FreeTable } from "../src/lib/table-combination";
 
 // The exhaustive search this replaced, kept as the reference for its answers: fewest tables, then fewest seats,
 // then the first set in ascending-seat order.
-function reference(free: FreeTable[], partySize: number): string[] | null {
+function reference(free: (FreeTable & { zone?: string })[], partySize: number): string[] | null {
   const sorted = [...free].sort((a, b) => a.seats - b.seats);
   let best: FreeTable[] | null = null;
   let bestSeats = Number.POSITIVE_INFINITY;
   (function search(start: number, chosen: FreeTable[], total: number) {
     if (best && chosen.length > best.length) return;
+    if (chosen.some((t) => t.zone !== chosen[0].zone)) return;
     if (total >= partySize) {
       if (best === null || chosen.length < best.length || (chosen.length === best.length && total < bestSeats)) {
         best = chosen.slice();
@@ -88,5 +89,23 @@ describe("pickCombination", () => {
     expect(performance.now() - started).toBeLessThan(2000);
     const seats = new Map(tables.map((t) => [t.id, t.seats]));
     expect(picked!.reduce((sum, id) => sum + seats.get(id)!, 0)).toBeGreaterThanOrEqual(Math.floor(total / 2));
+  });
+});
+
+describe("pickInOneZone", () => {
+  it("answers as the exhaustive search that skips every set of two zones", () => {
+    const next = random(1227);
+    let refusedOnlyByZone = 0;
+    for (let run = 0; run < 3000; run++) {
+      const tables = tablesOf(Array.from({ length: Math.floor(next() * 11) }, () => 1 + Math.floor(next() * 8))).map(
+        (table) => ({ ...table, zone: ["", "Sala", "Terraza"][Math.floor(next() * 3)] }),
+      );
+      const total = tables.reduce((sum, t) => sum + t.seats, 0);
+      const partySize = 1 + Math.floor(next() * (total + 3));
+      const picked = pickInOneZone(tables, partySize);
+      expect(picked, JSON.stringify({ tables, partySize })).toEqual(reference(tables, partySize));
+      if (picked === null && total >= partySize) refusedOnlyByZone++;
+    }
+    expect(refusedOnlyByZone).toBeGreaterThan(100);
   });
 });

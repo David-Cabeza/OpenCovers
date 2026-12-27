@@ -3,6 +3,41 @@ export interface FreeTable {
   seats: number;
 }
 
+/** Two spellings of a zone that differ only in spaces are one zone to the engine, as they are to whoever reads them. */
+const zoneKey = (zone: string) => zone.trim().replace(/\s+/g, " ");
+
+/**
+ * The free tables of one zone that seat `partySize`, or null when no zone seats it alone (C127). Tables without a zone
+ * count as one zone. Among the zones that seat it, the choice of `pickCombination` over all their sets.
+ */
+export function pickInOneZone(free: (FreeTable & { zone: string })[], partySize: number): string[] | null {
+  const sorted = [...free].sort((a, b) => a.seats - b.seats);
+  const rank = new Map(sorted.map((table, i) => [table.id, i]));
+  const zones = new Map<string, FreeTable[]>();
+  for (const table of sorted) {
+    const key = zoneKey(table.zone);
+    const zone = zones.get(key);
+    if (zone) zone.push(table);
+    else zones.set(key, [table]);
+  }
+  let best: number[] | null = null;
+  for (const zone of zones.values()) {
+    const picked = pickCombination(zone, partySize)?.map((id) => rank.get(id)!);
+    if (picked && (best === null || comesFirst(picked, best, sorted))) best = picked;
+  }
+  return best && best.map((i) => sorted[i].id);
+}
+
+/** Whether set `a` goes before `b`: fewer tables, then fewer seats, then the first in `sorted`, table by table. */
+function comesFirst(a: number[], b: number[], sorted: FreeTable[]): boolean {
+  if (a.length !== b.length) return a.length < b.length;
+  const seats = (set: number[]) => set.reduce((sum, i) => sum + sorted[i].seats, 0);
+  const more = seats(a) - seats(b);
+  if (more !== 0) return more < 0;
+  const at = a.findIndex((rank, i) => rank !== b[i]);
+  return a[at] < b[at];
+}
+
 /**
  * The free tables that seat `partySize`: the fewest tables, then the fewest seats among those. Among sets that tie
  * on both, the one first in the order of `free` sorted by ascending seats (a stable sort), compared table by table.

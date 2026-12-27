@@ -5,6 +5,7 @@
     "POST /v1/venues/:venueId/reservations/:id/modify",
     "POST /v1/venues/:venueId/reservations/:id/cancel",
     "POST /v1/venues/:venueId/reservations/:id/status",
+    "POST /v1/venues/:venueId/reservations/:id/status/undo",
     "POST /v1/venues/:venueId/reservations/:id/late/acknowledge",
     "POST /v1/venues/:venueId/waitlist",
     "POST /v1/venues/:venueId/waitlist/:id/seat",
