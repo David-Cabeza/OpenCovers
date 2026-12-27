@@ -355,7 +355,7 @@ describe("C69 public waitlist join", () => {
       joinBody(v, { honeypot: 0 }),
       joinBody(v, { challenge: undefined }),
       joinBody(v, { solution: undefined }),
-      joinBody(v, { challenge: { ...fresh, signature: `${fresh.signature.slice(0, -2)}AA` }, solution: solve(fresh) }),
+      joinBody(v, { challenge: { ...fresh, signature: fresh.signature.replace(/^./, (c) => (c === "A" ? "B" : "A")) }, solution: solve(fresh) }),
       joinBody(v, { challenge: { ...fresh, difficulty: 1 }, solution: solve(fresh) }),
       joinBody(v, { challenge: challengeFor(v.key, Date.now()), solution: "0" }),
       joinBody(v, { challenge: challengeFor(v.key, Date.now() - 31 * 60_000), solution: "0" }),
