@@ -265,6 +265,8 @@ async function create() {
       PORT: String(apiPort),
       RATE_LIMIT: "off",
       DIETARY: "on",
+      // Without an address where anyone can report a logo, the instance takes no upload.
+      LOGO_TAKEDOWN_CONTACT: "avisos@example.com",
       BETTER_AUTH_URL: `http://localhost:${apiPort}`,
       TRUSTED_ORIGINS: `http://localhost:${webPort},http://localhost:5173,http://localhost:${apiPort}`,
     },
