@@ -159,6 +159,19 @@ describe("AuditLog", () => {
     expect(within(unblocked).getByText("e2e2e2e2…")).toBeInTheDocument();
   });
 
+  it("says whose password the server operator reset", async () => {
+    setup({
+      body: {
+        entries: [entry({ action: "password_reset", actorUserId: null, targetUserId: "u2", invitationId: null, role: null })],
+        nextCursor: null,
+      },
+    });
+    const card = await auditCard();
+    const row = (await within(card).findByText("Password reset")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Server operator")).toBeInTheDocument();
+    expect(within(row).getByText("Bo")).toBeInTheDocument();
+  });
+
   it("shows an empty state", async () => {
     setup({ body: { entries: [], nextCursor: null } });
     expect(await screen.findByText("No changes recorded yet.")).toBeInTheDocument();

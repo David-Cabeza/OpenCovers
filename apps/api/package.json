@@ -20,6 +20,7 @@
     "demo:cleanup": "tsx --env-file-if-exists=../../.env src/demo/cleanup-cli.ts",
     "logo:remove": "tsx --env-file-if-exists=../../.env src/db/logo-remove.ts",
     "blocked:export": "tsx --env-file-if-exists=../../.env src/db/blocked-export.ts",
+    "password:reset": "tsx --env-file-if-exists=../../.env src/db/password-reset.ts",
     "venue:export": "tsx --env-file-if-exists=../../.env src/db/venue-export.ts",
     "test:exhaustive": "vitest run -c vitest.exhaustive.config.ts"
   },

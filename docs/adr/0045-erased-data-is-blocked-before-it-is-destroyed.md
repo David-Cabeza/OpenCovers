@@ -74,7 +74,7 @@ Harder: the engine keeps a store of personal data that it must protect and destr
 
 We accept that a literal reading of art. 32 might also want the late notice, consent and rating sealed when they change alone, and that no AEPD guidance covers blocking inside backups.
 
-Out of scope: rectifying a guest's name or contact, which no route does today; staff accounts and sessions, which fall under the same law with another design; and what the mail provider keeps of each email it sends.
+Out of scope: rectifying a guest's name or contact, which no route did when this was decided ([ADR-0065](0065-staff-correct-the-name-and-contact-of-a-booking.md) adds it, and seals the replaced values); staff accounts and sessions, which fall under the same law with another design; and what the mail provider keeps of each email it sends.
 
 ## Alternatives considered
 

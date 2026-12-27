@@ -34,6 +34,7 @@ const ACTION_KEYS: Record<AuditAction, MessageKey> = {
   guest_unblocked: "team.audit.action.guest_unblocked",
   retention_changed: "team.audit.action.retention_changed",
   venue_exported: "team.audit.action.venue_exported",
+  password_reset: "team.audit.action.password_reset",
 };
 
 const ACTION_TONE: Record<AuditAction, PillTone> = {
@@ -47,6 +48,7 @@ const ACTION_TONE: Record<AuditAction, PillTone> = {
   guest_unblocked: "success",
   retention_changed: "warning",
   venue_exported: "warning",
+  password_reset: "warning",
 };
 
 function shortId(id: string): string {
@@ -131,7 +133,7 @@ export function AuditLog({ venueId }: { venueId: string }) {
                     )}
                   </TableCell>
                   <TableCell>
-                    {e.action === "venue_exported" && !e.actorUserId ? (
+                    {(e.action === "venue_exported" || e.action === "password_reset") && !e.actorUserId ? (
                       t("team.audit.operator")
                     ) : (
                       <Person id={e.actorUserId} members={members} />

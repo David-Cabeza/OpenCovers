@@ -898,6 +898,32 @@ paths:
         other than the stored one fails with `reservation_changed` (`409`).
         A refused modify writes nothing and stores no key. `date`, `time` and
         `zone` equal to the booking's change nothing and need no `version`.
+
+        `guest.name` and `guest.contact` correct who booked (C4, ADR-0065), on the
+        statuses that take `guest.consent`: `booked`, `seated` and `attended`.
+        A value that differs from the booking needs `version`. A body that
+        sends either of them cannot also send `date`, `time`, `zone`,
+        `partySize` or `tables` (`invalid_request`). The booking links to the
+        guest record of the new contact. The record it leaves is deleted
+        when no other booking and no merged record is on it: its id then
+        fails with `guest_not_found`. When others stay on it, it keeps its
+        email and phone, and stops holding the name of the guest who left. A
+        name corrected alone changes only a record that nobody else is on.
+        No other record changes its name, email or phone. A later email goes
+        to the new address.
+
+        A new email or phone on a `booked` booking is checked as on a staff
+        create: `guest_booking_limit` when the guest holds the most bookings
+        of that night without this one, then `booking_declined` when the
+        contact is on the blocklist. A name, or the same contact written
+        another way, is not checked.
+
+        When guest email is set up and can be addressed to the new contact, a
+        `booked` booking gets a new self-service link, sent there in the
+        `self_service_link` email of a reissue, and the earlier links stop,
+        also if the provider then does not take that email: the answer does
+        not say whether it left. Otherwise no email goes out, and the links
+        stop only if an email address is replaced and a mail had carried one.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -2701,8 +2727,10 @@ paths:
         Admin only. Any other role fails with `forbidden`. The guest returns
         to active with its prior name and contacts. The reservations moved at
         merge time return to it, and so do those booked after the merge with
-        its contact, which linked to the target. A reservation booked after
-        the merge with another contact stays with the target. The target's
+        its contact, or with that of a guest merged into it before, which
+        linked to the target. A reservation booked after the merge with
+        another contact stays with the target. One whose contact staff
+        corrected goes by the contact it holds now. The target's
         `lastVisitAt` is recomputed from the reservations it still holds.
 
         A guest that is not merged fails with `guest_not_merged`, so a second
@@ -5450,8 +5478,16 @@ components:
     GuestModify:
       type: object
       additionalProperties: false
-      description: The name and the contact of a booking do not change on a modify.
+      description: |
+        `name` and `contact` correct what the booking holds (C4, ADR-0065). Omitted,
+        they stay. An empty string clears them.
       properties:
+        name:
+          type: string
+        contact:
+          type: string
+          maxLength: 254
+          description: An email or a phone with its country code.
         consent:
           $ref: "#/components/schemas/Consent"
 
@@ -6038,18 +6074,23 @@ components:
               retention_changed,
               email_identity_confirmed,
               venue_exported,
+              password_reset,
             ]
           description: |
             `venue_exported` is an export of the venue (ADR-0047, C138), from
             `0.14.0`: `actorUserId` is the admin who asked, or null for the
             operator's command `venue:export`, and every other field is null.
+            `password_reset` is a password the operator replaced with the
+            command `password:reset` (ADR-0066, C31), from `0.21.0`:
+            `actorUserId` is null and `targetUserId` is the person.
         actorUserId: { type: string, nullable: true }
         targetUserId:
           type: string
           nullable: true
           description: |
             The account that redeemed, the member removed, the member whose
-            role changed, or the new creator.
+            role changed, the new creator, or the person whose password was
+            reset.
         invitationId: { type: string, nullable: true }
         role:
           type: string
@@ -7194,7 +7235,7 @@ components:
         guests: { type: array, items: { type: object } }
         guestAudit:
           type: array
-          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
+          description: The guest record history (created, corrected, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
           items: { type: object }
         reservations:
           type: array

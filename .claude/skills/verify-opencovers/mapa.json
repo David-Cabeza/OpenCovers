@@ -9,13 +9,13 @@
       "apps/web/src/components/{layout,brand,ui}/**",
       "apps/web/src/components/auth/{auth-screen,sign-in-form,server-unreachable}.tsx",
       "apps/web/src/components/{not-found,empty-state,load-error,stale-notice,server-banner,confirm-dialog,pill,stat,day-nav,night-gate,day-change-unknown,booking-time}.tsx",
-      "apps/web/src/hooks/{use-venues,use-venue-clock,use-venue-config,use-day-label,use-stale-message,use-account-messages,use-hands-off,use-opens-before-day-change}.ts",
+      "apps/web/src/hooks/{use-venues,use-venue-clock,use-venue-config,use-day-label,use-stale-message,use-account-messages,use-hands-off,use-opens-before-day-change,use-read-first}.ts",
       "apps/web/src/lib/{api,auth-client,query-client,date,day-param,view-param,settings-section,night,format,error-message,sign-out,account-toasts,load-page,refresh,server-status,venue-config,weekdays}.ts",
       "apps/web/src/lib/theme.tsx",
       "apps/web/src/stores/**",
       "apps/web/src/i18n/{boundary.tsx,index.ts,define.ts,locales.ts}",
       "apps/web/src/i18n/catalog/{index,common,dates,errors,elements,layout,auth,venue}.ts",
-      "apps/api/src/lib/{auth,auth-body,memberships,staff-origin}.ts",
+      "apps/api/src/lib/{auth,auth-body,auth-password,memberships,oauth-grants,staff-origin}.ts",
       "apps/web/{vite.config.ts,package.json,tsconfig.json}",
       "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
     ],
@@ -206,8 +206,8 @@
       "apps/api/Dockerfile"
     ],
     "operator-commands": [
-      "apps/api/src/lib/blocked-export.ts",
-      "apps/api/src/db/{blocked-export,logo-remove,seed-demo,try-booking,venue-export}.ts",
+      "apps/api/src/lib/{blocked-export,password-reset}.ts",
+      "apps/api/src/db/{blocked-export,logo-remove,password-reset,seed-demo,try-booking,venue-export}.ts",
       "scripts/{backup,backup-setup,check-images,env-prod-init,instalar,lib-storagebox,restore,server-setup,update}.sh"
     ],
     "site": [
@@ -241,6 +241,7 @@
     ".cursor/**",
     ".github/**",
     ".vscode/**",
+    "changes/**",
     "db/**",
     "docs/**",
     "scripts/**",

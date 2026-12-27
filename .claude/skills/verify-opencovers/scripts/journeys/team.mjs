@@ -6,7 +6,7 @@ import { emailOf, need, ownClipboard, ownVenue, PASSWORD, RUN, send, show } from
 
 const member = emailOf("plantilla");
 
-await run("team", async ({ page, person, step, read, answer }) => {
+await run("team", async ({ page, person, step, read, answer, twice, center, reply }) => {
   const copied = await ownClipboard(page);
   const dialog = page.getByRole("dialog");
   const card = (title) => page.locator("[data-slot=card]").filter({ has: page.locator("[data-slot=card-title]", { hasText: title }) });
@@ -137,7 +137,7 @@ await run("team", async ({ page, person, step, read, answer }) => {
     taken = await invite("Lectura");
     await dialog.getByRole("button", { name: "Hecho" }).tap();
     await row("Invitaciones", "Enlace abierto").getByRole("button", { name: "Revocar" }).tap();
-    await dialog.getByRole("button", { name: "Revocar invitación" }).tap();
+    await reply(dialog.getByRole("button", { name: "Revocar invitación" }));
     await dialog.waitFor({ state: "detached" });
     await reload();
     await row("Invitaciones", "Enlace abierto").getByText("revocada", { exact: true }).waitFor();
@@ -151,8 +151,12 @@ await run("team", async ({ page, person, step, read, answer }) => {
   });
 
   await step("remove the person, after being asked", async () => {
-    await row("Miembros", member).getByRole("button", { name: `Quitar a ${member}` }).tap();
-    await dialog.getByRole("button", { name: "Quitar", exact: true }).tap();
+    const bin = row("Miembros", member).getByRole("button", { name: `Quitar a ${member}` });
+    await bin.scrollIntoViewIfNeeded();
+    await twice(await center(bin), 150);
+    await page.waitForTimeout(400);
+    need((await dialog.isVisible()) && (await members()).length === 2, "the second tap of a double tap answered");
+    await reply(dialog.getByRole("button", { name: "Quitar", exact: true }));
     await dialog.waitFor({ state: "detached" });
     await reload();
     need((await row("Miembros", member).count()) === 0, "still in the list");

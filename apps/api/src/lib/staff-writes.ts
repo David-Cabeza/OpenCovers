@@ -47,7 +47,8 @@ export const MODIFY_FIELDS = {
   version: optional(integer(1, Number.MAX_SAFE_INTEGER)),
   partySize: optional(partySize),
   tables: optional(tableIds),
-  guest: optionalObject({ consent: optional(consent) }),
+  // ADR-0065 (C4): a name or a contact that differs from the booking corrects it, and needs `version`.
+  guest: optionalObject({ ...contactFields, consent: optional(consent) }),
   rating: optional(rating),
   commentary: optional(commentary),
   reconfirmation: optional(oneOf(RECONFIRMATIONS)),

@@ -14,7 +14,9 @@ export type MembershipAuditEntry =
   | { action: "retention_changed"; actorUserId: string; retentionDaysFrom: number; retentionDaysTo: number }
   | { action: "email_identity_confirmed"; actorUserId: string }
   // ADR-0047: a null actor is the operator's command `venue:export`.
-  | { action: "venue_exported"; actorUserId: string | null };
+  | { action: "venue_exported"; actorUserId: string | null }
+  // ADR-0066: only the operator's command `password:reset` writes it, so it has no actor.
+  | { action: "password_reset"; targetUserId: string };
 
 /**
  * The only writer of `membership_audit` and of the venue's `audit` counter in `venue_sequences` (ADR-0044). The
