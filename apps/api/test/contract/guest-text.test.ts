@@ -50,6 +50,8 @@ describe("a NUL in what a guest writes", () => {
     const send = (body: Record<string, unknown>) => request(`${publicPath}/reservations`, { body: booking("20:00", 0, body), idempotencyKey });
     for (const body of [
       { commentary: `Mesa${NUL} tranquila` },
+      // JSON writes the backslash as two, so three stand before the escape of the NUL.
+      { commentary: `Mesa\\${NUL} tranquila` },
       { guest: { ...guest, name: `Nuria${NUL}` } },
       { guest: { ...guest, contact: `nuria${NUL}@example.com` } },
     ]) {
