@@ -675,11 +675,13 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 
 ### Alguien del equipo ha olvidado su contraseña
 
-En el servidor, pega esto con su correo en lugar de `CORREO`. Pide dos veces la contraseña nueva, de 8 letras o más, y no la enseña mientras se escribe:
+Entra en el servidor desde tu ordenador con `ssh operador@TU-SERVIDOR`, como en el paso 10. Ya en el servidor, pega esto con su correo en lugar de `CORREO`. Lo primero que pide es la contraseña de `operador`. Después pide dos veces la contraseña nueva de esa persona, de 8 letras o más. Ninguna se ve al escribirla:
 
 ```sh
 sudo docker compose -f /srv/opencovers/compose.prod.yaml --env-file /srv/opencovers/.env.prod exec api pnpm -s password:reset CORREO
 ```
+
+Antes de la pregunta salen dos líneas con `.env not found`. No son un error.
 
 **Debes ver:** `has a new password`. Ya puede entrar. Se cierran sus sesiones abiertas, sus permisos no cambian y el día queda apuntado en **Equipo**. Las claves de API que creó siguen valiendo. Si sale `no account has the email`, nadie tiene cuenta con ese correo.
 

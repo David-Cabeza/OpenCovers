@@ -1,8 +1,8 @@
 # ADR-0066: The operator resets a forgotten password on the server
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
-- Deciders: David Cabeza (owner) chose a command on the server over a new screen. The rest is proposed here.
+- Deciders: David Cabeza (owner)
 
 ## Context
 
