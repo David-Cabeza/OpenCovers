@@ -209,11 +209,25 @@ scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i open
 oc up -d
 ```
 
-The live database stays as it is until the copy is known to be good. The script restores the copy beside it, reads it to the end, checks that it is of this instance, and only then changes the names of the two databases, in one step, and deletes the old one. If the file is cut, the key is the wrong one, the dump is of something else or the run is cut, `oc up -d` does not run and the script says what happened. Then correct the cause and paste the block again, or go on with the database you had: `oc up -d`.
+The live database stays as it is until the copy is known to be good. The script restores the copy beside it, reads it to the end, checks that it is of this instance, and only then changes the names of the two databases, in one step, and deletes the old one. If something fails, `oc up -d` does not run and the last line says which of three things happened and the command to go on:
+
+- `NOT CHANGED`: `opencovers` is the database from before. A bad copy always ends here.
+- `CHANGED`: `opencovers` is the restored copy, whole and checked, but the server stopped answering before the old one was deleted.
+- `NOT KNOWN`: the server stopped answering during the change. `opencovers` is whole, and the line says how to see which of the two it is.
+
+Pasting the block again is safe after any of them. The database from before, `opencovers_replaced_` and the date and time, is not deleted until a new copy has taken its place. To go back to it instead, with the API stopped:
+
+```sh
+oc exec db psql -U opencovers -d postgres \
+  -c "ALTER DATABASE opencovers RENAME TO opencovers_restoring" \
+  -c "ALTER DATABASE opencovers_replaced_20261227_210000 RENAME TO opencovers"
+```
+
+The next restore deletes `opencovers_restoring`. If a run was killed with no last line, look for these names in `oc exec db psql -U opencovers -d postgres -l`: they hold guest data.
 
 - **The API is stopped first** because a booking taken while the copy is restored would be lost with the old database.
 - **Disk for both databases.** The script works out how much it needs and refuses before it starts when it does not fit. Free some disk, enlarge it or restore on another machine.
-- **A copy of another instance is refused** when it has none of the venues of the live database. If you do mean to replace that database, as on a spare machine that held a test, delete it first: `oc exec db dropdb --force -U opencovers opencovers`.
+- **A copy of another instance is refused** when it has none of the venues of the live database. If you do mean to replace that database, as on a spare machine that held a test, delete it first: `oc exec db dropdb --force -U opencovers opencovers`. A copy with no venue is always refused.
 - **Mails that were waiting** when the dump was made are stopped: one may have left since, or be for a guest erased since ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
 - The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
 

@@ -10,8 +10,9 @@
 #          refuses that name. Stop the API first (`oc stop api web`): a booking taken meanwhile would be lost.
 #
 # With -L the copy is restored into `DB_NAME_restoring` and checked there. Only then do the two databases change names,
-# in one transaction, and the old one is deleted. Whatever fails before that leaves the live database as it was. It
-# needs disk for both, and says so before it starts. A run that fails deletes the database it was making.
+# in one transaction, and the one from before is `DB_NAME_replaced_` and the time until it is deleted, once the server
+# confirms the change. A run that does not reach its end says NOT CHANGED, CHANGED or NOT KNOWN, and where the database
+# from before is. It needs disk for both, and says so before it starts.
 #
 # The dump is decrypted into a pipe, so no plaintext copy is written to disk.
 set -euo pipefail
@@ -57,35 +58,69 @@ command -v age >/dev/null 2>&1 || fail "age is not installed (apt install age)"
 oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
 psql_in() { oc exec -T db psql -U "$db_user" -d "$1" -v ON_ERROR_STOP=1 -qAt "${@:2}"; }
 psql_admin() { psql_in postgres "$@" < /dev/null; }
+# An empty answer is no answer: the client in the container can be cut off, or the server gone, with nothing said.
 drop() {
   local name sql=(-c "SET client_min_messages = warning")
   for name in "$@"; do sql+=(-c "DROP DATABASE IF EXISTS \"$name\" WITH (FORCE)"); done
-  psql_admin "${sql[@]}" > /dev/null
+  [ "$(psql_admin "${sql[@]}" -c "SELECT 'done'")" = done ]
 }
-oid_of() { psql_admin -c "SELECT oid FROM pg_database WHERE datname = '$1'"; }
+# The number of a database, which it keeps when it is renamed, or `none`.
+oid_of() {
+  local oid
+  oid=$(psql_admin -c "SELECT coalesce((SELECT oid::text FROM pg_database WHERE datname = '$1'), 'none')") && [ -n "$oid" ] && printf '%s' "$oid"
+}
+replaced_names() {
+  local names
+  names=$(psql_admin -c "SELECT coalesce(string_agg(datname, ' ' ORDER BY datname), 'none') FROM pg_database WHERE starts_with(datname, '${live_db}_replaced')") \
+    && [ -n "$names" ] && printf '%s' "$names"
+}
+drop_replaced() {
+  local names
+  names=$(replaced_names) || return 1
+  # shellcheck disable=SC2086
+  [ "$names" = none ] || drop $names
+}
+# Whether the change was made. One whose client was cut off can still be running in the server: without the copy it can
+# only fail, so the copy goes first, if it still has its own name, and the answer that follows is final.
+settle() { drop "$target" && now=$(oid_of "$live_db"); }
+insist() {
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    if "$@"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
 
-# The copy is made in $target. With -L both names are this script's own, so what a cut run left can go.
-target=$newdb replaced="" making=0 finished=0
-if [ "$live" = "1" ]; then target=${live_db}_restoring replaced=${live_db}_replaced; fi
+here="docker compose -f $compose --env-file $envfile"
+# The copy is made in $target. With -L that name is this script's own, so what a cut run left there can go.
+target=$newdb replaced="" making=0 finished=0 changed=no kept=""
+if [ "$live" = "1" ]; then target=${live_db}_restoring replaced=${live_db}_replaced_$(date -u +%Y%m%d_%H%M%S); fi
 
 on_exit() {
   [ "$finished" = 0 ] || return 0
   trap '' INT TERM HUP
   if [ "$making" = 1 ] && ! drop "$target"; then
-    log "$target was left half made and holds guest data. Delete it: docker compose -f $compose --env-file $envfile exec db dropdb --force -U $db_user $target" >&2
+    log "$target was left half made and holds guest data. Delete it: $here exec db dropdb --force -U $db_user $target" >&2
   fi
-  if [ "$live" = "1" ]; then
-    log "stopped before the change: this run did not touch the live database $live_db. Correct the cause and run it again, or go on with what $live_db holds now: docker compose -f $compose --env-file $envfile up -d" >&2
-  fi
+  [ "$live" = "1" ] || return 0
+  case "$changed" in
+    no) log "NOT CHANGED: this run did not touch the live database. $live_db is the same one as before. Correct the cause and run this again, or go on with it: $here up -d$kept" >&2 ;;
+    yes) log "CHANGED: $live_db is now the restored copy, whole and checked, but the server has stopped answering. The database from before is $replaced, if it is still there. Start the service: $here up -d. Then delete the one from before, which holds guest data: $here exec db dropdb --if-exists --force -U $db_user $replaced" >&2 ;;
+    *) log "NOT KNOWN: the server stopped answering during the change, so $live_db is either the database from before or the restored copy, whole in both cases. Do not start the API yet. Look: $here up -d --wait db, and then $here exec db psql -U $db_user -d postgres -l. $tell. To put the copy in place, run this again: it deletes neither until the new copy is known to be good" >&2 ;;
+  esac
 }
 trap on_exit EXIT
 
 start=$(date +%s)
-exists=$(oid_of "$target") || fail "the database server does not answer. Start it: docker compose -f $compose --env-file $envfile up -d --wait db"
+exists=$(oid_of "$target") || fail "the database server does not answer. Start it: $here up -d --wait db"
 if [ "$live" = "1" ]; then
-  drop "$target" "$replaced"
+  earlier=$(replaced_names) && drop "$target" || fail "the database server stopped answering"
+  if [ "$earlier" != none ]; then
+    kept=". The database from before an earlier run is still here: $earlier"
+    log "an earlier run ended after its change, so $live_db is the copy it restored. The database from before it is still here, and stays until this copy is in place: $earlier"
+  fi
 else
-  [ -z "$exists" ] || fail "database $newdb already exists. Pick another name with -n, or drop it first"
+  [ "$exists" = none ] || fail "database $newdb already exists. Pick another name with -n, or drop it first"
 fi
 
 # A full disk stops PostgreSQL, and the live database with it. The copy takes about what the live database does, or nine
@@ -105,6 +140,7 @@ fi
 
 making=1
 oid=$(psql_admin -c "CREATE DATABASE \"$target\" OWNER \"$db_user\"" -c "SELECT oid FROM pg_database WHERE datname = '$target'")
+[ -n "$oid" ] || fail "the database server stopped answering"
 
 log "restoring $(basename "$dump") into $target"
 ends=()
@@ -146,16 +182,29 @@ SQL
     *) fail "the dump holds no venue. Check that -i names the right file" ;;
   esac
 
-  # From here to the end a signal waits, so that nobody is told that nothing changed when it did.
+  before=$(oid_of "$live_db") || fail "the database server stopped answering"
+  # From here to the end the script does not stop at a signal. The docker client does, and takes the answer with it.
   trap '' INT TERM HUP
+  making=0 changed=unknown
+  tell="If $replaced is in the list, that is the database from before and $live_db is the copy. If it is not, $live_db is the database from before"
+  [ "$before" != none ] || tell="There was no database from before: if $live_db is in the list, it is the copy"
   swap=(-c BEGIN -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$live_db', '$target')")
-  if [ -n "$(oid_of "$live_db")" ]; then swap+=(-c "ALTER DATABASE \"$live_db\" RENAME TO \"$replaced\""); fi
-  # The last query fails, and undoes the change, if another run put its own database under that name meanwhile.
+  if [ "$before" != none ]; then swap+=(-c "ALTER DATABASE \"$live_db\" RENAME TO \"$replaced\""); fi
+  # The division fails, and undoes the change, if another run put its own database under that name meanwhile.
   swap+=(-c "ALTER DATABASE \"$target\" RENAME TO \"$live_db\"" \
-    -c "SELECT 1 / count(*) FROM pg_database WHERE datname = '$live_db' AND oid = $oid" -c COMMIT)
-  psql_admin "${swap[@]}" > /dev/null || true
-  [ "$(oid_of "$live_db")" = "$oid" ] || fail "the copy is whole, but it could not take the place of $live_db (the reason is above). Something is still connected to it: stop the API (docker compose -f $compose --env-file $envfile stop api web)"
-  drop "$replaced" || log "the old database is still there as $replaced and holds guest data. Delete it: docker compose -f $compose --env-file $envfile exec db dropdb --force -U $db_user $replaced" >&2
+    -c "SELECT 1 / count(*) FROM pg_database WHERE datname = '$live_db' AND oid = $oid" -c COMMIT -c "SELECT 'changed'")
+  if [[ $(psql_admin "${swap[@]}") == *changed ]]; then
+    changed=yes
+  else
+    insist settle || fail "the copy is whole, but the server does not say whether it took the place of $live_db"
+    if [ "$now" = "$oid" ]; then
+      changed=yes
+    else
+      changed=no
+      fail "the copy is whole, but it did not take the place of $live_db: this run was cut, or something is still connected to it (the reason is above). Stop the API ($here stop api web) and run this again"
+    fi
+  fi
+  insist drop_replaced || fail "the copy took the place of $live_db, but the database from before could not be deleted"
 fi
 finished=1
 secs=$(( $(date +%s) - start ))

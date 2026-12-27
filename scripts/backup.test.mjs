@@ -168,7 +168,7 @@ async function withDump(name, fill, check) {
     assert.equal(dumps.length, 1, dumps.join(","));
     await check(join(dir, dumps[0]));
   } finally {
-    for (const db of [newDb, srcDb, `${srcDb}_restoring`, `${srcDb}_replaced`]) psql("postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
+    for (const db of ours().split(" ").filter(Boolean)) psql("postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
   }
 }
 const restoreTo = (dump, ...target) => run(restore, ["-f", composeFile, "-e", envFile, "-k", priv, "-i", dump, ...target]);
@@ -359,9 +359,72 @@ test("a database that another run put under the copy's name does not go live", {
     const other = ["DROP DATABASE", "CREATE DATABASE"].map((sql) => `"${shim}" compose -f x --env-file y exec -T db psql -U ${pgUser} -d postgres -qc "${sql} ${srcDb}_restoring" < /dev/null`).join("; ");
     const r = followGuide(dump, { env: { OC_DOCKER: dockerWith("two-runs", '*" RENAME TO "*', other) } });
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /could not take the place/);
+    assert.match(r.stderr, /did not take the place/);
     assert.equal(liveIs(), before);
   }));
+
+/** What the script says, against what there is: `later` is the booking that only the database from before has. */
+function endingOf(output) {
+  const names = ours().split(" ");
+  const before = names.filter((db) => psql(db, "SELECT count(*) FROM reservations WHERE id = 'later'") === "1");
+  const said = /restored in \d+s/.test(output) ? "RESTORED" : /restore: (NOT CHANGED|CHANGED|NOT KNOWN)/.exec(output)?.[1];
+  for (const db of before) if (db !== srcDb && said !== "RESTORED") assert.ok(output.includes(db), `${said} without naming ${db}:\n${output}`);
+  const liveIsBefore = before.includes(srcDb);
+  if (said === "NOT CHANGED") assert.ok(liveIsBefore, output);
+  if (said === "CHANGED" || said === "RESTORED") assert.ok(!liveIsBefore, output);
+  assert.equal(psql(srcDb, "SELECT count(*) FROM reservations WHERE id IN ('r1', 'r2')"), "2", "the live database is whole");
+  return { said, before, names };
+}
+/** After any ending, a second run with a bad copy loses nothing, and one with a good copy leaves only that copy. */
+function runAgain(dump, name) {
+  const { before } = endingOf("restore: NOT KNOWN " + ours());
+  const cut = join(work, "again-cut.dump.age");
+  writeFileSync(cut, readFileSync(dump).subarray(0, 4000));
+  const bad = restoreTo(cut, "-L");
+  assert.notEqual(bad.status, 0, name);
+  const after = before.includes(srcDb) ? "NOT CHANGED" : "CHANGED";
+  for (const db of before) {
+    assert.equal(psql(db, "SELECT count(*) FROM reservations WHERE id = 'later'"), "1", `${name}: ${db} lost the booking`);
+    assert.ok(after === "NOT CHANGED" || bad.stderr.includes(db), `${name}: the second run does not say where ${db} is`);
+  }
+  assert.equal(restoreTo(dump, "-L").status, 0, name);
+  assert.equal(ours(), srcDb, name);
+}
+
+const CHANGE = '*" RENAME TO "*';
+const DELETION = `*'EXISTS "${srcDb}_replaced'*`;
+const GONE = join(work, "server-gone");
+const ONCE = join(work, "cut-once");
+for (const [name, ending, pattern, does] of [
+  ["the change is made, and its answer and the next one are lost, as with a Ctrl-C", "RESTORED", CHANGE, `"${shim}" "$@" >/dev/null; touch ${ONCE}; exit 130`],
+  ["the change is made and its answer comes empty", "RESTORED", CHANGE, `"${shim}" "$@" >/dev/null; exit 0`],
+  ["the client is cut before it asks", "NOT CHANGED", CHANGE, "exit 130"],
+  ["the client is cut and the change arrives a second later", "NOT CHANGED", CHANGE, `( exec </dev/null >/dev/null 2>&1; command -p sleep 1; "${shim}" "$@" ) & exit 130`],
+  ["the server goes before the change", "NOT KNOWN", CHANGE, `touch ${GONE}; exit 1`],
+  ["the server goes after the change, with its answer", "NOT KNOWN", CHANGE, `"${shim}" "$@" >/dev/null; touch ${GONE}; exit 1`],
+  ["the server goes once the change is confirmed", "CHANGED", CHANGE, `"${shim}" "$@"; touch ${GONE}; exit 0`],
+  ["the client is cut while the old database is deleted", "RESTORED", DELETION, `[ -e ${ONCE}-was ] || { touch ${ONCE}-was; exit 130; }`],
+]) {
+  test(`a cut in the change of names: ${name}, and running it again loses nothing`, { skip: skipRoundTrip }, () =>
+    withLive(`step-${name.replaceAll(/\W+/g, "-")}`, async (dump) => {
+      // The script waits for a server that comes back. Here it does not, so the waits are nothing.
+      const bin = join(work, "no-wait");
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, "sleep"), "#!/bin/sh\n");
+      chmodSync(join(bin, "sleep"), 0o755);
+      const docker = join(work, "docker-steps");
+      writeFileSync(docker, `#!/usr/bin/env bash\n[ ! -e ${GONE} ] || exit 1\n[ ! -e ${ONCE} ] || { rm ${ONCE}; exit 130; }\ncase " $* " in ${pattern}) ${does} ;; esac\nexec "${shim}" "$@"\n`);
+      chmodSync(docker, 0o755);
+      const r = followGuide(dump, { env: { OC_DOCKER: docker, PATH: `${bin}:${process.env.PATH}` } });
+      rmSync(GONE, { force: true });
+      if (name.includes("later")) await new Promise((done) => setTimeout(done, 2500));
+      const { said, names } = endingOf(r.stdout + r.stderr);
+      assert.equal(said, ending, r.stderr);
+      assert.deepEqual(r.ran, ending === "RESTORED" ? ["oc stop api web", "oc up -d"] : ["oc stop api web"]);
+      if (ending === "RESTORED" || ending === "NOT CHANGED") assert.deepEqual(names, [srcDb]);
+      runAgain(dump, name);
+    }));
+}
 
 test("a disk with no room for both databases is said before anything starts", { skip: skipRoundTrip }, () =>
   withLive("disk", (dump) => {
