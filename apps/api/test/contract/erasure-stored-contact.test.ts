@@ -128,6 +128,21 @@ describe("an erasure by a contact nobody could read", () => {
     expect(await contactOn(venue, eva.id)).toBe(TYPED);
   });
 
+  it("leaves a waitlist entry whose phone was read, and counts it", async () => {
+    const venue = await seed();
+    const added = await venue.post<{ entries: { id: string }[] }>("/waitlist", { partySize: 2, guest: { name: "Eva", contact: TYPED } });
+    expect(added.status).toBe(201);
+    const id = added.body.entries[0]!.id;
+
+    expect(await erase(venue, { unreadContact: TYPED })).toMatchObject({
+      erasedWaitlistEntries: 0,
+      possibleMatchesKept: 1,
+      possibleMatches: [{ type: "waitlist_entry", id }],
+    });
+    const waiting = await venue.get<{ entries: { id: string }[] }>("/waitlist");
+    expect(waiting.body.entries.map((entry) => entry.id)).toEqual([id]);
+  });
+
   it("is refused together with another target", async () => {
     const venue = await seed();
     const res = await venue.asAdmin("/erasure", { method: "POST", body: { guestId: EVA, unreadContact: TYPED } });
