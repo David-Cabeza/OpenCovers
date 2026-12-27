@@ -495,7 +495,7 @@ traer() {
   if [ ! -f "$instalando" ] && [ -n "$(git_app status --porcelain)" ]; then
     motivo "Alguien ha cambiado a mano archivos del programa en el servidor" "No los toco, porque no sé si hacen falta. Pide ayuda. Los cambios están en /srv/opencovers."
   fi
-  contiene "$sha" "origin/$rama" \
+  contiene "$sha" "refs/remotes/origin/$rama" \
     || motivo "La versión elegida ya no es la última" "Vuelve a lanzar la misma orden."
 }
 
