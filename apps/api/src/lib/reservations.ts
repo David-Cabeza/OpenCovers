@@ -19,7 +19,7 @@ import { seal } from "./blocking";
 import { normalizeCommentary } from "./commentary";
 import { consentColumns, type Consent } from "./consent";
 import { recordDietary, sameDietary, type DietaryValue, type StoredDietary } from "./dietary";
-import { normalizeContact, venueCountry, type ContactKey } from "./contact";
+import { contactKeyOf, normalizeContact, storedReading, venueCountry, type ContactKey } from "./contact";
 import { linkGuest } from "./guests";
 import { enforceSandboxGuestCap, enforceSandboxReservationCaps } from "../demo/limits";
 import { demoMode } from "../demo/settings";
@@ -63,6 +63,8 @@ export interface CreateReservationInput {
   initialStatus?: "booked" | "seated";
   guestName?: string;
   guestContact?: string;
+  /** The stored reading of `guestContact`, when the row it comes from has one. Read now without it. */
+  contactKey?: string | null;
   consent?: Consent;
   rating?: Rating | null;
   commentary?: string;
@@ -106,6 +108,8 @@ export interface WalkInInput {
   zone?: string;
   guestName?: string;
   guestContact?: string;
+  /** The stored reading of `guestContact`, when the row it comes from has one. Read now without it. */
+  contactKey?: string | null;
   consent?: Consent;
   rating?: Rating | null;
   commentary?: string;
@@ -1158,7 +1162,10 @@ export async function createReservation(
   const { service, startsAt, endsAt, refusal, findTables } = await placeSlot(db, venue, serviceRows, request);
   const autoAssign = !input.tableIds || input.tableIds.length === 0;
   const id = crypto.randomUUID();
-  const contactKey = input.guestContact != null ? normalizeContact(String(input.guestContact), venueCountry(venue)) : null;
+  const contactKey =
+    input.contactKey == null
+      ? normalizeContact(input.guestContact ?? "", venueCountry(venue))
+      : input.contactKey === "" ? null : contactKeyOf(input.contactKey);
   try {
     const result = await db.transaction(async (tx) => {
       await boundLockWaits(tx);
@@ -1248,6 +1255,7 @@ export async function createReservation(
         guestLocale: input.guestLocale ?? null,
         guestName: input.guestName ?? "",
         guestContact: input.guestContact ?? "",
+        contactKey: storedReading(input.guestContact ?? "", contactKey),
         guestId: guest?.id ?? null,
         ...consentColumns(input.consent ?? "unknown"),
         ...ratingColumns(input.rating ?? null),
@@ -1312,6 +1320,7 @@ export async function walkIn(
       initialStatus: "seated",
       guestName: input.guestName,
       guestContact: input.guestContact,
+      contactKey: input.contactKey,
       consent: input.consent,
       rating: input.rating,
       commentary: input.commentary,

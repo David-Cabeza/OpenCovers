@@ -95,7 +95,7 @@
       "apps/web/src/hooks/use-guests.ts",
       "apps/web/src/lib/guest-search.ts",
       "apps/web/src/i18n/catalog/guests.ts",
-      "apps/api/src/lib/{guests,blocking}.ts"
+      "apps/api/src/lib/{guests,erasure-scope,slots,blocking}.ts"
     ],
     "removing-a-table": [
       "apps/web/src/components/setup/removal-impact.tsx",

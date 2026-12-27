@@ -209,6 +209,7 @@ export async function joinWaitlist(db: Db, target: PublicVenue, input: WaitlistJ
         zone: "",
         guestName: input.name,
         guestContact: input.contact,
+        contactKey: input.contactKey.value,
         date: input.date,
         windowStart: input.window?.from ?? null,
         windowEnd: input.window?.to ?? null,

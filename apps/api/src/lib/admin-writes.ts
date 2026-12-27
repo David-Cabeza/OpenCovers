@@ -78,18 +78,21 @@ const erasureTarget = when(
   (value): value is string => typeof value === "string" && value.trim() !== "" && !value.includes("\0"),
 );
 
-export const ERASURE_FIELDS = { guestId: optional(erasureTarget), principal: optional(erasureTarget) };
+export const ERASURE_FIELDS = {
+  guestId: optional(erasureTarget),
+  principal: optional(erasureTarget),
+  unreadContact: optional(erasureTarget),
+};
 
-/** An erasure names one target: a `guestId` or a `principal`, never both and never neither. */
-export function checkErasure(body: unknown): Checked<{ guestId?: string; principal?: string }> {
+/** An erasure names one target: a `guestId`, a `principal` or an `unreadContact`, never two and never none. */
+export function checkErasure(body: unknown): Checked<{ guestId?: string; principal?: string; unreadContact?: string }> {
   const checked = checkFields(body, ERASURE_FIELDS);
   if (!checked.ok) return checked;
-  const { guestId, principal } = checked.value;
-  if (guestId === undefined && principal === undefined) {
-    return { ok: false, fields: [{ path: "guestId", problem: "missing" }] };
-  }
-  if (guestId !== undefined && principal !== undefined) {
-    return { ok: false, fields: [{ path: "guestId", problem: "invalid" }, { path: "principal", problem: "invalid" }] };
-  }
+  const { guestId, principal, unreadContact } = checked.value;
+  const named = Object.entries({ guestId, principal, unreadContact }).flatMap(([path, value]) =>
+    value === undefined ? [] : [path],
+  );
+  if (named.length === 0) return { ok: false, fields: [{ path: "guestId", problem: "missing" }] };
+  if (named.length > 1) return { ok: false, fields: named.map((path) => ({ path, problem: "invalid" })) };
   return checked;
 }
