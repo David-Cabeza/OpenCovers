@@ -164,7 +164,9 @@ function withDump(name, fill, check) {
     fill();
     const b = run(backup, args(dir));
     assert.equal(b.status, 0, b.stderr);
-    check(join(dir, readdirSync(dir)[0]));
+    const dumps = readdirSync(dir).filter((f) => f.endsWith(".dump.age"));
+    assert.equal(dumps.length, 1, dumps.join(","));
+    check(join(dir, dumps[0]));
   } finally {
     for (const db of [newDb, srcDb]) psql("postgres", `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
   }
