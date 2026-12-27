@@ -104,19 +104,51 @@
     ]
   },
   "room-setup": {
-    "without": "set up once per venue; removing-a-table walks only the removal dialog"
+    "journey": "room-setup.mjs",
+    "passes": [
+      "tablet",
+      "phone"
+    ],
+    "local": true,
+    "limits": [
+      "removing a table or a service (removing-a-table)"
+    ]
   },
   "venue-settings": {
-    "without": "set up once per venue; the cards have component tests"
+    "journey": "venue-settings.mjs",
+    "passes": [
+      "general",
+      "online"
+    ],
+    "local": true,
+    "limits": [
+      "a message that reaches a mailbox: the mail key is invented (guest-emails)",
+      "the deletion of old guest data, which a nightly job does: API tests cover it",
+      "the data export (venue-export)",
+      "what someone who is not an admin sees (team)"
+    ]
   },
   "developers": {
-    "without": "creating an API key or copying the MCP setup is done once; the keys themselves are used by mcp and http-api"
+    "journey": "developers.mjs",
+    "local": true,
+    "limits": [
+      "the setup pasted in a real Claude Desktop or Claude Code: mcp drives the same server"
+    ]
   },
   "team": {
-    "without": "needs a second person; component and contract tests cover it"
+    "journey": "team.mjs",
+    "local": true,
+    "limits": [
+      "handing over who can create venues: only an instance with SIGNUP=first-user offers it, and this one has open sign-up"
+    ]
   },
   "accounts": {
-    "without": "sign-up, invitations and the first venue happen once; journeys sign in with the seeded account"
+    "journey": "accounts.mjs",
+    "local": true,
+    "limits": [
+      "an instance with sign-up closed or for the first person only: this one has open sign-up",
+      "an invitation that expires, which takes 72 hours"
+    ]
   },
   "demo-sandbox": {
     "without": "needs DEMO_MODE, which the verification instance does not set"
@@ -170,7 +202,12 @@
     "without": "needs a receiver; contract tests cover delivery and signatures"
   },
   "blocklist": {
-    "without": "no screen; contract tests cover it"
+    "journey": "blocklist.mjs",
+    "local": true,
+    "limits": [
+      "blocking a guest from their record: the staff app has no button for it",
+      "the public waitlist, which refuses a blocked guest too (public-waitlist)"
+    ]
   },
   "reconfirmation": {
     "without": "a state set through the API only; contract tests cover it"

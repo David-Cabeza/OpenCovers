@@ -1,4 +1,5 @@
 // One step of a walk and its proof. A step that leaves no proof, or shows a page without its styles, does not pass.
+import { redact, screenshot } from "./secrets.mjs";
 
 /** Runs in the page: its stylesheets that did not load, and how many of the classes it uses have a rule. */
 function readStyles() {
@@ -28,23 +29,24 @@ export function stepper({ page, evidence, log }) {
   // What a step was answered, for what no screen shows: then the answer is its evidence, and not a screenshot.
   let answers = [];
   const answer = (what, value) => answers.push(`${what}\n${typeof value === "string" ? value : JSON.stringify(value, null, 2)}\n`);
-  const picture = async () => {
-    if (page.url() === "about:blank") throw new Error("nothing to show: the step opened no page and gave no answer");
-    await checkStyles(page);
-    return page.screenshot();
+  const picture = async (on) => {
+    if (on.url() === "about:blank") throw new Error("nothing to show: the step opened no page and gave no answer");
+    await checkStyles(on);
+    return screenshot(on);
   };
-  const step = async (name, fn) => {
+  /** `on` is the page the step is about, when it is the one of another person. */
+  const step = async (name, fn, { on = page } = {}) => {
     answers = [];
     try {
       await fn();
-      if (answers.length) evidence.step(name, true, `${answers.join("\n")}\n`, "txt");
-      else evidence.step(name, true, await picture(), "png");
+      if (answers.length) evidence.step(name, true, redact(`${answers.join("\n")}\n`), "txt");
+      else evidence.step(name, true, await picture(on), "png");
       log(`PASS ${name}`);
     } catch (e) {
-      const why = e.message.split("\n")[0];
-      const image = answers.length ? null : await page.screenshot().catch(() => null);
+      const why = redact(e.message.split("\n")[0]);
+      const image = answers.length ? null : await screenshot(on).catch(() => null);
       if (image) evidence.step(name, false, image, "png");
-      else evidence.step(name, false, `${[...answers, why].join("\n")}\n`, "txt");
+      else evidence.step(name, false, redact(`${[...answers, why].join("\n")}\n`), "txt");
       log(`FAIL ${name}: ${why}`);
       throw e;
     }
