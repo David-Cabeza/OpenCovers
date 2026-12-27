@@ -39,9 +39,13 @@ export function explain(failure: Failure): Explanation {
   return BY_CODE[failure.code] ?? UNEXPECTED;
 }
 
-/** A booking that may have been saved says so before anything about why this try failed. */
-export function explainBooking(failure: Failure): Explanation {
-  return failure.unanswered ? { message: "error.unanswered" } : explain(failure);
+/**
+ * A booking that may have been saved says so before anything about why this try failed. A guest who left a phone and
+ * no email gets no mail to look for.
+ */
+export function explainBooking(failure: Failure, contact: string): Explanation {
+  if (!failure.unanswered) return explain(failure);
+  return { message: contact.includes("@") ? "error.unanswered" : "error.unansweredPhone" };
 }
 
 /**

@@ -286,7 +286,7 @@ function BookingForm(props: {
     const result = await submit({ date: slot.date, time: slot.time, partySize: party, name, contact, commentary: note, honeypot, ...(zone ? { zone } : {}) });
     setSending(null);
     if (result.ok) return onDone(result.value, slot.nextDay ? date : null);
-    const explanation = explainBooking(result.failure);
+    const explanation = explainBooking(result.failure, contact);
     setNotice(explanation);
     if (explanation.back === "time") {
       setSlot(null);

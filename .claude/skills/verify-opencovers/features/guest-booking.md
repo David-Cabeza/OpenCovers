@@ -10,7 +10,7 @@ The restaurant's booking link, `/w/{bookingKey}`. `verify.sh up` prints it befor
 
 ## Driving it with Playwright
 
-`node .claude/skills/verify-opencovers/scripts/journeys/widget.mjs`. It books the first free time on a phone, waits for "Reserva confirmada", then signs in as staff and finds the guest with `reservations/search`. With `cut`, the connection fails while the booking is sent: in the seven languages the guest reads that nobody knows whether it was saved, a second press keeps the key, and each guest ends with one booking.
+`node .claude/skills/verify-opencovers/scripts/journeys/widget.mjs`. It books the first free time on a phone, waits for "Reserva confirmada", then signs in as staff and finds the guest with `reservations/search`. With `cut`, the answer to the booking is lost, cut or replaced by a server in between: in the seven languages a guest with an email and one with only a phone read that nobody knows whether it was saved, further presses keep the key, and each guest ends with one booking.
 
 ## Gotchas
 

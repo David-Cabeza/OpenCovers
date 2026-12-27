@@ -1,7 +1,7 @@
 // Guest booking on a phone. `node widget.mjs [book|cut]`.
 // `book`: the first screen in English, then in Spanish day, time, details, confirmation, then the booking as the staff see it.
-// `cut`: the connection fails while the booking is sent. Each request reaches the real API, only the answer is lost or
-// cut, and every count is read back from the server.
+// `cut`: the answer to the booking is lost, cut, or replaced by a server in between, before or after the real API
+// gets the request. Every count is read back from the server.
 import { run, seedLog, WEB } from "../harness.mjs";
 
 const key = seedLog().match(/Booking widget: \S+\/w\/(\S+)/)[1];
@@ -63,6 +63,16 @@ const UNSURE = {
   it: "Non sappiamo se la tua prenotazione è stata salvata. Controlla la tua email prima di prenotare di nuovo oppure chiama il ristorante.",
   pt: "Não sabemos se a sua reserva foi guardada. Consulte o seu email antes de voltar a reservar ou ligue para o restaurante.",
 };
+// For a guest who left only a phone, who gets no email.
+const UNSURE_PHONE = {
+  es: "No sabemos si tu reserva se ha guardado. Llama al restaurante antes de volver a reservar.",
+  en: "We do not know whether your booking was saved. Call the restaurant before booking again.",
+  ca: "No sabem si la teva reserva s'ha desat. Truca al restaurant abans de tornar a reservar.",
+  fr: "Nous ne savons pas si votre réservation a été enregistrée. Appelez le restaurant avant de réserver à nouveau.",
+  de: "Wir wissen nicht, ob deine Reservierung gespeichert wurde. Ruf das Restaurant an, bevor du noch einmal reservierst.",
+  it: "Non sappiamo se la tua prenotazione è stata salvata. Chiama il ristorante prima di prenotare di nuovo.",
+  pt: "Não sabemos se a sua reserva foi guardada. Ligue para o restaurante antes de voltar a reservar.",
+};
 
 async function cut({ page, step, read, log, answer }) {
   const posts = [];
@@ -93,7 +103,8 @@ async function cut({ page, step, read, log, answer }) {
   };
   const confirmed = () => page.locator("input[readonly]").waitFor({ timeout: 30_000 });
 
-  const fillDetails = async (locale, name) => {
+  const phoneNumber = () => `+34 6${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  const fillDetails = async (locale, name, contact = `${name.replaceAll(" ", ".").toLowerCase()}@example.com`) => {
     await page.goto(`${WEB}/w/${key}?lang=${locale}`);
     await page.locator("input[type=radio][name$='-time']").first().check({ force: true });
     await page.locator("form button[type=submit]").tap();
@@ -101,7 +112,7 @@ async function cut({ page, step, read, log, answer }) {
     await page.locator("ul li").first().waitFor();
     await page.locator("main button").last().tap();
     await page.locator("input[autocomplete=name]").fill(name);
-    await page.locator("input[autocomplete=email]").fill(`${name.replaceAll(" ", ".").toLowerCase()}@example.com`);
+    await page.locator("input[autocomplete=email]").fill(contact);
   };
 
   const guests = [];
@@ -118,9 +129,42 @@ async function cut({ page, step, read, log, answer }) {
     });
   }
 
-  await step("a screen reader is given the notice as an alert", async () => {
-    answer("accessibility tree of the alert", await alert.ariaSnapshot());
-  });
+  for (const [locale, text] of Object.entries(UNSURE_PHONE)) {
+    const name = guestName(`tel ${locale}`);
+    guests.push(name);
+    await step(`${locale}: a guest with only a phone is asked to call`, async () => {
+      await fillDetails(locale, name, phoneNumber());
+      await loseNext("lost");
+      await send();
+      await notice(text);
+    });
+  }
+
+  for (const status of [403, 404, 408, 502, 504, 520, 524]) {
+    for (const when of ["before", "after"]) {
+      const name = guestName(`${status} ${when}`);
+      guests.push(name);
+      await step(`${status} ${when} the API gets it, twice, and the third press books once`, async () => {
+        const phone = when === "before";
+        await fillDetails("es", name, phone ? phoneNumber() : undefined);
+        const sent = posts.length;
+        await page.route(isCreate, async (route) => {
+          if (when === "after") await route.fetch();
+          await route.fulfill({ status, contentType: "text/html", body: "<html>Sorry</html>" });
+        }, { times: 2 });
+        for (let press = 1; press <= 2; press += 1) {
+          const answered = page.waitForResponse((r) => r.request().method() === "POST" && isCreate(new URL(r.url())));
+          await send();
+          await answered;
+          await notice((phone ? UNSURE_PHONE : UNSURE).es);
+        }
+        await send();
+        await confirmed();
+        const keys = new Set(posts.slice(sent));
+        if (keys.size !== 1) throw new Error(`${keys.size} keys over three presses`);
+      });
+    }
+  }
 
   const again = guestName("otra");
   guests.push(again);
@@ -145,6 +189,10 @@ async function cut({ page, step, read, log, answer }) {
     await send();
     await notice(UNSURE.es);
   });
+  await step("a screen reader is given the notice as an alert", async () => {
+    answer("accessibility tree of the alert", await alert.ariaSnapshot());
+  });
+
   await step("pressing again after a cut answer confirms", async () => {
     await send();
     await confirmed();

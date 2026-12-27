@@ -178,15 +178,18 @@ async function call<T>(fetcher: Fetch, path: string, init: RequestInit = {}): Pr
   // A success that cannot be read, cut halfway or written by something else, is no answer.
   if (res.ok) return body === null ? noAnswer(true) : { ok: true, value: body as T };
   const error = (body ?? {}) as { code?: unknown; retryable?: unknown };
-  // A gateway that answers for the engine has no `code`, and the engine may have done the work behind it.
-  const gateway = typeof error.code !== "string" && (res.status === 502 || res.status === 504);
+  const code = typeof error.code === "string" ? error.code : null;
+  // Only the engine's `code` says what became of a write. Without one, whatever the status, a server in between may
+  // have answered after the engine saved, so the write is repeated with the same key.
+  const unanswered = write && code === null;
+  const retryable = typeof error.retryable === "boolean" ? error.retryable : res.status >= 500 || res.status === 429;
   return {
     ok: false,
     failure: {
       kind: "error",
-      code: typeof error.code === "string" ? error.code : "unknown",
-      retryable: typeof error.retryable === "boolean" ? error.retryable : res.status >= 500 || res.status === 429,
-      ...(write && gateway ? { unanswered: true } : {}),
+      code: code ?? "unknown",
+      retryable: unanswered || retryable,
+      ...(unanswered ? { unanswered: true } : {}),
     },
   };
 }
