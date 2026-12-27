@@ -93,3 +93,44 @@ describe("ADR-0048 checks refuse a row written around the API", () => {
     await db.execute(sql`insert into venue_memberships (user_id, venue_id, role) values ('u', ${V}, 'admin')`);
   });
 });
+
+describe("ADR-0060 checks refuse a waiting mail that the engine must not write", () => {
+  const mail = (over: { recipient?: string; kind?: string; state?: string; finished?: string | null; waits?: string } = {}) =>
+    db.execute(sql`
+      insert into email_outbox (reservation_id, recipient, venue_id, kind, version, state, mail_key, next_attempt_at, expires_at, finished_at)
+      values (${`r-${n}`}, ${over.recipient ?? "guest"}, ${V}, ${over.kind ?? "confirmation"}, 1, ${over.state ?? "pending"},
+        gen_random_uuid(), now(), now() + ${over.waits ?? "20 hours"}::interval, ${over.finished ?? null})`);
+
+  beforeEach(() => reservation());
+
+  it("accepts each kind for its recipient, in each state, for up to 20 hours", async () => {
+    for (const [recipient, kind] of [["guest", "confirmation"], ["guest", "cancellation"], ["venue", "notice"], ["venue", "cancellation_notice"]]) {
+      for (const state of ["pending", "failed", "uncertain"]) {
+        await mail({ recipient, kind, state, finished: state === "pending" ? null : "2030-01-01T20:00:00Z" });
+        await db.execute(sql`delete from email_outbox`);
+      }
+    }
+  });
+
+  it("the recipient and the state are known, and the kind is one of the recipient's", async () => {
+    await refused(mail({ state: "sent", finished: "2030-01-01T20:00:00Z" }), "email_outbox_state");
+    await refused(mail({ kind: "notice" }), "email_outbox_kind");
+    await refused(mail({ recipient: "venue", kind: "cancellation" }), "email_outbox_kind");
+    await expect(mail({ recipient: "staff" })).rejects.toMatchObject({ cause: { code: "23514" } });
+  });
+
+  it("only a mail that is not waiting has the time it stopped", async () => {
+    await refused(mail({ finished: "2030-01-01T20:00:00Z" }), "email_outbox_finished");
+    await refused(mail({ state: "failed" }), "email_outbox_finished");
+  });
+
+  it("no mail waits more than 20 hours", async () => {
+    await refused(mail({ waits: "20 hours 1 second" }), "email_outbox_expires");
+  });
+
+  it("a booking owes one mail to each recipient", async () => {
+    await mail();
+    await mail({ recipient: "venue", kind: "notice" });
+    await refused(mail({ kind: "cancellation" }), "email_outbox_reservation_id_recipient_pk");
+  });
+});

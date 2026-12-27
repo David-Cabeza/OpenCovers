@@ -87,6 +87,8 @@ export const LOCK_ORDER: readonly (LockClass | readonly LockClass[])[] = [
 export const GUARDED: Partial<Record<LockClass, LockClass>> = {
   // Every writer of links takes the reservation's row first (lib/self-service.ts).
   "row:self_service_links": "row:reservations",
+  // Erasure deletes a booking's waiting mails under its row (lib/venue.ts). Retention takes them with SKIP LOCKED.
+  "row:email_outbox": "row:reservations",
   // Written only under the venue row FOR UPDATE (lib/online-booking.ts).
   "row:venue_online_booking": "row:venues",
 };
