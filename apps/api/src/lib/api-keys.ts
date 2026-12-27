@@ -81,6 +81,12 @@ export async function addKey(
   });
 }
 
+/** Whether the key is registered, whatever it may do. */
+export async function isKey(db: Db, key: string): Promise<boolean> {
+  const rows = await db.select({ hash: apiKeys.hash }).from(apiKeys).where(eq(apiKeys.hash, await sha256Hex(key))).limit(1);
+  return rows.length > 0;
+}
+
 export async function authenticate(
   db: Db,
   key: string,

@@ -2267,8 +2267,6 @@ export type MovingError = "reservation_not_found" | "invalid_transition";
 
 /** Only a `booked` reservation of this venue can be asked about, as only one can move (C86). */
 async function movingReservation(db: Db, venue: VenueRow, id: string): Promise<Moving | MovingError> {
-  // PostgreSQL takes no NUL in text, so no stored id holds one.
-  if (id.includes("\0")) return "reservation_not_found";
   const [current] = await db
     .select()
     .from(reservations)
