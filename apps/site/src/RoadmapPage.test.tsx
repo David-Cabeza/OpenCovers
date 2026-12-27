@@ -87,8 +87,7 @@ describe("roadmap page", () => {
       expect(row.textContent).toContain(c.measure);
     }
     const counts = [...container.querySelectorAll(".counters li")].map((li) => li.querySelector(".v")?.textContent);
-    expect(counts).toEqual(["0", "0", "0"]);
-    expect(screen.getByText(/0 de 10/)).toBeInTheDocument();
+    expect(counts).toEqual(["0", "0"]);
     expect(screen.getByText(/solo se recorta o se retira aquí, a la vista/)).toBeInTheDocument();
     expect(container.querySelector("table.commit caption")).not.toBeNull();
     for (const th of container.querySelectorAll("table.commit thead th")) expect(th).toHaveAttribute("scope", "col");

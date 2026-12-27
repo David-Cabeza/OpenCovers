@@ -29,7 +29,7 @@ export type Commitment = {
   amendments: Amendment[];
 };
 
-export type Counter = { label: string; value: number; goal: number; note?: string };
+export type Counter = { label: string; value: number; goal: number };
 
 export type Milestone = {
   name: string;
@@ -59,23 +59,22 @@ export const northStar =
   "Que un restaurante dé un servicio completo con un software que puede leer, alojar y abandonar, y que cualquiera pueda comprobar que funciona.";
 
 export const manifesto: string[] = [
-  "Hoy ningún restaurante usa OpenCovers. Empezamos por ahí porque todo lo demás depende de que nos creas.",
+  "OpenCovers está en pre-alfa y todavía no es para reservas reales. Empezamos por ahí porque todo lo demás depende de que nos creas.",
   "Lo que sí existe es un motor que no deja reservar dos veces la misma mesa. Lo impide la base de datos, y la regla y su prueba están publicadas.",
   "Queremos que un local dé de cenar un sábado con este software. Después tres. Después diez.",
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
-  "Lo que la sala necesita para trabajar es abierto y gratuito, y lo seguirá siendo. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
+  "El programa completo es gratis para cada restaurante, también si lo aloja él. El código está a la vista. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
   "Cada compromiso de esta página tiene un criterio de terminado y, cuando se cumple, un enlace a la prueba. Los que recortemos se quedan aquí, marcados, con el motivo.",
   "Ven a romperlo. Si lo consigues, lo publicamos con tu nombre y lo arreglamos.",
 ];
 
 export const counters: Counter[] = [
-  { label: "Locales en servicio", value: 0, goal: 10, note: "Servicios servidos sin doble reserva: 0" },
   { label: "Terceros que pasan el kit de conformidad", value: 0, goal: 3 },
   { label: "Personas de fuera acreditadas", value: 0, goal: 25 },
 ];
 
 export const countersNote =
-  "Los tres están a cero y así los publicamos. Las metas no tienen fecha. Un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
+  "Los dos están a cero y así los publicamos. Las metas no tienen fecha. En los compromisos, un local está \"en servicio\" cuando lleva todas sus reservas aquí cuatro semanas seguidas, con acuerdo firmado y una restauración ensayada. La demo no cuenta.";
 
 export const boardRule =
   "\"Cumplido\" exige un enlace a la prueba. Un compromiso solo se recorta o se retira aquí, a la vista y con su causa. El que no puede avanzar se queda en el cuadro y dice de qué depende.";
@@ -166,7 +165,7 @@ export const commitments: Commitment[] = [
     id: "C8",
     title: "Tres locales y Sin el Autor",
     measure:
-      "Tres locales en servicio, uno operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
+      "En servicio tres locales, uno de ellos operado un mes por otra persona. Informe público de OpenCovers Cloud: los costes reales de operar los locales fundadores y el precio que resulta.",
     gates: ["un local", "un tercero"],
     meanwhile: "Si falla, no se admite ningún restaurante más hasta publicar por qué.",
     state: "sin empezar",
@@ -378,7 +377,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
 
 export const today: Today[] = status.areas.map((a) => a.es);
 
-export const todayLegend = "139 de los 143 casos de conformidad pasan y 4 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto, el reparto de responsabilidades y el plazo de conservación.";
+export const todayLegend = "140 de los 144 casos de conformidad pasan y 4 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto, el reparto de responsabilidades y el plazo de conservación.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",
@@ -388,7 +387,7 @@ export const notPlanned: string[] = [
   "Pases de Wallet, registro de temas, modo PWA y plugins que ejecutan código.",
   "IA propia. Ni voz, ni predicción de no presentados. La puerta para agentes deja entrar la de otros.",
   "Un marketplace para consumidores. Necesita una gran audiencia y acuerdos comerciales.",
-  "Enriquecer fichas con datos de consumo de terceros. Es un dato que un motor abierto no debería poseer.",
+  "Enriquecer fichas con datos de consumo de terceros. Es un dato que un motor que cada restaurante puede alojar no debería poseer.",
   "Sacar reservas de otras plataformas con el acceso del local. Rompe sus condiciones de uso.",
   "Cobro con hardware y telefonía alojada. Piden dispositivos, licencias de pago y costes por minuto.",
   "Certificaciones de seguridad. Las tiene quien opera el servicio, no el código. Documentamos cómo autohospedar con seguridad.",

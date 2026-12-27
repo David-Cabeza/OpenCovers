@@ -4,6 +4,8 @@
 
 OpenCovers is pre-alpha. No version is supported for production use.
 
+Security fixes go to `main` and to a new engine release (`vX.Y.Z`). Older releases get none: [update](docs/deploy.md#updating-a-pinned-instance) to the latest. If your checkout follows `main`, update `main` instead. When a release had the problem, we publish a [security advisory](https://github.com/David-Cabeza/OpenCovers/security/advisories). Releases before 0.3.0 have no `scripts/update.sh`: follow the steps in the advisory.
+
 ## Report a vulnerability
 
 Report vulnerabilities privately through GitHub: open the [Security tab](https://github.com/David-Cabeza/OpenCovers/security) and choose **Report a vulnerability**. Do not open a public issue or a public pull request for a vulnerability.

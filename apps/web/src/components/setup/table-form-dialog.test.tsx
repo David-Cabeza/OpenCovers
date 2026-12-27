@@ -70,10 +70,22 @@ describe("TableFormDialog limits", () => {
     ["ID", "mesa-ñ", ID_MESSAGE],
     ["Name", "   ", "Name is required."],
     ["Name", "n".repeat(81), "Name can be up to 80 characters."],
+    ["Name", "🍷".repeat(41), "Name can be up to 80 characters. An emoji counts as two or more."],
     ["Seats", "0", SEATS_MESSAGE],
     ["Seats", "201", SEATS_MESSAGE],
     ["Seats", "2.5", SEATS_MESSAGE],
     ["Zone", "z".repeat(81), "Zone can be up to 80 characters."],
+    ...["𠮷".repeat(41), "𝗩𝗜𝗣".repeat(14), "e\u0301".repeat(41), "…".repeat(81), "€".repeat(81), "☕".repeat(81), "1".repeat(81)].map((name) => [
+      "Name",
+      name,
+      "Name can be up to 80 characters.",
+    ]),
+    ...["🇪🇸".repeat(21), "1️⃣".repeat(27), "✊🏽".repeat(27), "🌶".repeat(41)].map((name) => [
+      "Name",
+      name,
+      "Name can be up to 80 characters. An emoji counts as two or more.",
+    ]),
+    ["Zone", "❤️".repeat(41), "Zone can be up to 80 characters. An emoji counts as two or more."],
   ])("says what is wrong with %s %j and sends nothing", async (label, value, message) => {
     const posts = await submitNew({ [label]: value });
 

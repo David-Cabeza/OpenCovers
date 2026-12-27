@@ -44,7 +44,7 @@ A new venue takes no booking from an API key or from the widget until an admin t
 
 The API image installs production dependencies only (`pnpm install --prod`), so the test runner, the bundler, `drizzle-kit` and `typescript` are not in it. The image still runs the API from source with `tsx`, which is why `tsx` is a production dependency of `apps/api`. We chose that over compiling the API to JavaScript because it is a smaller change and the one remaining `esbuild` is `tsx`'s own. Compiling would also drop `tsx` and `esbuild`, at the cost of a build stage and a compiled migrate script. `.pnpmfile.cjs` removes `drizzle-kit` and `vitest` from `better-auth`'s optional peer dependencies, because pnpm otherwise links them into the image through `better-auth`.
 
-Before you serve real guests, read the [hardening guide](hardening.md). It covers secrets, backups (`scripts/backup.sh`, encrypted, every hour, with `scripts/restore.sh`, and a weekly restore drill with `scripts/drill.sh`; the targets are at most 1 hour of data lost and a restore within 30 minutes), key rotation, updates and the known gaps. For one instance on an Ubuntu 24.04 server, [instalar.md](instalar.md) (in Spanish) goes through it one step at a time.
+Before you serve real guests, read the [hardening guide](hardening.md). It covers secrets, backups (`scripts/backup.sh`, encrypted, every hour, with `scripts/restore.sh`, and a weekly restore drill with `scripts/drill.sh`; the targets are at most 1 hour of data lost and a restore within 30 minutes), key rotation, updates and the known gaps. For one instance on an Ubuntu 24.04 server, [instalar.md](instalar.md) (in Spanish) goes through it one step at a time, or with one command.
 
 To use an external PostgreSQL instead, remove the `db` service and its `depends_on` entry, and set `DATABASE_URL` on the `api` service to your connection string.
 
@@ -52,10 +52,10 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Updating a pinned instance
 
-An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one.
+An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. The exception is an instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)): it runs a commit of `main` that passed CI, and the same command updates it.
 
 ```sh
-scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers v0.3.0
+scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z
 ```
 
 `-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
@@ -80,7 +80,7 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 **Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
 
-**There is nothing to pin to yet.** The engine's latest tag is `v0.2.0` and `main` is far ahead of it. Cutting the next engine release, and so the tag a customer's instance would run, is the owner's decision. This change does not create a tag or a release.
+**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.2` has no `scripts/drill.sh` and no install scripts, so the step by step path of [instalar.md](instalar.md) needs a later release. Its one command does not: it runs `main`.
 
 ### Upgrading past migration 0069: allocations follow their reservation
 
@@ -189,11 +189,20 @@ If the API keeps running:
 
 **No proxy in front of the API may keep the query string.** A guest search (`GET /v1/venues/{venueId}/guests?name=` or `?contact=`), which the Guests screen of the staff app sends, carries a guest's name, email or phone in the address. A log that records the address keeps that value outside the database, where erasure and retention do not reach it.
 
-- The shipped Caddyfile keeps those values out of what Caddy logs, in the production, demo and tunnel stacks. A logged request loses its query (`?REDACTED`) and all its headers, because a `Referer` or a header added by an access proxy can repeat them. The method, host, path, status, error and client IP address stay. `pnpm check:proxy-logs` runs Caddy with each stack's settings, makes requests fail and reads the log.
+- The shipped Caddyfile keeps those values out of what Caddy logs, in the production, demo and tunnel stacks. A logged request loses its query (`?REDACTED`) and all its headers, because a `Referer` or a header added by an access proxy can repeat them. The method, host, path, status, error and client IP address stay, the path up to 200 characters and the host up to 255; a longer path ends in `?REDACTED` too. `pnpm check:proxy-logs` runs Caddy with each stack's settings, makes requests fail and reads the log.
 - A `log` directive with nothing else in a site block goes through the same filter. One with its own `output` or `format` does not: give it the same filter.
 - What is left is what other proxies keep. In your own reverse proxy, load balancer or CDN, turn the access log off, or log the path without the query and without the headers. Check the error log too.
 - Behind a Cloudflare Tunnel, Cloudflare sees every address. `cloudflared` logs the whole address, query included, of a request it cannot complete, such as one that arrives while `web` restarts (`Request failed`, field `dest`; read in the source of `cloudflared` 2026.11.2, not run against Cloudflare). Treat its log as personal data: limit who reads it and how long it is kept.
 - Logs that `web` wrote before it had this filter still hold the values. An update recreates the container, and Docker deletes a container's own log with it. Copies sent elsewhere, such as journald or a log service, stay.
+
+## Size of the logs
+
+The production, demo and tunnel compose files keep at most 30 MB of log per container, in three files of 10 MB (`logging`, driver `json-file`), and Docker drops the oldest. PostgreSQL logs an error without its detail line, which can hold the values of a row (`log_error_verbosity=terse`).
+
+- The limit belongs to the container, so it applies once the container is created again. The updates in this guide do it by themselves. The first update that brings the limit creates every container again, the database's too, with its data kept in the volume. Requests wait some seconds more than in other updates, and one in progress can fail. Docker deletes the log of the old containers, so copy it first if you need it.
+- `docker compose restart` does not apply it, and neither does a change to `/etc/docker/daemon.json` for a container that exists.
+- To see the limit of the running containers: `docker inspect -f '{{.Name}} {{json .HostConfig.LogConfig}}' $(docker ps -q)`.
+- These services now use `json-file` whatever the default driver of the Docker daemon is. To send their logs elsewhere, set `logging` for them in a compose file of your own that comes after this one.
 
 ## Booking widget
 
@@ -339,6 +348,7 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT` | `on` when `NODE_ENV=production`, otherwise `off` | `on` or `off`. An explicit value always wins. |
 | `TRUST_PROXY` | `false`, `true` in `compose.prod.yaml` | Read the client address from the last `X-Forwarded-For` entry. Turn it on only when a reverse proxy is the sole way to reach the API. |
 | `RATE_LIMIT_AUTH` | `30/15m` | Sign-in and every other write under `/api/auth` except sign-up. |
+| `RATE_LIMIT_AUTH_READ` | `300/15m` | Every `GET` under `/api/auth` except the session read, `/api/auth/get-session`: the links and redirects of a sign-in. |
 | `RATE_LIMIT_SIGNUP` | `5/1h` | Sign-up. |
 | `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem` and a sign-up that carries `X-Invitation-Token`. |
 | `RATE_LIMIT_VENUE_CREATION` | `10/1h` | `POST /v1/venues`. Every call counts, including one refused with `401`, `403` or `400`. |
@@ -459,7 +469,7 @@ The repository ships the pieces. The project's own demo is `demo.opencovers.dev`
 
 **3. Google sign-in (optional).** In Google Cloud, create an OAuth client of type Web application and a consent screen. Add the authorized redirect URI `https://demo.opencovers.dev/api/auth/callback/google`. Put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Set both or neither. The consent screen needs the privacy policy link and, before it leaves testing mode, Google's own verification.
 
-**4. The server.** Any VPS with Docker Engine and the Compose plugin. 2 vCPU and 2 GB of RAM are a reasonable start for the default caps (a guess, not measured). A deploy rebuilds the images on the server, and the build plus PostgreSQL can run out of memory on 2 GB, so use 4 GB or add swap. Docker keeps container logs without a size limit by default: set `log-driver` `json-file` with `max-size` and `max-file` in `/etc/docker/daemon.json` so they cannot fill the disk. Create a user for the deploy, let it use Docker, and clone the repository once:
+**4. The server.** Any VPS with Docker Engine and the Compose plugin. 2 vCPU and 2 GB of RAM are a reasonable start for the default caps (a guess, not measured). A deploy rebuilds the images on the server, and the build plus PostgreSQL can run out of memory on 2 GB, so use 4 GB or add swap. The compose file limits [the logs of its containers](#size-of-the-logs). For any other container on the server, set `log-driver` `json-file` with `max-size` and `max-file` in `/etc/docker/daemon.json`. Create a user for the deploy, let it use Docker, and clone the repository once:
 
 ```sh
 git clone https://github.com/David-Cabeza/OpenCovers.git opencovers   # in the deploy user's home
@@ -536,7 +546,7 @@ Run through these steps before you publish your demo. The project's own status i
 
 `.github/workflows/uptime.yml` runs on a schedule and on demand. It requests `https://demo.opencovers.dev/health/ready` (expects `"ok":true`), `/health/retention` (the same), `/api/demo/status` (expects `"enabled":true`) and `https://opencovers.dev/`, three tries each, 20 seconds apart. A probe that still fails fails the run, and GitHub emails the repository owner about the failed run. Its cron asks for a run every 15 minutes, but GitHub documents that scheduled runs can be delayed under load, and in practice the delay is large: from 2026-11-24 to 2026-12-22 the median gap between scheduled runs was about 8 hours and the longest 26 hours. An outage can go unnoticed that long, so use an external monitor where that matters. GitHub also documents that scheduled workflows in a public repository are disabled after 60 days without repository activity. It reports up or down only. It keeps no metrics and no logs, and of what happens inside the API it sees only what `/health/retention` says. A fork probes nothing, because the job runs only in the project's repository.
 
-`GET /health` says the API process is up. `GET /health/ready` says it can serve: the database answers within 2 seconds and holds the newest migration of the running release. It answers `200` `{"ok":true}` or `503` `{"ok":false}`, is public, and asks the database once every 2 seconds at most. Point a monitor at it, have it require `200` and `"ok":true` in the body, and give it no trailing slash: `/health/ready/` answers `200` with the staff app. Compose's health check reads `/health`, so a database that is down does not mark the API unhealthy.
+`GET /health` says the API process is up. `GET /health/ready` says it can serve: the database answers within 2 seconds, holds the newest migration of the running release and accepts writes. It answers `200` `{"ok":true}` or `503` `{"ok":false}`, is public, and asks the database once every 2 seconds at most. Point a monitor at it, have it require `200` and `"ok":true` in the body, and give it no trailing slash: `/health/ready/` answers `200` with the staff app. Compose's health check reads `/health`, so a database that is down does not mark the API unhealthy.
 
 `GET /health/retention` says whether the hourly retention job is working. It is public, and its body is only `{"ok":true}` or `{"ok":false}`. It answers `503` when the last pass had a failed step or threw, or when no pass has finished for more than three hours, counted from the API's start until the first one does. Otherwise it answers `200`, on a freshly started API too. The API's log says what failed (`retention step failed`, `retention failed`). The status lives in memory, with the limits listed in [known gaps](known-gaps.md). On your own instance, point a monitor at `https://your-domain/health/retention` and have it require `200` and `"ok":true`: a proxy that does not forward the path may answer `200` with the staff app.
 
@@ -702,7 +712,7 @@ The API reads these variables regardless of host:
 | `SIGNUP` | no | `open` (default), `first-user` or `closed`. See Sign-up control. |
 | `RATE_LIMIT` | no | `on` or `off`. Default `on` in `compose.prod.yaml`. See Rate limiting. |
 | `TRUST_PROXY` | no | `false` (default) or `true`. See Rate limiting. |
-| `RATE_LIMIT_AUTH`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
+| `RATE_LIMIT_AUTH`, `RATE_LIMIT_AUTH_READ`, `RATE_LIMIT_SIGNUP`, `RATE_LIMIT_INVITATION`, `RATE_LIMIT_VENUE_CREATION`, `RATE_LIMIT_PUBLIC_READ`, `RATE_LIMIT_PUBLIC_BOOKING`, `RATE_LIMIT_PUBLIC_RESEND`, `RATE_LIMIT_PUBLIC_VENUE`, `RATE_LIMIT_PUBLIC_SELF_SERVICE`, `RATE_LIMIT_PUBLIC_DAYS` | no | Budgets as `max/window`, such as `30/15m`. See Rate limiting. |
 | `MCP_REMOTE` | no | `experimental` or `off` (default). `on` is refused until the `/mcp` endpoint is built, so the API does not start with it. Experimental, the API runs the OAuth authorization server only (ADR-0014), and Caddy forwards `/mcp` and the OAuth metadata to it. The `/mcp` endpoint does not exist yet (issue #67, parts 2 and 3), so a remote MCP client cannot connect. An authorization request must name a scope and the `/mcp` resource, never skips consent and is refused to an account that is a member of no venue. The API then refuses to start unless `BETTER_AUTH_URL` is `https` and `BETTER_AUTH_SECRET` is set, and refuses `DEMO_MODE=1`. Set it for the `web` service too. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE`, `RATE_LIMIT_OAUTH_TOKEN` | no | With `MCP_REMOTE=experimental` only. Budgets as `max/window`. See Rate limiting. |
 | `OAUTH_CLIENT_RETENTION_DAYS` | no | With `MCP_REMOTE=experimental` only. Days an OAuth client stored from a metadata document is kept with no token and no consent before the retention job deletes it (default `30`; whole number from 1 up, else the default). Clients an operator registered by hand are kept. |
