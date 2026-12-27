@@ -40,6 +40,15 @@ export function explain(failure: Failure): Explanation {
 }
 
 /**
+ * A booking that may have been saved says so before anything about why this try failed. A guest who left a phone and
+ * no email gets no mail to look for.
+ */
+export function explainBooking(failure: Failure, contact: string): Explanation {
+  if (!failure.unanswered) return explain(failure);
+  return { message: contact.includes("@") ? "error.unanswered" : "error.unansweredPhone" };
+}
+
+/**
  * What the guest reads after asking for a lost link. Every answer but a failed connection and a rate limit reads
  * the same, so the page never tells whether the address holds a booking, whatever the engine answered.
  */

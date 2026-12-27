@@ -155,8 +155,17 @@
   },
   "widget-booking": {
     "journey": "widget.mjs",
+    "passes": [
+      "book",
+      "cut"
+    ],
+    "ci_passes": [
+      "book"
+    ],
     "limits": [
-      "a whole booking in a language other than Spanish: the walk opens the first screen in English",
+      "a whole confirmed booking in a language other than Spanish",
+      "a screen reader that speaks: the walk reads the accessibility tree",
+      "a real phone and a real mobile network",
       "the widget embedded in another page (widget-embed)"
     ]
   },
