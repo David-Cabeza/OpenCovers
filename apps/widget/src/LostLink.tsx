@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import type { PublicApi } from "./api";
 import { explainResend } from "./errors";
 import type { MessageId, Translate } from "./messages";
-import { Field, inputClass, secondaryButton } from "./ui";
+import { afterLoading, Field, inputClass, secondaryButton } from "./ui";
 import { CONTACT_MAX, emailError } from "./validate";
 
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "answered"; message: MessageId };
@@ -27,7 +27,7 @@ export function LostLink({ api, t }: { api: Pick<PublicApi, "resendLink">; t: Tr
   }
 
   return (
-    <div className="mt-8 border-t border-border pt-4">
+    <div className={`mt-8 border-t border-border pt-4 ${afterLoading}`}>
       <button
         type="button"
         aria-expanded={open}
