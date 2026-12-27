@@ -6,7 +6,7 @@ Facts that no test enforces, so someone has to know them. Each was checked again
 
 The owner decides these.
 
-- **Note length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`), and `maxLength` in `openapi.yaml` counts characters. A note with emoji is refused before it reaches the documented limit.
+- **Text length unit.** The API counts UTF-16 code units (`lib/dietary.ts`, `lib/commentary.ts`, `text` in `lib/body.ts`), and `maxLength` in `openapi.yaml` counts characters. A note or a table name with emoji is refused before it reaches the documented limit. In the staff app only the name and zone of a table and the name of a service say that an emoji counts as two or more, and only when the text has one that does. The note boxes show the count and the limit and do not explain it.
 - **Minimum Node version.** The repository says 22.9. The Hono release the API uses declares 22.12.
 - **ADR-0021 and ADR-0022** still say Proposed, although what they describe is built.
 - **Hono updates from Dependabot.** A `@dependabot ignore this major version` comment on pull request #741 was made against Hono 5. It is stored on GitHub, not in `.github/dependabot.yml`, and may still hold back 5.x updates. `@dependabot unignore` lifts it.
@@ -30,6 +30,8 @@ The owner decides these.
 - `/health` does not report which version or commit is running.
 - `/health/retention` reads a status the API keeps in memory (`lib/retention-status.ts`). A restart clears a failure until the next pass, an hour later. An API restarted more often than hourly never runs retention and never reports it. A failure that the next pass clears can fall between two probes.
 - A booking widget left open keeps last night's date bounds until a read answers `past_date`. There is no timer and no refresh on tab focus. This is accepted.
+- In the floor plan editor, a table or an element whose move cannot be saved because the server fails stays drawn at the new place until the plan is opened again. A message says that it failed.
+- In the staff app, a click made up to about 140 ms after a list (venue, zone, consent) closes is lost: Radix keeps the page from taking clicks until the closing animation ends. The menus do not have this.
 - The dialog that removes a table or a service counts the bookings of the next 1,000 nights, the furthest horizon a venue can set, and says so. A venue with no horizon can hold later ones. If one does, an API read that counts by table or service, with no date limit, would close it.
 
 - Changing `dayChangeTime` with people seated frees the tables of the night it ends, or brings back until the new hour a party of the night before that nobody marked (C159, [ADR-0033](adr/0033-key-venue-discovery.md), amendment of 2026-12-26). Change it with the room empty.
@@ -37,9 +39,11 @@ The owner decides these.
 
 ## Not covered by a test or a check
 
-- **Night hours.** A test that depends on the venue's current day can pass all day and fail between 00:00 and 05:00 Europe/Madrid. No CI job runs the suite at those hours. Fix the clock in the test (`vi.useFakeTimers`) or use `nightOf`.
+- **Night hours.** A test that depends on the venue's current day can pass all day and fail between 00:00 and 05:00 Europe/Madrid. No CI job runs the suite at those hours. Fix the clock in the test (`vi.useFakeTimers`) or use `nightOf`. One that adds days to the present as 24 hours each can also fail from 23:00 to 01:00, when the clock changes in between: take the date first and move that (`addDays`, or `daysAhead` in `test/contract/kit.ts`).
 - **Test types.** `pnpm typecheck` skips the tests of `apps/api` and `apps/widget`. Including them on 2026-12-22 gave 17 errors in the widget and about 1,500 in the API, most of them untyped `res.json()`.
 - **Web test timeouts.** `apps/web` keeps Vitest's 5 second default, and typing-heavy tests have timed out on a loaded machine.
+- **Dates written in a test.** A date that is ahead today is past one day, and the test then fails with nothing broken. On 2026-12-26 the 114 test files of `apps/api` that write a date from 2026 to 2028 or use the contract kit ran with Node and PostgreSQL one year ahead. Two failed and take their date from `saturdayAhead` (`test/dates.ts`) now. The rest of `apps/api`, the exhaustive tests, and `apps/web`, `apps/widget` and `apps/mcp` were not run that way, and no CI job does it. Dates of 2029 and later are still written in some tests, and that run cannot see them expire. A test that still passes but no longer checks anything once its date is past does not show in that run.
+- **Two test runs on one PostgreSQL server.** `event-park.test.ts` and `shutdown.test.ts` wait for a lock in `pg_locks` without filtering by database, so another run on the same server can end their wait too soon. `pnpm test` takes turns on one machine, which hides it.
 - **Real devices.** Touch gestures on the Service screen and table dragging in the floor editor were tried with simulated events only. The demo's "Reset my demo" button was not tried on a phone or with a screen reader.
 - **Email placement.** Demo email has landed in the Outlook junk folder. The cause is not established. Check it before mail goes to real guests.
 

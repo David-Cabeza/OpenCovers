@@ -3,9 +3,9 @@
 OpenCovers is pre-alpha. One person maintains it. AI agents write most of the code, and the maintainer reviews every change before it merges. It is not ready for a real restaurant yet, and the legal texts of the demo have not been reviewed by a lawyer. You are welcome here whether you write code, translate, test on your phone, or have run a dining room.
 
 > [!IMPORTANT]
-> **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0053](docs/adr/0053-licences-by-component.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
+> **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0062](docs/adr/0062-the-engine-and-the-staff-app-under-the-fsl.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
 
-The engine and the staff app are AGPL-3.0-only and the rest is Apache-2.0 ([LICENSING.md](LICENSING.md)).
+The engine and the staff app are FSL-1.1-ALv2 and the rest is Apache-2.0 ([LICENSING.md](LICENSING.md)).
 
 ## The ten-minute route
 
@@ -69,13 +69,13 @@ pnpm dev
 
 `docker compose up -d` starts two PostgreSQL 16 servers: the development database `opencovers` on :5432 and a throwaway test server on :5433, with durability off. `pnpm db:migrate` applies the schema to the dev database. `pnpm test` runs one package at a time. It runs the API test files in parallel, each worker on its own database (`<base>_w1`, `<base>_w2`, and so on, created before the run and dropped after it); without `TEST_DATABASE_URL` the base lives on the test server and is named after the checkout, so two worktrees do not collide, and wipes them, so never point `TEST_DATABASE_URL` at data you care about. `TEST_WORKERS=<n>` sets how many files run at once (the cores, up to 8, by default). `TEST_SERIAL=1` runs one file at a time on the base database itself, for a debugger or to compare. `pnpm dev` starts the API on port 3000, the staff app on 5173 and the site on 5174. With it running, `pnpm demo:seed` loads an invented demo venue (local only; details in the [README](README.md)).
 
-**One run at a time.** A second battery does not fit on the same machine, so `pnpm test` takes a turn by itself. If another copy of the repository is running it, yours says for which folder and since when, repeats it every two minutes, and starts when that one ends. The turn is port 27433 on `127.0.0.1` (`scripts/test-turn.mjs`, which states the agreement for other programs), so it is freed however the run dies, and the run dies with it. `pnpm test` at the root and `pnpm --filter @opencovers/api test` take it, with any option (`--bail 1` included).
+**One run at a time.** A second battery does not fit on the same machine, so `pnpm test` takes a turn by itself. If another copy of the repository is running it, yours says for which folder and since when, repeats it every two minutes, and starts when that one ends. The turn is port 27433 on `127.0.0.1` (`scripts/test-turn.mjs`, which states the agreement for other programs), so it is freed however the run dies, and the run dies with it. `pnpm test` and `pnpm test:scripts` at the root, and `pnpm --filter @opencovers/api test`, take it, with any option (`--bail 1` included).
 
 These take no turn and start at once, even while another run has it:
 
 - the tests of `web`, `widget`, `mcp` or `site` run by themselves (`pnpm --filter @opencovers/widget test`); a root `pnpm test` runs them inside its turn
 - a run that names one to three test files that exist, by their path inside the package (`pnpm --filter @opencovers/api test test/auth.test.ts`); a folder, part of a name, a fourth file, or a lone file after an option without `=` (`--coverage test/auth.test.ts`) takes the turn
-- `vitest` run directly, `test:contract`, `test:exhaustive`, `test:browsers`, `test:scripts` and `bench`
+- `vitest` run directly, `test:contract`, `test:exhaustive`, `test:browsers` and `bench`
 - CI (`CI` set to anything but `false` or `0`), and `OPENCOVERS_TEST_TURN=off pnpm test` when you mean to load the machine twice
 
 If another program owns the port, give every copy the same `OPENCOVERS_TEST_TURN_PORT`. Runs in a container or a VM with its own network do not see the ones outside it. With a global `pnpm` of another version than the pinned one, a plain `kill` of the `pnpm test` you started does nothing, because that `pnpm` holds the signal; use Ctrl-C, `kill -9`, or `kill` the pid that a waiting run names.
