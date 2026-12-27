@@ -1,0 +1,1 @@
+- **In the staff app, the Back button only shows pages of whoever is signed in now.** Signing in or out makes the browser drop the pages it kept in memory for Back. Back is as fast as before for whoever stays signed in. The privacy page says that `better-auth.message` is now also written on signing in. The API does not change.

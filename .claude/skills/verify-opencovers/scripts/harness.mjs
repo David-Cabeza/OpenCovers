@@ -19,7 +19,9 @@ export const API = `http://localhost:${state.apiPort}`;
 export const seedLog = () => readFileSync(path.join(STATE, "seed.log"), "utf8");
 const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("playwright-core");
 // The `chrome` channel finds the installed Google Chrome on macOS and on Linux.
-export const launch = () => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox"] });
+export const launch = (options) => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox"], ...options });
+/** Playwright turns off the pages a browser keeps in memory for Back. A person's browser has them. */
+export const KEEPS_PAGES = { ignoreDefaultArgs: ["--disable-back-forward-cache"] };
 
 /** The function the map gives this journey file, and how it is walked. */
 function walked() {
