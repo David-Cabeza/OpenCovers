@@ -914,11 +914,12 @@ paths:
         contact is on the blocklist. A name, or the same contact written
         another way, is not checked.
 
-        When guest email can reach the new address, a `booked` booking gets a
-        new self-service link there, in the `self_service_link` email of a
-        reissue, and the earlier links stop. Otherwise no email goes out, and
-        the links stop only if an email address is replaced and a mail had
-        carried one.
+        When guest email is set up and can be addressed to the new contact, a
+        `booked` booking gets a new self-service link, sent there in the
+        `self_service_link` email of a reissue, and the earlier links stop,
+        also if the provider then does not take that email: the answer does
+        not say whether it left. Otherwise no email goes out, and the links
+        stop only if an email address is replaced and a mail had carried one.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"

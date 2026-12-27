@@ -19,8 +19,8 @@ Staff take bookings on the phone and type a name or a number wrong. Until now th
 - A contact that moves links the booking to the record of the new one, as a create does, except that a record that was there keeps its name, also an empty one. The engine never merges two records here.
 - The record the booking leaves, or whose name is now wrong, changes only when it is the booking's alone: no other booking is linked to it, none was merged into it, and it holds the name (or none) and the contact the booking had. Then it takes the new name, or, if the booking left it, it is cleared. Otherwise it stays as it was.
 - The replaced values of the booking, and of a record that changes, are sealed as ADR-0045 does for a note, with the reason `rectification`.
-- With no new link mailed (next point), a self-service link that no mail carried keeps working. When a mail did carry one (the confirmation of an online booking, a reissue or a lost-link resend) and the email address is replaced, the booking's links stop working.
-- **Proposed, decided when this is merged.** When the new contact is an email the engine can mail (guest email on, a sender, a widget to link to), a `booked` booking gets a new link as on a staff reissue (C51): the earlier ones stop working and the new one goes to the new address in the existing `self_service_link` email, unchanged. It leaves as every other mail does, right after the change commits, and a repeat of the key sends no second one.
+- When the engine issues no new link (next point), a self-service link that no mail carried keeps working. When a mail did carry one (the confirmation of an online booking, a reissue or a lost-link resend) and the email address is replaced, the booking's links stop working.
+- **Proposed, decided when this is merged.** When the new contact is an email the engine can mail (guest email on, a sender, a widget to link to), a `booked` booking gets a new link as on a staff reissue (C51): the earlier ones stop working and the new one goes to the new address in the existing `self_service_link` email, unchanged. The engine decides this from the venue's settings, not from delivery: the earlier links stop with the change, before the mail is tried. It leaves as every other mail does, right after the change commits, and a repeat of the key sends no second one.
 
 ## Consequences
 
@@ -30,7 +30,9 @@ A guest with other bookings keeps the old name and contact on the record and on 
 
 A booking whose own contact was blocked, or is over the limit, after it was made can still have its name corrected.
 
-A link mail that fails is not sent again ([ADR-0060](0060-a-mail-that-fails-is-sent-later.md) is not built). The guest asks for another from the booking page ("lost link"). With email switched off after a link was mailed, a correction ends the link and the guest cannot ask for one. Staff can still issue one (C51).
+**A link mail the provider does not take leaves the guest with no link.** With guest email on and a provider that refuses or loses the mail, an expired key for one, the correction has already stopped the earlier links, the one the guest kept from the screen included, also when no mail had ever carried it. The new one does not arrive and nothing sends it again. Whoever corrected reads only that the booking was saved, and only the server log records the failure. A request for a lost link brings one only once the provider works again, and one made while it failed counts toward the limit of C51. Staff can change or cancel the booking for a guest who calls, and can issue a link through the API. The queue of [ADR-0060](0060-a-mail-that-fails-is-sent-later.md), not built, does not take this mail as decided.
+
+With email switched off after a link was mailed, a correction ends the link and the guest cannot ask for one. Staff can still issue one (C51).
 
 The waitlist entry that a booking was seated from keeps what it held.
 
