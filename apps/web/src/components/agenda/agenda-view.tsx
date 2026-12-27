@@ -189,7 +189,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     onSettled: () => setCancelling(null),
   });
 
-  const { change, undo, savingId } = useStatusChange(venueId, setAssigning);
+  // A refusal can come long after: it must not take the dialog of another booking's tables.
+  const { change, undo, savingId } = useStatusChange(venueId, (r) => setAssigning((open) => open ?? r));
 
   // A body of `dietary: null` alone, which the engine takes on every status, so a withdrawal always works.
   const withdraw = useMutation({
@@ -361,10 +362,10 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       />
       <NoShowDialog
         reservation={absent}
-        pending={change.isPending}
-        onConfirm={() =>
-          absent && change.mutate({ reservation: absent, status: "no_show" }, { onSettled: () => setAbsent(null) })
-        }
+        onConfirm={() => {
+          setAbsent(null);
+          if (absent) change.mutate({ reservation: absent, status: "no_show" });
+        }}
         onClose={() => setAbsent(null)}
       />
       <EditReservationDialog

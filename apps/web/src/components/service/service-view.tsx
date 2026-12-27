@@ -185,7 +185,8 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     }
   }
 
-  const { change, savingId } = useStatusChange(venueId, setAssigning);
+  // A refusal can come long after: it must not take the dialog of another booking's tables.
+  const { change, savingId } = useStatusChange(venueId, (r) => setAssigning((open) => open ?? r));
   const setStatus = (r: Reservation, status: string) =>
     status === "no_show" ? setAbsent(r) : change.mutate({ reservation: r, status });
 
@@ -412,12 +413,11 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 
       <AssignTablesDialog venueId={venueId} reservation={assigning} onOpenChange={(open) => !open && setAssigning(null)} />
       <NoShowDialog
-        // One left without an answer is said by its message, and the question has nothing more to ask.
-        reservation={absent && !doubts.has(absent.id) ? absent : null}
-        pending={savingId !== null && savingId === absent?.id}
-        onConfirm={() =>
-          absent && change.mutate({ reservation: absent, status: "no_show" }, { onSettled: () => setAbsent(null) })
-        }
+        reservation={absent}
+        onConfirm={() => {
+          setAbsent(null);
+          if (absent) change.mutate({ reservation: absent, status: "no_show" });
+        }}
         onClose={() => setAbsent(null)}
       />
       <EditReservationDialog venueId={venueId} reservation={editing} onOpenChange={(open) => !open && setEditing(null)} />

@@ -33,14 +33,14 @@ function setup(over: Partial<Reservation> = {}) {
     if (!up) throw new TypeError("Failed to fetch");
     return answer;
   };
-  const write = (change: (body: Record<string, unknown>) => Partial<Reservation>) => (req: RecordedRequest) => {
+  const write = (change: (body: Record<string, unknown>) => Partial<Reservation>, of = ana) => (req: RecordedRequest) => {
     online(null);
-    Object.assign(server.ana, change(req.body as Record<string, unknown>), { version: server.ana.version + 1 });
+    Object.assign(of, change(req.body as Record<string, unknown>), { version: of.version + 1 });
     if (loseAnswer) {
       loseAnswer = false;
       throw new TypeError("Failed to fetch");
     }
-    return { body: { ...server.ana } };
+    return { body: { ...of } };
   };
   const api = mockApi({
     "GET /v1/venues/v1/agenda": () => online({ body: { reservations: [{ ...server.ana }, { ...server.bo }] } }),
@@ -48,6 +48,7 @@ function setup(over: Partial<Reservation> = {}) {
     "GET /v1/venues/v1/floor-items": () => online({ body: { items: [] } }),
     "GET /v1/venues/v1/tables": () => online({ body: { tables: server.floor } }),
     "GET /v1/venues/v1/reservations/r1": () => online({ body: { ...server.ana } }),
+    "POST /v1/venues/v1/reservations/r2/status": write((body) => ({ status: body.status as string }), bo),
     "POST /v1/venues/v1/reservations/r1/status": write((body) => ({ status: body.status as string, undoTo: "booked" })),
     "POST /v1/venues/v1/reservations/r1/status/undo": write(() => ({ status: "booked", undoTo: null })),
     "POST /v1/venues/v1/reservations/r1/modify": write(({ version, ...body }) => body as Partial<Reservation>),
@@ -86,6 +87,153 @@ const panelAsks = () => within(list()).queryByRole("button", { name: "Send again
 const FAILED = /Could not (update the|assign|mark it|move)|It was not saved/;
 /** The message, not the panel: both say it. */
 const message = (text: RegExp) => screen.findByText(text, { selector: "[data-title]" });
+
+/** Keeps the writes to `path` without an answer until the test says how each one ends. */
+function hold(path: RegExp) {
+  const answered = window.fetch;
+  const held: { arrive: () => void; fail: () => void; refuse: (code: string) => void }[] = [];
+  vi.stubGlobal("fetch", (input: RequestInfo, init?: RequestInit) =>
+    init?.method === "POST" && path.test(String(input))
+      ? new Promise((resolve, reject) =>
+          held.push({
+            arrive: () => resolve(answered(input, init)),
+            fail: () => reject(new TypeError("Failed to fetch")),
+            refuse: (code) => resolve(new Response(JSON.stringify({ code }), { status: 409 })),
+          }),
+        )
+      : answered(input, init),
+  );
+  return held;
+}
+
+const dialog = () => screen.getByRole("dialog");
+/** By keyboard, which answers a question at once. A finger is asked to wait until it can have read it. */
+async function confirmNoShow(user: ReturnType<typeof userEvent.setup>) {
+  within(dialog()).getByRole("button", { name: "No-show" }).focus();
+  await user.keyboard("{Enter}");
+}
+const PAST = { time: "00:00", date: "2020-01-01" };
+
+describe("ServiceView, a write of one booking and the dialog of another", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetApiMocks();
+  });
+
+  it.each([
+    ["fails", "fail"],
+    ["arrives late", "arrive"],
+  ] as const)("leaves the tables of the next booking to be chosen and saved when the one before %s", async (_, end) => {
+    const { user, server } = setup();
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\//);
+    await press(user, "Change table");
+    await user.click(await within(dialog()).findByRole("button", { name: /Table 2/ }));
+    await user.click(within(dialog()).getByRole("button", { name: /Table 3/ }));
+    await user.click(within(dialog()).getByRole("button", { name: "Save tables" }));
+    await user.click(within(dialog()).getAllByRole("button", { name: "Close" })[0]);
+
+    await press(user, "Back to the list");
+    await press(user, "Seated");
+    await open(user, /Bo/);
+    await press(user, "Change table");
+    await user.click(await within(dialog()).findByRole("button", { name: /Table 1/ }));
+    await user.click(within(dialog()).getByRole("button", { name: /Table 3/ }));
+    expect(within(dialog()).getByRole("button", { name: "Save tables" })).toBeEnabled();
+
+    act(() => held[0][end]());
+    expect(await message(end === "fail" ? /We do not know if it was saved: Ana Ruiz/ : /^Tables assigned$/)).toBeInTheDocument();
+    if (end === "arrive") expect(screen.getByText(/Ana Ruiz · 2 guests · 21:00 · Tables: Table 3$/)).toBeInTheDocument();
+    await act(async () => {});
+    expect(dialog()).toHaveTextContent("Bo");
+    expect(within(dialog()).getByRole("button", { name: "Save tables" })).toBeEnabled();
+    expect(server.bo.tables).toEqual(["t1"]);
+  });
+
+  it("keeps what is typed for another booking when the edit before it arrives", async () => {
+    const { user } = setup();
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\//);
+    await press(user, "Edit");
+    await user.type(within(dialog()).getByLabelText("Note"), "By the window");
+    await user.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+
+    await press(user, "Back to the list");
+    await press(user, "Seated");
+    await open(user, /Bo/);
+    await press(user, "Edit");
+    await user.type(within(dialog()).getByLabelText("Note"), "Nut allergy");
+    act(() => held[0].arrive());
+
+    expect(await message(/^Reservation updated$/)).toBeInTheDocument();
+    expect(screen.getByText("Ana Ruiz · 21:00")).toBeInTheDocument();
+    expect(within(dialog()).getByLabelText("Note")).toHaveValue("Nut allergy");
+    expect(within(dialog()).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("warns of an edit without an answer as of any other write", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user } = setup();
+    await open(user, /Ana Ruiz/);
+    hold(/reservations\/r1\//);
+    await press(user, "Edit");
+    await user.type(within(dialog()).getByLabelText("Note"), "By the window");
+    await user.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+
+    expect(await message(/We do not know if it was saved: Ana Ruiz · 21:00\. Look in the agenda/)).toBeInTheDocument();
+  });
+
+  it("does not put the tables of a booking refused late over the dialog of another's", async () => {
+    const { user } = setup({ tables: [] });
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\//);
+    await press(user, "Seat");
+    await press(user, "Back to the list");
+    await press(user, "Seated");
+    await open(user, /Bo/);
+    await press(user, "Change table");
+    act(() => held[0].refuse("table_required"));
+
+    expect(await message(/Assign a table/i)).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent("Bo");
+  });
+
+  it("never brings the question of a no-show back by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, server } = setup(PAST);
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\//);
+    await press(user, "No-show");
+    await confirmNoShow(user);
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    // Another table is marked meanwhile, and then the first answer comes.
+    await press(user, "Back to the list");
+    await press(user, "Seated");
+    await open(user, /Bo/);
+    await press(user, "Mark as attended");
+    await waitFor(() => expect(server.bo.status).toBe("attended"));
+    act(() => held[0].arrive());
+    await waitFor(() => expect(server.ana.status).toBe("no_show"));
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not mark as a no-show a booking that changed since it was asked", async () => {
+    const { user, server, posts } = setup(PAST);
+    await open(user, /Ana Ruiz/);
+    await press(user, "No-show");
+    // She says she is late while the question is on the screen.
+    Object.assign(server.ana, { lateMinutes: 20, version: 2 });
+    await confirmNoShow(user);
+
+    expect(await message(/It was not saved: Ana Ruiz .* No-show\. This reservation changed/)).toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+    expect(server.ana.status).toBe("booked");
+  });
+});
 
 describe("ServiceView with the wifi gone", () => {
   afterEach(() => {

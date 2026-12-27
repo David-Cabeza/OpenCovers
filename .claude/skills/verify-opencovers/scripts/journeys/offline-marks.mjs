@@ -13,14 +13,16 @@ const words = {
     noShow: "No vino", confirmNoShow: "No se presentó", changeTable: "Cambiar mesa", saveTables: "Guardar mesas",
     edit: "Editar", note: "Nota", save: "Guardar", cancel: "Cancelar", again: "Enviar otra vez", badge: "Sin confirmar",
     unsure: /No sabemos si se ha guardado/, confirmed: /Confirmado: se ha guardado/, taken: /ya es de otro grupo/,
-    failed: /No se pudo|No se ha guardado/,
+    failed: /No se pudo|No se ha guardado/, tablesSaved: "Mesas asignadas", attendedSaved: "Estado cambiado a Atendida",
+    noShowSaved: "Estado cambiado a No se presentó",
   },
   en: {
     list: "Tonight's reservations", all: "All", back: "Back to the list", seat: "Seat", attended: "Mark as attended",
     noShow: "No-show", confirmNoShow: "No-show", changeTable: "Change table", saveTables: "Save tables",
     edit: "Edit", note: "Note", save: "Save", cancel: "Cancel", again: "Send again", badge: "Not confirmed",
     unsure: /We do not know if it was saved/, confirmed: /Confirmed: it was saved/, taken: /now belongs to another party/,
-    failed: /Could not|was not saved/,
+    failed: /Could not|was not saved/, tablesSaved: "Tables assigned", attendedSaved: "Status changed to Attended",
+    noShowSaved: "Status changed to No-show",
   },
 }[locale];
 if (!viewport || !words) throw new Error(`unknown mode ${mode}`);
@@ -155,6 +157,8 @@ await run(`offline-marks-${mode}`, async ({ page, person, step, log, answer }) =
   });
   await step("sending again saves it once, and nothing is left in doubt", async () => {
     await tap(button(words.again));
+    // The doubt leaves the screen while it is being sent again: only this says that the server has answered.
+    await messages.filter({ hasText: words.attendedSaved }).waitFor();
     await settled(LEAVES);
     const now = await stored(LEAVES);
     need(now.status === "attended" && now.version === before.version + 1, `the server says ${now.status} v${now.version}`);
@@ -209,6 +213,7 @@ await run(`offline-marks-${mode}`, async ({ page, person, step, log, answer }) =
     await unknown(MOVES);
     await network(true);
     await tap(button(words.again));
+    await messages.filter({ hasText: words.tablesSaved }).waitFor();
     await settled(MOVES);
     const now = await stored(MOVES);
     need(now.tables.join() === "t5" && now.version === before.version + 1, `the server says ${now.tables} v${now.version}`);
@@ -244,6 +249,7 @@ await run(`offline-marks-${mode}`, async ({ page, person, step, log, answer }) =
     await unknown(MOVES);
     await network(true);
     await tap(button(words.again));
+    await messages.filter({ hasText: words.noShowSaved }).waitFor();
     await message(words.unsure, MOVES).waitFor({ state: "detached" });
     const now = await stored(MOVES);
     need(now.status === "no_show" && now.version === before.version + 1, `the server says ${now.status} v${now.version}`);

@@ -77,13 +77,12 @@ export function EditReservationDialog({
     setFocus,
     getValues,
     setValue,
-    formState: { isSubmitting },
   } = useForm<EditValues>({ defaultValues: toValues(reservation) });
 
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
   const resetDietary = dietary.reset;
-  const { base, conflict, reread, clear, gone } = useReservationConflict(venueId, reservation);
+  const { base, conflict, saving, startSave, reread, clear, gone } = useReservationConflict(venueId, reservation);
 
   const stored = toValues(base);
   const opened = toValues(reservation);
@@ -143,32 +142,42 @@ export function EditReservationDialog({
     clear();
     // Not dismissed before sending: a message with the same id, raised while this one leaves, would leave with it.
     const unsureId = `edit:${reservation.id}`;
+    const what = [base.guest.name, base.time].filter(Boolean).join(" · ");
+    const unsure = () => toast.error(t("unsure.edit", { what, where: t("unsure.agenda") }), { id: unsureId });
+    const { still, answered, done } = startSave(unsure);
     try {
       const saved = await api.modifyReservation(
         venueId,
         reservation.id,
         withdrawal ? changes : { ...changes, version: base.version },
-      );
+      ).finally(answered);
       rememberReservation(queryClient, venueId, saved);
       // The floor card keeps what it read for a while, and must not show the old allergies.
       void queryClient.invalidateQueries({ queryKey: ["reservation", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
       toast.dismiss(unsureId);
-      toast.success(t("reservation.edit.done"));
+      // Named: by now the dialog can be of another booking, and this one must not read as saved.
+      toast.success(t("reservation.edit.done"), { description: what });
+      if (!still()) return;
       onSaved?.();
       onOpenChange(false);
     } catch (err) {
-      if (!isUnknownOutcome(err)) toast.dismiss(unsureId);
-      if (isApiError(err, "reservation_changed")) await onChanged(base, changes.dietary === null);
-      else if (isApiError(err, "reservation_not_found")) gone();
-      else if (isUnknownOutcome(err)) {
-        const what = [base.guest.name, base.time].filter(Boolean).join(" · ");
-        toast.error(t("unsure.edit", { what, where: t("unsure.agenda") }), { id: unsureId });
-      } else toast.error(errorMessage(err, t("reservation.edit.failed")));
+      if (isUnknownOutcome(err)) return void unsure();
+      toast.dismiss(unsureId);
+      const notFound = isApiError(err, "reservation_not_found");
+      if (isApiError(err, "reservation_changed")) await onChanged(base, changes.dietary === null, what);
+      else if (notFound && still()) gone();
+      // With the dialog on something else, a message that names the booking is all there is.
+      else {
+        const text = notFound ? t("reservation.conflict.gone") : errorMessage(err, t("reservation.edit.failed"));
+        toast.error(text, still() ? undefined : { description: what });
+      }
+    } finally {
+      done();
     }
   }
 
-  async function onChanged(from: Reservation, deletesDietary: boolean) {
+  async function onChanged(from: Reservation, deletesDietary: boolean, what: string) {
     let withdrawn = false;
     // The refused body held the deletion along with other changes. The deletion goes again, alone and unversioned.
     if (deletesDietary) {
@@ -181,8 +190,8 @@ export function EditReservationDialog({
     }
     const { fresh, stillShown } = await reread({ withdrawn });
     if (!stillShown) {
-      if (withdrawn) toast.success(t("dietary.deleted"));
-      toast.error(t("reservation.conflict.unsaved"));
+      if (withdrawn) toast.success(t("dietary.deleted"), { description: what });
+      toast.error(t("reservation.conflict.unsaved"), { description: what });
     } else if (typeof fresh !== "string") {
       rebase(from, fresh);
     }
@@ -296,8 +305,8 @@ export function EditReservationDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting || conflict?.kind === "gone" || (closed && !withdrawing)}>
-              {isSubmitting ? t("common.saving") : t("common.save")}
+            <Button type="submit" disabled={saving || conflict?.kind === "gone" || (closed && !withdrawing)}>
+              {saving ? t("common.saving") : t("common.save")}
             </Button>
           </DialogFooter>
         </form>

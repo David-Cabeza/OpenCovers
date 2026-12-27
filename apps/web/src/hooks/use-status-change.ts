@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { statusLabel } from "@/components/agenda/status-badge";
 import { sendBookingWrite, useBookingWriteKit, useDoubts } from "@/hooks/use-booking-write";
 import { t, type MessageKey } from "@/i18n";
-import { api, type Reservation } from "@/lib/api";
+import { api, ApiError, type Reservation } from "@/lib/api";
 import { errorMessage, isApiError, isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 
@@ -140,7 +140,15 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
         action,
         what: name(reservation, reservation.tables, action),
         claims: status === "seated" ? { tables: reservation.tables ?? [], now: true } : undefined,
-        send: (key) => api.setStatus(reservation.venueId, reservation.id, status, key),
+        send: async (key) => {
+          // The engine takes no version with a status, and a no-show frees the tables: it is read first, so that it is
+          // not written over a change made since the question was asked.
+          if (status === "no_show") {
+            const stored = await api.getReservation(reservation.venueId, reservation.id);
+            if (stored.version !== reservation.version) throw new ApiError("reservation_changed", 409);
+          }
+          return api.setStatus(reservation.venueId, reservation.id, status, key);
+        },
         done: (stored) => stored.status === status,
         again: () => change.mutate({ reservation, status }),
         onRead,
@@ -160,6 +168,11 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
       } else if (isApiError(err, "table_occupied")) {
         toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
         refreshBookings(queryClient, venueId);
+      } else if (status === "no_show" && isApiError(err, "reservation_changed")) {
+        refreshBookings(queryClient, venueId);
+        const action = t(ACTIONS[status]);
+        const what = name(reservation, reservation.tables, action);
+        toast.error(t("unsure.refused", { what, reason: t("agenda.unclosed.changed") }));
       } else if (status === "no_show" && isApiError(err, "invalid_transition")) {
         // One code for two reasons: the clock of this device runs ahead, or somebody changed the booking first.
         const fresh = await reread(reservation.id);
