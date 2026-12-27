@@ -244,6 +244,7 @@
     ".cursor/**",
     ".github/**",
     ".vscode/**",
+    "changes/**",
     "db/**",
     "docs/**",
     "scripts/**",
