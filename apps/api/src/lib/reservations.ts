@@ -31,7 +31,7 @@ import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
 import { overdueMinutes, seatedHold, seating, type VenueDay, type Window } from "./seated-hold";
-import { pickCombination } from "./table-combination";
+import { pickInOneZone } from "./table-combination";
 import {
   addDays,
   nightOf,
@@ -813,7 +813,7 @@ async function tableReasons(
   const allTables = snapshot
     ? snapshot.tables.filter((t) => !zone || t.zone === zone)
     : await exec
-        .select({ id: tables.id, seats: tables.seats })
+        .select({ id: tables.id, seats: tables.seats, zone: tables.zone })
         .from(tables)
         .where(zone ? and(eq(tables.venueId, venueId), eq(tables.zone, zone)) : eq(tables.venueId, venueId));
   const zoneDetail = zone ? { zone } : {};
@@ -847,13 +847,13 @@ async function tableReasons(
     : await seatedDuring(exec, venue, during, exceptId);
   const busyIds = new Set([...busy, ...seated].map((b) => b.tableId));
   const free = allTables.filter((t) => !busyIds.has(t.id));
-  const picked = pickCombination(free, partySize);
+  const picked = pickInOneZone(free, partySize);
   if (picked !== null) return { ok: true, tableIds: picked };
   return {
     ok: false,
     reason: {
       code: "no_suitable_table",
-      message: "No free table combination fits the party.",
+      message: "No free combination of tables of one zone fits the party.",
       details: {
         partySize,
         tablesFree: free.length,

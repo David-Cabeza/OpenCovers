@@ -38,6 +38,7 @@ const MOVE_DATE = addDays(TODAY, 14);
 const FULL_DATE = addDays(TODAY, 15);
 const RACE_DATE = addDays(TODAY, 16);
 const REFUSED_DATE = addDays(TODAY, 17);
+const ONE_ZONE_DATE = addDays(TODAY, 18);
 
 type Reservation = { id: string; status: string; version: number; date: string; time: string; tables: string[] };
 type Slot = { date: string; time: string; available: boolean };
@@ -419,6 +420,34 @@ describe("an agent moves a booking through MCP (C141)", () => {
     await answer(mover, "reservation.cancel", { venueId: MOVES, id: taken.id });
     expect(headline(await refusedMove(taken.id, { time: "20:00", version: taken.version + 1 }))).toBe(
       "API error 409: invalid_transition (not retryable)",
+    );
+  });
+
+  it("offers and gives a party of 4 two tables of one zone, never one of each (C127)", async () => {
+    const offered = async (args: object = {}) => {
+      const { availability } = await answer<{ availability: Record<string, Slot[]> }>(mover, "reservation.availability", {
+        venueId: MOVES,
+        date: ONE_ZONE_DATE,
+        partySize: 4,
+        ...args,
+      });
+      return Object.values(availability).flat().find((s) => s.time === "20:00")!.available;
+    };
+    const create = { venueId: MOVES, date: ONE_ZONE_DATE, time: "20:00", partySize: 4 };
+    expect(await offered()).toBe(true);
+    const together = await answer<Reservation>(mover, "reservation.create", { ...create, idempotencyKey: crypto.randomUUID() });
+    expect(together.tables.sort()).toEqual(["m1", "m2"]);
+    await answer(mover, "reservation.cancel", { venueId: MOVES, id: together.id });
+
+    await book(ONE_ZONE_DATE, "20:00", { tables: ["m1"] });
+    expect(await offered()).toBe(false);
+    expect(headline(await refusal(mover, "reservation.create", { ...create, idempotencyKey: crypto.randomUUID() }))).toBe(
+      "API error 409: no_suitable_table (not retryable)",
+    );
+    const other = await book(ONE_ZONE_DATE, "22:00", { partySize: 4 });
+    expect(await offered({ reservationId: other.id })).toBe(false);
+    expect(headline(await refusedMove(other.id, { time: "20:00", version: other.version }))).toBe(
+      "API error 409: no_suitable_table (not retryable)",
     );
   });
 

@@ -16,3 +16,7 @@ export function bookingSeatsMissing(r: Reservation, tables: readonly Seating[]):
   if (!held.every((id) => tables.some((table) => table.id === id))) return 0;
   return seatsMissing(r.partySize, held, tables);
 }
+
+/** Whether tables are in two zones or more. Those without a zone are one, and extra spaces do not make another (C127). */
+export const hasZones = (tables: { zone: string }[]) =>
+  new Set(tables.map(({ zone }) => zone.trim().replace(/\s+/g, " "))).size > 1;

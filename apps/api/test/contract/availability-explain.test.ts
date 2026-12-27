@@ -158,13 +158,13 @@ describe("availability explanation reasons", () => {
 
   it("explains a slot whose free tables cannot seat the party", async () => {
     const venue = await seedVenue();
-    expect((await book(venue, { time: "21:00", partySize: 6, tables: ["3"] })).status).toBe(200);
-    const body = await explain(venue, "21:00", 7);
+    expect((await book(venue, { time: "21:00", partySize: 8, tables: ["1", "3"] })).status).toBe(200);
+    const body = await explain(venue, "21:00", 6);
     expect(body.reasons).toEqual([
       {
         code: "no_suitable_table",
         message: expect.any(String),
-        details: { partySize: 7, tablesFree: 2, tablesTotal: 3, seatsFree: 6, largestFreeTable: 4 },
+        details: { partySize: 6, tablesFree: 1, tablesTotal: 3, seatsFree: 4, largestFreeTable: 4 },
       },
     ]);
     expect(body.nearest).toEqual(["19:00", "15:45", "15:30"]);
@@ -237,13 +237,13 @@ describe("availability explanation agrees with booking", () => {
 
   it("offers nearest times that are themselves available", async () => {
     const venue = await seedVenue();
-    expect((await book(venue, { time: "20:00", partySize: 6, tables: ["3"] })).status).toBe(200);
-    const body = await explain(venue, "20:30", 7);
+    expect((await book(venue, { time: "20:00", partySize: 8, tables: ["1", "3"] })).status).toBe(200);
+    const body = await explain(venue, "20:30", 6);
     expect(body.available).toBe(false);
     expect(body.nearest.length).toBe(3);
-    const listed = await availableTimes(venue, 7);
+    const listed = await availableTimes(venue, 6);
     for (const time of body.nearest) {
-      expect((await explain(venue, time, 7)).available, time).toBe(true);
+      expect((await explain(venue, time, 6)).available, time).toBe(true);
       expect(listed.has(time), time).toBe(true);
     }
   });
@@ -255,6 +255,7 @@ describe("availability explanation access and privacy", () => {
     const created = await book(venue, {
       time: "21:00",
       partySize: 12,
+      tables: ["1", "2", "3"],
       guest: { name: "Zelda Quixote", contact: "Zelda.Private@Example.com" },
     });
     expect(created.status).toBe(200);
