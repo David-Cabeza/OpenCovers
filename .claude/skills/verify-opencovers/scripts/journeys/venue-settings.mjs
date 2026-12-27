@@ -9,7 +9,7 @@ const pass = process.argv[2] ?? "general";
 const LOGO = path.join(ROOT, "apps/api/src/demo/template-logo.png");
 const PRIVACY = "https://example.com/privacidad";
 
-await run(`venue-settings-${pass}`, async ({ page, step, read, answer, reply }) => {
+await run(`venue-settings-${pass}`, async ({ page, step, read, answer, twice, center, reply }) => {
   page.setDefaultTimeout(15_000);
   const dialog = page.getByRole("dialog");
   const tab = (name) => page.getByRole("tab", { name, exact: true });
@@ -379,8 +379,11 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer, reply }) 
 
     await step("change the key of the booking page, after being asked", async () => {
       await tab("En línea").tap();
-      await button("Cambiar clave").tap();
-      await dialog.getByRole("button", { name: "Cambiar clave" }).tap();
+      await button("Cambiar clave").scrollIntoViewIfNeeded();
+      await twice(await center(button("Cambiar clave")), 150);
+      await page.waitForTimeout(400);
+      need((await dialog.isVisible()) && (await online()).bookingKey === key, "the second tap of a double tap answered");
+      await reply(dialog.getByRole("button", { name: "Cambiar clave" }));
       await dialog.waitFor({ state: "detached" });
       await page.waitForFunction((old) => document.querySelector("#ob-key").value !== old, key);
       await show(page.locator("#ob-key"));
