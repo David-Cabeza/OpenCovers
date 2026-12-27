@@ -1,0 +1,3 @@
+- **The breach procedure is a guide you can follow** ([docs/legal/procedimiento-violaciones-seguridad.md](docs/legal/procedimiento-violaciones-seguridad.md)). Seven steps, what to have ready before, and the command of each step, for a stolen staff account and for a whole server. It was rehearsed with two invented cases.
+- **No tunnel in front of real guest data** ([ADR-0034](docs/adr/0034-own-instance-behind-a-tunnel.md), amendment of 2026-12-27). The Cloudflare Tunnel stack is for invented data only. Cloudflare leaves the subprocessor list, and backups go to a company other than the one that hosts the server.
+- Nobody signs the processor agreement until a lawyer has seen it ([ROADMAP.md](ROADMAP.md), C2).

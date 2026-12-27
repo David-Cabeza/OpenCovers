@@ -42,7 +42,8 @@ describe("restaurants page (OpenCovers Cloud)", () => {
       expect(hrefs.some((h) => h.endsWith(`/docs/legal/${f}.md`)), f).toBe(true);
     }
     const text = container.textContent ?? "";
-    expect(text).toContain("Cloudflare, que ve el tráfico en claro");
+    expect(text).toContain("sin otra empresa en medio que pueda leerlas");
+    expect(text).not.toContain("Cloudflare");
     expect(text).toMatch(/no los ha revisado un abogado/i);
     expect(text).not.toMatch(/cumpl(e|imos) (con )?(el )?(RGPD|la ley)/i);
   });

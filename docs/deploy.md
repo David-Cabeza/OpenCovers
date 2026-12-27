@@ -566,12 +566,12 @@ Run through these steps before you publish your demo. The project's own status i
 
 ## Behind a Cloudflare Tunnel
 
-`compose.tunnel.yaml` runs an instance of your own on a machine whose ports 80 and 443 are taken or closed, behind a Cloudflare Tunnel with two host names, one for the staff app and one for the guest booking widget. Cloudflare reads the traffic in clear, so use it for invented data unless the instance's controller has decided otherwise with that in view. Read what you lose in [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md) first. In short:
+`compose.tunnel.yaml` runs an instance of your own on a machine whose ports 80 and 443 are taken or closed, behind a Cloudflare Tunnel with two host names, one for the staff app and one for the guest booking widget. Cloudflare reads the traffic in clear, so use it for invented data only. An instance with real guest data runs `compose.prod.yaml` on its own server, with nothing in front. Read what you lose in [ADR-0034](adr/0034-own-instance-behind-a-tunnel.md) first. In short:
 
 - Each visitor has its own rate-limit budget only while Cloudflare names the visitor in `Cf-Connecting-Ip`. Step 4 lists the settings that would break it.
 - Cloudflare reads all traffic in clear, passwords and API keys included.
 - A guest search puts a name, email or phone in the address: see [Guest searches and proxy logs](#guest-searches-and-proxy-logs).
-- Health data (`DIETARY=on`) and guest data cross Cloudflare in clear too. `DIETARY` stays `off` unless you set it in `.env.tunnel`.
+- Whatever you type about guests, allergies included (`DIETARY=on`), crosses Cloudflare in clear too. `DIETARY` stays `off` unless you set it in `.env.tunnel`.
 
 It builds on `compose.prod.yaml` and changes this:
 
@@ -607,7 +607,7 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
    )
    ```
 
-   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path. Set `WIDGET_ADDRESS` to the host name guests will use, with no scheme and no path, different from the host of `PUBLIC_URL`. Keep it to one label under your domain (`book-app.example.com`): Cloudflare's free certificate covers `*.example.com` and not `book.app.example.com`, and a browser would refuse the second. Add `DIETARY=on` only when the instance's controller has decided to take allergies and diets.
+   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path. Set `WIDGET_ADDRESS` to the host name guests will use, with no scheme and no path, different from the host of `PUBLIC_URL`. Keep it to one label under your domain (`book-app.example.com`): Cloudflare's free certificate covers `*.example.com` and not `book.app.example.com`, and a browser would refuse the second. Add `DIETARY=on` to try allergies and diets, with invented data.
 
 2. In the Cloudflare dashboard, open Networking, Tunnels, and create a tunnel. It shows a command that installs `cloudflared`. Do not run it. Copy only the token in it, the long string that starts with `eyJ`, into `TUNNEL_TOKEN` with an editor. Treat it as a secret.
 

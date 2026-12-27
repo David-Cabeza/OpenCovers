@@ -1,6 +1,6 @@
 # ADR-0034: An own demo instance runs behind a Cloudflare Tunnel, with one host name
 
-- Status: Accepted (owner, 2026-12-02: an instance of its own for demos, on the current server behind a Cloudflare Tunnel; these details by merging the pull request that adds this record). Decision 6 amended on 2026-12-02 to bring back per-visitor rate limits. Amended on 2026-12-09 (a widget name and `DIETARY` per instance, see [Amendment](#amendment-of-2026-12-09-a-widget-name-and-dietary-per-instance)). Nothing is deployed.
+- Status: Accepted (owner, 2026-12-02: an instance of its own for demos, on the current server behind a Cloudflare Tunnel; these details by merging the pull request that adds this record). Decision 6 amended on 2026-12-02 to bring back per-visitor rate limits. Amended on 2026-12-09 (a widget name and `DIETARY` per instance, see [Amendment](#amendment-of-2026-12-09-a-widget-name-and-dietary-per-instance)). Amended on 2026-12-27: no real guest data behind this tunnel (see [Amendment](#amendment-of-2026-12-27-no-tunnel-in-front-of-real-guest-data)). Nothing is deployed.
 - Date: 2026-12-02
 - Deciders: David Cabeza (owner)
 
@@ -98,6 +98,17 @@ The shipped `apps/web/Caddyfile` now has a global block of its own, which keeps 
 4. `cloudflared` is outside the filter. When it cannot complete a request it logs the whole address. Lowering its log level would hide every error it reports, so it is left as it is and the deployment guide says so.
 
 The adapted Caddy configuration of the tunnel stack is the same as before except for the logging block: `10.213.34.2/32` trusted, `Cf-Connecting-Ip`, strict. Not run behind a real tunnel.
+
+## Amendment of 2026-12-27: no tunnel in front of real guest data
+
+The owner decided that no company sits between a venue's guests and its server.
+
+1. **An instance that holds real guest data does not run behind this tunnel**, or behind any other proxy that can read its traffic. It runs `compose.prod.yaml` on its own server, where HTTPS ends.
+2. **This stack is for invented data only.** That replaces the part of point 5 of the amendment of 2026-12-09 that left Cloudflare reading health data to the instance's controller. `DIETARY` stays a setting of the instance, for trying the feature with invented data.
+3. **It is a rule for the operator.** The software does not check it: the stack starts whatever the data is.
+4. **DNS is not affected.** A name may be hosted at Cloudflare if its record is "DNS only", because the traffic then goes straight to the server.
+
+Backups of an instance with real guest data leave the server encrypted and go to a company other than the one that hosts it ([subencargados.md](../legal/subencargados.md)).
 
 ## Consequences
 
