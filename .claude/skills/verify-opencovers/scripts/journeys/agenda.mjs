@@ -69,6 +69,64 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     before = await saved(MAIN, "note", (r) => r.commentary === `Junto a la ventana ${RUN}` && r.version > before.version);
   });
 
+  // A booking of tomorrow taken wrong on the phone, corrected on one. It is cancelled after, out of the other walks' way.
+  const tomorrow = nextDay(tonight);
+  const [TYPO, FIXED] = [`Prueba mal apuntada ${RUN}`, `Prueba corregida ${RUN}`];
+  const digits = String(Date.now()).slice(-5);
+  const [WRONG, RIGHT] = [`+346001${digits}0`, `+346002${digits}0`];
+  const ofTomorrow = async () => (await get(`${V}/agenda?night=${tomorrow}`)).reservations;
+  const records = async () => (await get(`${V}/guests?limit=100`)).guests;
+  let typo, othersBefore, recordsBefore;
+
+  await step("take down a name and a phone wrong, for tomorrow", async () => {
+    await page.goto(`${WEB}/?view=agenda&date=${tomorrow}`);
+    await page.getByRole("button", { name: "Nueva reserva", exact: true }).tap();
+    await dialog.getByLabel("Nombre del cliente").fill(TYPO);
+    await dialog.getByLabel("Contacto").fill(WRONG);
+    await dialog.getByRole("button", { name: "Crear reserva" }).tap();
+    await dialog.waitFor({ state: "detached" });
+    await row(TYPO).waitFor();
+    const all = await ofTomorrow();
+    typo = all.find((r) => r.guest.name === TYPO);
+    othersBefore = JSON.stringify(all.filter((r) => r.id !== typo.id));
+    recordsBefore = JSON.stringify((await records()).filter((g) => g.id !== typo.guest.guestId));
+  });
+
+  const size = page.viewportSize();
+  await step("correct both from the booking's details, at a phone's size", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await menu(TYPO, "Editar detalles");
+    await dialog.getByLabel("Nombre del cliente").fill(FIXED);
+    await dialog.getByLabel("Contacto").fill(RIGHT);
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  });
+  await step("save it, and the row reads the new ones", async () => {
+    await dialog.locator("button[type=submit]").tap();
+    await dialog.waitFor({ state: "detached" });
+    await reload(FIXED);
+    await row(FIXED).getByText(RIGHT).waitFor();
+    await page.setViewportSize(size);
+  });
+  await step("the server has them, and no other booking or guest record changed", async () => {
+    const all = await ofTomorrow();
+    const found = all.find((r) => r.id === typo.id);
+    need(found.guest.name === FIXED && found.guest.contact === RIGHT, `correction: ${JSON.stringify(found.guest)}`);
+    need(found.time === typo.time && found.partySize === typo.partySize && found.tables.join() === typo.tables.join(), "the correction moved the booking");
+    need(JSON.stringify(all.filter((r) => r.id !== typo.id)) === othersBefore, "another booking of tomorrow changed");
+    const now = await records();
+    need(JSON.stringify(now.filter((g) => g.id !== found.guest.guestId)) === recordsBefore, "another guest record changed");
+    need(now.filter((g) => g.id === found.guest.guestId && g.phone === RIGHT && g.name === FIXED).length === 1, "no record holds the new phone");
+    need(!now.some((g) => g.phone === WRONG), "a record still holds the wrong phone");
+    await read(`${V}/reservations/${typo.id}`);
+  });
+  await step("cancel it, and go back to the night ahead", async () => {
+    await menu(FIXED, "Cancelar");
+    await dialog.getByRole("button", { name: "Cancelar reserva" }).tap();
+    await dialog.waitFor({ state: "detached" });
+    await page.goto(`${WEB}/?view=agenda&date=${night}`);
+    await row(MAIN).waitFor();
+  });
+
   await step("move it to another time", async () => {
     await menu(MAIN, "Mover reserva");
     const free = dialog.locator("input[type=radio]:not(:checked):not(:disabled)").last();
