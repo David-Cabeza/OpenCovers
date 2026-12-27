@@ -1,12 +1,15 @@
 // No guest data in the logs of the shipped proxy. Runs the Caddy image of apps/web/Dockerfile with the Caddy config of
 // each compose stack, takes the API away so that every proxied request answers 502, and reads what Caddy logged.
+// Then it turns on `log` and `debug`, as a person does by hand, and reads again.
 // Needs Docker with Compose. Run with `pnpm check:proxy-logs`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
-import { STACKS, STAFF, WIDGET, docker, image, startProxy } from "./proxy-stack.mjs";
+import { resolve } from "node:path";
+import { STACKS, STAFF, WIDGET, docker, image, root, startProxy } from "./proxy-stack.mjs";
 
 // Invented. The plus sign, the spaces and the non-ASCII letters each have more than one spelling in an address.
 const NAME = "Ximena Quintanilla Ñíguez";
@@ -47,7 +50,7 @@ function get(port, host, path, headers = {}) {
   return new Promise((done, fail) => {
     const req = request({ host: "127.0.0.1", port, path, headers: { Host: host, ...headers } }, (res) => {
       res.resume();
-      res.on("end", () => done(res.statusCode));
+      res.on("end", () => done({ status: res.statusCode, location: res.headers.location }));
     });
     req.on("error", fail);
     req.setTimeout(10000, () => req.destroy(new Error(`no answer for ${host}${path}`)));
@@ -71,6 +74,25 @@ function readable(text) {
   return [text, decode(text), decode(text.replaceAll("+", " ")), decode(decode(text))].map((s) => s.toLowerCase());
 }
 
+function assertNoGuestData(log) {
+  const leaks = log.split("\n").flatMap((line) => {
+    const found = SECRETS.filter((secret) => readable(line).some((text) => text.includes(secret.toLowerCase())));
+    return found.length ? [`${found.join(", ")} in: ${line}`] : [];
+  });
+  assert.equal(leaks.length, 0, `${leaks.length} log lines hold guest data. The first:\n${leaks[0]}`);
+}
+
+async function started(port, logs) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await get(port, STAFF, "/robots.txt");
+    } catch (err) {
+      if (attempt === 50) throw new Error(`Caddy did not start: ${err.message}\n${logs()}`);
+      await sleep(200);
+    }
+  }
+}
+
 let used;
 test.before(() => {
   used = image();
@@ -88,21 +110,13 @@ for (const stack of STACKS) {
       rewrite: (value) => value.replace(/lb_try_duration \S+/, "lb_try_duration 300ms"),
     });
 
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        await get(port, STAFF, "/robots.txt");
-        break;
-      } catch (err) {
-        if (attempt === 50) throw new Error(`Caddy did not start: ${err.message}\n${logs()}`);
-        await sleep(200);
-      }
-    }
+    await started(port, logs);
 
     for (const [host, path, query] of CASES) {
-      assert.equal(await get(port, host, `${path}?${query}`, HEADERS), 502, `${host}${path}`);
+      assert.equal((await get(port, host, `${path}?${query}`, HEADERS)).status, 502, `${host}${path}`);
     }
 
-    for (const [host, path] of LONG_CASES) assert.equal(await get(port, host, path), 502, path.slice(0, 20));
+    for (const [host, path] of LONG_CASES) assert.equal((await get(port, host, path)).status, 502, path.slice(0, 20));
 
     const failed = () => logs().split("\n").filter((line) => /"status":502\b/.test(line));
     const sent = CASES.length + LONG_CASES.length;
@@ -116,15 +130,95 @@ for (const stack of STACKS) {
       );
     }
 
-    const leaks = logs()
-      .split("\n")
-      .flatMap((line) => {
-        const found = SECRETS.filter((secret) => readable(line).some((text) => text.includes(secret.toLowerCase())));
-        return found.length ? [`${found.join(", ")} in: ${line}`] : [];
-      });
-    assert.equal(leaks.length, 0, `${leaks.length} log lines hold guest data. The first:\n${leaks[0]}`);
+    assertNoGuestData(logs());
     const longest = Math.max(...logs().split("\n").map((line) => line.length));
     assert.ok(longest <= LONGEST_LINE, `a log line takes ${longest} characters, more than ${LONGEST_LINE}`);
     console.log(`${stack.file}: ${failed().length} logged 502s, ${longest} characters at most, no guest data. One of them:\n${failed()[0]}`);
   });
+}
+
+// One case for each field that only `log` or `debug` writes a query in. `from` is what the client gets back, and
+// `field` is where the log repeats it.
+const VERBOSE_CASES = [
+  {
+    title: "the debug line of a rewrite",
+    requests: [[STAFF, "/guests", `name=${encoded(NAME)}`]],
+    status: 200,
+    field: (line) => line.msg === "rewrote request" && line.uri,
+  },
+  {
+    title: "the debug line of the API's response headers",
+    requests: CASES,
+    status: 302,
+    field: (line) => line.msg === "upstream roundtrip" && line.headers?.Location?.[0],
+  },
+  {
+    title: "the access line of the redirect from http to https",
+    https: true,
+    requests: [
+      [STAFF, "/guests", `name=${encoded(NAME)}`],
+      [WIDGET, "/w/pk_c20", `name=${encoded(NAME)}&phone=${encoded(PHONE)}`],
+    ],
+    status: 308,
+    field: (line) => line.msg === "handled request" && line.resp_headers?.Location?.[0],
+  },
+];
+
+const ADDRESSES = { SITE_ADDRESS: STAFF, WIDGET_ADDRESS: WIDGET };
+
+/**
+ * The shipped Caddyfile with `log` in both sites and `debug`, plus a stand-in API whose Location repeats the query. With
+ * `https`, the sites are bare host names, so Caddy redirects http to them; `local_certs` keeps it off the network.
+ */
+function verbose(https) {
+  let sites = 0;
+  const text = readFileSync(resolve(root, "apps/web/Caddyfile"), "utf8")
+    .replace("{$CADDY_GLOBAL_OPTIONS}", "debug\n\tlocal_certs\n\t$&")
+    .replace(/^(\{\$(\w+):[^}]*\}) \{$/gm, (_, address, name) => {
+      sites += 1;
+      return `${https ? ADDRESSES[name] : address} {\n\tlog`;
+    });
+  assert.equal(sites, 2, "the staff and widget sites of the Caddyfile");
+  return `${text}\nhttp://:3000 {\n\tredir * /elsewhere?{query} 302\n}\n`;
+}
+
+for (const stack of STACKS) {
+  for (const [index, { title, https, requests, status, field }] of VERBOSE_CASES.entries()) {
+    // A stack that fixes its own SITE_ADDRESS serves plain http, so it has no redirect to https.
+    if (https && !stack.env.SITE_ADDRESS) continue;
+    test(`${stack.file}: with log and debug on, ${title} holds no query`, async (t) => {
+      const name = `oc-proxy-logs-${process.pid}-${stack.file.split(".")[1]}-${index}`;
+      t.after(() => spawnSync("docker", ["rm", "-f", "-v", name]));
+      const { port, logs } = startProxy(used, stack, name, { upstream: "127.0.0.1:3000" });
+      await started(port, logs);
+      // The image has no staff app, and without an index.html there is nothing to rewrite to.
+      execFileSync(
+        "docker",
+        [
+          "exec", "-i", name, "sh", "-c",
+          "mkdir -p /srv && echo app > /srv/index.html && cat > /tmp/Caddyfile && caddy reload --config /tmp/Caddyfile --adapter caddyfile",
+        ],
+        { input: verbose(https), stdio: ["pipe", "ignore", "pipe"] },
+      );
+
+      for (const [host, path, query] of requests) {
+        const answer = await get(port, host, `${path}?${query}`, HEADERS);
+        assert.equal(answer.status, status, `${host}${path}`);
+        // The filter changes the log, never what the client gets.
+        if (answer.location) assert.ok(answer.location.endsWith(`?${query}`), answer.location);
+      }
+
+      const logged = () =>
+        logs()
+          .split("\n")
+          .filter((line) => line.startsWith("{"))
+          .map((line) => field(JSON.parse(line)))
+          .filter(Boolean);
+      for (let attempt = 0; attempt < 50 && logged().length < requests.length; attempt += 1) await sleep(200);
+      // Without the field in the log there would be nothing to leak, and the check below would prove nothing.
+      assert.equal(logged().length, requests.length, `a line with the field per request\n${logs()}`);
+      assertNoGuestData(logs());
+      for (const value of logged()) assert.match(value, /\?REDACTED$/);
+    });
+  }
 }
