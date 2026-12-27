@@ -15,6 +15,8 @@ In every project a guest books a table (day strip and date field), changes it fr
 
 In every project a guest also pastes a 700 character note, on booking and on changing, and a name and emails that are too long. The page keeps every character, says that the text is too long and sends nothing until the guest shortens it.
 
+In every project a guest also books with a NUL (U+0000) in the note, which the restaurant receives without it, and types a party of 12 where the maximum is 4. The page keeps the 12, says the maximum and sends nothing.
+
 ## Run it
 
 It needs PostgreSQL and a database of its own. It refuses `opencovers` and `opencovers_test`.

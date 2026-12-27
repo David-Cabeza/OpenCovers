@@ -116,6 +116,10 @@ async function signIn(): Promise<Record<string, string>> {
 let session: Promise<Record<string, string>> | undefined;
 const staff = () => (session ??= signIn());
 
+/** One request on the staff session, for a route outside `/v1/venues/{venueId}`. */
+export const asStaff = async <T = any>(path: string, options: RequestOptions = {}) =>
+  request<T>(path, { ...options, headers: { ...(await staff()), ...options.headers } });
+
 /** Freezes the server's present at `instant`, until `resetClock`. */
 export async function setClock(instant: string): Promise<void> {
   // The account is made first: a session signed in at a past instant has expired by the real one.
@@ -196,8 +200,7 @@ export async function newVenue(spec: VenueSpec) {
     configure,
     addKey,
     /** One request as the venue's admin, on the staff session: nothing is checked, so a case can assert a refusal. */
-    asAdmin: <T = any>(route: string, options: RequestOptions = {}) =>
-      request<T>(path + route, { ...options, headers: { ...headers, ...options.headers } }),
+    asAdmin: <T = any>(route: string, options: RequestOptions = {}) => asStaff<T>(path + route, options),
     /** An `admin` key of this venue. Only the instance's first key can make it, so a case that asks needs `hasAdminKey`. */
     adminKey: async () => {
       const key = randomUUID();

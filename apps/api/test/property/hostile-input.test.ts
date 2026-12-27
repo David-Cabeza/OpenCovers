@@ -264,7 +264,7 @@ const KNOWN: { finding: string; route: string; repro: { body?: unknown; params?:
  * of this kind were (B018), so they are written down and not left to chance.
  */
 function edges(index: number): Req[] {
-  // A body that is valid but for a NUL byte in each text field, which PostgreSQL cannot store (the check is in staff-writes.ts).
+  // A body that is valid but for a NUL byte in each text field, which PostgreSQL cannot store.
   const nul = "a\u0000b";
   const valid = { date: addDays(localDateTime(new Date(), "Europe/Madrid").date, 5), time: "21:00", partySize: 2 };
   const nulBodies = [

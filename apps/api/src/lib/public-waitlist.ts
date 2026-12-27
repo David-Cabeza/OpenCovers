@@ -3,7 +3,7 @@ import { and, count, eq, gte, isNull, sql } from "drizzle-orm";
 import { idempotencyKeys, venues, waitlist, waitlistLinks } from "../db/schema";
 import { enforceSandboxCap, mailIdentity, mayEmail } from "../demo/limits";
 import { countBlocklistEntries } from "./blocklist";
-import { normalizeContact, venueCountry, type ContactKey } from "./contact";
+import { MAX_CONTACT_LENGTH, normalizeContact, venueCountry, type ContactKey } from "./contact";
 import { resolveEmailLocale } from "./email-messages";
 import { emailController, emailVenue } from "./email-venue";
 import { claimKey } from "./idempotency";
@@ -107,7 +107,7 @@ export function parseWaitlistJoin(body: unknown, target: PublicVenue): WaitlistJ
   if (!isObject(guest) || Object.keys(guest).some((k) => k !== "name" && k !== "contact")) return null;
   const { name, contact } = guest;
   if (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100) return null;
-  if (typeof contact !== "string" || contact.length > 254) return null;
+  if (typeof contact !== "string" || contact.length > MAX_CONTACT_LENGTH) return null;
   const contactKey = normalizeContact(contact, venueCountry(target.venue));
   if (contactKey?.kind !== "email") return null;
   const challenge = parseChallenge(body.challenge);
