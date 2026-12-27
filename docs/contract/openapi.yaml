@@ -2425,10 +2425,12 @@ paths:
         waitlist. `erasedGuests` counts the guest records deleted.
 
         A guest record also expires on its own after the venue's retention
-        period, counted from its latest visit. Its reservations are blanked
-        the same way and emit the same `erased` events. A reservation with no
-        guest record that holds a name or contact also expires, once its end
-        is older than the retention period. It is blanked the same way.
+        period, counted from its latest visit. A cancelled booking is not a
+        visit, and a guest with none counts from when its record was made
+        (ADR-0064). Its reservations are blanked the same way and emit the
+        same `erased` events. A reservation with no guest record that holds a
+        name or contact also expires, once its end is older than the retention
+        period. It is blanked the same way.
 
         Erasure keeps the venue's guest blocklist entries (ADR-0018). An
         entry is not linked to a guest, and removing it on request would let
@@ -5109,8 +5111,11 @@ components:
           description: |
             The start of the guest's latest reservation, never later than now:
             a booking that has not started yet counts from the moment it was
-            made. Retention counts from it, and keeps a guest while any of its
-            bookings that is not cancelled ends inside the retention period.
+            made. A cancelled booking still counts here and not for retention,
+            which keeps a guest while any of its bookings that is not cancelled
+            ends inside the retention period. A guest whose bookings were all
+            cancelled is kept for that period from when its record was made
+            (ADR-0064).
 
     GuestDetail:
       allOf:
@@ -6599,7 +6604,9 @@ components:
             How many days the venue keeps guest data (C111), 400 for a venue
             that never set it. It carries no `default` on purpose: a client
             that filled one into a save would shorten a longer period. A guest record
-            and its reservations are cleared that long after the latest visit,
+            and its reservations are cleared that long after the latest visit
+            ends (a cancelled booking is not a visit, and a guest with none
+            counts from when its record was made, ADR-0064),
             a reservation with no guest record that long after it ends,
             waitlist entries and events that long after they were written, and
             a blocklist entry that long after it was added. The membership
