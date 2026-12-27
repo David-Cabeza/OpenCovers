@@ -1,4 +1,4 @@
-// ADR-0060, sections 8 and 9: migration 0072 on a database that already holds bookings adds `email_outbox` and leaves
+// ADR-0060, sections 8 and 9: migration 0073 on a database that already holds bookings adds `email_outbox` and leaves
 // every other table and row as it was. The release from before it then starts on that database, and deletes a venue and
 // its bookings as before, although it does not know the table.
 import { sql } from "drizzle-orm";
@@ -12,7 +12,7 @@ import { cancelReservation, createReservation } from "../src/lib/reservations";
 import { outbox, owesBothMails } from "./email-outbox-rows";
 import { migrateBefore, resetDatabase, runMigrationsBefore } from "./upgrade-helpers";
 
-const TAG = "0072_email_outbox";
+const TAG = "0073_email_outbox";
 const V = "outbox-upgrade";
 const ids: string[] = [];
 let newestBefore: number;

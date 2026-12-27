@@ -3,7 +3,7 @@ import { anyOf } from "./any-of";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, emailOutbox, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { sealBlocklistEntries } from "./blocklist";
 import { appendEvents } from "./events";
-import { auditGuests, forgetMergeState, withMerged } from "./guests";
+import { auditGuests, forgetLeft, forgetMergeState, withMerged } from "./guests";
 import { loggable } from "./loggable";
 import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
@@ -125,6 +125,7 @@ export async function runRetention(
       const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
       return inBatches(batch, stopping, (limit) => expirePublicWaitlist(db, venue.id, tonight, limit));
     });
+    await attempt(venue.id, "guest history", () => db.transaction((tx) => forgetLeft(tx, venue.id)));
     await attempt(venue.id, "membership audit", () =>
       inBatches(batch, stopping, (limit) => expireMembershipAudit(db, venue.id, now, limit)),
     );

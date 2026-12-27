@@ -5,8 +5,8 @@ import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSn
 import * as schema from "../db/schema";
 import { seal, type BlockedReason } from "./blocking";
 import { guestContactKeys } from "./blocklist";
-import { normalizeContact, venueCountry, type ContactKey } from "./contact";
-import type { CountryCode } from "libphonenumber-js";
+import { contactKeyOf, normalizeContact, venueCountry, type ContactKey } from "./contact";
+import { heldRows, readingOf } from "./erasure-scope";
 
 export type Db = NodePgDatabase<typeof schema>;
 type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -362,11 +362,9 @@ function mergeOnce(
 }
 
 export async function unmergeGuest(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
-  const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
-  const country = venue ? venueCountry(venue) : null;
   for (;;) {
     try {
-      return await unmergeOnce(db, venueId, guestId, actor, country);
+      return await unmergeOnce(db, venueId, guestId, actor);
     } catch (error) {
       if (error instanceof MovedUnderfoot) continue;
       if (error instanceof GuestFailure) return { ok: false, code: error.code };
@@ -375,13 +373,7 @@ export async function unmergeGuest(db: Db, venueId: string, guestId: string, act
   }
 }
 
-function unmergeOnce(
-  db: Db,
-  venueId: string,
-  guestId: string,
-  actor: string,
-  country: CountryCode | null,
-): Promise<GuestWrite> {
+function unmergeOnce(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
   return db.transaction(async (tx) => {
     // Reservations before guests, the order erasure takes. The merge entry names the rows moved at merge time; a
     // read without locks finds those booked later with the guest's contact, which link to the target.
@@ -397,7 +389,7 @@ function unmergeOnce(
       .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)));
     const laterSeen =
       unlocked?.mergedInto && mergedEntry?.priorState
-        ? await bookedWithContact(tx, venueId, country, guestContactKeys(mergedEntry.priorState), unlocked.mergedInto)
+        ? await bookedWhileMerged(tx, venueId, mergedEntry.priorState, unlocked.mergedInto)
         : [];
     const lockedIds = new Set([...(mergedEntry?.reservationIds ?? []), ...laterSeen]);
     await lockReservations(tx, venueId, [...lockedIds]);
@@ -425,7 +417,7 @@ function unmergeOnce(
 
     // With the guest locked no booking can link through its contact, so this read is final. A booking that committed
     // after the first read is not locked yet: start again rather than lock it after the guests.
-    const later = await bookedWithContact(tx, venueId, country, guestContactKeys(entry.priorState), target.id);
+    const later = await bookedWhileMerged(tx, venueId, entry.priorState, target.id);
     if (later.some((id) => !lockedIds.has(id))) throw new MovedUnderfoot();
     const ids = [...new Set([...(entry.reservationIds ?? []), ...later])];
     const restored =
@@ -466,52 +458,55 @@ function unmergeOnce(
   });
 }
 
-/**
- * The venue's live reservations whose contact normalizes to one of these keys, or only those `holderId` holds. A
- * normalized contact belongs to at most one guest record of the venue (ADR-0003), so they are that person's bookings,
- * whichever guest they link to: one booked while its guest was merged links to the merge target.
- */
-export async function bookedWithContact(
-  tx: DbTx,
-  venueId: string,
-  country: CountryCode | null,
-  keys: ContactKey[],
-  holderId?: string,
-): Promise<string[]> {
-  const wanted = new Set(keys.map((k) => `${k.kind}:${k.value}`));
-  if (wanted.size === 0) return [];
+/** The bookings `holderId` holds that were made with this merged guest's contact, by the contact stored with each. */
+async function bookedWhileMerged(tx: DbTx, venueId: string, prior: GuestSnapshot, holderId: string): Promise<string[]> {
+  const keys = guestContactKeys(prior).map((k) => k.value);
   const rows = await tx
-    .select({ id: reservations.id, guestContact: reservations.guestContact })
+    .select({ id: reservations.id, text: reservations.guestContact, key: reservations.contactKey })
     .from(reservations)
-    .where(
-      and(
-        eq(reservations.venueId, venueId),
-        eq(reservations.erased, false),
-        ne(reservations.guestContact, ""),
-        holderId === undefined ? undefined : eq(reservations.guestId, holderId),
-      ),
-    );
-  return rows
-    .filter((r) => {
-      const key = normalizeContact(r.guestContact, country);
-      return key !== null && wanted.has(`${key.kind}:${key.value}`);
-    })
-    .map((r) => r.id);
+    .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, holderId), eq(reservations.erased, false)));
+  const [venue] = rows.some((r) => r.key === null && r.text !== "")
+    ? await tx.select().from(venues).where(eq(venues.id, venueId))
+    : [];
+  if (!venue) return rows.filter((r) => keys.includes(r.key ?? "")).map((r) => r.id);
+  const { bookings } = await heldRows(tx, venue, []);
+  return bookings.filter((r) => r.guestId === holderId && keys.includes(r.known ?? "")).map((r) => r.id);
 }
 
-/** One audit row per guest in one statement: the ids travel as one array parameter, whatever the family's size. */
+/**
+ * One audit row per guest in one statement: the ids travel as one array parameter, whatever the family's size. `left`
+ * is what an erasure counted and left, so that a repeat counts it again.
+ */
 export async function auditGuests(
   tx: DbTx,
   venueId: string,
   guestIds: string[],
   action: "erased" | "expired",
   principal: string,
+  left: string[] = [],
 ): Promise<void> {
   if (guestIds.length === 0) return;
   await tx.execute(sql`
-    insert into guest_audit (venue_id, guest_id, action, principal)
-    select ${venueId}, id, ${action}, ${principal} from unnest(${sql.param(guestIds)}::text[]) with ordinality as g(id, n)
+    insert into guest_audit (venue_id, guest_id, action, principal, left_ids)
+    select ${venueId}, id, ${action}, ${principal}, ${left.length > 0 ? sql.param(left) : null}::text[] from unnest(${sql.param(guestIds)}::text[]) with ordinality as g(id, n)
     order by n`);
+}
+
+/** Drops from the history the ids of what an erasure left, once the row or the guest record holds no contact any more. */
+export async function forgetLeft(tx: DbTx, venueId: string): Promise<void> {
+  const held = sql`(
+    exists (select 1 from reservations r where r.id = l.id and not r.erased and r.guest_contact <> '')
+    or exists (select 1 from waitlist w where w.id = l.id and w.guest_contact <> '')
+    or exists (select 1 from guests g where g.id = l.id and (g.email is not null or g.phone is not null)))`;
+  const { rows: stale } = await tx.execute<{ id: string }>(sql`
+    select a.id from guest_audit a
+    where a.venue_id = ${venueId} and a.left_ids is not null
+      and exists (select 1 from unnest(a.left_ids) as l(id) where not ${held})
+    order by a.id for update`);
+  if (stale.length === 0) return;
+  await tx.execute(sql`
+    update guest_audit a set left_ids = (select array_agg(l.id) from unnest(a.left_ids) as l(id) where ${held})
+    where a.id = any(${sql.param(stale.map((entry) => entry.id))}::bigint[])`);
 }
 
 /** Seals, then clears, the prior state of every merge about these guests, so no merge of theirs can be undone (C19). */
@@ -546,23 +541,6 @@ export async function forgetMergeState(
   return blockedUntil;
 }
 
-export async function movedAtMerge(tx: DbTx, venueId: string, absorbed: Guest[]): Promise<string[]> {
-  const ids = absorbed.filter((g) => g.mergedInto).map((g) => g.id);
-  if (ids.length === 0) return [];
-  const entries = await tx
-    .select({ reservationIds: guestAudit.reservationIds })
-    .from(guestAudit)
-    .where(
-      and(
-        eq(guestAudit.venueId, venueId),
-        eq(guestAudit.action, "merged"),
-        anyOf(guestAudit.guestId, ids),
-        isNotNull(guestAudit.priorState),
-      ),
-    );
-  return entries.flatMap((e) => e.reservationIds ?? []);
-}
-
 async function latestVisit(tx: DbTx, venueId: string, guestId: string): Promise<Date | null> {
   const [row] = await tx
     .select({ at: sql<string | null>`least(max(${reservations.startsAt}), now())` })
@@ -584,15 +562,19 @@ export interface BackfillResult {
   linkedReservations: number;
 }
 
+/**
+ * Links the bookings that hold a contact and no guest. Runs after every migration, so it takes only a contact that is
+ * settled: the stored one, or one that reads the same in every country.
+ */
 export async function backfillGuests(db: Db): Promise<BackfillResult> {
   const result: BackfillResult = { createdGuests: 0, linkedReservations: 0 };
   for (const venue of await db.select().from(venues)) {
-    const country = venueCountry(venue);
     const rows = await db
       .select({
         id: reservations.id,
         guestName: reservations.guestName,
-        guestContact: reservations.guestContact,
+        text: reservations.guestContact,
+        key: reservations.contactKey,
         startsAt: reservations.startsAt,
       })
       .from(reservations)
@@ -607,8 +589,9 @@ export async function backfillGuests(db: Db): Promise<BackfillResult> {
       .orderBy(sql`${reservations.startsAt} desc`);
     const groups = new Map<string, { key: ContactKey; name: string; visitAt: Date; ids: string[] }>();
     for (const row of rows) {
-      const key = normalizeContact(row.guestContact, country);
-      if (!key) continue;
+      const reading = readingOf(row);
+      if (!reading) continue;
+      const key = contactKeyOf(reading);
       const id = `${key.kind}:${key.value}`;
       const group = groups.get(id) ?? { key, name: "", visitAt: row.startsAt, ids: [] };
       if (group.name === "") group.name = row.guestName;
@@ -621,7 +604,7 @@ export async function backfillGuests(db: Db): Promise<BackfillResult> {
         if (guest.created) result.createdGuests += 1;
         const linked = await tx
           .update(reservations)
-          .set({ guestId: guest.id })
+          .set({ guestId: guest.id, contactKey: group.key.value })
           .where(and(eq(reservations.venueId, venue.id), anyOf(reservations.id, group.ids), isNull(reservations.guestId)))
           .returning({ id: reservations.id });
         result.linkedReservations += linked.length;

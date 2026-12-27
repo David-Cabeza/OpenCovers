@@ -118,7 +118,7 @@ test("a failed dump leaves no file behind", { skip: skipRoundTrip }, () => {
 // --- The mails that were waiting when the dump was made (ADR-0060) ------------------------------------------------
 
 const api = join(root, "apps/api");
-const OUTBOX = "0072_email_outbox";
+const OUTBOX = "0073_email_outbox";
 
 /** The API's migrations on `db`: all of them, or those of the release from before the table of waiting mails. */
 function migrate(db, { beforeOutbox = false } = {}) {

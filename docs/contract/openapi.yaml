@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.17.0
+  version: 0.18.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -2354,10 +2354,10 @@ paths:
       operationId: reservation.erasure
       summary: Erase personal data by guest id or by principal
       description: |
-        The body names exactly one target, `guestId` or `principal`, as a
-        string that is not blank. A body with neither, with both, or with any
-        other field fails with `invalid_request`, names the fields in
-        `details.fields` and erases nothing (C94). It takes no query
+        The body names exactly one target, `guestId`, `principal` or
+        `unreadContact`, as a string that is not blank. A body with none, with
+        two, or with any other field fails with `invalid_request`, names the
+        fields in `details.fields` and erases nothing (C94). It takes no query
         parameter: `?dryRun=true` or any other fails the same way and erases
         nothing. There is no dry run. A contract older than `0.16.0` answered
         `200` to all of them.
@@ -2390,13 +2390,17 @@ paths:
         `guestId` is the guest record id, as returned in `guest.guestId`.
         Erasure by guest id blanks every reservation linked to that guest and
         to any guest merged into it, unlinks them, and deletes those guest
-        records. It also blanks every other reservation whose contact
-        normalizes to an email or phone of those guests, whichever guest it
+        records. It also blanks every other reservation stored with an email
+        or phone of those guests, whichever guest it
         links to, such as one booked with the contact while the guest was
         merged into another, which links to the merge target. The target and
-        its other reservations stay. Each erased reservation keeps its date,
+        its other reservations stay. The engine stores with each reservation
+        and waitlist entry the contact as it read it when it was written, and
+        an erasure compares that value (ADR-0003). A row stored with another
+        contact, or with none, stays. If it can still be this person's,
+        `possibleMatchesKept` counts it. Each erased reservation keeps its date,
         party size, and status, so cover counts survive. It also deletes the venue's waitlist
-        entries whose contact normalizes to one of the guest's keys, the
+        entries stored with one of the guest's contacts, the
         entries of the public waitlist join included, with their leave links
         and any stored consent time, so those tokens then fail with
         `self_service_link_invalid` (C78). Erasing
@@ -2410,8 +2414,19 @@ paths:
 
         Deprecated: a `guestId` that is not a guest record of the venue is
         read as a contact. The contact is normalized and erases the guest it
-        matches, plus any reservation and waitlist entry whose contact equals
-        it exactly. This fallback is kept for one version.
+        matches, plus any reservation and waitlist entry stored with it. Send
+        a phone with its country prefix. One without it that can be more than
+        one number the venue holds erases nothing, and `possibleMatchesKept`
+        counts the rows and guest records of all of them. A contact that no
+        country reads covers the rows `unreadContact` does. This fallback is kept for one version.
+
+        `unreadContact` is a contact exactly as it was typed. It blanks the
+        reservations and deletes the waitlist entries that hold that text,
+        have no contact stored, because the engine could not read one, and
+        link to no guest. It takes all of them, so check first that a common
+        text, such as the name of a hotel, is one person's. It erases no guest
+        record and no reservation that links to one: `possibleMatchesKept`
+        counts those.
 
         `erasedGuests` counts the guest records deleted. A contact that
         matches no guest record reports 0, even when it erased reservations
@@ -2440,7 +2455,8 @@ paths:
         Takes no `Idempotency-Key`. A call erases what matches when it runs
         and counts only what it erased itself. After an erasure by a guest
         record id, a repeat erases nothing, whenever it is made: the record
-        is gone. After one by principal, or by contact through the
+        is gone. `possibleMatchesKept` still counts what the first call left
+        and is still there. After one by principal, or by contact through the
         deprecated fallback, a repeat also erases what was written since the
         first call, so read before sending one again.
       parameters:
@@ -7020,7 +7036,7 @@ components:
         guests: { type: array, items: { type: object } }
         guestAudit:
           type: array
-          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge.
+          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
           items: { type: object }
         reservations:
           type: array
@@ -7077,10 +7093,35 @@ components:
         principal:
           type: string
           pattern: '\S'
+        unreadContact:
+          type: string
+          pattern: '\S'
+          description: |
+            A contact as it was typed, for the rows whose contact the engine
+            could not read and that link to no guest. New in `0.18.0`.
+
+    PossibleMatch:
+      type: object
+      required: [type, id, date]
+      properties:
+        type:
+          type: string
+          enum: [guest, reservation, waitlist_entry]
+        id:
+          type: string
+          description: The id of the guest record, the reservation or the waitlist entry.
+        date:
+          type: string
+          format: date
+          nullable: true
+          description: |
+            The day of the reservation. For a waitlist entry, the day it is
+            for, or the day it was added when it has none. Null for a guest
+            record.
 
     ErasureResult:
       type: object
-      required: [erasedReservations, erasedGuests, erasedWaitlistEntries, blocklistEntriesKept, blockedUntil]
+      required: [erasedReservations, erasedGuests, erasedWaitlistEntries, blocklistEntriesKept, possibleMatchesKept, possibleMatches, blockedUntil]
       properties:
         erasedReservations:
           type: integer
@@ -7096,6 +7137,27 @@ components:
             erasure deleted or the contact it was given, and that stay in
             place. A repeat that deletes no guest and was given no contact
             reports 0.
+        possibleMatchesKept:
+          type: integer
+          description: |
+            Reservations, waitlist entries and guest records that this
+            erasure left in place because they can be this person's or
+            another's (C5). A row whose text holds the person's whole phone
+            among other words, whatever separates its digits, counts. A phone
+            that only ends the same does not, and neither does an email among
+            other words. Above 0, a person of the restaurant has to check
+            them and decide: the erasure may not be complete.
+            Always 0 for an erasure by principal. New in `0.18.0`.
+        possibleMatches:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PossibleMatch" }
+          description: |
+            Where to look at what `possibleMatchesKept` counts, 100 at most.
+            It carries no name and no contact, because they can be another
+            person's. `GET /venues/{venueId}/waitlist` returns only waiting
+            entries. An entry that has ended is found by its id in `waitlist`
+            in the venue's export. New in `0.18.0`.
         blockedUntil:
           type: string
           format: date-time

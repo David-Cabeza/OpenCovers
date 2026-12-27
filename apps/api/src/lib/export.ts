@@ -142,14 +142,18 @@ export const EXPORT_PLAN: Readonly<Record<string, PlanEntry>> = {
     decision: "exported",
     section: "guestAudit",
     columns: ["guest_id", "action", "principal", "target_guest_id", "prior_state", "reservation_ids", "occurred_at"],
-    omit: { venue_id: VENUE_ID, id: "An instance-wide counter." },
+    omit: {
+      venue_id: VENUE_ID,
+      id: "An instance-wide counter.",
+      left_ids: "Ties an erased guest to rows that can be another person's.",
+    },
   },
   reservations: {
     decision: "exported",
     section: "reservations",
     columns: [
       "id", "date", "service", "zone", "starts_at", "ends_at", "party_size", "status", "version", "booked_via", "basis",
-      "owner_principal", "guest_name", "guest_contact", "guest_id", "consent", "consent_recorded_at", "rating",
+      "owner_principal", "guest_name", "guest_contact", "contact_key", "guest_id", "consent", "consent_recorded_at", "rating",
       "rating_recorded_at", "reconfirmation", "reconfirmation_recorded_at", "commentary", "late_minutes",
       "late_reported_at", "late_acknowledged_at", "dietary", "erased", "guest_locale", "created_at",
     ],
@@ -165,7 +169,7 @@ export const EXPORT_PLAN: Readonly<Record<string, PlanEntry>> = {
     decision: "exported",
     section: "waitlist",
     columns: [
-      "id", "party_size", "zone", "guest_name", "guest_contact", "status", "reservation_id", "created_at", "date",
+      "id", "party_size", "zone", "guest_name", "guest_contact", "contact_key", "status", "reservation_id", "created_at", "date",
       "window_start", "window_end", "source", "consent_at",
     ],
     omit: { venue_id: VENUE_ID },
