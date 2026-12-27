@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -134,6 +134,55 @@ describe("release.sh legal", () => {
     expect(status).toBe(1);
     expect(err).toContain("has no value for: SITE_LEGAL_TAX_ID.");
     expect(err).not.toMatch(/N N|Calle/);
+  });
+});
+
+describe("release.sh prepare", () => {
+  const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, encoding: "utf8" }).trim();
+  let bin;
+  let builds;
+  beforeAll(() => {
+    bin = mkdtempSync(path.join(dir, "bin-"));
+    builds = path.join(bin, "builds");
+    // Stands for the install and the build, and writes down where each one ran.
+    writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\necho "$PWD" >> "${builds}"\nmkdir -p apps/site/dist && cp page.html apps/site/dist/index.html\n`);
+    chmodSync(path.join(bin, "pnpm"), 0o755);
+  });
+  const site = () => {
+    rmSync(builds, { force: true });
+    const repo = mkdtempSync(path.join(dir, "repo-"));
+    git(repo, "init", "-q");
+    const commit = (text) => {
+      writeFileSync(path.join(repo, "page.html"), `<!doctype html><html lang="es"><body><p>${text}</p></body></html>`);
+      git(repo, "add", "-A");
+      git(repo, "commit", "-q", "-m", text);
+      return git(repo, "rev-parse", "HEAD");
+    };
+    const [first, second] = [commit("Primera"), commit("Segunda")];
+    git(repo, "update-ref", "refs/remotes/origin/main", second);
+    const prepare = (from, to) => release(["prepare", from, to, path.join(repo, "out")], { PATH: `${bin}${path.delimiter}${process.env.PATH}` }, repo);
+    return { repo, first, second, unmerged: commit("Sin fusionar"), prepare };
+  };
+
+  it("builds nothing when the published commit is not on main", () => {
+    const { prepare, unmerged, second } = site();
+    const { status, err } = prepare(unmerged, second);
+    expect(status).toBe(1);
+    expect(err).toContain(`${unmerged} is not on main`);
+    expect(existsSync(builds)).toBe(false);
+  });
+
+  it("compares with an earlier commit of main, and says that it is a step back", () => {
+    const { prepare, repo, first, second } = site();
+    expect(prepare(second, first).status).toBe(0);
+    const summary = readFileSync(path.join(repo, "out/summary.md"), "utf8");
+    expect(summary).toContain("Es una vuelta atrás");
+    expect(summary).toContain("Primera");
+  });
+
+  it("takes a candidate that is not merged yet, as a pull request has", () => {
+    const { prepare, second, unmerged } = site();
+    expect(prepare(second, unmerged).status).toBe(0);
   });
 });
 
