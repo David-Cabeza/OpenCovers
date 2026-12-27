@@ -22,6 +22,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   keepLabel,
+  instead,
   pending = false,
   steady = false,
   onConfirm,
@@ -33,6 +34,8 @@ export function ConfirmDialog({
   description: ReactNode;
   confirmLabel: string;
   keepLabel?: string;
+  /** What the person more likely wanted. Last, where the hand goes first. */
+  instead?: { label: string; onPick: () => void };
   pending?: boolean;
   /** For a description that changes while it is read: the buttons keep their place, so none lands under a finger aimed at the other. */
   steady?: boolean;
@@ -57,6 +60,11 @@ export function ConfirmDialog({
           <Button type="button" variant="destructive" onClick={onConfirm} disabled={pending}>
             {confirmLabel}
           </Button>
+          {instead && (
+            <Button type="button" onClick={instead.onPick} disabled={pending}>
+              {instead.label}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
