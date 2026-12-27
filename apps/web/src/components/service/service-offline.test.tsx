@@ -114,8 +114,13 @@ async function confirmNoShow(user: ReturnType<typeof userEvent.setup>) {
 }
 const PAST = { time: "00:00", date: "2020-01-01" };
 
+// Sonner takes a dismissed message out 200 ms later, on a timer that unmounting does not cancel. Still waiting when
+// the file ends, it fires with no window and fails the run.
+const toastsRemoved = () => waitFor(() => expect(document.querySelector('[data-sonner-toast][data-removed="true"]')).toBeNull());
+
 describe("ServiceView, a write of one booking and the dialog of another", () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await toastsRemoved();
     vi.useRealTimers();
     resetApiMocks();
   });
@@ -261,7 +266,8 @@ describe("ServiceView, a write of one booking and the dialog of another", () => 
 });
 
 describe("ServiceView with the wifi gone", () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await toastsRemoved();
     vi.useRealTimers();
     resetApiMocks();
     act(() => void window.dispatchEvent(new Event("online")));
