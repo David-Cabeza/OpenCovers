@@ -51,6 +51,8 @@ function machine() {
 
   async function drill(input, env = {}, { args = [], onStart, reply, signal } = {}) {
     const at = await monitor(reply);
+    // Before the script starts: a function here also writes the drill.env that the script reads first.
+    const lines = typeof input === "function" ? input(at) : input;
     const child = spawn("bash", [join(repo, "scripts/drill-box.sh"), "-u", "u1", "-c", dir, ...args], {
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BOX_FINGERPRINT: fingerprint, INNER: inner, ...env },
       detached: true,
@@ -62,7 +64,6 @@ function machine() {
     // A test's signal is aborted when it ends, too: by then there is nothing to stop.
     signal?.addEventListener("abort", () => child.exitCode === null && child.signalCode === null && process.kill(-child.pid, "SIGKILL"));
     const closed = new Promise((done) => child.on("close", done));
-    const lines = typeof input === "function" ? input(at) : input;
     let status;
     try {
       if (onStart) {

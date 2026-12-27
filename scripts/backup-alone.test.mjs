@@ -110,4 +110,11 @@ test("says in the log that the monitor refused the call, also when curl ends as 
   assert.match(r.output, /could not call the success address \(curl exit 0, answer 429\)/);
 });
 
+// backup.sh has its own notify() so that the copy needs no other file.
+test("backup.sh and lib-ping.sh call the monitor with the same function", () => {
+  const notify = (name) => /^notify\(\) \{\n[\s\S]*?^\}$/m.exec(readFileSync(join(root, "scripts", name), "utf8"))?.[0];
+  assert.ok(notify("backup.sh"), "backup.sh has no notify()");
+  assert.equal(notify("lib-ping.sh"), notify("backup.sh"));
+});
+
 test.after(() => rmSync(work, { recursive: true, force: true }));
