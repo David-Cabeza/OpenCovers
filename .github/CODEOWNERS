@@ -1,52 +1,92 @@
-# The last matching pattern wins. Every path below needs the owner's review (CLAUDE.md, "How agents work here").
-* @David-Cabeza
+# The owner reviews a change to any file listed here. A file that is not listed has no code owner.
+# Seven kinds of file: erasure, venue isolation, access, migrations, legal texts, .github and the rules for agents.
+# A folder is listed only when all of it is one of those kinds.
 
-# Erasure, guest data, retention and the blocked store (ADR-0045)
-/apps/api/src/lib/blocking.ts @David-Cabeza
-/apps/api/src/lib/blocked-export.ts @David-Cabeza
-/apps/api/src/lib/blocklist.ts @David-Cabeza
-/apps/api/src/lib/retention.ts @David-Cabeza
-/apps/api/src/lib/guests.ts @David-Cabeza
-/apps/api/src/lib/consent.ts @David-Cabeza
-/apps/api/src/lib/self-service.ts @David-Cabeza
-/apps/api/src/db/blocked-export.ts @David-Cabeza
-/apps/api/src/db/venue-export.ts @David-Cabeza
-
-# Venue isolation, authentication, keys and memberships
+# Erasure: what deletes a guest's data, or decides whose, when and how. The first line takes in the erasure tests.
+/apps/api/**/erasure* @David-Cabeza
+/apps/api/src/index.ts @David-Cabeza
+/apps/api/src/lib/admin-writes.ts @David-Cabeza
+/apps/api/src/lib/block*.ts @David-Cabeza
+/apps/api/src/lib/contact.ts @David-Cabeza
+/apps/api/src/lib/guest*.ts @David-Cabeza
+/apps/api/src/lib/retention*.ts @David-Cabeza
 /apps/api/src/lib/venue.ts @David-Cabeza
-/apps/api/src/lib/auth.ts @David-Cabeza
+/apps/api/src/demo/activity.ts @David-Cabeza
+/apps/api/src/demo/cleanup*.ts @David-Cabeza
+/apps/api/src/demo/purge.ts @David-Cabeza
+/apps/api/src/demo/reset.ts @David-Cabeza
+/apps/api/src/demo/settings.ts @David-Cabeza
+/scripts/invariants/erased_with_guest_data.sql @David-Cabeza
+
+# Venue isolation: each query filters by its own venue, so every file that reads or writes a venue's rows counts.
+/apps/api/src/db/*-export.ts @David-Cabeza
+/apps/api/src/demo/guard.ts @David-Cabeza
+/apps/api/src/demo/status.ts @David-Cabeza
+/apps/api/src/lib/catalog.ts @David-Cabeza
+/apps/api/src/lib/dietary.ts @David-Cabeza
+/apps/api/src/lib/events.ts @David-Cabeza
+/apps/api/src/lib/export.ts @David-Cabeza
+/apps/api/src/lib/floor-items.ts @David-Cabeza
+/apps/api/src/lib/idempotency.ts @David-Cabeza
+/apps/api/src/lib/logo.ts @David-Cabeza
+/apps/api/src/lib/notifications.ts @David-Cabeza
+/apps/api/src/lib/online-booking.ts @David-Cabeza
+/apps/api/src/lib/public-*.ts @David-Cabeza
+/apps/api/src/lib/*resend*.ts @David-Cabeza
+/apps/api/src/lib/reservation*.ts @David-Cabeza
+/apps/api/src/lib/waitlist.ts @David-Cabeza
+/apps/api/src/lib/webhooks.ts @David-Cabeza
+/apps/web/src/lib/account-toasts.ts @David-Cabeza
+/apps/web/src/lib/sign-out.ts @David-Cabeza
+/scripts/invariants/guest_other_venue.sql @David-Cabeza
+
+# Access: who gets in, and what each person, key or assistant may do
+/apps/api/src/app.ts @David-Cabeza
+/apps/api/src/demo/admission.ts @David-Cabeza
+/apps/api/src/demo/disposable* @David-Cabeza
+/apps/api/src/demo/limits.ts @David-Cabeza
+/apps/api/src/demo/magic-link-challenge.ts @David-Cabeza
+/apps/api/src/demo/normalize.ts @David-Cabeza
+/apps/api/src/demo/provision.ts @David-Cabeza
 /apps/api/src/lib/api-keys.ts @David-Cabeza
-/apps/api/src/lib/members.ts @David-Cabeza
-/apps/api/src/lib/memberships.ts @David-Cabeza
-/apps/api/src/lib/membership-audit.ts @David-Cabeza
+/apps/api/src/lib/auth*.ts @David-Cabeza
 /apps/api/src/lib/invitations.ts @David-Cabeza
+/apps/api/src/lib/mcp-remote.ts @David-Cabeza
+/apps/api/src/lib/member*.ts @David-Cabeza
+/apps/api/src/lib/self-service.ts @David-Cabeza
+/apps/api/src/lib/signup.ts @David-Cabeza
+/apps/api/src/lib/staff-*.ts @David-Cabeza
 /apps/api/src/lib/startup-secrets.ts @David-Cabeza
+/apps/mcp/src/ @David-Cabeza
 
-# Schema and migrations
-/apps/api/migrations/ @David-Cabeza
-/apps/api/src/db/schema.ts @David-Cabeza
-/apps/api/src/db/migrate.ts @David-Cabeza
-/apps/api/src/db/run-migrate.ts @David-Cabeza
+# Migrations and schema
 /apps/api/drizzle.config.ts @David-Cabeza
+/apps/api/migrations/ @David-Cabeza
+/apps/api/src/db/*migrate.ts @David-Cabeza
+/apps/api/src/db/schema.ts @David-Cabeza
+/apps/api/src/db/stored-types.ts @David-Cabeza
 
-# Contract and decisions
-/docs/contract/ @David-Cabeza
-/docs/adr/ @David-Cabeza
-/docs/collaboration-security.md @David-Cabeza
+# Legal and privacy texts, and the files that carry them
+LICENS* @David-Cabeza
+NOTICE @David-Cabeza
+/apps/api/src/lib/email-messages.ts @David-Cabeza
+/apps/site/public/aviso-legal.html @David-Cabeza
+/apps/site/public/condiciones.html @David-Cabeza
+/apps/site/public/privacidad.html @David-Cabeza
+/apps/site/scripts/*legal.mjs @David-Cabeza
+/apps/web/src/i18n/catalog/demo.ts @David-Cabeza
+/apps/widget/src/PrivacyLayer.tsx @David-Cabeza
+/apps/widget/src/messages.ts @David-Cabeza
+/docs/contract/dietary-consent-text.md @David-Cabeza
+/docs/legal* @David-Cabeza
+/docs/venue-notice-blocking.md @David-Cabeza
 
-# CI, deploys and production
+# This file, CI, workflows and templates
 /.github/ @David-Cabeza
-/compose.prod.yaml @David-Cabeza
-/compose.tunnel.yaml @David-Cabeza
-/compose.tunnel.Caddyfile @David-Cabeza
-/scripts/backup.sh @David-Cabeza
-/scripts/restore.sh @David-Cabeza
-/scripts/update.sh @David-Cabeza
 
 # What tells agents how to behave, and what runs on their edits
-/CLAUDE.md @David-Cabeza
-/AGENTS.md @David-Cabeza
+CLAUDE.md @David-Cabeza
 /.claude/ @David-Cabeza
 /.cursor/ @David-Cabeza
-/tools/ @David-Cabeza
-/biome.json @David-Cabeza
+/docs/collaboration-security.md @David-Cabeza
+/tools/claude/ @David-Cabeza
