@@ -204,7 +204,7 @@ describe("the value on a reservation", () => {
     expect(walkIn).not.toHaveProperty("dietary");
   });
 
-  it("is stored on a walk-in and carried by the status and cancel answers", async () => {
+  it("is stored on a walk-in and carried by the status answer, and a cancel clears it (ADR-0067)", async () => {
     const v = await makeVenue();
     const walkIn = await (await sit(v, VALUE)).json();
     expect(walkIn.dietary.note).toBe(VALUE.note);
@@ -214,7 +214,8 @@ describe("the value on a reservation", () => {
     const booked = await v.create({ dietary: VALUE });
     const cancelled = await (await v.post(`/reservations/${booked.id}/cancel`, {})).json();
     expect(cancelled.status).toBe("cancelled");
-    expect(cancelled.dietary.note).toBe(VALUE.note);
+    expect(cancelled).not.toHaveProperty("dietary");
+    expect(await v.stored(booked.id)).toBeNull();
   });
 
   it("names a staff member by display name and drops the name once they are no member", async () => {
@@ -442,19 +443,22 @@ describe("modify", () => {
         expect(res.status).toBe(409);
         expect((await res.json()).code).toBe("invalid_transition");
       }
-      expect(await v.stored(created.id)).not.toBeNull();
+      // A cancel cleared the value, so the withdrawal has nothing left to change.
+      const version = end === "cancel" ? 2 : 3;
+      if (end === "cancel") expect(await v.stored(created.id)).toBeNull();
+      else expect(await v.stored(created.id)).not.toBeNull();
 
       const withdrawn = await v.modify(created.id, { dietary: null }, { idem: `withdraw-${end}` });
       expect(withdrawn.status).toBe(200);
       const body = await withdrawn.json();
-      expect(body.version).toBe(3);
+      expect(body.version).toBe(version);
       expect(body).not.toHaveProperty("dietary");
       expect(await v.stored(created.id)).toBeNull();
 
       const again = await (await v.modify(created.id, { dietary: null }, { idem: `withdraw-${end}` })).json();
-      expect(again.version).toBe(3);
-      expect((await (await v.modify(created.id, { dietary: null })).json()).version).toBe(3);
-      expect((await v.events(created.id)).filter((e) => e.type === "modified")).toHaveLength(1);
+      expect(again.version).toBe(version);
+      expect((await (await v.modify(created.id, { dietary: null })).json()).version).toBe(version);
+      expect((await v.events(created.id)).filter((e) => e.type === "modified")).toHaveLength(version - 2);
     }
   });
 
@@ -777,10 +781,8 @@ describe("the instance switch", () => {
     expect((await v.read(`/reservations/${created.id}`)).dietary).toEqual(created.dietary);
 
     process.env.DIETARY = "off";
-    const cancelled = await (await v.post(`/reservations/${created.id}/cancel`, {})).json();
-    expectNoValue(cancelled);
     const withdrawn = await (await v.modify(created.id, { dietary: null })).json();
-    expect(withdrawn.version).toBe(cancelled.version + 1);
+    expectNoValue(withdrawn);
     expect(await v.stored(created.id)).toBeNull();
     process.env.DIETARY = "on";
     expect(await v.read(`/reservations/${created.id}`)).not.toHaveProperty("dietary");
@@ -836,7 +838,8 @@ describe("the hidden values flag of the venue config", () => {
       if (end === "cancel") await v.post(`/reservations/${ended.id}/cancel`, {});
       else await onTheDay(DATE, () => v.post(`/reservations/${ended.id}/status`, { status: "no_show" }));
       expect(await flag(v)).toBe(false);
-      expect(await v.stored(ended.id)).not.toBeNull();
+      if (end === "cancel") expect(await v.stored(ended.id)).toBeNull();
+      else expect(await v.stored(ended.id)).not.toBeNull();
     }
   });
 
@@ -932,7 +935,6 @@ describe("erasure and retention", () => {
     const contact = "nowhere@example.com";
     const created = await v.create({ guest: { contact }, dietary: VALUE });
     await v.modify(created.id, { dietary: { ...VALUE, note: `${MARK} second` } });
-    await v.post(`/reservations/${created.id}/cancel`, {});
     expect(await wholeDatabase()).toContain(MARK);
     await v.post("/erasure", { guestId: contact }, { key: v.keys.admin });
     expect(await wholeDatabase()).not.toContain(MARK);

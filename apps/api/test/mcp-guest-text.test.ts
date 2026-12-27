@@ -144,6 +144,11 @@ describe("what a guest typed, through every MCP tool (C144)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(`${night}T18:00:00Z`));
 
+    // Read before the calls below: `reservation.cancel` deletes the allergies and diets of this booking (ADR-0067).
+    expect((await call("reservation.get", { venueId, id: declared.id })).dietary.note).toBe("QXDIET nuts");
+    const allergies = ["dietary.note", "guest.contact", "guest.name"];
+    expect(answers.get("reservation.get")!.guest).toEqual(allergies);
+
     const typed = { guestName: NAME, guestContact: CONTACT };
     let walkIn = "";
     let entry = "";
@@ -182,7 +187,6 @@ describe("what a guest typed, through every MCP tool (C144)", () => {
 
     const booking = ["commentary", "guest.contact", "guest.name"];
     // Allergies and diets reach MCP where HTTP returns them (ADR-0027, decision 5): never a list, a search or a seat.
-    const allergies = ["dietary.note", "guest.contact", "guest.name"];
     const carried = Object.fromEntries([...answers].map(([name, { guest }]) => [name, guest]).filter(([, guest]) => guest!.length > 0));
     expect(carried).toEqual({
       "reservation.create": booking,
@@ -193,15 +197,13 @@ describe("what a guest typed, through every MCP tool (C144)", () => {
       "reservation.walk_in": ["guest.contact", "guest.name"],
       "reservation.modify": allergies,
       "reservation.status": ["guest.contact", "guest.name"],
-      "reservation.cancel": allergies,
+      "reservation.cancel": ["guest.contact", "guest.name"],
       "waitlist.add": ["guestContact", "guestName"],
       "waitlist.list": ["guestContact", "guestName"],
       "waitlist.seat": ["guest.contact", "guest.name"],
       "waitlist.cancel": ["guestContact", "guestName"],
     });
     expect(answers.get("reservation.get")!.data.guest).toMatchObject({ name: "Lucía QXNAME O'Hara", contact: "qx[U+200B]widget@example.com" });
-    expect((await call("reservation.get", { venueId, id: declared.id })).dietary.note).toBe("QXDIET nuts");
-    expect(answers.get("reservation.get")!.guest).toEqual(allergies);
 
     const [stored] = await db.select().from(reservations).where(eq(reservations.id, booked.id));
     expect([stored!.guestName, stored!.guestContact, stored!.commentary]).toEqual([NAME, CONTACT, NOTE]);

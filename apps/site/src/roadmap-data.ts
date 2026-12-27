@@ -105,7 +105,7 @@ export const commitments: Commitment[] = [
     meanwhile: "La demo sigue diciendo \"textos sin revisar\".",
     state: "recortado",
     evidence: [],
-    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }, { date: "2026-12-09", text: "Las alergias y dietas con clientes reales dejan de estar apagadas en OpenCovers Cloud: las anota el personal con el permiso del comensal y un texto versionado (ADR-0046). Sin revisión de un abogado, y con la evaluación de impacto, el reparto de responsabilidades y la conservación por decidir." }],
+    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }, { date: "2026-12-09", text: "Las alergias y dietas con clientes reales dejan de estar apagadas en OpenCovers Cloud: las anota el personal con el permiso del comensal y un texto versionado (ADR-0046). Sin revisión de un abogado, y con la evaluación de impacto, el reparto de responsabilidades y la conservación por decidir." }, { date: "2026-12-27", text: "Decidida la conservación: las alergias y dietas se borran al cancelar la reserva y a los siete días de la visita (ADR-0067)." }],
   },
   {
     id: "C3",
@@ -377,7 +377,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
 
 export const today: Today[] = status.areas.map((a) => a.es);
 
-export const todayLegend = "143 de los 147 casos de conformidad pasan y 4 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto, el reparto de responsabilidades y el plazo de conservación.";
+export const todayLegend = "143 de los 147 casos de conformidad pasan y 4 están a medias, y decimos por qué. Uno de los que están a medias es alergias y dietas: está en la API y en la app de sala, apagado por defecto, y falta en las herramientas MCP. La demo lo tiene encendido, solo para datos inventados. Con comensales reales se encenderá solo en OpenCovers Cloud, con un texto de consentimiento aprobado el 9 de diciembre de 2026. No lo ha revisado un abogado y quedan por decidir la evaluación de impacto y el reparto de responsabilidades.";
 
 export const notPlanned: string[] = [
   "Paridad de funciones con las plataformas consolidadas. Llevan años de oficio en depósitos, marketing a clientes, integraciones de TPV y soporte a escala. Igualamos solo lo que la sala usa en cada servicio.",

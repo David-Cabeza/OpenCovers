@@ -563,7 +563,7 @@ export function createServer(): McpServer {
     {
       title: "Cancel reservation",
       description:
-        "Cancel a reservation that is booked or seated. A visit marked attended or no_show is over: it fails with invalid_transition and stays as it is." + RETRY,
+        "Cancel a reservation that is booked or seated. A visit marked attended or no_show is over: it fails with invalid_transition and stays as it is. Cancelling deletes the allergies and diets of the booking for good: to change the day, the guest has to give them again on the new booking." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,

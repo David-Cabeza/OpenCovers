@@ -92,7 +92,7 @@ export function Restaurantes() {
             Quién ve tus datos: la instancia de cada local va detrás de Cloudflare, que ve el tráfico en claro, contraseñas y alergias incluidas. El servidor y el almacén de copias todavía no están elegidos. Si activas el correo, sale por Resend, y nunca lleva alergias. La lista de subencargados lo dice con más detalle.
           </p>
           <p>
-            Las alergias y dietas son datos de salud, y algunas dietas pueden indicar una creencia religiosa. Solo las anota el personal del local, después de preguntar al comensal con un texto aprobado y de que acepte. El comensal no las escribe en el widget y puede pedir que se borren. Ese texto no lo ha revisado un abogado, y siguen por decidir la evaluación de impacto, el reparto exacto de responsabilidades y cuánto tiempo se conserva el dato.
+            Las alergias y dietas son datos de salud, y algunas dietas pueden indicar una creencia religiosa. Solo las anota el personal del local, después de preguntar al comensal con un texto aprobado y de que acepte. El comensal no las escribe en el widget y puede pedir que se borren. Se borran de la reserva al cancelarla y a los siete días de la visita, y queda una copia cifrada durante el periodo de bloqueo. Ese texto no lo ha revisado un abogado, y siguen por decidir la evaluación de impacto y el reparto exacto de responsabilidades.
           </p>
           <p>
             El motor guarda lo mínimo que necesita una reserva. Si un cliente pide que lo borres, el motor lo hace y te dice hasta cuándo conserva una copia cifrada que solo abre un comando del operador. Léelo en las <a href="/estado/#faq">preguntas</a>.

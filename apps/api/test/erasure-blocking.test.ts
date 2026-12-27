@@ -331,6 +331,7 @@ describe("retention and a blocklist removal seal what they clear (C130)", () => 
     }
     const untouched = await book(other, "2024-01-10", { name: unique("Otra"), contact: `${unique("otra")}@example.com` });
     await db.update(venues).set({ retentionDays: 3650 }).where(eq(venues.id, other));
+    const { dietary } = await reservationValues(untouched);
 
     const result = await runRetention(db, new Date());
     expect(result.failures).toEqual([]);
@@ -341,7 +342,8 @@ describe("retention and a blocklist removal seal what they clear (C130)", () => 
       expect(row.reason).toBe("retention");
     }
     for (const value of [name, email, otherEmail, unlinkedNote]) expect(await hitsInClear(value), value).toEqual([]);
-    expect(await kinds(other)).toEqual([]);
+    // Inside its venue's period: only the allergies and diets go, seven days after the visit (ADR-0067).
+    expect([...(await opened(other))].map(([key, row]) => [key, row.values])).toEqual([[`reservation:${untouched}`, { dietary }]]);
     const [kept] = await db.select().from(reservations).where(eq(reservations.id, untouched));
     expect(kept.erased).toBe(false);
 
@@ -363,7 +365,10 @@ describe("retention and a blocklist removal seal what they clear (C130)", () => 
       when (new.venue_id = '${v}' and new.subject_kind <> 'waitlist') execute function blk_refuse()`));
     try {
       const result = await runRetention(db, new Date());
-      expect(result.failures).toEqual([{ venueId: v, step: "guests" }]);
+      expect(result.failures).toEqual([
+        { venueId: v, step: "guests" },
+        { venueId: v, step: "allergies and diets" },
+      ]);
       expect(drainRetentionFailures()).toEqual(result.failures);
     } finally {
       await db.execute(sql`drop trigger blk_refuse on blocked_data`);

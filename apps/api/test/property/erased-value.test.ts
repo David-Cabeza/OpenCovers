@@ -21,6 +21,8 @@
 // them; the model reads who is merged into whom from the database after each merge, since that is not what is under
 // test. Retention is judged by the database: a booking whose `erased` flag is set must hold none of its tokens. A
 // note or dietary note that a modify replaced must be gone (ADR-0045, decision 6: the old value is sealed, not kept).
+// A dietary note also goes with a cancel, and with the retention run seven nights after the visit (ADR-0067), and it goes
+// no sooner: after every command each booking that is not erased holds the dietary note the model gives it, or none.
 //
 // A correction (ADR-0065) gives a booking to another person, or another name. From then on the old name and contact may
 // be only where somebody else still has them: a contact in a table only while a live row there is that person's, a name
@@ -131,6 +133,8 @@ async function searchDatabase(sentinels: Sentinel[]): Promise<Hit[]> {
 type Booking = {
   id: string;
   person: number;
+  /** The calendar date of the visit. */
+  date: string;
   name: string;
   /** The names it had since it has its contact: its record can hold any of them. */
   said: Set<string>;
@@ -231,6 +235,23 @@ async function run(scenario: ErasedValueScenario) {
   };
 
   const dietaryOf = (note: string) => ({ allergens: ["peanuts" as const], diets: [], note, consentVersion: null });
+  const dropDietary = (b: Booking) => {
+    for (const [token, what] of b.tokens) {
+      if (what !== "dietary note") continue;
+      b.tokens.delete(token);
+      b.replaced.add(token);
+    }
+  };
+  async function checkDietary() {
+    const { rows } = await db.execute<{ id: string; note: string | null }>(
+      sql`select id, dietary ->> 'note' as note from reservations where venue_id = ${V} and not erased`,
+    );
+    const stored = new Map(rows.map((r) => [r.id, r.note]));
+    for (const b of bookings) {
+      const expected = [...b.tokens].find(([, what]) => what === "dietary note")?.[0] ?? null;
+      if (stored.has(b.id) && stored.get(b.id) !== expected) fail("a booking holds another dietary note than its own", { expected, stored: stored.get(b.id), date: b.date });
+    }
+  }
   const target = (n: number) => (bookings.length === 0 ? null : bookings[n % bookings.length]!);
 
   const nameOf = (b: Booking) => [...b.tokens].find(([, what]) => what === "name")![0];
@@ -250,7 +271,7 @@ async function run(scenario: ErasedValueScenario) {
     const found: Sentinel[] = [];
     for (const b of bookings) {
       if (gone(b)) for (const [token, what] of b.tokens) if (what !== "name") found.push({ token, digits: false, label: `${what} of an erased booking` });
-      for (const token of b.replaced) found.push({ token, digits: false, label: "a note a modify replaced" });
+      for (const token of b.replaced) found.push({ token, digits: false, label: "a note a modify replaced, or an allergy that went" });
     }
     for (const token of names) {
       const except = allowed(
@@ -307,7 +328,7 @@ async function run(scenario: ErasedValueScenario) {
         `book-${k}`,
       );
       if (res.ok) {
-        bookings.push({ id: res.id, person: cmd.person, name, said: new Set([`${tag}n${k}z`]), tokens, replaced: new Set(), erasedByModel: false });
+        bookings.push({ id: res.id, person: cmd.person, date, name, said: new Set([`${tag}n${k}z`]), tokens, replaced: new Set(), erasedByModel: false });
         names.add(`${tag}n${k}z`);
       } else trail.push(`   refused: ${res.code}`);
     } else if (cmd.kind === "merge") {
@@ -337,7 +358,7 @@ async function run(scenario: ErasedValueScenario) {
       await search();
     } else if (cmd.kind === "cancel") {
       const b = target(cmd.target);
-      if (b) await cancelReservation(db, V, b.id, `cancel-${n}`, null);
+      if (b && (await cancelReservation(db, V, b.id, `cancel-${n}`, null)).ok) dropDietary(b);
     } else if (cmd.kind === "modify") {
       const b = target(cmd.target);
       if (!b) continue;
@@ -363,7 +384,7 @@ async function run(scenario: ErasedValueScenario) {
       if (!w) continue;
       const res = await seatWaitlist(db, V, w.id, `seat-${n}`, null);
       if (res.ok) {
-        w.seated = { id: res.reservationId, person: w.person, name: w.name, said: new Set([w.name]), tokens: new Map([[w.name, "name"]]), replaced: new Set(), erasedByModel: false };
+        w.seated = { id: res.reservationId, person: w.person, date: today, name: w.name, said: new Set([w.name]), tokens: new Map([[w.name, "name"]]), replaced: new Set(), erasedByModel: false };
         bookings.push(w.seated);
       } else trail.push(`   refused: ${res.code}`);
     } else if (cmd.kind === "correct") {
@@ -402,6 +423,7 @@ async function run(scenario: ErasedValueScenario) {
       const now = cmd.at === "mid" ? new Date() : new Date(Date.now() + 400 * DAY);
       const result = await runRetention(db, now);
       if (result.failures.length > 0) fail("a retention step failed", result.failures);
+      for (const b of bookings) if (cmd.at === "late" || b.date < addDays(today, -7)) dropDietary(b);
       if (cmd.at === "late") {
         kept.clear();
         heldByMerge.clear();
@@ -410,6 +432,7 @@ async function run(scenario: ErasedValueScenario) {
     const { rows: misplaced } = await db.execute(ON_ANOTHERS_RECORD);
     if (misplaced.length > 0) fail("a booking hangs from a record that does not hold its contact", misplaced);
     await checkRecordNames();
+    await checkDietary();
   }
 
   await search();

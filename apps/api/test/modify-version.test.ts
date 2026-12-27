@@ -6,7 +6,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 
 const VENUE = "modify-version";
 const KEY = `${VENUE}-writer`;
@@ -153,7 +153,7 @@ describe("POST /reservations/{id}/modify with version", () => {
 
   it("holds a dietary withdrawal to the version it names, on any status", async () => {
     const { id } = await booked({ dietary: { allergens: ["eggs"], consented: true } });
-    expect((await post(`/reservations/${id}/cancel`)).status).toBe(200);
+    expect((await onTheDay(DATE, () => post(`/reservations/${id}/status`, { status: "no_show" }))).status).toBe(200);
     await expectChanged(() => modify(id, { dietary: null, version: 1 }));
     const res = await modify(id, { dietary: null, version: 2 });
     expect(res.status).toBe(200);

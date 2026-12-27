@@ -1,6 +1,7 @@
 import { and, count, eq, inArray, isNotNull, isNull, lt, max, ne, notExists, or, sql } from "drizzle-orm";
 import { anyOf } from "./any-of";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, emailOutbox, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
+import { seal } from "./blocking";
 import { sealBlocklistEntries } from "./blocklist";
 import { appendEvents } from "./events";
 import { auditGuests, forgetLeft, forgetMergeState, withMerged } from "./guests";
@@ -8,7 +9,7 @@ import { loggable } from "./loggable";
 import { deleteLapsedInvitations } from "./invitations";
 import { pruneEvents } from "./reservations";
 import { deleteLapsedLinks } from "./self-service";
-import { nightOf } from "./time";
+import { addDays, nightOf, nightRange } from "./time";
 import { eraseReservations, sealGuests, sealWaitlist, SEALED_WAITLIST, type Db, type DbTx } from "./venue";
 
 export interface RetentionBatch {
@@ -22,6 +23,9 @@ const DAY_MS = 86_400_000;
 
 /** The membership audit log is a security record: a shorter retention period never shortens it (C111). */
 const AUDIT_MIN_RETENTION_DAYS = 400;
+
+/** Nights after the night of a visit until its allergies and diets go. No venue setting changes it (ADR-0067). */
+const DIETARY_RETENTION_NIGHTS = 7;
 
 /** Days an OAuth client may sit with no token and no consent before retention deletes it (ADR-0014). */
 export const OAUTH_CLIENT_RETENTION_DAYS = 30;
@@ -120,6 +124,11 @@ export async function runRetention(
     await attempt(venue.id, "unlinked reservations", () =>
       inBatches(batch, stopping, (limit) => expireUnlinkedReservations(db, venue.id, now, limit)),
     );
+    await attempt(venue.id, "allergies and diets", () => {
+      const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
+      const firstKept = nightRange(addDays(tonight, 1 - DIETARY_RETENTION_NIGHTS), venue.dayChangeTime, venue.timezone).start;
+      return inBatches(batch, stopping, (limit) => expireDietary(db, venue.id, firstKept, limit));
+    });
     await attempt(venue.id, "waitlist", () => inBatches(batch, stopping, (limit) => expireWaitlist(db, venue.id, now, limit)));
     await attempt(venue.id, "public waitlist", () => {
       const tonight = nightOf(now, venue.dayChangeTime, venue.timezone);
@@ -301,6 +310,42 @@ async function expireUnlinkedReservations(
       .limit(limit)
       .for("update", { skipLocked: true });
     await appendEvents(tx, venueId, (await eraseReservations(tx, venueId, due, "retention")).events);
+    return due.length;
+  });
+}
+
+/**
+ * Clears `dietary` from each reservation that starts before `firstKept`, whatever its status, and from each cancelled
+ * one: an engine from before ADR-0067 left those, and so does a restored dump. It writes no version and no event. An
+ * event whose only news is that a value went would say for the whole retention period that this booking had an allergy.
+ *
+ * PostgreSQL checks the conditions again on the row it locks, so a booking that a write just moved ahead keeps its value.
+ */
+async function expireDietary(db: Db, venueId: string, firstKept: Date, limit: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const due = await tx
+      .select({ id: reservations.id, dietary: reservations.dietary })
+      .from(reservations)
+      .where(
+        and(
+          eq(reservations.venueId, venueId),
+          isNotNull(reservations.dietary),
+          or(eq(reservations.status, "cancelled"), lt(reservations.startsAt, firstKept)),
+        ),
+      )
+      .orderBy(reservations.startsAt, reservations.id)
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    if (due.length === 0) return 0;
+    await seal(
+      tx,
+      { venueId, subjectKind: "reservation", reason: "retention" },
+      due.map(({ id, dietary }) => ({ subjectId: id, values: { dietary } })),
+    );
+    await tx
+      .update(reservations)
+      .set({ dietary: null })
+      .where(and(eq(reservations.venueId, venueId), anyOf(reservations.id, due.map((r) => r.id))));
     return due.length;
   });
 }

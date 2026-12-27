@@ -61,7 +61,7 @@ These are not decided here.
 
 1. **Impact assessment.** Whether an art. 35 data protection impact assessment is needed. To be checked against the supervisory authority's published lists.
 2. **Controller and processor.** The exact split between the restaurant and OpenCovers Cloud. Decision 5 is an assumption until then.
-3. **Retention of allergy values.** Whether allergy values get a retention period shorter than the reservation's guest data, for example a month after the booking, and how long.
+3. **Retention of allergy values.** Whether allergy values get a retention period shorter than the reservation's guest data, for example a month after the booking, and how long. *Decided on 2026-12-27 in [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md): it goes on a cancel and seven days after the visit.*
 
 ## Consequences
 

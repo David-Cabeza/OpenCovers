@@ -1948,7 +1948,10 @@ export async function acknowledgeLate(
   }
 }
 
-/** A guest cancel (`guest`) also revokes the link in the same transaction and mints none (ADR-0017, Q3). */
+/**
+ * A guest cancel (`guest`) also revokes the link in the same transaction and mints none (ADR-0017, Q3). Every cancel
+ * seals and clears `dietary`: no visit is left to use it for (ADR-0067).
+ */
 export async function cancelReservation(
   db: Db,
   venueId: string,
@@ -1982,7 +1985,15 @@ export async function cancelReservation(
       if (current.status === "cancelled") throw new ReservationError("already_cancelled");
       if (!ACTIVE_STATUSES.includes(current.status)) throw new ReservationError("invalid_transition");
       const nextVersion = current.version + 1;
-      await tx.update(reservations).set({ status: "cancelled", version: nextVersion, ...NO_LATE_NOTICE }).where(eq(reservations.id, id));
+      if (current.dietary !== null) {
+        await seal(tx, { venueId, subjectKind: "reservation", reason: "retention" }, [
+          { subjectId: id, values: { dietary: current.dietary } },
+        ]);
+      }
+      await tx
+        .update(reservations)
+        .set({ status: "cancelled", version: nextVersion, dietary: null, ...NO_LATE_NOTICE })
+        .where(eq(reservations.id, id));
       await tx.delete(tableAllocations).where(eq(tableAllocations.reservationId, id));
       // Erasure already wrote this reservation's tombstone, with the same hash.
       await tx.insert(tombstones).values({ reservationId: id, venueId, hash }).onConflictDoNothing();

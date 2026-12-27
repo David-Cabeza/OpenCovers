@@ -232,7 +232,7 @@ A restore brings back every guest value that was erased after the dump was taken
 
 1. List the erasures made since the dump's date. Keep that list outside the database, in each venue's register of rights requests (date, venue id, guest id or contact), because the database that recorded them may be the one you lost.
 2. Run each of them again, in order, with `POST /v1/venues/{venueId}/erasure` or the MCP tool `reservation.erasure`, as they were first run. Each one seals what it clears again, with a new destroy date counted from this run, a few days later than the first.
-3. Let retention run (hourly, or restart the API). It expires and seals what passed the retention period since the dump.
+3. Let retention run. The first run is one hour after the API starts. It expires and seals what passed the retention period since the dump, and the allergies and diets of cancelled bookings and of visits seven days old or more.
 4. Write down in the venue's register that the restore happened and which erasures you replayed. Exports run with `blocked:export` since the dump lost their access rows with the database.
 
 Sealed copies made after the dump are gone with it. The values they held come back in clear and are sealed again by step 2.
@@ -355,7 +355,7 @@ What the code does provide:
 - Webhook targets are checked before delivery. Plain `http` and private addresses are rejected unless `WEBHOOK_ALLOW_INSECURE=true`. Never set that variable in production. The API logs a warning at startup when it is on.
 - Every write needs an idempotency key, so a retried request does not double-book.
 - The database rejects overlapping bookings with an exclusion constraint.
-- Retention runs hourly and blanks personal fields on records older than each venue's retention period. A step that fails for one venue does not stop the other steps or the other venues: the API logs `retention step failed` with the venue id and the step, and no guest value, then a `retention finished with N failed steps` line, and the next run tries that step again. Search the log for both lines.
+- Retention runs hourly and blanks personal fields on records older than each venue's retention period, and the allergies and diets of a booking seven days after the visit ([ADR-0067](adr/0067-allergies-go-seven-days-after-the-visit.md)). A step that fails for one venue does not stop the other steps or the other venues: the API logs `retention step failed` with the venue id and the step, and no guest value, then a `retention finished with N failed steps` line, and the next run tries that step again. Search the log for both lines.
 
 ## Security headers
 
