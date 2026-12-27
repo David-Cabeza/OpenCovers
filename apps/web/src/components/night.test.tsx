@@ -12,6 +12,7 @@ import { NightGate } from "@/components/night-gate";
 import { PreShiftView } from "@/components/preshift/pre-shift-view";
 import type { Reservation } from "@/lib/api";
 import { useUiStore } from "@/stores/ui-store";
+import { fakeRoom } from "@/test/fake-room";
 import { mockApi, renderWithApp, resetApiMocks, type RecordedRequest } from "@/test/mock-api";
 
 // ADR-0031: the host sees one night on one screen, past midnight included.
@@ -51,6 +52,14 @@ function booking(id: string, date: string, time: string, extra: Partial<Reservat
   };
 }
 
+/** The floor read over these bookings, each held two hours as at a venue with no turn times. */
+const floorOf = (bookings: Reservation[], dayChangeTime: string) =>
+  fakeRoom(
+    TABLES.map((table) => table.id),
+    bookings.map((b) => ({ date: b.date, time: b.time, minutes: 120, table: b.tables![0]!, name: b.guest.name! })),
+    dayChangeTime,
+  )["GET /v1/venues/v1/floor"];
+
 const previous = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 const query = (req: RecordedRequest) => new URLSearchParams(req.path.split("?")[1]);
 
@@ -76,6 +85,7 @@ function setup(
     "GET /v1/venues/v1/config": { body: { dayChangeTime } },
     "GET /v1/venues/v1/services": { body: { services } },
     "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+    "GET /v1/venues/v1/floor": floorOf(Object.values(nights).flat(), dayChangeTime),
     "GET /v1/venues/v1/agenda": (req) => ({ body: { reservations: nights[query(req).get("night")!] ?? [] } }),
     "GET /v1/venues/v1/reservations/search": { body: { reservations: [] } },
     "GET /v1/venues/v1/waitlist": { body: { entries: [] } },
@@ -263,7 +273,9 @@ describe("a new reservation from the agenda", () => {
 
     // Two hours and more later it is free again.
     typeTime(dialog, "01:30");
-    expect(within(dialog).getByRole("button", { name: /Table 1/ })).not.toHaveAttribute("aria-disabled");
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: /Table 1/ })).not.toHaveAttribute("aria-disabled"),
+    );
   });
 
   it("shows busy a table held across the day change", async () => {

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/lib/theme";
@@ -45,7 +45,8 @@ const app = () => (
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   queryClient.clear();
-  useUiStore.setState({ venueId: null });
+  useUiStore.setState(useUiStore.getInitialState(), true);
+  useUiStore.setState({ locale: "en" });
   agendas.length = 0;
   auth.signOut = async () => {};
 });
@@ -109,5 +110,64 @@ describe("one account's data in the next account's session", () => {
     expect(screen.getByRole("heading", { name: "OpenCovers" })).toBeInTheDocument();
     expect(queryClient.getQueryCache().getAll().filter((q) => q.state.data !== undefined)).toEqual([]);
     expect(useUiStore.getState().venueId).toBeNull();
+  });
+});
+
+describe("a reload", () => {
+  const two = { venues: [A.venues[0], { ...A.venues[0], id: "vZ", name: "Venue of Z" }] };
+  const pending = { data: null, isPending: true, error: null, refetch: () => {} };
+
+  /** Leaves what a page keeps on the device, then opens the app as a new page does: the session is not read yet. */
+  async function reload() {
+    cleanup();
+    const stored = localStorage.getItem("opencovers-ui")!;
+    queryClient.clear();
+    useUiStore.setState(useUiStore.getInitialState(), true);
+    localStorage.setItem("opencovers-ui", stored);
+    await useUiStore.persist.rehydrate();
+    agendas.length = 0;
+    auth.session = pending;
+    return render(app());
+  }
+
+  async function onTheSecondVenue() {
+    mockApi({ "GET /v1/venues": { body: two } });
+    auth.session = signedIn("a");
+    render(app());
+    await screen.findByText("Agenda of vA");
+    act(() => useUiStore.getState().setVenue("vZ"));
+    await screen.findByText("Agenda of vZ");
+  }
+
+  it("keeps the venue the person chose, also a second time", async () => {
+    await onTheSecondVenue();
+    for (let i = 0; i < 2; i++) {
+      const view = await reload();
+      auth.session = signedIn("a");
+      view.rerender(app());
+      await screen.findByText("Agenda of vZ");
+      expect(agendas).not.toContain("vA");
+    }
+  });
+
+  it("forgets it when another account comes in, also one that has that venue", async () => {
+    await onTheSecondVenue();
+    const view = await reload();
+    mockApi({ "GET /v1/venues": { body: { venues: [B.venues[0], two.venues[1]] } } });
+    auth.session = signedIn("b");
+    view.rerender(app());
+    await screen.findByText("Agenda of vB");
+    expect(agendas).not.toContain("vZ");
+  });
+
+  it("forgets it when the session ran out and another account signs in after the reload", async () => {
+    await onTheSecondVenue();
+    const view = await reload();
+    auth.session = signedOut;
+    view.rerender(app());
+    mockApi({ "GET /v1/venues": { body: { venues: [B.venues[0], two.venues[1]] } } });
+    auth.session = signedIn("b");
+    view.rerender(app());
+    await screen.findByText("Agenda of vB");
   });
 });
