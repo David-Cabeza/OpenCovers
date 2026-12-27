@@ -183,7 +183,7 @@ import {
   type GuestCursor,
   type GuestWrite,
 } from "./lib/guests";
-import { notifyReservation, sendLinkEmail } from "./lib/notifications";
+import { canMailLink, notifyReservation, sendLinkEmail } from "./lib/notifications";
 import {
   addFloorItem,
   deleteFloorItem,
@@ -1199,6 +1199,11 @@ app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
   const sent = Object.values(fields).filter((value) => value !== undefined).length;
   if (sent === 0) return error(c, "invalid_request");
   const { tables: tableIds, guest, ...changes } = fields;
+  // ADR-0065 (C4): a correction of who booked never places the booking again.
+  const corrected = (["name", "contact"] as const).filter((field) => guest?.[field] !== undefined);
+  const placing = [changes.date, changes.time, changes.zone, changes.partySize, tableIds].some((v) => v !== undefined);
+  if (corrected.length > 0 && placing) return invalidBody(c, invalid(...corrected.map((field) => `guest.${field}`)));
+  const mailsLink = guest?.contact !== undefined && (await canMailLink(db, venueId, guest.contact, linkOrigin));
   const result = await modifyReservation(
     db,
     venueId,
@@ -1207,6 +1212,10 @@ app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
       ...changes,
       version,
       tableIds,
+      guestName: guest?.name,
+      guestContact: guest?.contact,
+      principal: c.get("principal") as string,
+      mailsLink,
       consent: guest?.consent,
       dietaryWithdrawal: changes.dietary === null && sent === 1,
       origin: c.get("origin"),
@@ -1215,6 +1224,9 @@ app.post("/v1/venues/:venueId/reservations/:id/modify", async (c) => {
   );
   if (result.ok && result.slotOrPartyChanged && notifyGuest !== false) {
     void notifyReservation(db, venueId, result.id, result.version, "confirmation");
+  }
+  if (result.ok && result.selfServiceToken) {
+    void sendLinkEmail(db, venueId, result.id, { token: result.selfServiceToken, origin: linkOrigin });
   }
   return writeResponse(c, result, venueId);
 });

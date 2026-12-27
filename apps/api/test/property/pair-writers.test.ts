@@ -1,7 +1,7 @@
-// Property 7 (plan 4.5): no pair of writers deadlocks. For every pair of simultaneous writers (create, modify, cancel,
-// status, table delete, guest merge and unmerge, venue configuration, erasure, retention sweep, waitlist seat and
-// cancel, link reissue, a guest's self-service cancel) no Postgres error 40P01 and no 5xx reaches the client, and what
-// is left satisfies the invariants sweep.
+// Property 7 (plan 4.5): no pair of writers deadlocks. For every pair of simultaneous writers (create, modify, a
+// correction of the contact, cancel, status, table delete, guest merge and unmerge, venue configuration, erasure,
+// retention sweep, waitlist seat and cancel, link reissue, a guest's self-service cancel) no Postgres error 40P01 and no
+// 5xx reaches the client, and what is left satisfies the invariants sweep, with no booking on somebody else's record.
 //
 // The pair, its parameters, which writer starts first and the order the lock points are released in are drawn by
 // fast-check. A lock point is either the first write of a writer to a table (a gate, pair-gates.ts) or a row lock held
@@ -34,6 +34,7 @@ import { mintLink } from "../../src/lib/self-service";
 import { addDays, localDateTime } from "../../src/lib/time";
 import { addWaitlist } from "../../src/lib/waitlist";
 import { violations } from "../invariants";
+import { ON_ANOTHERS_RECORD } from "./anothers-record";
 import { check } from "./config";
 import { GATES, dropGates, holdPoints, installGates, quiesce, type Point } from "./pair-gates";
 import { lockOrderProblems } from "../lock-observer";
@@ -121,6 +122,7 @@ const contactArb = fc.constantFrom(EVA, ANA, "new@example.com");
 type WriterSpec =
   | { kind: "create"; contact: string; table?: string; time: string }
   | { kind: "modify"; res: "r1" | "r2" | "r3"; change: "partySize" | "commentary" | "time" | "tables"; table: string }
+  | { kind: "correct"; res: "r1" | "r2" | "r3"; contact: string }
   | { kind: "cancel"; res: "r1" | "r2" | "r3" }
   | { kind: "status"; res: "r1" | "r2" | "r3"; status: "seated" | "attended" | "no_show" }
   | { kind: "undo" }
@@ -136,7 +138,7 @@ type WriterSpec =
   | { kind: "guestCancel" };
 
 const KINDS = [
-  "create", "modify", "cancel", "status", "undo", "deleteTable", "merge", "unmerge", "config", "erase", "retention", "seatWaitlist", "cancelWaitlist", "reissueLink", "guestCancel",
+  "create", "modify", "correct", "cancel", "status", "undo", "deleteTable", "merge", "unmerge", "config", "erase", "retention", "seatWaitlist", "cancelWaitlist", "reissueLink", "guestCancel",
 ] as const;
 
 const specOf = (kind: WriterSpec["kind"]): fc.Arbitrary<WriterSpec> => {
@@ -145,6 +147,8 @@ const specOf = (kind: WriterSpec["kind"]): fc.Arbitrary<WriterSpec> => {
       return fc.record({ kind: fc.constant("create" as const), contact: contactArb, table: fc.option(tableArb, { nil: undefined }), time: fc.constantFrom("19:00", "20:00", "21:30") });
     case "modify":
       return fc.record({ kind: fc.constant("modify" as const), res: reservationArb, change: fc.constantFrom("partySize", "commentary", "time", "tables"), table: tableArb });
+    case "correct":
+      return fc.record({ kind: fc.constant("correct" as const), res: reservationArb, contact: contactArb });
     case "cancel":
       return fc.record({ kind: fc.constant("cancel" as const), res: reservationArb });
     case "status":
@@ -196,6 +200,8 @@ async function run(w: World, spec: WriterSpec, slot: string): Promise<Outcome> {
           : { tables: [spec.table] };
         return await call("POST", `/reservations/${w.res[spec.res]}/modify`, change);
       }
+      case "correct":
+        return await call("POST", `/reservations/${w.res[spec.res]}/modify`, { version: 1, guest: { name: "Corrected", contact: spec.contact } });
       case "cancel":
         return await call("POST", `/reservations/${w.res[spec.res]}/cancel`);
       case "status":
@@ -317,6 +323,8 @@ async function runPair(w: World, s: Schedule): Promise<true> {
   if (bad.length) throw new Error(`a 5xx or venue_busy reached the client: ${report}`);
   const broken = await violations("pair-writers.test.ts", seen);
   if (broken.length) throw new Error(`state invariants broken: ${JSON.stringify(broken)} after ${report}`);
+  const { rows: misplaced } = await db.execute(ON_ANOTHERS_RECORD);
+  if (misplaced.length) throw new Error(`a booking is on somebody else's record: ${JSON.stringify(misplaced)} after ${report}`);
   // Read here, so a failure names the schedule. test/setup.ts fails the test otherwise.
   const disordered = process.env.LOCK_ORDER_REPORT ? [] : lockOrderProblems();
   if (disordered.length) throw new Error(`locks taken out of order: ${JSON.stringify(disordered)} after ${report}`);

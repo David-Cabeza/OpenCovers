@@ -22,6 +22,7 @@ export interface Member {
 
 export type AuditAction =
   | "venue_exported"
+  | "password_reset"
   | "invited"
   | "invite_revoked"
   | "redeemed"
@@ -738,12 +739,14 @@ export const api = {
       notifyGuest?: boolean;
       partySize?: number;
       tables?: string[];
-      guest?: { consent?: Consent };
+      /** A new `name` or `contact` corrects the booking's. It needs `version`. */
+      guest?: { name?: string; contact?: string; consent?: Consent };
       rating?: number | null;
       commentary?: string;
       /** Left out keeps the value, `null` deletes it. */
       dietary?: DietaryInput | null;
     },
+    /** The key of a write whose answer was lost, to send it again as the same one. */
     idempotencyKey: string = crypto.randomUUID(),
   ) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/modify`, {

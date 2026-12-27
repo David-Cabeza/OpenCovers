@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "@/components/layout/sidebar";
 import type { Invitation, Member } from "@/lib/api";
+import { AT_ONCE, doubleTap, holdTheClock } from "@/test/double-tap";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { TeamView } from "./team-view";
 
@@ -37,7 +38,39 @@ function setup(extra: Parameters<typeof mockApi>[0] = {}) {
 }
 
 describe("TeamView", () => {
-  afterEach(resetApiMocks);
+  afterEach(() => {
+    vi.useRealTimers();
+    resetApiMocks();
+  });
+
+  it.each(AT_ONCE)("takes no double tap for the answer to removing a member, and $by answers at once", async ({ answer }) => {
+    holdTheClock();
+    const { api, user } = setup({
+      "DELETE /v1/venues/v1/members/u2": { body: { member: { userId: "u2", role: "write" } } },
+    });
+    await user.click(await screen.findByRole("button", { name: "Remove bo@example.com" }));
+
+    await doubleTap(user, ["Remove", "Cancel"]);
+    expect(api.calls("DELETE", "/v1/venues/v1/members/u2")).toHaveLength(0);
+
+    await answer(user, within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.calls("DELETE", "/v1/venues/v1/members/u2")).toHaveLength(1));
+  });
+
+  it.each(AT_ONCE)("takes no double tap for the answer to passing on the creator, and $by answers at once", async ({ answer }) => {
+    holdTheClock();
+    const { api, user } = setup({
+      "GET /v1/account": { body: { account: { userId: "u1", isCreator: true } } },
+      "POST /v1/account/transfer-creator": { body: { creator: { userId: "u2" } } },
+    });
+    await user.click(await screen.findByRole("button", { name: "Make bo@example.com the venue creator" }));
+
+    await doubleTap(user, ["Make creator", "Cancel"]);
+    expect(api.calls("POST", "/v1/account/transfer-creator")).toHaveLength(0);
+
+    await answer(user, within(screen.getByRole("dialog")).getByRole("button", { name: "Make creator" }));
+    await waitFor(() => expect(api.calls("POST", "/v1/account/transfer-creator")).toHaveLength(1));
+  });
 
   it("summarises people, admins and pending invites", async () => {
     setup();

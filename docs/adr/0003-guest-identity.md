@@ -151,6 +151,14 @@ Decision 7 changes in one way. Unmerge also moves back every reservation of A wh
 
 Erasure by guest id also blanks every live reservation whose contact normalizes to the erased guests' keys, whichever guest it links to. This covers the bookings that an unmerge made before this amendment left with A, so existing data needs no repair. Two people who share one email or phone are one guest record, as the consequences above already accept, so this reaches no booking of another guest record.
 
+## Amendment 2026-12-27: the contact a booking holds now decides where an unmerge leaves it
+
+Staff can correct the contact of a booking ([ADR-0065](0065-staff-correct-the-name-and-contact-of-a-booking.md)), so the list of what a merge moved no longer says whose each booking is. B is merged into A, a booking the merge moved is corrected to A's contact, and an unmerge by the list gave it to B.
+
+Unmerge moves back every booking of A stored with a contact of B, or of a guest that was merged into B before. Of the bookings the merge moved, it leaves with A those stored with a contact of A, or of another guest merged into A. A moved booking whose stored contact is nobody's there, or that has none stored, goes back as before.
+
+The guests merged into B are new here for any booking, corrected or not. X is merged into B, B into A, X books again, and an unmerge of B left that booking with A, although X was B's again.
+
 ## Amendment 2026-12-26: a booking stores the contact as it was read
 
 A reservation and a waitlist entry store their contact normalized, in the same insert, in `contact_key`. Every comparison uses that value. It is empty when the text reads as no contact, and such a row is never read again, whatever country the venue has later. A waitlist entry gives its value to the booking it becomes. Null marks a row older than the column.

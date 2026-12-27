@@ -11,18 +11,18 @@ const words = {
   es: {
     list: "Reservas de esta noche", all: "Todas", back: "Volver a la lista", seat: "Sentar", attended: "Marcar como atendida",
     noShow: "No vino", confirmNoShow: "No se presentó", changeTable: "Cambiar mesa", saveTables: "Guardar mesas",
-    edit: "Editar", note: "Nota", save: "Guardar", cancel: "Cancelar", again: "Enviar otra vez", badge: "Sin confirmar",
+    edit: "Editar", name: "Nombre del cliente", contact: "Contacto", note: "Nota", save: "Guardar", cancel: "Cancelar", again: "Enviar otra vez", badge: "Sin confirmar",
     unsure: /No sabemos si se ha guardado/, confirmed: /Confirmado: se ha guardado/, taken: /ya es de otro grupo/,
     failed: /No se pudo|No se ha guardado/, tablesSaved: "Mesas asignadas", attendedSaved: "Estado cambiado a Atendida",
-    noShowSaved: "Estado cambiado a No se presentó",
+    noShowSaved: "Estado cambiado a No se presentó", editSaved: "Reserva actualizada",
   },
   en: {
     list: "Tonight's reservations", all: "All", back: "Back to the list", seat: "Seat", attended: "Mark as attended",
     noShow: "No-show", confirmNoShow: "No-show", changeTable: "Change table", saveTables: "Save tables",
-    edit: "Edit", note: "Note", save: "Save", cancel: "Cancel", again: "Send again", badge: "Not confirmed",
+    edit: "Edit", name: "Guest name", contact: "Contact", note: "Note", save: "Save", cancel: "Cancel", again: "Send again", badge: "Not confirmed",
     unsure: /We do not know if it was saved/, confirmed: /Confirmed: it was saved/, taken: /now belongs to another party/,
     failed: /Could not|was not saved/, tablesSaved: "Tables assigned", attendedSaved: "Status changed to Attended",
-    noShowSaved: "Status changed to No-show",
+    noShowSaved: "Status changed to No-show", editSaved: "Reservation updated",
   },
 }[locale];
 if (!viewport || !words) throw new Error(`unknown mode ${mode}`);
@@ -253,6 +253,65 @@ await run(`offline-marks-${mode}`, async ({ page, person, step, log, answer }) =
     await message(words.unsure, MOVES).waitFor({ state: "detached" });
     const now = await stored(MOVES);
     need(now.status === "no_show" && now.version === before.version + 1, `the server says ${now.status} v${now.version}`);
+  });
+
+  const FIXED = `Prueba corregida ${RUN}`;
+  const PHONE = `+346003${String(Date.now()).slice(-5)}`;
+  const dialog = page.getByRole("dialog");
+  const saveIt = dialog.getByRole("button", { name: words.save, exact: true });
+  const keys = [];
+  page.on("request", (r) => new URL(r.url()).pathname.endsWith("/modify") && keys.push(r.headers()["idempotency-key"]));
+  const corrected = (r) => r.guest.name === FIXED && r.guest.contact === PHONE;
+  before = await stored(TAKES);
+  // It offers to undo for 10 seconds, over the corner where the dialog has its buttons.
+  await messages.filter({ hasText: words.noShowSaved }).getByRole("button").first().tap();
+  await step("without network, a corrected name and contact says it is not known if it was saved, and keeps what was typed", async () => {
+    await open(TAKES);
+    await network(false);
+    await tap(button(words.edit));
+    await dialog.getByLabel(words.name, { exact: true }).fill(FIXED);
+    await dialog.getByLabel(words.contact, { exact: true }).fill(PHONE);
+    await saveIt.tap();
+    await message(words.unsure, TAKES).waitFor();
+    need((await messages.filter({ hasText: words.failed }).count()) === 0, "a message says that it failed");
+    need((await dialog.getByLabel(words.contact, { exact: true }).inputValue()) === PHONE, "what was typed is gone");
+    await show(message(words.unsure, TAKES));
+    await message(words.unsure, TAKES).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await show(saveIt);
+    const covered = await saveIt.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const at = [0.1, 0.5, 0.9].flatMap((i) => [0.1, 0.5, 0.9].map((j) => [i, j]));
+      return at.filter(([i, j]) => !el.contains(document.elementFromPoint(x + width * i, y + height * j)));
+    });
+    need(covered.length === 0, `the message covers the button to save again at ${covered.length} points of 9`);
+  });
+  await step("when the network returns the correction is not sent by itself", async () => {
+    await network(true);
+    await page.waitForTimeout(LOOKED_MS);
+    const now = await stored(TAKES);
+    need(now.version === before.version && now.guest.name === TAKES, `the server says ${now.guest.name} v${now.version}`);
+    need(keys.length === 1, `${keys.length} writes left the screen`);
+    await message(words.unsure, TAKES).waitFor();
+  });
+  await step("saved again with its answer lost, it is still not known", async () => {
+    await page.route((url) => url.pathname.endsWith("/modify"), async (route) => {
+      await route.fetch();
+      await route.abort("connectionreset");
+    }, { times: 1 });
+    await Promise.all([page.waitForEvent("requestfailed", (r) => r.url().endsWith("/modify")), saveIt.tap()]);
+    await message(words.unsure, TAKES).waitFor();
+    const now = await stored(TAKES);
+    need(corrected(now) && now.version === before.version + 1, `the server says ${now.guest.name} v${now.version}`);
+  });
+  await step("saved once more it is the same write, and the screen says what is stored", async () => {
+    await saveIt.tap();
+    await message(words.editSaved, FIXED).waitFor();
+    await dialog.waitFor({ state: "detached" });
+    await message(words.unsure, TAKES).waitFor({ state: "detached" });
+    await panel.getByRole("heading", { name: FIXED }).waitFor();
+    const now = await stored(TAKES);
+    need(corrected(now) && now.version === before.version + 1, `the server says ${now.guest.name} v${now.version}`);
+    need(keys.length === 3 && new Set(keys).size === 1, `${keys.length} writes under ${new Set(keys).size} keys`);
   });
   log(`     ${mode}: done`);
 }, { viewport, signIn: false });

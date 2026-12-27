@@ -17,14 +17,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { api, type Invitation, type InvitationStatus, type Member } from "@/lib/api";
 import { dateTime } from "@/lib/date";
@@ -179,28 +171,16 @@ function MembersCard({ venueId }: { venueId: string }) {
           </ul>
         )}
       </CardContent>
-      <Dialog open={target !== null} onOpenChange={(open) => !open && setTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("team.remove.title")}</DialogTitle>
-            <DialogDescription>
-              {t("team.remove.description", { email: target?.email ?? "" })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setTarget(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={remove.isPending}
-              onClick={() => target && remove.mutate(target.userId)}
-            >
-              {t("common.remove")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={target !== null}
+        title={t("team.remove.title")}
+        description={t("team.remove.description", { email: target?.email ?? "" })}
+        confirmLabel={t("common.remove")}
+        keepLabel={t("common.cancel")}
+        pending={remove.isPending}
+        onConfirm={() => target && remove.mutate(target.userId)}
+        onClose={() => setTarget(null)}
+      />
     </Card>
   );
 }

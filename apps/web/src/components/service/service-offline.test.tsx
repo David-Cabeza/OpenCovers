@@ -33,8 +33,12 @@ function setup(over: Partial<Reservation> = {}) {
     if (!up) throw new TypeError("Failed to fetch");
     return answer;
   };
+  const saved = new Set<string>();
   const write = (change: (body: Record<string, unknown>) => Partial<Reservation>, of = ana) => (req: RecordedRequest) => {
     online(null);
+    const key = req.headers["Idempotency-Key"];
+    if (saved.has(key)) return { body: { ...of } };
+    saved.add(key);
     Object.assign(of, change(req.body as Record<string, unknown>), { version: of.version + 1 });
     if (loseAnswer) {
       loseAnswer = false;
@@ -52,6 +56,7 @@ function setup(over: Partial<Reservation> = {}) {
     "POST /v1/venues/v1/reservations/r1/status": write((body) => ({ status: body.status as string, undoTo: "booked" })),
     "POST /v1/venues/v1/reservations/r1/status/undo": write(() => ({ status: "booked", undoTo: null })),
     "POST /v1/venues/v1/reservations/r1/modify": write(({ version, ...body }) => body as Partial<Reservation>),
+    "POST /v1/venues/v1/reservations/r2/modify": write(({ version, ...body }) => body as Partial<Reservation>, bo),
     "POST /v1/venues/v1/reservations/r1/late/acknowledge": write(() => ({ lateAcknowledgedAt: "2030-01-01T20:00:00Z" })),
   });
   renderWithApp(
@@ -91,14 +96,14 @@ const message = (text: RegExp) => screen.findByText(text, { selector: "[data-tit
 /** Keeps the writes to `path` without an answer until the test says how each one ends. */
 function hold(path: RegExp) {
   const answered = window.fetch;
-  const held: { arrive: () => void; fail: () => void; refuse: (code: string) => void }[] = [];
+  const held: { arrive: () => void; fail: () => void; refuse: (code: string, status?: number) => void }[] = [];
   vi.stubGlobal("fetch", (input: RequestInfo, init?: RequestInit) =>
     init?.method === "POST" && path.test(String(input))
       ? new Promise((resolve, reject) =>
           held.push({
             arrive: () => resolve(answered(input, init)),
             fail: () => reject(new TypeError("Failed to fetch")),
-            refuse: (code) => resolve(new Response(JSON.stringify({ code }), { status: 409 })),
+            refuse: (code, status = 409) => resolve(new Response(JSON.stringify({ code }), { status })),
           }),
         )
       : answered(input, init),
@@ -510,5 +515,111 @@ describe("ServiceView with the wifi gone", () => {
     expect(said).toHaveLength(1);
     expect(said[0]).not.toContain("Ana");
     expect(panelAsks()).not.toBeInTheDocument();
+  });
+});
+
+describe("ServiceView, a corrected name and contact whose answer is lost", () => {
+  afterEach(async () => {
+    await toastsRemoved();
+    vi.useRealTimers();
+    resetApiMocks();
+  });
+
+  type User = ReturnType<typeof userEvent.setup>;
+  const save = (user: User) => user.click(within(dialog()).getByRole("button", { name: "Save" }));
+  const cancel = (user: User) => user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+  async function correct(user: User, name: string, contact: string) {
+    await press(user, "Edit");
+    for (const [label, value] of [["Guest name", name], ["Contact", contact]]) {
+      await user.clear(within(dialog()).getByLabelText(label));
+      await user.type(within(dialog()).getByLabelText(label), value);
+    }
+    await save(user);
+  }
+  /** Long enough for a message to come, or for one that was dismissed to leave the page. */
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 300)));
+  const DOUBT = /We do not know if it was saved: Ana Ruiz · 21:00\. Look in the agenda/;
+  const keys = (posts: RecordedRequest[]) => posts.map((r) => r.headers["Idempotency-Key"]);
+
+  it("sends nothing by itself when the network returns, and the same write when it is saved again", async () => {
+    const { user, wifi, server, posts, loseNextAnswer } = setup();
+    await open(user, /Ana Ruiz/);
+    loseNextAnswer();
+    await correct(user, "Eva Gil", "+34600111222");
+
+    expect(await message(DOUBT)).toBeInTheDocument();
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+    wifi(false);
+    wifi(true);
+    await act(async () => {});
+    expect(posts()).toHaveLength(1);
+
+    await save(user);
+    expect(await message(/^Reservation updated$/)).toBeInTheDocument();
+    expect(screen.getByText("Eva Gil · 21:00")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(posts()[1].body).toEqual(posts()[0].body);
+    expect(new Set(keys(posts())).size).toBe(1);
+    expect(server.ana).toMatchObject({ version: 2, guest: { name: "Eva Gil", contact: "+34600111222" } });
+    await waitFor(() => expect(screen.queryByText(/We do not know/)).not.toBeInTheDocument());
+  });
+
+  it("repeats the same write after another booking was corrected in between", async () => {
+    const { user, wifi, server, posts } = setup();
+    await open(user, /Ana Ruiz/);
+    wifi(false);
+    await correct(user, "Eva Gil", "+34600111222");
+    await message(DOUBT);
+    await cancel(user);
+    wifi(true);
+
+    await press(user, "Back to the list");
+    await press(user, "Seated");
+    await open(user, /Bo/);
+    await correct(user, "Bob", "+34600333444");
+    await waitFor(() => expect(server.bo.guest.name).toBe("Bob"));
+    expect(await message(DOUBT)).toBeInTheDocument();
+
+    await press(user, "Back to the list");
+    await press(user, "All");
+    await open(user, /Ana Ruiz/);
+    await correct(user, "Eva Gil", "+34600111222");
+    await waitFor(() => expect(server.ana.guest.name).toBe("Eva Gil"));
+    const [first, other, again] = keys(posts());
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
+  });
+
+  it("stays in doubt when what comes back says nothing of the first send", async () => {
+    const { user } = setup();
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\/modify/);
+    await correct(user, "Eva Gil", "+34600111222");
+    act(() => held[0].fail());
+    await message(DOUBT);
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: "Save" })).toBeEnabled());
+    await save(user);
+    act(() => held[1].refuse("venue_busy", 503));
+
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: "Save" })).toBeEnabled());
+    await settle();
+    expect(await message(DOUBT)).toBeInTheDocument();
+    expect(screen.queryByText(/so this one was not/)).not.toBeInTheDocument();
+  });
+
+  it("does not doubt a write that a second send showed as saved when the first one fails late", async () => {
+    const { user, server } = setup();
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\/modify/);
+    await correct(user, "Eva Gil", "+34600111222");
+    await cancel(user);
+    await correct(user, "Eva Gil", "+34600111222");
+    act(() => held[1].arrive());
+    expect(await message(/^Reservation updated$/)).toBeInTheDocument();
+    act(() => held[0].fail());
+    await settle();
+
+    expect(server.ana.version).toBe(2);
+    expect(screen.queryByText(/We do not know/)).not.toBeInTheDocument();
   });
 });

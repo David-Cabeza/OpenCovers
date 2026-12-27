@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { reservations, sentEmails, venues } from "../db/schema";
 import * as schema from "../db/schema";
@@ -14,6 +14,7 @@ import { buildEmail, buildLinkEmail, sendEmail, type EmailKind } from "./mailer"
 import { hasLiveLink, linkUrl } from "./self-service";
 import { formatTime } from "./time";
 import { guestEmail } from "./guest-email";
+import type { DbTx } from "./venue";
 
 export type Db = NodePgDatabase<typeof schema>;
 
@@ -36,6 +37,9 @@ export const REPLAY_LINK_EMAILS = { perReservation: 3 } as const;
 
 /** The `sent_emails` kind of a rotation's email. Its `version` counts them for that reservation. */
 export const LINK_EMAIL_KIND = "self_service_link";
+
+/** The `sent_emails` kind of a lost-link resend. Its `version` counts the resends of that reservation. */
+export const RESEND_KIND = "self_service_link_resend";
 
 /**
  * A link's token in clear, held only for the one mail that carries it: the database has its hash (ADR-0017).
@@ -145,8 +149,36 @@ export async function notifyReservation(
   }
 }
 
+/** Whether `sendLinkEmail` can reach `to`: asked before a rotation that is only worth it if its mail leaves. */
+export async function canMailLink(db: Db, venueId: string, to: string, origin: string | null): Promise<boolean> {
+  if (origin === null || !to.includes("@")) return false;
+  const venue = (await db.select().from(venues).where(eq(venues.id, venueId)).limit(1))[0];
+  return venue !== undefined && (await guestEmail(db, venueId, venue)).sender !== null && (await mayEmail(db, venueId, to.trim()));
+}
+
+/** Whether a mail that carries a link of this booking has left: the confirmation of a public create, or one of the link's own. */
+export async function linkWasMailed(
+  db: Db | DbTx,
+  { venueId, id, bookedVia }: { venueId: string; id: string; bookedVia: string },
+): Promise<boolean> {
+  const publicConfirmation =
+    bookedVia === "widget" ? and(eq(sentEmails.kind, "confirmation"), eq(sentEmails.version, 1)) : undefined;
+  const [row] = await db
+    .select({ id: sentEmails.id })
+    .from(sentEmails)
+    .where(
+      and(
+        eq(sentEmails.venueId, venueId),
+        eq(sentEmails.reservationId, id),
+        or(inArray(sentEmails.kind, [LINK_EMAIL_KIND, RESEND_KIND]), publicConfirmation),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
- * The `self_service_link` email of one rotation: a repeated public create, or a staff reissue. Sent once, right after
+ * The `self_service_link` email of one rotation: a repeated public create, a staff reissue or a corrected address. Sent once, right after
  * the rotation, the only moment the token exists in clear. Never throws and logs no token.
  */
 export async function sendLinkEmail(

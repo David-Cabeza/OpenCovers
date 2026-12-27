@@ -157,6 +157,62 @@ describe("EditReservationDialog", () => {
     expect(server.stored).toMatchObject({ guest: { consent: "granted" }, commentary: "Birthday", rating: 5 });
   });
 
+  it("sends a corrected name and contact, trimmed, with the version", async () => {
+    const { api, onOpenChange, user } = setup();
+
+    await user.clear(screen.getByLabelText("Guest name"));
+    await user.type(screen.getByLabelText("Guest name"), " Jane Roe ");
+    await user.clear(screen.getByLabelText("Contact"));
+    await user.type(screen.getByLabelText("Contact"), "+34 600 111 222");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(api.writes().map((w) => w.body)).toEqual([
+      { guest: { name: "Jane Roe", contact: "+34 600 111 222" }, version: 1 },
+    ]);
+  });
+
+  it("does not say a write with no answer failed, and sends it again as the same one", async () => {
+    let answers = 0;
+    const { api, onOpenChange, user } = setup({
+      [MODIFY]: () => {
+        if (++answers === 1) throw new TypeError("Failed to fetch");
+        return { body: RESERVATION };
+      },
+    });
+
+    await user.type(screen.getByLabelText("Contact"), ".es");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/^We do not know if it was saved: Jane Doe · 20:30\. Look in the agenda/)).toBeInTheDocument();
+    expect(screen.queryByText("Could not update the reservation.")).not.toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    const [first, second] = api.writes();
+    expect(second.headers["Idempotency-Key"]).toBe(first.headers["Idempotency-Key"]);
+    expect(second.body).toEqual(first.body);
+  });
+
+  it("shows the contact another person saved, and does not put the old one back", async () => {
+    const server = fakeBooking(RESERVATION);
+    const api = mockApi(server.routes);
+    const user = userEvent.setup();
+    renderWithApp(<EditReservationDialog venueId="v1" reservation={RESERVATION} onOpenChange={() => {}} />);
+    server.change({ guest: { ...RESERVATION.guest, contact: "other@example.com" } });
+
+    await user.clear(screen.getByLabelText("Guest name"));
+    await user.type(screen.getByLabelText("Guest name"), "Jane Roe");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Contact")).toHaveValue("other@example.com");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(2));
+
+    expect(server.stored.guest).toMatchObject({ name: "Jane Roe", contact: "other@example.com" });
+  });
+
   it.each([
     ["nothing was touched", ""],
     ["only spaces were added around the note", "  "],

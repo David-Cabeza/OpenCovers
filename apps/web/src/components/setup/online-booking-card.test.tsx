@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_THEME, FONT_STACKS, isLogoUrl, isPrivacyNoticeUrl, DEFAULT_DARK_COLORS } from "@/lib/online-booking";
+import { AT_ONCE, doubleTap, holdTheClock } from "@/test/double-tap";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { OnlineBookingCard } from "./online-booking-card";
 import { SetupView } from "./setup-view";
@@ -56,7 +57,29 @@ async function loaded() {
 }
 
 describe("OnlineBookingCard", () => {
-  afterEach(resetApiMocks);
+  afterEach(() => {
+    vi.useRealTimers();
+    resetApiMocks();
+  });
+
+  it.each(AT_ONCE)("takes no double tap for the answer to rotating the key, and $by answers at once", async ({ answer }) => {
+    holdTheClock();
+    const user = userEvent.setup();
+    const api = setup(
+      { enabled: true, bookingKey: "pk_old" },
+      { [`POST ${ROTATE}`]: { body: { ...SETTINGS, enabled: true, bookingKey: "pk_new" } } },
+    );
+    renderWithApp(<OnlineBookingCard venueId="v1" />);
+    await loaded();
+    await user.click(screen.getByRole("button", { name: "Rotate key" }));
+    await screen.findByRole("dialog");
+
+    await doubleTap(user, ["Rotate key", "Cancel"]);
+    expect(api.calls("POST", ROTATE)).toHaveLength(0);
+
+    await answer(user, within(screen.getByRole("dialog")).getByRole("button", { name: "Rotate key" }));
+    await waitFor(() => expect(api.calls("POST", ROTATE)).toHaveLength(1));
+  });
 
   it("loads the settings", async () => {
     setup({ maxPartySize: 6, allowedOrigins: ["https://example.com"] });

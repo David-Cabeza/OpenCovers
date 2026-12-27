@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-A mark that got no answer: its message, the line in the booking's panel, "Sin confirmar" on its row, the buttons of the other tables, "Enviar otra vez" with and without network, nothing sent when the network returns, an answer lost after the save (the message goes by itself), a table that is another party's by then, a change of table, an edit and a no-show without network.
+A mark that got no answer: its message, the line in the booking's panel, "Sin confirmar" on its row, the buttons of the other tables, "Enviar otra vez" with and without network, nothing sent when the network returns, an answer lost after the save (the message goes by itself), a table that is another party's by then, a change of table, an edit and a no-show without network, and a corrected name and contact without network and then with its answer lost.
 
 ## How to get to it (user POV)
 
