@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { guestAudit, guests, idempotencyKeys, reservations, services, tables, venues } from "../src/db/schema";
-import { mergeGuest } from "../src/lib/guests";
+import { mergeGuest, unmergeGuest } from "../src/lib/guests";
 import { createReservation } from "../src/lib/reservations";
 import { erase } from "../src/lib/venue";
 
@@ -66,12 +66,12 @@ async function seedGuests(prefix: string) {
   };
 }
 
-/** Holds a key share lock on the guests from a connection of its own until `release` runs. */
-async function holdGuests(venueId: string, ids: string[]) {
+/** Holds a lock on the guests from a connection of its own until `release` runs. */
+async function holdGuests(venueId: string, ids: string[], mode: "key share" | "update" = "key share") {
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   await client.query("begin");
-  await client.query("select 1 from guests where venue_id = $1 and id = any($2) for key share", [venueId, ids]);
+  await client.query(`select 1 from guests where venue_id = $1 and id = any($2) for ${mode}`, [venueId, ids]);
   return async () => {
     await client.query("rollback");
     await client.end();
@@ -167,5 +167,35 @@ describe("a merge with a booking made after it read the source guest's bookings"
       .from(reservations)
       .where(and(eq(reservations.venueId, venueId), eq(reservations.erased, false)));
     expect(live).toEqual([{ contact: ANA }]);
+  });
+});
+
+describe("a booking for a guest at the end of a chain of merges, while the merge halfway up is undone", () => {
+  it("goes to the guest its contact reaches once the unmerge ends", async () => {
+    const venueId = "unmerge-halfway";
+    const BEA = "bea@example.com";
+    await seedVenue(venueId);
+    for (const [night, contact] of [EVA, BEA, ANA].entries()) await bookOnNight(venueId, night, contact);
+    const rows = await db.select().from(guests).where(eq(guests.venueId, venueId));
+    const [eva, bea, ana] = [EVA, BEA, ANA].map((contact) => rows.find((g) => g.email === contact)!.id);
+    expect(await mergeGuest(db, venueId, eva, bea, `${venueId}-1`, "test")).toEqual({ ok: true, guestId: bea });
+    expect(await mergeGuest(db, venueId, bea, ana, `${venueId}-2`, "test")).toEqual({ ok: true, guestId: ana });
+
+    // The unmerge stops on the root with the guest halfway up already locked, and the booking queues behind it.
+    const release = await holdGuests(venueId, [ana], "update");
+    const before = await waiting();
+    const undoing = unmergeGuest(db, venueId, bea, "test");
+    undoing.catch(() => {});
+    await until(async () => (await waiting()) === before + 1);
+    const booking = bookOnNight(venueId, 3, EVA);
+    booking.catch(() => {});
+    await until(async () => (await waiting()) === before + 2);
+    await release();
+
+    expect(await undoing).toEqual({ ok: true, guestId: bea });
+    const [made] = await db.select().from(reservations).where(eq(reservations.id, await booking));
+    expect(made.guestId).toBe(bea);
+    const chain = await db.select({ id: guests.id, into: guests.mergedInto }).from(guests).where(eq(guests.venueId, venueId));
+    expect(new Map(chain.map((g) => [g.id, g.into]))).toEqual(new Map([[eva, bea], [bea, null], [ana, null]]));
   });
 });

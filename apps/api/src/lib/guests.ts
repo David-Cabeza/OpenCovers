@@ -90,10 +90,12 @@ export async function linkGuest(
   if (!row.mergedInto) return { id: row.id, created: row.inserted };
   let rootId = row.mergedInto;
   for (;;) {
+    // Locked as it is read, so that an unmerge of a guest halfway up ends first and the chain is the one it leaves.
     const [next] = await tx
       .select({ mergedInto: guests.mergedInto })
       .from(guests)
-      .where(and(eq(guests.venueId, venueId), eq(guests.id, rootId)));
+      .where(and(eq(guests.venueId, venueId), eq(guests.id, rootId)))
+      .for("no key update");
     if (!next?.mergedInto) break;
     rootId = next.mergedInto;
   }
