@@ -1,3 +1,4 @@
+import { leaveBookingWrites } from "@/hooks/use-booking-write";
 import { leaveWrites } from "@/hooks/use-keyed-write";
 import { ThemeProvider } from "@/lib/theme";
 import { QueryClient, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ proto.scrollIntoView ??= () => {};
 export function resetApiMocks() {
   vi.unstubAllGlobals();
   leaveWrites();
+  leaveBookingWrites();
   toast.dismiss();
 }
 

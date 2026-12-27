@@ -1,4 +1,4 @@
-import { errorMessage, isApiError } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
@@ -141,6 +141,8 @@ export function EditReservationDialog({
     // A deletion of health data carries no version: it must not be refused because the booking changed.
     const withdrawal = changes.dietary === null && Object.keys(changes).length === 1;
     clear();
+    // Not dismissed before sending: a message with the same id, raised while this one leaves, would leave with it.
+    const unsureId = `edit:${reservation.id}`;
     try {
       const saved = await api.modifyReservation(
         venueId,
@@ -151,13 +153,18 @@ export function EditReservationDialog({
       // The floor card keeps what it read for a while, and must not show the old allergies.
       void queryClient.invalidateQueries({ queryKey: ["reservation", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+      toast.dismiss(unsureId);
       toast.success(t("reservation.edit.done"));
       onSaved?.();
       onOpenChange(false);
     } catch (err) {
+      if (!isUnknownOutcome(err)) toast.dismiss(unsureId);
       if (isApiError(err, "reservation_changed")) await onChanged(base, changes.dietary === null);
       else if (isApiError(err, "reservation_not_found")) gone();
-      else toast.error(errorMessage(err, t("reservation.edit.failed")));
+      else if (isUnknownOutcome(err)) {
+        const what = [base.guest.name, base.time].filter(Boolean).join(" · ");
+        toast.error(t("unsure.edit", { what, where: t("unsure.agenda") }), { id: unsureId });
+      } else toast.error(errorMessage(err, t("reservation.edit.failed")));
     }
   }
 

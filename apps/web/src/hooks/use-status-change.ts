@@ -1,14 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { statusLabel } from "@/components/agenda/status-badge";
-import { t } from "@/i18n";
+import { sendBookingWrite, useBookingWriteKit, useDoubts } from "@/hooks/use-booking-write";
+import { t, type MessageKey } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
-import { errorMessage, isApiError, writeErrorMessage } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 
 const UNDO_MS = 10_000;
 
 type Undo = { marked: Reservation; lateMinutes?: number | null };
+type Change = { reservation: Reservation; status: string };
+
+/** The button that asks for each status. */
+const ACTIONS: Record<string, MessageKey> = { seated: "service.seat", attended: "service.attended", no_show: "service.noShow" };
 
 /** New every time: a pressed message takes a moment to leave, and would take one with the same id with it. */
 const messageId = (id: string) => `status:${id}:${crypto.randomUUID()}`;
@@ -36,6 +41,8 @@ function undoRefusal(err: unknown, r: Reservation): string | null {
 /** Changes the status of a booking, says so with a way to undo it for ten seconds, and undoes it. */
 export function useStatusChange(venueId: string, onTableRequired?: (reservation: Reservation) => void) {
   const queryClient = useQueryClient();
+  const { name, onRead } = useBookingWriteKit(venueId);
+  const doubts = useDoubts(venueId);
 
   /** What is stored now, on every screen, after a write was refused. */
   const reread = async (id: string) => {
@@ -47,7 +54,24 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
 
   const undoing = useMutation({
     mutationKey: ["undo-status", venueId],
-    mutationFn: ({ marked }: Undo) => api.undoStatus(venueId, marked.id, marked.version),
+    // Without this a write made with no network is held, says nothing and leaves by itself when the network returns.
+    networkMode: "always",
+    mutationFn: ({ marked, lateMinutes }: Undo): Promise<Reservation> => {
+      const action = t("reservation.undo.action");
+      const to = marked.undoTo;
+      return sendBookingWrite({
+        booking: marked,
+        part: "status",
+        request: "undo",
+        action,
+        what: name(marked, marked.tables, action),
+        claims: to ? { tables: marked.tables ?? [], now: to === "seated" } : undefined,
+        send: (key) => api.undoStatus(marked.venueId, marked.id, marked.version, key),
+        done: (stored) => stored.status === to && stored.version > marked.version,
+        again: () => undoing.mutate({ marked, lateMinutes }),
+        onRead,
+      });
+    },
     onSuccess: (saved, { lateMinutes }) => {
       dropMessages(saved.id);
       const done = t(saved.status === "seated" ? "reservation.undo.seated" : "reservation.undo.booked");
@@ -59,6 +83,7 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     },
     onError: async (err, { marked, lateMinutes }) => {
       dropMessages(marked.id);
+      if (isUnknownOutcome(err)) return refreshBookings(queryClient, venueId);
       const refused = undoRefusal(err, marked);
       const fresh = await reread(marked.id);
       if (refused) toast.error(refused);
@@ -105,15 +130,31 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
   };
 
   const change = useMutation({
-    mutationFn: ({ reservation, status }: { reservation: Reservation; status: string }) =>
-      api.setStatus(venueId, reservation.id, status),
+    networkMode: "always",
+    mutationFn: ({ reservation, status }: Change): Promise<Reservation> => {
+      const action = t(ACTIONS[status]);
+      return sendBookingWrite({
+        booking: reservation,
+        part: "status",
+        request: status,
+        action,
+        what: name(reservation, reservation.tables, action),
+        claims: status === "seated" ? { tables: reservation.tables ?? [], now: true } : undefined,
+        send: (key) => api.setStatus(reservation.venueId, reservation.id, status, key),
+        done: (stored) => stored.status === status,
+        again: () => change.mutate({ reservation, status }),
+        onRead,
+      });
+    },
     onSuccess: (saved, { reservation }) => {
       announce(saved, { lateMinutes: reservation.lateMinutes });
       rememberReservation(queryClient, venueId, saved);
       refreshBookings(queryClient, venueId);
     },
     onError: async (err, { reservation, status }) => {
-      if (isApiError(err, "table_required")) {
+      if (isUnknownOutcome(err)) {
+        refreshBookings(queryClient, venueId);
+      } else if (isApiError(err, "table_required")) {
         toast.error(errorMessage(err, t("agenda.assignFirst")));
         onTableRequired?.(reservation);
       } else if (isApiError(err, "table_occupied")) {
@@ -129,6 +170,8 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
     },
   });
 
-  const savingId = change.isPending ? change.variables.reservation.id : undoing.isPending ? undoing.variables.marked.id : null;
+  const sending = change.isPending ? change.variables.reservation.id : undoing.isPending ? undoing.variables.marked.id : null;
+  // One in doubt no longer holds its buttons grey: pressed again it is the same write, under the same key.
+  const savingId = sending !== null && doubts.has(sending) ? null : sending;
   return { change, undo, announce, savingId };
 }

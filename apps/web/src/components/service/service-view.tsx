@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useAgenda } from "@/hooks/use-agenda";
+import { sendBookingWrite, useBookingWriteKit, useDoubts } from "@/hooks/use-booking-write";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { useStatusChange } from "@/hooks/use-status-change";
@@ -35,8 +36,8 @@ import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { longDate } from "@/lib/date";
 import { isAllergyRisk } from "@/lib/dietary";
-import { errorMessage, isApiError } from "@/lib/error-message";
-import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
+import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
+import { refreshBookings, rememberReservation, sameTables } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
 import { byStart, hasStarted, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, type ServiceFilter } from "@/lib/service";
 import { ReservationPanel } from "./reservation-panel";
@@ -114,15 +115,30 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   // The list and the plan point at each other: what is under the mouse or the finger, or else what is open.
   const [hover, setHover] = useState<{ reservation?: string; table?: string } | null>(null);
 
+  const { name, tablesText, onRead } = useBookingWriteKit(venueId);
+  const doubts = useDoubts(venueId);
   const move = useMutation({
-    mutationFn: ({ r, tableId }: { r: Reservation; tableId: string }) =>
-      api.modifyReservation(venueId, r.id, { tables: [tableId], version: r.version }),
+    networkMode: "always",
+    mutationFn: ({ r, tableId }: { r: Reservation; tableId: string }): Promise<Reservation> =>
+      sendBookingWrite({
+        booking: r,
+        part: "tables",
+        request: tableId,
+        action: tablesText([tableId]) || t("service.changeTable"),
+        what: name(r, [tableId]),
+        claims: { tables: [tableId], now: r.status === "seated" },
+        send: (key) => api.modifyReservation(r.venueId, r.id, { tables: [tableId], version: r.version }, key),
+        done: (stored) => sameTables(stored.tables, [tableId]),
+        again: () => move.mutate({ r, tableId }),
+        onRead,
+      }),
     onSuccess: (saved, { r, tableId }) => {
       toast.success(t("service.moved", { name: r.guest.name || "—", table: tableNames.get(tableId) ?? tableId }));
       rememberReservation(queryClient, venueId, saved);
       refreshBookings(queryClient, venueId);
     },
     onError: (err) => {
+      if (isUnknownOutcome(err)) return refreshBookings(queryClient, venueId);
       if (isApiError(err, "party_size_too_large")) toast.error(t("floor.moveRefused.seats"), { duration: 10_000 });
       else toast.error(errorMessage(err, t("floor.moveFailed")), { duration: 10_000 });
       refreshBookings(queryClient, venueId);
@@ -243,7 +259,8 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               seatsMissing={bookingSeatsMissing(reservation, tables)}
               canWrite={canWrite}
               started={hasStarted(reservation, now)}
-              saving={savingId !== null}
+              saving={savingId === reservation.id}
+              doubts={doubts.get(reservation.id)}
               onBack={() => setSelection(null)}
               onStatus={(status) => setStatus(reservation, status)}
               onTables={() => setAssigning(reservation)}
@@ -328,7 +345,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                               : []
                           }
                         >
-                          <Row reservation={r} tableNames={tableNames} seatsMissing={bookingSeatsMissing(r, tables)} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
+                          <Row reservation={r} unsure={doubts.has(r.id)} tableNames={tableNames} seatsMissing={bookingSeatsMissing(r, tables)} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
                         </SwipeRow>
                       </li>
                     );
@@ -395,8 +412,9 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 
       <AssignTablesDialog venueId={venueId} reservation={assigning} onOpenChange={(open) => !open && setAssigning(null)} />
       <NoShowDialog
-        reservation={absent}
-        pending={change.isPending}
+        // One left without an answer is said by its message, and the question has nothing more to ask.
+        reservation={absent && !doubts.has(absent.id) ? absent : null}
+        pending={savingId !== null && savingId === absent?.id}
         onConfirm={() =>
           absent && change.mutate({ reservation: absent, status: "no_show" }, { onSettled: () => setAbsent(null) })
         }
@@ -425,7 +443,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 }
 
 /** A line of the list. An allergy shows only as a mark: the screen can be read from the room. */
-function Row({ reservation: r, tableNames, seatsMissing, onSelect }: { reservation: Reservation; tableNames: Map<string, string>; seatsMissing: number; onSelect: () => void }) {
+function Row({ reservation: r, unsure, tableNames, seatsMissing, onSelect }: { reservation: Reservation; unsure: boolean; tableNames: Map<string, string>; seatsMissing: number; onSelect: () => void }) {
   const t = useT();
   const risk = r.dietary ? isAllergyRisk(r.dietary) : false;
   const Mark = risk ? TriangleAlertIcon : UtensilsIcon;
@@ -443,8 +461,9 @@ function Row({ reservation: r, tableNames, seatsMissing, onSelect }: { reservati
         </span>
         {r.commentary && <span className="block truncate text-sm">{r.commentary}</span>}
         {/* Under the name, so a mark never shortens it on a tablet. */}
-        {(r.status !== "booked" || !!r.lateMinutes || r.dietary || seatsMissing > 0) && (
+        {(unsure || r.status !== "booked" || !!r.lateMinutes || r.dietary || seatsMissing > 0) && (
           <span className="mt-1 flex flex-wrap gap-1.5">
+            {unsure && <span className="rounded-md border border-warning/40 bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">{t("unsure.badge")}</span>}
             {r.status !== "booked" && <StatusBadge status={r.status} />}
             <Overdue minutes={r.overdueMinutes} />
             <SeatsMissing count={seatsMissing} />

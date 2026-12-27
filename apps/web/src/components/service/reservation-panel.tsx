@@ -8,6 +8,7 @@ import { guestsText } from "@/components/floor/guests-text";
 import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { Button } from "@/components/ui/button";
+import type { Doubt } from "@/hooks/use-booking-write";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 
@@ -20,6 +21,7 @@ export function ReservationPanel({
   canWrite,
   started,
   saving,
+  doubts = [],
   onBack,
   onStatus,
   onTables,
@@ -33,6 +35,8 @@ export function ReservationPanel({
   /** Its hour has come, so the guest can be missing. */
   started: boolean;
   saving: boolean;
+  /** Its changes that nobody knows were saved. */
+  doubts?: Doubt[];
   onBack: () => void;
   onStatus: (status: string) => void;
   onTables: () => void;
@@ -66,6 +70,14 @@ export function ReservationPanel({
         </p>
         {visits > 0 && <p className="mt-1 text-sm">{t("service.visits", { count: visits })}</p>}
       </div>
+      {doubts.map((doubt) => (
+        <div key={doubt.part} role="status" className="space-y-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2">
+          <p className="text-sm font-medium text-warning">{t("unsure.mark", { action: doubt.action })}</p>
+          <Button variant="outline" className="h-12 w-full" onClick={doubt.again}>
+            {t("unsure.again")}
+          </Button>
+        </div>
+      ))}
       {r.dietary && <DietarySummary dietary={r.dietary} />}
       {r.commentary && <p className="rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-line">{r.commentary}</p>}
       <LateNotice venueId={venueId} reservation={r} canAcknowledge={canWrite} />

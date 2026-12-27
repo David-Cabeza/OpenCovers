@@ -12,10 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { sendBookingWrite, useBookingWriteKit } from "@/hooks/use-booking-write";
 import { useTables } from "@/hooks/use-tables";
 import { api, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
-import { errorMessage, isApiError } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
 import { ConflictNotice, StoredNow } from "@/components/reservation/conflict-notice";
 import { useReservationConflict } from "@/hooks/use-reservation-conflict";
 import { rememberReservation, sameTables } from "@/lib/reservation-cache";
@@ -59,6 +60,34 @@ export function AssignTablesDialog({
     );
   }
 
+  const { name, tablesText, onRead } = useBookingWriteKit(venueId);
+
+  const send = (from: Reservation, chosen: string[]): Promise<Reservation> =>
+    sendBookingWrite({
+      booking: from,
+      part: "tables",
+      request: [...chosen].sort().join(),
+      action: tablesText(chosen) || t("reservation.assign.save"),
+      what: name(from, chosen),
+      claims: { tables: chosen, now: from.status === "seated" },
+      send: (key) => api.modifyReservation(from.venueId, from.id, { tables: chosen, version: from.version }, key),
+      done: (stored) => sameTables(stored.tables, chosen),
+      again: () => void send(from, chosen).then(assigned, failed),
+      onRead,
+    });
+
+  async function assigned(saved: Reservation) {
+    rememberReservation(queryClient, venueId, saved);
+    await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+    await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
+    toast.success(t("reservation.assign.done"));
+  }
+
+  /** Of a send made from its message, with the dialog gone. */
+  function failed(err: unknown) {
+    if (!isUnknownOutcome(err)) toast.error(errorMessage(err, t("reservation.assign.failed")));
+  }
+
   async function onSave() {
     if (!reservation || !base) return;
     if (selected.length === 0 || tooSmall) return;
@@ -70,14 +99,12 @@ export function AssignTablesDialog({
     setSaving(true);
     clear();
     try {
-      const saved = await api.modifyReservation(venueId, reservation.id, { tables: selected, version: base.version });
-      rememberReservation(queryClient, venueId, saved);
-      await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("reservation.assign.done"));
+      await assigned(await send(base, selected));
       onOpenChange(false);
     } catch (err) {
-      if (isApiError(err, "reservation_changed")) {
+      // The message of the write in doubt takes over, with its own way to send it again.
+      if (isUnknownOutcome(err)) onOpenChange(false);
+      else if (isApiError(err, "reservation_changed")) {
         const { fresh, stillShown } = await reread();
         if (!stillShown) toast.error(t("reservation.conflict.unsaved"));
         // A selection nobody touched follows what is stored now.
