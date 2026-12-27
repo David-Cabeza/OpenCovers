@@ -26,7 +26,8 @@ function ok<T extends { ok: boolean }>(result: T): T & { ok: true } {
 }
 const today = localDateTime(new Date(), timezone).date;
 const ahead = addDays(today, 7);
-// A booking of a later night cannot be seated, and one of an earlier night can, whatever the hour the seed runs at.
+// A booking of a later night can be neither seated nor marked as a no-show, and one of an earlier night can be both,
+// whatever the hour the seed runs at.
 const over = addDays(today, -2);
 const book = async (i: number, time: string, date = ahead) =>
   ok(await createReservation(db, VENUE, { date, time, partySize: 2, guestName: `Zzdrill ${i}`, guestContact: `guest${i}@drill.invalid`, commentary: `Zzdrill note ${i}` }, key())).id;
@@ -41,7 +42,7 @@ ok(await setStatus(db, VENUE, seated, "seated", key(), null));
 const attended = await book(5, "21:00", over);
 ok(await setStatus(db, VENUE, attended, "seated", key(), null));
 ok(await setStatus(db, VENUE, attended, "attended", key(), null));
-const noShow = await book(6, "11:00");
+const noShow = await book(6, "11:00", over);
 ok(await setStatus(db, VENUE, noShow, "no_show", key(), null));
 
 ok(await walkIn(db, VENUE, { partySize: 2, guestName: "Zzdrill walk", guestContact: "walk@drill.invalid" }, key()));
