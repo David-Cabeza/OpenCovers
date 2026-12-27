@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { publicApi, type BookingFields, type Created, type FormChallenge } from "../src/api";
-import { createSubmitter, createTicketSource, MAX_TICKET_AGE_MS, MIN_FILL_MS, type Ticket } from "../src/submit";
+import { createKeyedAction, createSubmitter, createTicketSource, MAX_TICKET_AGE_MS, MIN_FILL_MS, type Ticket } from "../src/submit";
 
 const fields: BookingFields = {
   date: "2030-06-01",
@@ -75,7 +75,7 @@ describe("guest language", () => {
 describe("idempotency key per attempt", () => {
   it("resends the same key, challenge and solution after a network failure", async () => {
     const { submit, sent } = submitter(["network"]);
-    expect(await submit(fields)).toEqual({ ok: false, failure: { kind: "network" } });
+    expect(await submit(fields)).toEqual({ ok: false, failure: { kind: "network", unanswered: true } });
     expect(await submit(fields)).toEqual({ ok: true, value: created });
     expect(sent.map((s) => s.key)).toEqual(["key-1", "key-1"]);
     expect(sent[1].body.challenge).toEqual(sent[0].body.challenge);
@@ -200,5 +200,21 @@ describe("challenge tickets", () => {
     expect(await source.take()).toBeNull();
     const submit = createSubmitter({ takeTicket: source.take, newKey: () => "k", send: async () => ({ ok: true, value: created }) });
     expect(await submit(fields)).toEqual({ ok: false, failure: { kind: "network" } });
+  });
+});
+
+describe("a self-service action answered by something other than the API", () => {
+  it.each([403, 404, 408])("repeats the same key after a %s with no code, so a saved change replays", async (status) => {
+    const keys: string[] = [];
+    const run = createKeyedAction({
+      newKey: () => `key-${keys.length + 1}`,
+      send: async (key: string, _payload: undefined) => {
+        keys.push(key);
+        return publicApi("pk_AAAAAAAAAAAAAAAAAAAAAA", async () => new Response("", { status })).create(key, fields, challenge(1), "1");
+      },
+    });
+    await run(undefined);
+    await run(undefined);
+    expect(keys).toEqual(["key-1", "key-1"]);
   });
 });
