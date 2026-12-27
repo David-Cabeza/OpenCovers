@@ -6,6 +6,7 @@ import { ownVenue, PASSWORD, send } from "../own-venue.mjs";
 const SCREENS = ["Agenda", "Previo al servicio", "Plano de sala", "Disponibilidad", "Lista de espera", "Clientes", "Ritmo", "Ajustes", "Equipo", "Servicio"];
 const SERVER_DOWN = "No se puede conectar con el servidor.";
 const NOT_YOURS = "Ese local no está disponible para tu cuenta.";
+const NOW_IN = "Ahora estás en";
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const venueInAddress = (page) => new URL(page.url()).searchParams.get("venue");
 // The event cursor of each venue stays after signing out, as the privacy page says of it.
@@ -51,16 +52,16 @@ await run("navigation", async ({ page, person, step }) => {
     await tab.getByRole("option", { name, exact: true }).tap();
     await shows(name, tab);
   };
-  const signOut = async () => {
-    await device.locator("header button").last().tap();
-    await device.getByRole("menuitem", { name: "Cerrar sesión" }).tap();
-    await device.locator("#signin-email").waitFor();
+  const signOut = async (tab = device) => {
+    await tab.locator("header button").last().tap();
+    await tab.getByRole("menuitem", { name: "Cerrar sesión" }).tap();
+    await tab.locator("#signin-email").waitFor();
   };
-  const signIn = async (email) => {
-    await device.fill("#signin-email", email);
-    await device.fill("#signin-password", PASSWORD);
-    await device.locator("button[type=submit]").tap();
-    await device.locator("#signin-email").waitFor({ state: "detached" });
+  const signIn = async (email, tab = device) => {
+    await tab.fill("#signin-email", email);
+    await tab.fill("#signin-password", PASSWORD);
+    await tab.locator("button[type=submit]").tap();
+    await tab.locator("#signin-email").waitFor({ state: "detached" });
   };
   for (const [size, viewport] of [["tablet", { width: 1180, height: 820 }], ["phone", { width: 390, height: 844 }]]) {
     await step(`on a ${size} a reload keeps the chosen venue`, async () => {
@@ -81,6 +82,20 @@ await run("navigation", async ({ page, person, step }) => {
       await shows(a.names[0], other);
       await other.close();
     }, { on: device });
+    await step(`on a ${size} the same person signing back in from another tab stays on the tab's venue`, async () => {
+      const other = await device.context().newPage();
+      await other.setViewportSize(viewport);
+      await other.goto(WEB);
+      await choose(a.names[0], other);
+      await signOut(other);
+      await device.locator("#signin-email").waitFor();
+      await signIn(a.email, other);
+      // A tab reads the session again when the person comes back to it.
+      await device.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await shows(a.names[1]);
+      need((await device.getByText(NOW_IN).count()) === 0, "it says a venue was opened for them");
+      await other.close();
+    }, { on: device });
     await step(`on a ${size} signing out leaves nothing of the account in the browser`, async () => {
       const id = await accountId(device);
       const venue = venueInAddress(device);
@@ -97,7 +112,9 @@ await run("navigation", async ({ page, person, step }) => {
     await step(`on a ${size} another account gets its own first venue, and keeps its choice too`, async () => {
       await signIn(b.email);
       await shows(b.names[0]);
+      await device.getByText(`${NOW_IN} ${b.names[0]}.`).waitFor();
       await choose(b.names[1]);
+      await device.getByText(NOW_IN).waitFor({ state: "detached" });
       await device.reload();
       await shows(b.names[1]);
     }, { on: device });
