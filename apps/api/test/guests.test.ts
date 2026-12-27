@@ -9,6 +9,7 @@ import { backfillGuests } from "../src/lib/guests";
 import { createReservation } from "../src/lib/reservations";
 import { erase } from "../src/lib/venue";
 import { addWaitlist } from "../src/lib/waitlist";
+import { onTheDay } from "./dates";
 
 const headers = { apikey: "guests-key", "content-type": "application/json" };
 let requestCounter = 0;
@@ -136,7 +137,9 @@ describe("guest linking on booking", () => {
     await seedVenue("g-none");
     const noGuest = await book("g-none");
     const nameOnly = await book("g-none", { name: "Rui" });
-    const walkIn = await call("g-none", "/reservations/walk-in", { partySize: 2, time: "21:30", guest: { name: "Rui" } });
+    const walkIn = await onTheDay("2026-11-12", () =>
+      call("g-none", "/reservations/walk-in", { partySize: 2, date: "2026-11-12", time: "21:30", guest: { name: "Rui" } }),
+    );
 
     expect(noGuest.guest.guestId).toBeUndefined();
     expect(nameOnly.guest.guestId).toBeUndefined();
@@ -181,11 +184,10 @@ describe("guest linking on booking", () => {
   it("links walk-ins and seated waitlist entries", async () => {
     await seedVenue("g-walk");
     const booked = await book("g-walk", { name: "Uma", contact: "uma@example.com" });
-    const walkIn = await call("g-walk", "/reservations/walk-in", {
-      partySize: 2,
-      time: "20:10",
-      guest: { name: "Uma", contact: "UMA@example.com" },
-    });
+    const guest = { name: "Uma", contact: "UMA@example.com" };
+    const walkIn = await onTheDay("2026-11-12", () =>
+      call("g-walk", "/reservations/walk-in", { partySize: 2, date: "2026-11-12", time: "20:10", guest }),
+    );
     const joined = await addWaitlist(db, "g-walk", { partySize: 2, guestName: "Uma", guestContact: "uma@example.com" });
     if (!joined.ok) throw new Error("waitlist add failed");
     const seated = await call("g-walk", `/waitlist/${joined.id}/seat`, {});
@@ -293,7 +295,7 @@ describe("guest backfill", () => {
     });
   }
 
-  it("groups legacy reservations by normalized key and is idempotent", async () => {
+  it("groups legacy reservations by a contact every country reads the same, and is idempotent", async () => {
     await seedVenue("g-back");
     await seedVenue("g-back-other");
     await insertLegacy("g-back", "old-1", "Ana", "ana@example.com", "2026-01-10T20:00:00Z");
@@ -309,7 +311,7 @@ describe("guest backfill", () => {
     const afterFirst = await guestsOf("g-back");
     const second = await backfillGuests(db);
 
-    expect(first).toEqual({ createdGuests: 3, linkedReservations: 5 });
+    expect(first).toEqual({ createdGuests: 3, linkedReservations: 4 });
     expect(second).toEqual({ createdGuests: 0, linkedReservations: 0 });
     expect(await guestsOf("g-back")).toEqual(afterFirst);
     expect(afterFirst.map((g) => [g.email ?? g.phone, g.name]).sort()).toEqual([
@@ -320,8 +322,8 @@ describe("guest backfill", () => {
     expect(ana?.lastVisitAt.toISOString()).toBe("2026-03-10T20:00:00.000Z");
     expect((await reservationRow("old-1")).guestId).toBe(ana?.id);
     expect((await reservationRow("old-2")).guestId).toBe(ana?.id);
-    expect((await reservationRow("old-3")).guestId).toBe((await reservationRow("old-4")).guestId);
-    for (const id of ["old-5", "old-6", "old-7"]) expect((await reservationRow(id)).guestId).toBeNull();
+    expect((await reservationRow("old-4")).guestId).toBe(afterFirst.find((g) => g.phone)?.id);
+    for (const id of ["old-3", "old-5", "old-6", "old-7"]) expect((await reservationRow(id)).guestId).toBeNull();
     const other = await guestsOf("g-back-other");
     expect(other).toHaveLength(1);
     expect(other[0].id).not.toBe(ana?.id);
@@ -360,7 +362,7 @@ describe("guest erasure", () => {
 
     const res = await call("g-erase", "/erasure", { guestId });
 
-    expect(await res.json()).toEqual({ erasedReservations: 2, erasedGuests: 2, erasedWaitlistEntries: 2, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(await res.json()).toEqual({ erasedReservations: 2, erasedGuests: 2, erasedWaitlistEntries: 2, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
     for (const id of [a.id, b.id]) {
       const row = await reservationRow(id);
       expect(row).toMatchObject({
@@ -383,7 +385,7 @@ describe("guest erasure", () => {
     expect(erased.rows[0].n).toBe(2);
 
     const again = await call("g-erase", "/erasure", { guestId });
-    expect(await again.json()).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null });
+    expect(await again.json()).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: null });
   });
 
   it("falls back to a normalized contact when the guest id is unknown", async () => {
@@ -394,8 +396,8 @@ describe("guest erasure", () => {
     const byPhone = await erase(db, "g-erase-contact", "622222222");
     const byRaw = await erase(db, "g-erase-contact", "ask at the bar");
 
-    expect(byPhone).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
-    expect(byRaw).toEqual({ erasedReservations: 1, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(byPhone).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
+    expect(byRaw).toEqual({ erasedReservations: 1, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
     expect((await reservationRow(linked.id)).erased).toBe(true);
     expect((await reservationRow(unlinked.id)).erased).toBe(true);
     expect(await guestsOf("g-erase-contact")).toEqual([]);
@@ -408,11 +410,11 @@ describe("guest erasure", () => {
     const b = await book("g-erase-b", { name: "Hoa", contact: "hoa@example.com" });
 
     const crossId = await erase(db, "g-erase-b", a.guest.guestId as string);
-    expect(crossId).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null });
+    expect(crossId).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: null });
     expect(await guestsOf("g-erase-a")).toHaveLength(1);
 
     const byContact = await erase(db, "g-erase-b", "hoa@example.com");
-    expect(byContact).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(byContact).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
     expect((await reservationRow(b.id)).erased).toBe(true);
     expect((await reservationRow(a.id)).erased).toBe(false);
     expect((await guestsOf("g-erase-a")).map((g) => g.id)).toEqual([a.guest.guestId]);
@@ -448,7 +450,7 @@ describe("guest erasure", () => {
 
     const res = await erase(db, "g-erase-principal", undefined, "guests-principal", "guests-principal");
 
-    expect(res).toEqual({ erasedReservations: 1, erasedGuests: 2, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(res).toEqual({ erasedReservations: 1, erasedGuests: 2, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
     expect(await reservationRow(a.id)).toMatchObject({ erased: true, guestId: null, guestName: "" });
     expect(await guestsOf("g-erase-principal")).toEqual([]);
     const audit = await db.execute(
@@ -461,7 +463,7 @@ describe("guest erasure", () => {
     expect(JSON.stringify(audit.rows)).not.toContain("jon@");
 
     const again = await erase(db, "g-erase-principal", undefined, "guests-principal", "guests-principal");
-    expect(again).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null });
+    expect(again).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: null });
   });
 
   it("erasure by principal keeps a guest who has a visit owned by another principal", async () => {
@@ -485,7 +487,7 @@ describe("guest erasure", () => {
 
     const res = await erase(db, "g-erase-shared", undefined, "guests-principal", "guests-principal");
 
-    expect(res).toEqual({ erasedReservations: 1, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(res).toEqual({ erasedReservations: 1, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
     expect(await reservationRow(mine.id)).toMatchObject({ erased: true, guestId: null });
     expect(await reservationRow(theirs.id)).toMatchObject({ erased: false, guestId: mine.guest.guestId });
     expect((await guestsOf("g-erase-shared")).map((g) => g.email)).toEqual(["kai@example.com"]);

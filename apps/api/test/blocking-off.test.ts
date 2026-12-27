@@ -51,6 +51,8 @@ describe("BLOCKING=off", () => {
       erasedGuests: 1,
       erasedWaitlistEntries: 0,
       blocklistEntriesKept: 0,
+      possibleMatchesKept: 0,
+      possibleMatches: [],
       blockedUntil: null,
     });
     const [row] = await db.select().from(reservations).where(eq(reservations.id, id));

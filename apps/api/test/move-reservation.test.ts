@@ -19,7 +19,7 @@ import { addKey } from "../src/lib/api-keys";
 import { addToBlocklist, blocklistKeys } from "../src/lib/blocklist";
 import { linkExpiry } from "../src/lib/self-service";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 import { parseIcs } from "./ics-parse";
 
 const VENUE = "move";
@@ -537,7 +537,7 @@ describe("C86 only a booked reservation moves", () => {
   it.each(Object.keys(changes) as (keyof typeof changes)[])("refuses to move a %s reservation", async (status) => {
     const r = await booked();
     for (const next of changes[status]) {
-      expect((await post(`/reservations/${r.id}/status`, { status: next })).status).toBe(200);
+      expect((await onTheDay(SAT, () => post(`/reservations/${r.id}/status`, { status: next }))).status).toBe(200);
     }
     if (status === "cancelled") expect((await post(`/reservations/${r.id}/cancel`)).status).toBe(200);
     for (const body of moves) expect(await code(r.id, body)).toBe("invalid_transition");
@@ -545,7 +545,7 @@ describe("C86 only a booked reservation moves", () => {
 
   it("keeps the window and today's rules for a seated party change", async () => {
     const r = await booked({ tables: ["a"] });
-    await post(`/reservations/${r.id}/status`, { status: "seated" });
+    await onTheDay(SAT, () => post(`/reservations/${r.id}/status`, { status: "seated" }));
     const res = await modify(r.id, { partySize: 5 });
     expect(res.body).toMatchObject({ partySize: 5, tables: ["a"], status: "seated" });
     expect((await window(r.id)).to).toBe(at(SAT, "21:30"));

@@ -7,7 +7,7 @@ import type { Translate } from "./messages";
 import { createSubmitter, type Ticket } from "./submit";
 import { PrivacyLayer } from "./PrivacyLayer";
 import { Field, inputClass, primaryButton, secondaryButton, Section } from "./ui";
-import { checkWaitlist, NAME_MAX, withoutError, type WaitlistErrors } from "./validate";
+import { checkWaitlist, CONTACT_MAX, NAME_MAX, withoutError, type WaitlistErrors } from "./validate";
 
 // The public waitlist join (ADR-0021 section 3, ADR-0040), offered on a full day.
 
@@ -122,7 +122,7 @@ export function WaitlistJoin(props: {
             className={inputClass}
           />
         </Field>
-        <Field id={`${ids}-email`} label={t("waitlist.email")} hint={t("waitlist.emailHint")} error={errors.email && t(errors.email)}>
+        <Field id={`${ids}-email`} label={t("waitlist.email")} hint={t("waitlist.emailHint")} error={errors.email && t(errors.email, { max: CONTACT_MAX })}>
           <input
             ref={emailRef}
             id={`${ids}-email`}

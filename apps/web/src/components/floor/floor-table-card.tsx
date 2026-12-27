@@ -5,6 +5,7 @@ import { LateNotice } from "@/components/agenda/late-notice";
 import { StatusBadge } from "@/components/agenda/status-badge";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
+import { Overdue } from "@/components/reservation/overdue";
 import { ReconfirmationPill } from "@/components/preshift/pre-shift-view";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -275,8 +276,9 @@ function CardBody({
         </Button>
       </div>
 
-      {/* Above the details, so it is on screen before anything has to be scrolled to. */}
+      {/* Above the details, so they are on screen before anything has to be scrolled to. */}
       {r?.dietary && <DietarySummary dietary={r.dietary} />}
+      <Overdue minutes={r?.overdueMinutes} />
 
       {isError ? (
         <p role="alert" className="text-destructive">

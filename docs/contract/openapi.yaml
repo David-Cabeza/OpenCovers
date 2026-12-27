@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: OpenCovers Reservations API
-  version: 0.17.0
+  version: 0.19.0
   description: |
     OpenCovers is an independent reservations engine for restaurants.
     This contract defines the HTTP API. The MCP server exposes the same
@@ -118,6 +118,12 @@ info:
     body is the image, up to 200 KB (`logo_too_large`), and it refuses
     with `invalid_request` only a type a page can send without a CORS
     preflight.
+
+    A NUL character (U+0000) in the query, or in any text of the JSON body
+    a route takes, fails with `invalid_request` under `/v1`. The caller is
+    identified after the query is checked, and before the body is on every
+    route that needs credentials. The error names no field of the body
+    (C61).
 
     The routes under `/api/auth` take JSON. A body of another type fails
     with `unsupported_media_type` and is not read. With
@@ -680,7 +686,15 @@ paths:
         party larger than the tables or the venue holds fails with
         `party_size_too_large`. A walk-in never uses the overbooking
         ceiling, so it holds a table or fails: an auto-assigned walk-in with
-        no free combination fails with `no_suitable_table`.
+        no free combination fails with `no_suitable_table`. A table where a
+        seated party still is counts as taken (C159). A walk-in is here now:
+        one whose `date` and `time` fall on an earlier night than the current
+        one (C100), or on a later one and more than 30 minutes ahead, fails
+        with `not_today`. Leave both out for a guest who has just arrived.
+        `date` is the calendar date: at 23:50, a `time` of `00:10` without
+        `date` names the small hours that went by, and after midnight the
+        date of the evening before does too. To record a visit of an earlier
+        night, create the reservation and move it to `seated` and `attended`.
 
         A walk-in is not held to the slot grid, the lead time, the booking
         horizon, the blocked dates, or the party limits of the service. It is
@@ -875,7 +889,8 @@ paths:
         change of tables or zone alone (C90).
 
         A modify that would leave a `seated` reservation without tables fails
-        with `table_required`. A table that another booking holds fails with
+        with `table_required`. A table that another booking holds, or where
+        a seated party still is (C159), fails with
         `slot_taken`. A table id that is not a table of the venue, or a
         repeated id, fails with `invalid_request`, as on create. A `version`
         other than the stored one fails with `reservation_changed` (`409`).
@@ -933,6 +948,22 @@ paths:
         `table_required` when it holds none, as an overbooked booking does.
         Staff assign a table with a modify first. The failed call writes
         nothing, so the same key can be sent again after the assignment.
+
+        A move to `seated` fails with `table_occupied` while another party
+        still sits at one of the reservation's tables (C159). It writes
+        nothing either. Staff mark that party `attended` once it has left,
+        or give this reservation another table with a modify.
+
+        Seating happens now, so a reservation of a later night than the
+        current one (C100) fails with `not_today`, writes nothing and is
+        checked before its tables. Move it to the current night first. One
+        that starts within 30 minutes can be seated although its night has
+        not begun, and holds its tables at once. One of an earlier night can
+        still be moved to `seated` and `attended`, to close the list, and
+        puts nobody at a table. In one rare case it fails with
+        `table_occupied` for a while: its planned hours run past the change
+        of the night, and a party of the new night sits at one of its tables
+        before its own hour (C159).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -1691,8 +1722,16 @@ paths:
         `occupied` when an active hold on it starts at or before the moment
         and ends after it, so a hold that starts exactly then counts, and one
         that ends exactly then does not. An occupied table also
-        carries the `reservationId`, `partySize` and `guestName` of that
-        reservation. A free table has none of the three.
+        carries the `reservationId`, `partySize`, `guestName` and
+        `overdueMinutes` of that reservation. A free table has none of the
+        four.
+
+        A party `seated` on the venue's current day holds its tables beyond
+        its hours (C159): from the start of that day while its start has not
+        come, and once its planned end has come, until it is marked or the
+        day changes at `dayChangeTime`. One seated up to 30 minutes before a
+        start that is after the day change holds them from that moment. It is the one shown when a booking
+        waits for the same table.
 
         `night` takes the place of `date` (C101): a `time` at or after the
         venue's `dayChangeTime` is read on the date `night`, and a `time`
@@ -1711,7 +1750,8 @@ paths:
 
         Exposed through MCP as `venue.floor` (C107, ADR-0033). The tool
         passes on `id`, `name`, `seats`, `zone`, `occupied`, and for an
-        occupied table `reservationId` and `partySize`. It drops
+        occupied table `reservationId`, `partySize` and `overdueMinutes`. It
+        drops
         `guestName` and the layout, so no guest name reaches the assistant
         from it.
       parameters:
@@ -2354,10 +2394,10 @@ paths:
       operationId: reservation.erasure
       summary: Erase personal data by guest id or by principal
       description: |
-        The body names exactly one target, `guestId` or `principal`, as a
-        string that is not blank. A body with neither, with both, or with any
-        other field fails with `invalid_request`, names the fields in
-        `details.fields` and erases nothing (C94). It takes no query
+        The body names exactly one target, `guestId`, `principal` or
+        `unreadContact`, as a string that is not blank. A body with none, with
+        two, or with any other field fails with `invalid_request`, names the
+        fields in `details.fields` and erases nothing (C94). It takes no query
         parameter: `?dryRun=true` or any other fails the same way and erases
         nothing. There is no dry run. A contract older than `0.16.0` answered
         `200` to all of them.
@@ -2388,15 +2428,23 @@ paths:
         counts and the `erased` event stay as they are, with no value.
 
         `guestId` is the guest record id, as returned in `guest.guestId`.
-        Erasure by guest id blanks every reservation linked to that guest and
-        to any guest merged into it, unlinks them, and deletes those guest
-        records. It also blanks every other reservation whose contact
-        normalizes to an email or phone of those guests, whichever guest it
-        links to, such as one booked with the contact while the guest was
+        Erasure by guest id deletes that guest record and any guest merged
+        into it, and unlinks every reservation linked to them. It blanks
+        every reservation stored with an email or phone of those guests,
+        whichever guest it links to, such as one booked with the contact while the guest was
         merged into another, which links to the merge target. The target and
-        its other reservations stay. Each erased reservation keeps its date,
+        its other reservations stay. The engine stores with each reservation
+        and waitlist entry the contact as it read it when it was written, and
+        an erasure compares that value (ADR-0003). A row stored with another
+        contact stays, and so does one whose contact the engine could not
+        read: a reservation linked to the guest only loses the link. A row
+        written before the engine stored the contact is read with the venue's
+        country, unless that text can also be another phone the venue holds.
+        A reservation that old goes with the guest it links to, unless another
+        guest of the same merges can be its owner (C5). If a row that stays can still be this person's,
+        `possibleMatchesKept` counts it. Each erased reservation keeps its date,
         party size, and status, so cover counts survive. It also deletes the venue's waitlist
-        entries whose contact normalizes to one of the guest's keys, the
+        entries stored with one of the guest's contacts, the
         entries of the public waitlist join included, with their leave links
         and any stored consent time, so those tokens then fail with
         `self_service_link_invalid` (C78). Erasing
@@ -2410,8 +2458,26 @@ paths:
 
         Deprecated: a `guestId` that is not a guest record of the venue is
         read as a contact. The contact is normalized and erases the guest it
-        matches, plus any reservation and waitlist entry whose contact equals
-        it exactly. This fallback is kept for one version.
+        matches, plus any reservation and waitlist entry stored with it. Send
+        a phone with its country prefix. One without it that can be more than
+        one number the venue holds erases nothing, and `possibleMatchesKept`
+        counts the rows and guest records of all of them. If the venue's
+        country cannot read it, a single number it can be is enough to erase
+        nothing. When it does erase, a contact that is not an email or a phone
+        with its prefix also covers the rows `unreadContact` does. This
+        fallback is kept for one version.
+
+        `unreadContact` is a contact exactly as it was typed. It blanks the
+        reservations and deletes the waitlist entries that hold that text,
+        have no contact stored and link to no guest. No contact is stored
+        when the engine could not read one, and in a row written before the
+        engine stored it, even if the venue's country reads its phone. So it
+        also erases an old row that an erasure left in doubt, once a person
+        has decided whose it is. An email, or a phone with its country
+        prefix, covers no row here. It takes all of them, so check first
+        that a common text, such as the name of a hotel, is one person's. It erases no guest
+        record and no reservation that links to one: `possibleMatchesKept`
+        counts those.
 
         `erasedGuests` counts the guest records deleted. A contact that
         matches no guest record reports 0, even when it erased reservations
@@ -2442,9 +2508,10 @@ paths:
         Takes no `Idempotency-Key`. A call erases what matches when it runs
         and counts only what it erased itself. After an erasure by a guest
         record id, a repeat erases nothing, whenever it is made: the record
-        is gone. After one by principal, or by contact through the
-        deprecated fallback, a repeat also erases what was written since the
-        first call, so read before sending one again.
+        is gone. `possibleMatchesKept` still counts what the first call left
+        and is still there. After one by principal, by `unreadContact`, or by
+        contact through the deprecated fallback, a repeat also erases what
+        was written since the first call, so read before sending one again.
       parameters:
         - $ref: "#/components/parameters/venueId"
       requestBody:
@@ -3973,7 +4040,8 @@ paths:
         each link carries its own booking's stored locale, each falling
         back to the venue's `locale` and then `es`; the request's own
         language is never used (ADR-0024, C67). A body without one
-        email address fails with `invalid_request`. An unknown or disabled
+        email address, or with a NUL character in it (C61), fails with
+        `invalid_request`. An unknown or disabled
         key, and a venue whose `enabled` is false (C108), give
         `venue_not_found`. Limited by `public_booking` (per
         address) and `public_resend` (per booking key, 100 an hour). A resend
@@ -4032,8 +4100,8 @@ paths:
         challenge, solution, `honeypot` and `captchaToken` of the public
         create. No note, no phone and no marketing field. A contact that is
         a phone or does not normalize, a missing name, a name over 100
-        characters, and any field the body does not list fail with
-        `invalid_request`.
+        characters, a text that holds a NUL character (C61), and any field
+        the body does not list fail with `invalid_request`.
 
         Consent (ADR-0040). `emailConsent` is optional since `0.6.0`. Absent
         or `true`, the join goes ahead. Any other value, `false` and `null`
@@ -5451,6 +5519,17 @@ components:
           description: |
             When the engine last stored a new `lateMinutes` (ADR-0043,
             C123). Null with `lateMinutes`.
+        overdueMinutes:
+          type: integer
+          minimum: 1
+          nullable: true
+          readOnly: true
+          description: |
+            Whole minutes since the planned end of a `seated` party that
+            nobody has marked, while it keeps its tables (C159). Null while
+            it is within its time and in the first minute after, in every
+            other status, and once the venue's day has changed. Worked out on each read, so it is
+            never in an event, a webhook, the venue export or an email.
         lateAcknowledgedAt:
           type: string
           format: date-time
@@ -6758,7 +6837,9 @@ components:
         rotation: { type: integer }
         occupied:
           type: boolean
-          description: True when an active hold covers the moment asked.
+          description: |
+            True when an active hold covers the moment asked, or a seated
+            party still has the table then (C159).
         reservationId:
           type: string
           description: The reservation that holds the table. Only when `occupied`.
@@ -6771,6 +6852,15 @@ components:
           description: |
             The name on the reservation. Only when `occupied`. It is guest
             data, so the route is for staff and keys that can read the venue.
+        overdueMinutes:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: |
+            Whole minutes since the planned end of the party that still sits
+            at the table (C159), at the hour asked for when that is earlier
+            than now. Null while it is within its time and in the first
+            minute after, and for a booking. Only when `occupied`.
 
     FloorItem:
       type: object
@@ -7027,7 +7117,7 @@ components:
         guests: { type: array, items: { type: object } }
         guestAudit:
           type: array
-          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge.
+          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
           items: { type: object }
         reservations:
           type: array
@@ -7084,10 +7174,37 @@ components:
         principal:
           type: string
           pattern: '\S'
+        unreadContact:
+          type: string
+          pattern: '\S'
+          description: |
+            A contact as it was typed, for the rows with that text that have
+            no stored contact and link to no guest: those the engine could
+            not read, and those written before it stored the contact. New in
+            `0.18.0`.
+
+    PossibleMatch:
+      type: object
+      required: [type, id, date]
+      properties:
+        type:
+          type: string
+          enum: [guest, reservation, waitlist_entry]
+        id:
+          type: string
+          description: The id of the guest record, the reservation or the waitlist entry.
+        date:
+          type: string
+          format: date
+          nullable: true
+          description: |
+            The day of the reservation. For a waitlist entry, the day it is
+            for, or the day it was added when it has none. Null for a guest
+            record.
 
     ErasureResult:
       type: object
-      required: [erasedReservations, erasedGuests, erasedWaitlistEntries, blocklistEntriesKept, blockedUntil]
+      required: [erasedReservations, erasedGuests, erasedWaitlistEntries, blocklistEntriesKept, possibleMatchesKept, possibleMatches, blockedUntil]
       properties:
         erasedReservations:
           type: integer
@@ -7103,6 +7220,29 @@ components:
             erasure deleted or the contact it was given, and that stay in
             place. A repeat that deletes no guest and was given no contact
             reports 0.
+        possibleMatchesKept:
+          type: integer
+          description: |
+            Reservations, waitlist entries and guest records that this
+            erasure left in place because they can be this person's or
+            another's (C5). A row whose text holds the person's whole phone
+            among other words, whatever separates its digits, counts. A phone
+            that only ends the same does not, and neither does an email among
+            other words. Above 0, a person of the restaurant has to check
+            them and decide: the erasure may not be complete.
+            Always 0 for an erasure by principal. New in `0.18.0`.
+        possibleMatches:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PossibleMatch" }
+          description: |
+            Where to look at what `possibleMatchesKept` counts, 100 at most.
+            It carries no name and no contact, because they can be another
+            person's. `GET /venues/{venueId}/waitlist` returns only waiting
+            entries. An entry that has ended is found by its id in `waitlist`
+            in the venue's export, which a person signed in as an admin has
+            to ask for: an API key, an `admin` one included, gets `403`
+            `forbidden` (C138). New in `0.18.0`.
         blockedUntil:
           type: string
           format: date-time
@@ -7956,7 +8096,8 @@ components:
         `invalid_request`, and so does a `zone` that is not one of the
         config's `zones` (C66). `basis`, `ownerPrincipal`, `bookedVia`,
         `source` and `service` are ignored. There is no allergy, diet or
-        health field.
+        health field. A text that holds a NUL character fails with
+        `invalid_request` (C61).
       properties:
         locale:
           type: string
@@ -8021,7 +8162,8 @@ components:
       minProperties: 2
       description: |
         `date`, `time`, `tables`, `zone`, `rating` and `reconfirmation` fail
-        with `invalid_request`.
+        with `invalid_request`, and so does a `commentary` that holds a NUL
+        character (C61).
       properties:
         version:
           type: integer
@@ -8307,6 +8449,8 @@ components:
         - party_size_too_small
         - no_suitable_table
         - table_required
+        - table_occupied
+        - not_today
         - outside_hours
         - lead_time_violation
         - beyond_booking_horizon

@@ -3,7 +3,7 @@ import type { PublicApi } from "./api";
 import { explainResend } from "./errors";
 import type { MessageId, Translate } from "./messages";
 import { Field, inputClass, secondaryButton } from "./ui";
-import { emailLooksValid } from "./validate";
+import { CONTACT_MAX, emailError } from "./validate";
 
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "answered"; message: MessageId };
 
@@ -12,18 +12,16 @@ export function LostLink({ api, t }: { api: Pick<PublicApi, "resendLink">; t: Tr
   const ids = useId();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const [error, setError] = useState<MessageId>();
   const [state, setState] = useState<State>({ kind: "idle" });
   const input = useRef<HTMLInputElement>(null);
 
   async function send(event: FormEvent) {
     event.preventDefault();
     if (state.kind === "sending") return;
-    if (!emailLooksValid(email)) {
-      setInvalid(true);
-      return input.current?.focus();
-    }
-    setInvalid(false);
+    const wrong = emailError(email);
+    setError(wrong);
+    if (wrong) return input.current?.focus();
     setState({ kind: "sending" });
     setState({ kind: "answered", message: explainResend(await api.resendLink(email)) });
   }
@@ -42,7 +40,7 @@ export function LostLink({ api, t }: { api: Pick<PublicApi, "resendLink">; t: Tr
       <div id={`${ids}-panel`} hidden={!open} className="mt-3 space-y-3">
         <p className="text-muted">{t("lost.body")}</p>
         <form className="space-y-3" onSubmit={send} noValidate aria-busy={state.kind === "sending"}>
-          <Field id={`${ids}-email`} label={t("lost.email")} error={invalid ? t("validate.email") : undefined}>
+          <Field id={`${ids}-email`} label={t("lost.email")} error={error && t(error, { max: CONTACT_MAX })}>
             <input
               ref={input}
               id={`${ids}-email`}
@@ -52,8 +50,8 @@ export function LostLink({ api, t }: { api: Pick<PublicApi, "resendLink">; t: Tr
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={invalid ? true : undefined}
-              aria-describedby={invalid ? `${ids}-email-error` : undefined}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${ids}-email-error` : undefined}
               className={inputClass}
             />
           </Field>

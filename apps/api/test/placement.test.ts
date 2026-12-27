@@ -15,6 +15,7 @@ import {
   type OnlineRules,
 } from "../src/lib/reservations";
 import { addDays, localDateTime } from "../src/lib/time";
+import { onTheDay } from "./dates";
 
 // ADR-0028, section 1: create and the availability reads choose a service, a window and tables the same way. These
 // hold which refusal wins when several apply, and that only a write takes the overbooking lock.
@@ -134,9 +135,8 @@ describe("the overbooking lock", () => {
       expect(await create(venueId, { tableIds: ["1"] })).toEqual(refused("slot_taken"));
       expect(await create(venueId, { partySize: 6, zone: "Room" })).toEqual(refused("party_size_too_large"));
       expect(await create(venueId, { channel: { kind: "public", rules: PUBLIC } })).toEqual(refused("slot_taken"));
-      expect(await walkIn(db, venueId, { date: DATE, time: "21:00", partySize: 2 }, `placement-${++keyCount}`)).toEqual(
-        refused("no_suitable_table"),
-      );
+      const party = { date: DATE, time: "21:00", partySize: 2 };
+      expect(await onTheDay(DATE, () => walkIn(db, venueId, party, `placement-${++keyCount}`))).toEqual(refused("no_suitable_table"));
     });
   });
 

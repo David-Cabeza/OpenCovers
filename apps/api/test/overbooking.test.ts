@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { onTheDay } from "./dates";
 
 const DATE = "2026-11-12";
 let requestCounter = 0;
@@ -228,10 +229,8 @@ describe("overbooking with a ceiling", () => {
   it("never overbooks a walk-in", async () => {
     const venueId = await seedVenue(50);
     await fill(venueId);
-    const res = await call(venueId, "/reservations/walk-in", {
-      method: "POST",
-      body: { date: DATE, time: "21:00", partySize: 2 },
-    });
+    const body = { date: DATE, time: "21:00", partySize: 2 };
+    const res = await onTheDay(DATE, () => call(venueId, "/reservations/walk-in", { method: "POST", body }));
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("no_suitable_table");
   });

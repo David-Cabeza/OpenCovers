@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { sentEmails, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { onTheDay } from "./dates";
 
 const VENUE = "rating";
 const headers = { apikey: "rating-key", "content-type": "application/json" };
@@ -78,13 +79,8 @@ describe("per-reservation guest rating", () => {
   });
 
   it("accepts a rating on a walk-in", async () => {
-    const res = await post("/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-12",
-      time: "20:00",
-      tables: ["40"],
-      rating: 3,
-    });
+    const body = { partySize: 2, date: "2026-11-12", time: "20:00", tables: ["40"], rating: 3 };
+    const res = await onTheDay(body.date, () => post("/reservations/walk-in", body), body.time);
     expect(res.status).toBe(200);
     expect((await res.json()).rating).toBe(3);
   });
@@ -176,7 +172,7 @@ describe("per-reservation guest rating", () => {
     ).json();
 
     const res = await post("/erasure", { guestId: "eva@example.com" }, "rating-admin-key");
-    expect(await res.json()).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(await res.json()).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
 
     const after = await get(`/reservations/${created.id}`);
     expect(after.rating).toBeNull();

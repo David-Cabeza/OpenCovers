@@ -20,7 +20,7 @@ Any PostgreSQL 16+ works: self-hosted, a container, or a managed service. The no
 pnpm db:migrate
 ```
 
-To upgrade an instance that is already running without Docker, you must stop the API first, run this, and start the new one ([why](#upgrading-past-migration-0071-stop-the-api-first)). The Docker Compose paths stop the old API before the new one migrates.
+To upgrade an instance that is already running without Docker, you must stop the API first, run this, and start the new one (why: [0071](#upgrading-past-migration-0071-stop-the-api-first), [0072](#upgrading-past-migration-0072-stop-the-api-first)). The Docker Compose paths stop the old API before the new one migrates.
 
 `compose.yaml` starts a local PostgreSQL for development.
 
@@ -184,6 +184,19 @@ If the API keeps running:
 - The whole migration can be cancelled by a deadlock (`pnpm db:migrate` exits with `deadlock detected`). Nothing is left half done. Stop the API and run it again.
 - A guest merge or an erasure can be the one cancelled instead. Nothing of it is written, so run it again.
 - A booking, or a change to one, that waits more than 5 seconds fails with `venue_busy`.
+
+### Upgrading past migration 0072: stop the API first
+
+Stop the API before you apply the migration. `scripts/update.sh` and the Docker Compose commands in this guide already do. Migration 0072 adds the column `contact_key` to bookings and waitlist entries, and fills it on the bookings where the stored data gives one answer ([ADR-0003](adr/0003-guest-identity.md), amendment of 2026-12-26). It adds the column `left_ids` to the guest history. It holds the three tables until it commits. On a test database with 405,000 bookings it took between 6 and 11 seconds. The time grows with the number of bookings and of merged guests.
+
+If the API keeps running:
+
+- A booking, or a change to one, that waits more than 5 seconds fails with `venue_busy`.
+- What the old API writes after the migration has no `contact_key`, and nothing fills it later. It is read as the rows below are.
+
+**The rows from before.** Waitlist entries, and the bookings the migration cannot settle, stay without `contact_key`. An erasure reads their phone with the country the venue has now. It leaves one, and counts it in `possibleMatchesKept`, when the venue also holds another phone that the same text is in another country. The same holds for a copy from before the upgrade that you restore and upgrade: the erasures you make again cover the same rows. If the venue changed its phone country, check those rows yourself.
+
+**Going back.** The release before 0072 runs on the migrated database. When it erases or expires a booking, the database empties `contact_key` with it (the trigger `reservations_contact_key_follows`), so no contact stays behind. What it writes has no `contact_key`, as above. Its answer to an erasure has no `possibleMatchesKept`: after you upgrade again, repeat the erasures made in between, with each phone and its prefix, and read the count.
 
 ## Guest searches and proxy logs
 

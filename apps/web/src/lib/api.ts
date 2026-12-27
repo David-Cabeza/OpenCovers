@@ -90,6 +90,9 @@ export interface Service {
   openEnd: string;
   /** ISO weekdays the service opens on, 1 Monday to 7 Sunday. */
   days: number[];
+  /** Absent when the service has no limit of its own. */
+  minPartySize?: number;
+  maxPartySize?: number;
 }
 
 export type MailSender = "venue" | "instance" | "none";
@@ -123,6 +126,8 @@ export interface VenueConfig {
   maxAdvanceDays: number | null;
   maxActivePerGuestPerDay: number | null;
   blockedDates: { from: string; to: string }[];
+  /** How long a booking holds its tables, by party size. Absent when the venue has none. */
+  turnTimes?: { upTo: number; minutes: number }[];
   /** `HH:MM`. A time before it belongs to the night before (C100). */
   dayChangeTime?: string;
   /** Days the venue keeps guest data (C111). A stored value can be outside the range a save accepts. */
@@ -192,6 +197,7 @@ export interface FloorTable {
   reservationId?: string;
   partySize?: number;
   guestName?: string;
+  overdueMinutes?: number | null;
 }
 
 export interface PacingSlot {
@@ -255,6 +261,8 @@ export interface Reservation {
   lateReportedAt?: string | null;
   /** Set when a staff session marked the notice as seen. A new notice clears it. */
   lateAcknowledgedAt?: string | null;
+  /** C159. Whole minutes past the planned end of a party still at its table. Null in every other case. */
+  overdueMinutes?: number | null;
 }
 
 export interface AvailabilitySlot {

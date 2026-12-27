@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { TriangleAlertIcon, UtensilsIcon } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ClockAlertIcon, TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { statusLabel, StatusBadge } from "@/components/agenda/status-badge";
 import { BookingTime } from "@/components/booking-time";
 import { FloorCanvas } from "@/components/floor/floor-canvas";
+import { guestsText } from "@/components/floor/guests-text";
 import { frameZone } from "@/components/floor/floor-zones";
 import { useZoneChoice } from "@/components/floor/use-zone-choice";
 import { ZonePicker } from "@/components/floor/zone-picker";
@@ -15,6 +16,7 @@ import { LoadError } from "@/components/load-error";
 import { NightGate } from "@/components/night-gate";
 import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
+import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { WalkInDialog } from "@/components/reservation/walk-in-dialog";
 import { StaleNotice } from "@/components/stale-notice";
@@ -25,6 +27,7 @@ import { useAgenda } from "@/hooks/use-agenda";
 import { useFloor } from "@/hooks/use-floor";
 import { useFloorItems } from "@/hooks/use-floor-items";
 import { useStaleMessage } from "@/hooks/use-stale-message";
+import { useTablesOffTheWeb } from "@/hooks/use-tables-off-the-web";
 import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
@@ -91,9 +94,19 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const { zones, zone, setZone } = useZoneChoice("floor", venueId, tables.length > 0 ? marked : undefined, floor.isRefetching);
   const plan = zone ? frameZone(zone.tables, floorItems.data?.items ?? []) : { tables: marked, items: floorItems.data?.items ?? [], frame: undefined };
   const free = tables.filter((x) => !x.occupied).length;
+  const offTheWeb = useTablesOffTheWeb(venueId, floor.data?.tables, agenda.data?.reservations, now).length;
 
-  const reservation = selection?.kind === "reservation" ? byId.get(selection.id) : undefined;
   const table = selection?.kind === "table" ? tables.find((x) => x.id === selection.id) : undefined;
+  // The plan can hold a table for a party of the night before or after, which tonight's list does not have.
+  const holderId = table?.occupied ? table.reservationId : undefined;
+  const holder = useQuery({
+    queryKey: ["reservation", venueId, holderId],
+    queryFn: () => api.getReservation(venueId, holderId as string),
+    enabled: holderId !== undefined && !byId.has(holderId),
+    retry: false,
+  });
+  const reservation =
+    selection?.kind === "reservation" ? byId.get(selection.id) : holderId ? (byId.get(holderId) ?? holder.data) : undefined;
   const nextAtTable = table && live.find((r) => r.status === "booked" && r.tables?.includes(table.id));
   // The list and the plan point at each other: what is under the mouse or the finger, or else what is open.
   const [hover, setHover] = useState<{ reservation?: string; table?: string } | null>(null);
@@ -142,7 +155,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [planReady, zones.length]);
+  }, [planReady, zones.length, offTheWeb > 0]);
 
   function pickTable(id: string) {
     const picked = tables.find((x) => x.id === id);
@@ -163,7 +176,12 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     onError: (err, { id }) => {
       if (isApiError(err, "table_required")) {
         toast.error(errorMessage(err, t("agenda.assignFirst")));
-        setAssigning(byId.get(id) ?? null);
+        setAssigning(byId.get(id) ?? (reservation?.id === id ? reservation : null));
+        return;
+      }
+      if (isApiError(err, "table_occupied")) {
+        toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
+        refreshBookings(queryClient, venueId);
         return;
       }
       toast.error(errorMessage(err, t("agenda.updateFailed")));
@@ -173,6 +191,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const chips: { filter: ServiceFilter; label: string; value: number }[] = [
     { filter: "late", label: t("service.late", { count: count("late") }), value: count("late") },
     { filter: "soon", label: t("service.soon", { count: count("soon") }), value: count("soon") },
+    { filter: "overdue", label: t("service.overdue", { count: count("overdue") }), value: count("overdue") },
     { filter: "allergy", label: t("service.allergies", { count: count("allergy") }), value: count("allergy") },
   ];
 
@@ -207,6 +226,23 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         }
       />
 
+      {/* Always mounted, so that a screen reader reads out what comes into it. */}
+      <div role="status">
+        {offTheWeb > 0 && (
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-left text-sm font-medium text-warning focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:w-auto"
+            onClick={() => {
+              setFilter("overdue");
+              setSelection(null);
+            }}
+          >
+            <ClockAlertIcon className="size-4 shrink-0" aria-hidden="true" />
+            {t("service.offTheWeb", { count: offTheWeb })}
+          </button>
+        )}
+      </div>
+
       <div
         {...drag.handlers}
         className="grid gap-4 md:grid-cols-[minmax(17rem,2fr)_minmax(0,3fr)] md:items-start">
@@ -227,6 +263,19 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
               onTables={() => setAssigning(reservation)}
               onEdit={() => setEditing(reservation)}
             />
+          ) : table?.occupied ? (
+            <div data-slot="service-panel" className="space-y-3 p-4">
+              <Button variant="ghost" size="sm" className="-ml-2 min-h-11" onClick={() => setSelection(null)}>
+                {t("service.back")}
+              </Button>
+              <h2 className="font-display text-2xl">{t("service.taken", { table: table.name })}</h2>
+              <p className="text-sm text-muted-foreground">
+                {table.guestName || "—"} · {guestsText(table.partySize)}
+              </p>
+              {holder.isError && (
+                <LoadError compact title={t("floor.card.loadFailed")} error={holder.error} retrying={holder.isRefetching} onRetry={() => void holder.refetch()} />
+              )}
+            </div>
           ) : table ? (
             <div data-slot="service-panel" className="space-y-3 p-4">
               <Button variant="ghost" size="sm" className="-ml-2 min-h-11" onClick={() => setSelection(null)}>
@@ -334,6 +383,8 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     {" · "}{atHovered.time} · {atHovered.guest.name || "—"} · {t("common.partyOf", { count: atHovered.partySize })}
                     {atHovered.commentary && <span className="block truncate text-muted-foreground">{atHovered.commentary}</span>}
                   </>
+                ) : hoveredTable.occupied ? (
+                  <> · {hoveredTable.guestName || "—"} · {guestsText(hoveredTable.partySize)}</>
                 ) : (
                   <span className="text-muted-foreground"> · {t("service.freeRest")}</span>
                 )}
@@ -401,6 +452,7 @@ function Row({ reservation: r, tableNames, seatsMissing, onSelect }: { reservati
         {(r.status !== "booked" || !!r.lateMinutes || r.dietary || seatsMissing > 0) && (
           <span className="mt-1 flex flex-wrap gap-1.5">
             {r.status !== "booked" && <StatusBadge status={r.status} />}
+            <Overdue minutes={r.overdueMinutes} />
             <SeatsMissing count={seatsMissing} />
             {r.status === "booked" && !!r.lateMinutes && (
               <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("service.lateShort", { minutes: r.lateMinutes })}</span>

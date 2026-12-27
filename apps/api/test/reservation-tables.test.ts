@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { onTheDay } from "./dates";
 
 const VENUE = "res-tables";
 const headers = { apikey: "res-tables-key", "content-type": "application/json" };
@@ -63,12 +64,8 @@ describe("tables on every reservation read", () => {
   });
 
   it("returns the table of a walk-in", async () => {
-    const res = await post("/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-15",
-      time: "20:00",
-      tables: ["6"],
-    });
+    const body = { partySize: 2, date: "2026-11-15", time: "20:00", tables: ["6"] };
+    const res = await onTheDay(body.date, () => post("/reservations/walk-in", body), body.time);
     expect(res.status).toBe(200);
     expect((await res.json()).tables).toEqual(["6"]);
   });

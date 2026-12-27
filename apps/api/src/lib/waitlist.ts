@@ -2,6 +2,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { idempotencyKeys, venues, waitlist } from "../db/schema";
 import * as schema from "../db/schema";
+import { normalizeContact, storedReading, venueCountry } from "./contact";
 import { claimKey } from "./idempotency";
 import type { Origin } from "./origin";
 import { boundLockWaits, isLockFailure, walkIn, type WriteErrorCode } from "./reservations";
@@ -91,14 +92,17 @@ export async function addWaitlist(
         }
       }
       await enforceSandboxCap(tx as unknown as Db, venueId, "waitlist");
+      const [venue] = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1);
       const id = crypto.randomUUID();
+      const contact = input.guestContact ?? "";
       await tx.insert(waitlist).values({
         id,
         venueId,
         partySize: input.partySize,
         zone: input.zone ?? "",
         guestName: input.guestName ?? "",
-        guestContact: input.guestContact ?? "",
+        guestContact: contact,
+        contactKey: storedReading(contact, normalizeContact(contact, venue ? venueCountry(venue) : null)),
       });
       if (key !== undefined) {
         await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "waitlist_add", version: 1 });
@@ -171,6 +175,7 @@ export async function seatWaitlist(
         zone: row.zone || undefined,
         guestName: row.guestName || undefined,
         guestContact: row.guestContact || undefined,
+        contactKey: row.contactKey,
         origin,
       },
       key,

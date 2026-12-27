@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { events, reservations, services, tableAllocations, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { onTheDay } from "./dates";
 
 const DATE = "2026-11-12";
 let requestCounter = 0;
@@ -139,15 +140,14 @@ describe("seating needs a table", () => {
 
   it("keeps a walk-in seated immediately with its tables", async () => {
     const venueId = await seedVenue();
-    const auto = await call(venueId, "/reservations/walk-in", { method: "POST", body: { date: DATE, time: "21:00", partySize: 2 } });
+    const sit = (extra = {}) =>
+      onTheDay(DATE, () => call(venueId, "/reservations/walk-in", { method: "POST", body: { date: DATE, time: "21:00", partySize: 2, ...extra } }));
+    const auto = await sit();
     expect(auto.status).toBe(200);
     const autoBody = await auto.json();
     expect(autoBody.status).toBe("seated");
     expect(autoBody.tables).toHaveLength(1);
-    const named = await call(venueId, "/reservations/walk-in", {
-      method: "POST",
-      body: { date: DATE, time: "21:00", partySize: 2, tables: [autoBody.tables[0] === "1" ? "2" : "1"] },
-    });
+    const named = await sit({ tables: [autoBody.tables[0] === "1" ? "2" : "1"] });
     expect(named.status).toBe(200);
     expect(await named.json()).toMatchObject({ status: "seated" });
   });

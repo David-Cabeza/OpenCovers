@@ -102,7 +102,8 @@ describe("the reservation cap of a sandbox counts active reservations", () => {
     expect(await s.book()).toMatchObject(refused("reservations"));
     expect((await s.post(`/reservations/${noShow.body.id}/status`, { status: "no_show" })).status).toBe(200);
 
-    const left = await s.book();
+    // Of a night that is over: one of a night to come cannot be seated (C159).
+    const left = await s.post("/reservations", { ...s.booking(), date: nightAhead(DEMO_TEMPLATE, -30) });
     expect(left.status).toBe(200);
     expect((await s.post(`/reservations/${left.body.id}/status`, { status: "seated" })).status).toBe(200);
     // A seated party still holds its place.

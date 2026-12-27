@@ -18,7 +18,8 @@ const seedVenue = (timezone = "Europe/Madrid", hours: Hours[] = [LATE], dayChang
     timezone,
     services: hours,
     tables: Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), name: `T${i + 1}`, seats: 4 })),
-    config: { dayChangeTime, turnTimes: [{ upTo: 20, minutes: 90 }] },
+    // Five-minute slots, so the last one before the day change is 04:55.
+    config: { dayChangeTime, slotIntervalMinutes: 5, turnTimes: [{ upTo: 20, minutes: 90 }] },
   });
 
 async function get(venue: Venue, path: string) {
@@ -36,9 +37,6 @@ async function post(venue: Venue, path: string, body?: unknown) {
 const book = (venue: Venue, date: string, time: string, extra: Record<string, unknown> = {}) =>
   post(venue, "/reservations", { date, time, partySize: 2, ...extra });
 
-/** A time off the slot grid, such as 04:59, is one only a walk-in takes. */
-const walkIn = (venue: Venue, date: string, time: string) => post(venue, "/reservations/walk-in", { date, time, partySize: 2 });
-
 /** `date time` of each reservation listed, in the order listed. */
 const listed = async (venue: Venue, query: string, route = "/agenda") =>
   (await get(venue, `${route}?${query}`)).reservations.map((r: any) => `${r.date} ${r.time}`);
@@ -53,15 +51,15 @@ async function seedAroundNight(timezone: string) {
     [D, "05:00"],
     [D, "23:30"],
     [NEXT, "00:30"],
-    [NEXT, "04:59"],
+    [NEXT, "04:55"],
     [NEXT, "05:00"],
   ]) {
-    await (time === "04:59" ? walkIn : book)(venue, date, time);
+    await book(venue, date, time);
   }
   return venue;
 }
 
-const NIGHT_D = [`${D} 05:00`, `${D} 23:30`, `${NEXT} 00:30`, `${NEXT} 04:59`];
+const NIGHT_D = [`${D} 05:00`, `${D} 23:30`, `${NEXT} 00:30`, `${NEXT} 04:55`];
 const CALENDAR_D = [`${D} 00:30`, `${D} 05:00`, `${D} 23:30`];
 
 afterEach(resetClock);
@@ -117,9 +115,9 @@ describe("C101: the agenda and search by night", () => {
     const next = nextClockChange(month);
     const night = addDays(next, -1);
     const venue = await seedVenue();
-    await walkIn(venue, next, "04:59");
+    await book(venue, next, "04:55");
     await book(venue, next, "05:00");
-    expect(await listed(venue, `night=${night}`)).toEqual([`${next} 04:59`]);
+    expect(await listed(venue, `night=${night}`)).toEqual([`${next} 04:55`]);
     expect(await listed(venue, `night=${next}`)).toEqual([`${next} 05:00`]);
   });
 
@@ -229,16 +227,18 @@ async function covers(venue: Venue, date: string, times: string[]) {
 
 describe("C102: pacing counts what each slot holds", () => {
   it("counts booked and seated reservations of this venue only", async () => {
+    // A year before: a booking of a day to come cannot be seated (C159).
+    const [night, next] = [addDays(D, -364), addDays(NEXT, -364)];
     const venue = await seedVenue("Europe/Madrid", [DINNER]);
     const other = await seedVenue("Europe/Madrid", [DINNER]);
-    await book(venue, NEXT, "00:00", { partySize: 1 });
-    const seated = await book(venue, NEXT, "00:00", { partySize: 2 });
+    await book(venue, next, "00:00", { partySize: 1 });
+    const seated = await book(venue, next, "00:00", { partySize: 2 });
     await post(venue, `/reservations/${seated.id}/status`, { status: "seated" });
-    const gone = await book(venue, NEXT, "00:00", { partySize: 4 });
+    const gone = await book(venue, next, "00:00", { partySize: 4 });
     await post(venue, `/reservations/${gone.id}/cancel`);
-    await book(other, NEXT, "00:00", { partySize: 3 });
+    await book(other, next, "00:00", { partySize: 3 });
 
-    expect(await covers(venue, D, ["00:00"])).toEqual([3]);
+    expect(await covers(venue, night, ["00:00"])).toEqual([3]);
   });
 
   it("does not count a no-show", async () => {

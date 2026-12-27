@@ -22,7 +22,7 @@ import {
   type FormChallenge,
 } from "../src/lib/public-challenge";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 import { writeStored } from "./stored-reservations";
 
 const SATURDAY = saturdayAhead();
@@ -755,7 +755,7 @@ describe("C43 / C55 guest locale on the public create (ADR-0024)", () => {
 
     const walkBody = { partySize: 2, date: SATURDAY, time: "21:00" };
     expect((await staffPost(v, "/reservations/walk-in", { ...walkBody, guestLocale: "fr" })).status).toBe(400);
-    const walk = await staffPost(v, "/reservations/walk-in", walkBody);
+    const walk = await onTheDay(SATURDAY, () => staffPost(v, "/reservations/walk-in", walkBody));
     expect(walk.status).toBe(200);
     expect(await stored(((await walk.json()) as any).id)).toBeNull();
 

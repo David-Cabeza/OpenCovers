@@ -142,11 +142,13 @@ test("a dump without the exclusion constraint or a trigger fails", { skip }, () 
     "ALTER TABLE table_allocations DROP CONSTRAINT table_allocations_no_overlap",
     "DROP TRIGGER reservations_allocations_follow ON reservations",
     "ALTER TABLE table_allocations DISABLE TRIGGER table_allocations_follow_reservation",
+    "DROP TRIGGER reservations_contact_key_follows ON reservations",
   );
   assert.notEqual(status, 0);
   assert.deepEqual(report.failed.sort(), [
     "missing_constraint_table_allocations_no_overlap",
     "missing_trigger_reservations_allocations_follow",
+    "missing_trigger_reservations_contact_key_follows",
     "missing_trigger_table_allocations_follow_reservation",
   ]);
 });
@@ -167,6 +169,17 @@ test("a row from before the database checks is a warning, not a failure", { skip
   );
   assert.equal(status, 0);
   assert.deepEqual(report.warnings, { res_status_unknown: 1 });
+});
+
+test("a mail left behind by an erasure of an earlier release is a warning, not a failure", { skip }, () => {
+  const { status, report } = drillBroken(
+    "mail",
+    `INSERT INTO email_outbox (reservation_id, recipient, venue_id, kind, version, state, mail_key, next_attempt_at, expires_at, finished_at)
+     SELECT id, 'guest', venue_id, 'confirmation', 1, 'failed', gen_random_uuid(), now(), now(), now() FROM reservations WHERE status IN ('booked', 'cancelled')`,
+  );
+  assert.equal(status, 0);
+  // The seed erases one booking. The others are owed a mail too, and that is no problem.
+  assert.deepEqual(report.warnings, { erased_with_waiting_mail: 1 });
 });
 
 test("an empty database fails", { skip }, () => {

@@ -56,6 +56,8 @@ describe("the demo seals nothing (C134)", () => {
       erasedGuests: 1,
       erasedWaitlistEntries: 1,
       blocklistEntriesKept: 0,
+      possibleMatchesKept: 0,
+      possibleMatches: [],
       blockedUntil: null,
     });
     expect((await db.select().from(reservations).where(eq(reservations.id, id)))[0].erased).toBe(true);

@@ -5,6 +5,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
+import { onTheDay } from "./dates";
 
 const VENUE = "consent";
 const headers = { apikey: "consent-key", "content-type": "application/json" };
@@ -131,13 +132,8 @@ describe("per-reservation contact consent", () => {
   });
 
   it("accepts consent on a walk-in", async () => {
-    const res = await post("/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-12",
-      time: "20:00",
-      tables: ["40"],
-      guest: { consent: "granted" },
-    });
+    const body = { partySize: 2, date: "2026-11-12", time: "20:00", tables: ["40"], guest: { consent: "granted" } };
+    const res = await onTheDay(body.date, () => post("/reservations/walk-in", body), body.time);
     expect(res.status).toBe(200);
     expect((await res.json()).guest.consent).toBe("granted");
 
@@ -156,14 +152,14 @@ describe("per-reservation contact consent", () => {
     ).json();
 
     const res = await post("/erasure", { guestId: "eva@example.com" });
-    expect(await res.json()).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: expect.anything() });
+    expect(await res.json()).toEqual({ erasedReservations: 1, erasedGuests: 1, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: expect.anything() });
 
     const after = await get(`/reservations/${created.id}`);
     expect(after.guest.consent).toBe("unknown");
     expect(after.guest.consentRecordedAt).toBeUndefined();
 
     const again = await post("/erasure", { guestId: "eva@example.com" });
-    expect(await again.json()).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, blockedUntil: null });
+    expect(await again.json()).toEqual({ erasedReservations: 0, erasedGuests: 0, erasedWaitlistEntries: 0, blocklistEntriesKept: 0, possibleMatchesKept: 0, possibleMatches: [], blockedUntil: null });
   });
 
   it("refuses to record consent on an erased reservation", async () => {

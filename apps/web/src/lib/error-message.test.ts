@@ -12,6 +12,8 @@ const errorsDoc = readFileSync(resolve(__dirname, "../../../../docs/contract/err
 const documented = [...errorsDoc.matchAll(/^- `([a-z_]+)`:/gm)].map((m) => m[1] as string);
 
 describe("errorMessage", () => {
+  afterEach(() => useUiStore.setState({ locale: "en" }));
+
   it("reads the documented codes from the contract", () => {
     expect(documented.length).toBeGreaterThan(30);
   });
@@ -22,6 +24,17 @@ describe("errorMessage", () => {
     expect(text.trim().length).toBeGreaterThan(0);
     expect(text).not.toBe(code);
     expect(text).not.toContain("_");
+  });
+
+  // At 04:10 with the day changing at 05:00, the booking of 05:00 already has today's date.
+  it.each([
+    ["en", /today/i, /service that has not started.*30 minutes/],
+    ["es", /\bhoy\b/i, /servicio que aún no ha empezado.*30 minutos/],
+  ] as const)("does not ask in %s to move to today a booking whose date can be today's", (locale, asksToday, says) => {
+    useUiStore.setState({ locale });
+    const text = errorMessage(new ApiError("not_today", 409), "fallback");
+    expect(text).not.toMatch(asksToday);
+    expect(text).toMatch(says);
   });
 
   it("only maps codes the contract documents", () => {
