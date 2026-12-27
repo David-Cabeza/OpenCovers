@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Restores an encrypted dump made by scripts/backup.sh into a NEW database (docs/hardening.md#restore).
+# Restores an encrypted dump made by scripts/backup.sh (docs/hardening.md#restore).
 #
 #   scripts/restore.sh -f compose.prod.yaml -e .env.prod -k /path/to/dump-private.key -i opencovers-2026-12-09T0300.dump.age
 #
 # -k FILE  The age private key (the DUMP key, not the BLOCKING key). `-k -` reads it from standard input. It is never
 #          copied or stored; keep it off the production server and run this on a spare machine.
 # -n NAME  Name of the new database. Default `opencovers_restore`. It is created here and must not exist.
-# -L       Restore over the live database named by DB_NAME (default `opencovers`): drops it and creates it again.
-#          Without -L the script refuses that name. Stop the API first (`oc stop api web`).
+# -L       Put the copy in the place of the live database named by DB_NAME (default `opencovers`). Without -L the script
+#          refuses that name. Stop the API first (`oc stop api web`): a booking taken meanwhile would be lost.
+#
+# With -L the copy is restored into `DB_NAME_restoring` and checked there. Only then do the two databases change names,
+# in one transaction, and the old one is deleted. Whatever fails before that leaves the live database as it was. It
+# needs disk for both, and says so before it starts. A run that fails deletes the database it was making.
 #
 # The dump is decrypted into a pipe, so no plaintext copy is written to disk.
 set -euo pipefail
@@ -45,45 +49,117 @@ case "$newdb" in
   ''|[0-9]*|*[!a-z0-9_]*) fail "database name must be lowercase letters, digits and underscores, not starting with a digit" ;;
 esac
 if [ "$newdb" = "$live_db" ] && [ "$live" != "1" ]; then
-  fail "'$newdb' is the live database. Restore into a new one (default opencovers_restore) on a spare machine, or pass -L to overwrite it on purpose"
+  fail "'$newdb' is the live database. Restore into a new one (default opencovers_restore) on a spare machine, or pass -L to put the copy in its place"
 fi
 if [ "$live" = "1" ]; then newdb=$live_db; fi
 command -v age >/dev/null 2>&1 || fail "age is not installed (apt install age)"
 
 oc() { "$docker_bin" compose -f "$compose" --env-file "$envfile" "$@"; }
-psql_admin() { oc exec -T db psql -U "$db_user" -d postgres -v ON_ERROR_STOP=1 -qAt "$@" < /dev/null; }
+psql_in() { oc exec -T db psql -U "$db_user" -d "$1" -v ON_ERROR_STOP=1 -qAt "${@:2}"; }
+psql_admin() { psql_in postgres "$@" < /dev/null; }
+drop() {
+  local name sql=(-c "SET client_min_messages = warning")
+  for name in "$@"; do sql+=(-c "DROP DATABASE IF EXISTS \"$name\" WITH (FORCE)"); done
+  psql_admin "${sql[@]}" > /dev/null
+}
+oid_of() { psql_admin -c "SELECT oid FROM pg_database WHERE datname = '$1'"; }
+
+# The copy is made in $target. With -L both names are this script's own, so what a cut run left can go.
+target=$newdb replaced="" making=0 finished=0
+if [ "$live" = "1" ]; then target=${live_db}_restoring replaced=${live_db}_replaced; fi
+
+on_exit() {
+  [ "$finished" = 0 ] || return 0
+  trap '' INT TERM HUP
+  if [ "$making" = 1 ] && ! drop "$target"; then
+    log "$target was left half made and holds guest data. Delete it: docker compose -f $compose --env-file $envfile exec db dropdb --force -U $db_user $target" >&2
+  fi
+  if [ "$live" = "1" ]; then
+    log "stopped before the change: this run did not touch the live database $live_db. Correct the cause and run it again, or go on with what $live_db holds now: docker compose -f $compose --env-file $envfile up -d" >&2
+  fi
+}
+trap on_exit EXIT
 
 start=$(date +%s)
+exists=$(oid_of "$target") || fail "the database server does not answer. Start it: docker compose -f $compose --env-file $envfile up -d --wait db"
 if [ "$live" = "1" ]; then
-  log "overwriting the live database $newdb"
-  psql_admin -c "DROP DATABASE IF EXISTS \"$newdb\" WITH (FORCE)" > /dev/null
+  drop "$target" "$replaced"
 else
-  exists=$(psql_admin -c "SELECT 1 FROM pg_database WHERE datname = '$newdb'")
   [ -z "$exists" ] || fail "database $newdb already exists. Pick another name with -n, or drop it first"
 fi
-psql_admin -c "CREATE DATABASE \"$newdb\" OWNER \"$db_user\"" > /dev/null
 
-log "restoring $(basename "$dump") into $newdb"
-if [ "$keyfile" = "-" ]; then identity="-"; else identity=$keyfile; fi
-age -d -i "$identity" "$dump" | oc exec -T db pg_restore -U "$db_user" -d "$newdb" --no-owner --exit-on-error \
-  || fail "decrypt or pg_restore failed"
+# A full disk stops PostgreSQL, and the live database with it. The copy takes about what the live database does, or nine
+# times its dump (measured on 150,000 bookings), and while it is written PostgreSQL's log takes up to twice that, 1 GB at most.
+size_kb=$(psql_admin -c "SELECT coalesce(max(pg_database_size(oid)), 0) / 1024 FROM pg_database WHERE datname = '$live_db'") || size_kb=0
+dump_kb=$(( $(wc -c < "$dump") * 9 / 1024 ))
+if [ "$dump_kb" -gt "$size_kb" ]; then size_kb=$dump_kb; fi
+log_kb=$(( size_kb * 2 ))
+if [ "$log_kb" -gt 1048576 ]; then log_kb=1048576; fi
+need_kb=$(( size_kb + log_kb ))
+free_kb=$(oc exec -T db df -Pk "$(psql_admin -c "SHOW data_directory")" < /dev/null | awk 'NR == 2 { print $4 }') || free_kb=""
+if [[ ! $free_kb =~ ^[0-9]+$ ]]; then
+  log "could not read how much disk is free. The copy needs about $(( need_kb / 1024 + 1 )) MB"
+elif [ "$free_kb" -lt "$need_kb" ]; then
+  fail "not enough disk: the copy needs about $(( need_kb / 1024 + 1 )) MB beside what there is now, and $(( free_kb / 1024 )) MB are free. Free some or enlarge the disk, or restore on another machine"
+fi
+
+making=1
+oid=$(psql_admin -c "CREATE DATABASE \"$target\" OWNER \"$db_user\"" -c "SELECT oid FROM pg_database WHERE datname = '$target'")
+
+log "restoring $(basename "$dump") into $target"
+ends=()
+age -d -i "$keyfile" "$dump" | oc exec -T db pg_restore -U "$db_user" -d "$target" --no-owner --exit-on-error || ends=("${PIPESTATUS[@]}")
+# 141: age was cut off because pg_restore had already stopped.
+case "${ends[0]:-0}" in
+  0 | 141) [ "${#ends[@]}" = 0 ] || fail "the dump opens with this key, but PostgreSQL could not restore it whole (its message is above). It is not a database dump, it was damaged before it was encrypted, or the disk filled up. Try an earlier dump" ;;
+  *) fail "the dump cannot be read whole (age says why above). With 'no identity matched' it is the wrong key. Otherwise the file is cut or damaged: fetch it again, or use an earlier one" ;;
+esac
 
 # A mail that was waiting when the dump was made may have left since, or be for a guest erased since. None may leave by
-# itself: the venue sees which bookings to check (ADR-0060). The same statement is in docs/hardening.md#restore.
-oc exec -T db psql -U "$db_user" -d "$newdb" -v ON_ERROR_STOP=1 -q <<'SQL' \
-  || fail "restored, but the mails that were waiting could not be stopped. Do not start the API on $newdb"
+# itself: the venue sees which bookings to check (ADR-0060).
+psql_in "$target" <<'SQL' || fail "the mails that were waiting in the dump could not be stopped"
 DO $$ BEGIN
   IF to_regclass('public.email_outbox') IS NOT NULL THEN
     UPDATE public.email_outbox SET state = 'uncertain', last_error = 'restored', finished_at = now() WHERE state = 'pending';
   END IF;
 END $$;
 SQL
-secs=$(( $(date +%s) - start ))
 
-log "restored in ${secs}s. Row counts per table (counts only):"
-oc exec -T db psql -U "$db_user" -d "$newdb" -qAt -F ' ' < /dev/null -c "
+log "Row counts per table (counts only):"
+psql_in "$target" -F ' ' < /dev/null -c "
   SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
   FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
+
+if [ "$live" = "1" ]; then
+  # A live database that cannot be read, which may be why it is being replaced, names no venue.
+  live_venues=$(psql_in "$live_db" -c "SELECT coalesce(json_agg(id), '[]') FROM public.venues" < /dev/null 2> /dev/null) || live_venues='[]'
+  whose=$(psql_in "$target" -v live="$live_venues" <<'SQL'
+SELECT CASE
+  WHEN NOT EXISTS (SELECT 1 FROM drizzle.__drizzle_migrations) OR NOT EXISTS (SELECT 1 FROM public.venues) THEN 'empty'
+  WHEN :'live' <> '[]' AND NOT EXISTS (SELECT 1 FROM public.venues WHERE id IN (SELECT json_array_elements_text(:'live'))) THEN 'another'
+  ELSE 'ours' END;
+SQL
+  ) || fail "the dump is not of an OpenCovers database. Check that -i names the right file"
+  case "$whose" in
+    ours) ;;
+    another) fail "the dump is of another instance: it has none of the venues of $live_db. Check that -i names the right file. If you do mean to replace $live_db with it, delete $live_db yourself first and run this again" ;;
+    *) fail "the dump holds no venue. Check that -i names the right file" ;;
+  esac
+
+  # From here to the end a signal waits, so that nobody is told that nothing changed when it did.
+  trap '' INT TERM HUP
+  swap=(-c BEGIN -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$live_db', '$target')")
+  if [ -n "$(oid_of "$live_db")" ]; then swap+=(-c "ALTER DATABASE \"$live_db\" RENAME TO \"$replaced\""); fi
+  # The last query fails, and undoes the change, if another run put its own database under that name meanwhile.
+  swap+=(-c "ALTER DATABASE \"$target\" RENAME TO \"$live_db\"" \
+    -c "SELECT 1 / count(*) FROM pg_database WHERE datname = '$live_db' AND oid = $oid" -c COMMIT)
+  psql_admin "${swap[@]}" > /dev/null || true
+  [ "$(oid_of "$live_db")" = "$oid" ] || fail "the copy is whole, but it could not take the place of $live_db (the reason is above). Something is still connected to it: stop the API (docker compose -f $compose --env-file $envfile stop api web)"
+  drop "$replaced" || log "the old database is still there as $replaced and holds guest data. Delete it: docker compose -f $compose --env-file $envfile exec db dropdb --force -U $db_user $replaced" >&2
+fi
+finished=1
+secs=$(( $(date +%s) - start ))
+log "restored in ${secs}s into $newdb"
 
 cat <<TXT
 
