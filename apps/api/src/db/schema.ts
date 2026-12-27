@@ -186,7 +186,7 @@ export const guestAudit = pgTable(
       .references(() => venues.id),
     guestId: text("guest_id").notNull(),
     action: text("action")
-      .$type<"created" | "erased" | "expired" | "merged" | "unmerged">()
+      .$type<"created" | "corrected" | "erased" | "expired" | "merged" | "unmerged">()
       .notNull(),
     principal: text("principal").notNull().default(""),
     targetGuestId: text("target_guest_id"),

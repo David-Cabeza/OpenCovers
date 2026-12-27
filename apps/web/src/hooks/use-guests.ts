@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useQueries, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { isApiError } from "@/lib/error-message";
 import type { GuestSearch } from "@/lib/guest-search";
@@ -31,15 +31,18 @@ export function useGuestList(venueId: string, search: GuestSearch) {
 }
 
 /** A record that answers `guest_not_found` was erased or merged away, so the lists that still name it are read again. */
-export function useGuestRecord(venueId: string, guestId: string) {
+export function useGuestRecord(venueId: string, guestId: string | null) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["guest", venueId, guestId],
-    queryFn: () =>
-      api.guest(venueId, guestId).catch((err: unknown) => {
-        if (isGone(err)) void queryClient.invalidateQueries({ queryKey: ["guests", venueId] });
-        throw err;
-      }),
+    queryFn:
+      guestId === null
+        ? skipToken
+        : () =>
+            api.guest(venueId, guestId).catch((err: unknown) => {
+              if (isGone(err)) void queryClient.invalidateQueries({ queryKey: ["guests", venueId] });
+              throw err;
+            }),
     ...TRANSIENT,
     ...liveQuery,
     refetchInterval: (query: Query<any, any, any, any>) =>

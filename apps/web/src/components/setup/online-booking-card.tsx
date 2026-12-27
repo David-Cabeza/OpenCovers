@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Pill, type PillTone } from "@/components/pill";
 import { Group, SaveBar } from "./form-parts";
 import { Button } from "@/components/ui/button";
@@ -13,14 +14,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadError } from "@/components/load-error";
@@ -1061,28 +1054,16 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
         )}
       </CardContent>
 
-      <Dialog open={confirmRotate} onOpenChange={setConfirmRotate}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("onlinebooking.rotate.title")}</DialogTitle>
-            <DialogDescription>
-              {t("onlinebooking.rotate.description")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmRotate(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={rotate.isPending}
-              onClick={() => rotate.mutate()}
-            >
-              {rotate.isPending ? t("onlinebooking.rotating") : t("onlinebooking.rotateKey")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmRotate}
+        title={t("onlinebooking.rotate.title")}
+        description={t("onlinebooking.rotate.description")}
+        confirmLabel={rotate.isPending ? t("onlinebooking.rotating") : t("onlinebooking.rotateKey")}
+        keepLabel={t("common.cancel")}
+        pending={rotate.isPending}
+        onConfirm={() => rotate.mutate()}
+        onClose={() => setConfirmRotate(false)}
+      />
     </Card>
   );
 }

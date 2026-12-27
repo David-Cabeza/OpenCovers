@@ -12,7 +12,7 @@ const options = {
 }[mode];
 if (!options) throw new Error(`unknown mode ${mode}`);
 
-await run(`guests-${mode}`, async ({ page, step, log, reply }) => {
+await run(`guests-${mode}`, async ({ page, step, log, twice, center, reply }) => {
   const api = (path, init) =>
     page.evaluate(async ([path, init]) => {
       const res = await fetch(path, init);
@@ -109,14 +109,16 @@ await run(`guests-${mode}`, async ({ page, step, log, reply }) => {
       await small("dialog search");
     });
     await step("merge confirmation", async () => {
-      await dialog.locator("[data-guest-row]").filter({ hasText: "trabajo" }).tap();
+      await twice(await center(dialog.locator("[data-guest-row]").filter({ hasText: "trabajo" })), 150);
+      await page.waitForTimeout(400);
       await dialog.getByText("1 reserva pasa a la ficha que se queda.").waitFor();
+      need((await count("Lucía Prado")) === 2, "the second tap of a double tap answered");
       await fits("confirmation");
       await small("confirmation");
     });
     await step("merge", async () => {
       together = (await held("lucia.prado@example.com")) + (await held("lucia.prado.trabajo@example.com"));
-      await dialog.getByRole("button", { name: "Fusionar fichas" }).tap();
+      await reply(dialog.getByRole("button", { name: "Fusionar fichas" }));
       await record.getByText("Fichas fusionadas").waitFor();
       await dialog.waitFor({ state: "detached" });
       need((await count("Lucía Prado")) === 1, "the server still lists two");
