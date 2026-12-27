@@ -42,7 +42,7 @@ Until this decision a booking kept its contact for life, and other parts relied 
 
 Two people can share a phone, and a record says one name. If Ana's booking is corrected away from the phone she shared with Luis, an erasure of Ana goes by her contact of now and does not reach the record he stays on, which said "Ana". So the correction takes the name off, where the two part. The record can also lose a name that only a booking already cleared by retention said, and then takes that of a booking it has.
 
-A record that was merged into another keeps its name and contact, and the merge entry of the audit keeps them too, because undoing the merge gives them back. After a correction to a third contact, an erasure by the record the booking has now does not reach them. An erasure of the record it was merged into does.
+A record that was merged into another keeps its name and contact, and the merge entry of the audit keeps them too, because undoing the merge gives them back. After a correction to a third contact, an erasure by the record the booking has now does not reach them. An erasure of the record it was merged into does. If the merge was undone since, the record is back in the guest list with that name and no booking, and is erased on its own.
 
 A guest id read before a correction can name a record that is gone. Reading it answers `guest_not_found`, and an erasure by it counts nothing. Read the booking again for the id it has now.
 
