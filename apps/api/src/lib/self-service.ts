@@ -184,6 +184,20 @@ export async function revokeForCancel(tx: DbTx, linkId: string, cancelKey: strin
   return true;
 }
 
+/** For a contact that moved: the mail that carried these links went to the address the booking held before. */
+export async function revokeLinks(tx: DbTx, venueId: string, reservationId: string): Promise<void> {
+  await tx
+    .update(selfServiceLinks)
+    .set({ revokedAt: sql`now()` })
+    .where(
+      and(
+        eq(selfServiceLinks.venueId, venueId),
+        eq(selfServiceLinks.reservationId, reservationId),
+        isNull(selfServiceLinks.revokedAt),
+      ),
+    );
+}
+
 export async function deleteLinks(tx: DbTx, venueId: string, reservationIds: string[]): Promise<void> {
   if (reservationIds.length === 0) return;
   await tx

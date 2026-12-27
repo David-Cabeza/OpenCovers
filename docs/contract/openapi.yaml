@@ -898,6 +898,16 @@ paths:
         other than the stored one fails with `reservation_changed` (`409`).
         A refused modify writes nothing and stores no key. `date`, `time` and
         `zone` equal to the booking's change nothing and need no `version`.
+
+        `guest.name` and `guest.contact` correct who booked (C4, ADR-0065), on the
+        statuses that take `guest.consent`: `booked`, `seated` and `attended`.
+        A value that differs from the booking needs `version`. A body that
+        sends either of them cannot also send `date`, `time`, `zone`,
+        `partySize` or `tables` (`invalid_request`). The booking links to the
+        guest record of the new contact, and no record that another booking
+        holds changes its name, email or phone. No email goes out for it, and
+        a later one goes to the new address. Replacing an email address ends
+        the booking's self-service links.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -5450,8 +5460,16 @@ components:
     GuestModify:
       type: object
       additionalProperties: false
-      description: The name and the contact of a booking do not change on a modify.
+      description: |
+        `name` and `contact` correct what the booking holds (C4, ADR-0065). Omitted,
+        they stay. An empty string clears them.
       properties:
+        name:
+          type: string
+        contact:
+          type: string
+          maxLength: 254
+          description: An email or a phone with its country code.
         consent:
           $ref: "#/components/schemas/Consent"
 

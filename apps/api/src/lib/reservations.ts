@@ -20,8 +20,8 @@ import { normalizeCommentary } from "./commentary";
 import { consentColumns, type Consent } from "./consent";
 import { recordDietary, sameDietary, type DietaryValue, type StoredDietary } from "./dietary";
 import { contactKeyOf, normalizeContact, storedReading, venueCountry, type ContactKey } from "./contact";
-import { linkGuest } from "./guests";
-import { enforceSandboxGuestCap, enforceSandboxReservationCaps } from "../demo/limits";
+import { correctGuest, linkGuest, type Correction } from "./guests";
+import { enforceSandboxGuestCap, enforceSandboxReservationCaps, lockSandbox } from "../demo/limits";
 import { demoMode } from "../demo/settings";
 import { appendEvents, changedFields, type Placement } from "./events";
 import { claimKey } from "./idempotency";
@@ -29,7 +29,7 @@ import { isKeyOrigin, type Origin } from "./origin";
 import { ratingColumns, type Rating } from "./rating";
 import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
-import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, rotateLink } from "./self-service";
+import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, revokeLinks, rotateLink } from "./self-service";
 import { overdueMinutes, seatedHold, seating, type VenueDay, type Window } from "./seated-hold";
 import { pickInOneZone } from "./table-combination";
 import {
@@ -148,6 +148,11 @@ export interface ModifyReservationInput {
   version?: number;
   selfService?: SelfServiceWrite & { rules: OnlineRules };
   origin?: Origin | null;
+  /** ADR-0065: a correction of who booked. The caller sends no date, time, zone, party size or tables with it. */
+  guestName?: string;
+  guestContact?: string;
+  /** Who writes, for the history of a guest record a correction touches. */
+  principal?: string;
 }
 
 /** A guest write through a self-service link (ADR-0017). The checks run inside the write transaction. */
@@ -1630,7 +1635,10 @@ export async function modifyReservation(
       const zone = input.zone ?? current.zone;
       const slotChanged = date !== current.date || time !== storedTime;
       const zoneChanged = zone !== current.zone;
-      if (slotChanged && input.version === undefined) {
+      const nameChanged = input.guestName !== undefined && input.guestName !== current.guestName;
+      const contactChanged = input.guestContact !== undefined && input.guestContact !== current.guestContact;
+      const corrected = nameChanged || contactChanged;
+      if ((slotChanged || corrected) && input.version === undefined) {
         throw new ReservationError("invalid_request", [{ path: "version", problem: "missing" }]);
       }
       if (input.version !== undefined && current.version !== input.version) {
@@ -1692,7 +1700,10 @@ export async function modifyReservation(
       const reconfirmationChanged =
         input.reconfirmation !== undefined && input.reconfirmation !== current.reconfirmation;
       const dietaryChanged = input.dietary !== undefined && !sameDietary(current.dietary, input.dietary);
-      if ((consentChanged || ratingChanged || commentaryChanged || reconfirmationChanged || dietaryChanged) && current.erased) {
+      if (
+        (corrected || consentChanged || ratingChanged || commentaryChanged || reconfirmationChanged || dietaryChanged) &&
+        current.erased
+      ) {
         throw new ReservationError("invalid_request");
       }
       if (reconfirmationChanged && current.status !== "booked") {
@@ -1709,6 +1720,7 @@ export async function modifyReservation(
         !zoneChanged &&
         !partyChanged &&
         !tablesChanged &&
+        !corrected &&
         !consentChanged &&
         !ratingChanged &&
         !commentaryChanged &&
@@ -1751,10 +1763,28 @@ export async function modifyReservation(
       if (lateChanged && input.lateMinutes !== null && arrivalIsPast(window.startsAt, input.lateMinutes!, Date.now())) {
         throw new ReservationError("invalid_request", [{ path: "lateMinutes", problem: "invalid" }]);
       }
+      let correction: Correction | undefined;
+      if (corrected) {
+        // Before any guest row, the lock a sandbox's cap is counted under.
+        const sandbox = contactChanged && demoMode();
+        if (sandbox) await lockSandbox(tx as unknown as Db, venueId);
+        correction = await correctGuest(
+          tx,
+          venue,
+          current,
+          { name: input.guestName, contact: input.guestContact },
+          input.principal ?? "",
+        );
+        if (sandbox && correction.guestId) await enforceSandboxGuestCap(tx as unknown as Db, venueId);
+        if (correction.moved && current.guestContact.includes("@")) await revokeLinks(tx, venueId, id);
+      }
+
       // ADR-0045, C131: what this modify replaces or clears is sealed first, from the row read under the lock above,
       // and one row holds only the fields that changed. A first value over none seals nothing, and a failure to seal
       // throws, so the modify rolls back.
       const replaced = {
+        ...(nameChanged && current.guestName !== "" ? { guestName: current.guestName } : {}),
+        ...(contactChanged && current.guestContact !== "" ? { guestContact: current.guestContact } : {}),
         ...(commentaryChanged && current.commentary !== "" ? { commentary: current.commentary } : {}),
         ...(dietaryChanged && current.dietary !== null ? { dietary: current.dietary } : {}),
       };
@@ -1770,6 +1800,14 @@ export async function modifyReservation(
             ? { date, zone, service: placed.service, startsAt: placed.startsAt, endsAt: placed.endsAt }
             : {}),
           ...(partyChanged ? { partySize: input.partySize! } : {}),
+          ...(correction
+            ? {
+                guestName: correction.guestName,
+                guestContact: correction.guestContact,
+                contactKey: correction.contactKey,
+                guestId: correction.guestId,
+              }
+            : {}),
           ...(consentChanged ? consentColumns(input.consent!) : {}),
           ...(ratingChanged ? ratingColumns(input.rating!) : {}),
           ...(commentaryChanged ? { commentary } : {}),

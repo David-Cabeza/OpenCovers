@@ -5,7 +5,7 @@ import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSn
 import * as schema from "../db/schema";
 import { seal, type BlockedReason } from "./blocking";
 import { guestContactKeys } from "./blocklist";
-import { contactKeyOf, normalizeContact, venueCountry, type ContactKey } from "./contact";
+import { contactKeyOf, normalizeContact, storedReading, venueCountry, type ContactKey } from "./contact";
 import { heldRows, readingOf } from "./erasure-scope";
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -102,6 +102,109 @@ export async function linkGuest(
     .set({ lastVisitAt: sql`greatest(${guests.lastVisitAt}, least(${visitAt.toISOString()}::timestamptz, now()))` })
     .where(and(eq(guests.venueId, venueId), eq(guests.id, rootId)));
   return { id: rootId, created: false };
+}
+
+type Booking = Pick<
+  typeof reservations.$inferSelect,
+  "id" | "venueId" | "guestId" | "guestName" | "guestContact" | "contactKey" | "startsAt"
+>;
+
+export interface Correction {
+  guestName: string;
+  guestContact: string;
+  contactKey: string | null;
+  guestId: string | null;
+  /** The contact now reaches somebody else, or nobody, and not only reads differently. */
+  moved: boolean;
+}
+
+/**
+ * What a booking holds once staff correct its name or contact (C4, ADR-0065), with what that asks of the guest records. The
+ * caller holds the booking's row lock and writes the booking.
+ *
+ * A contact that moves links the booking to the record of the new one, as a create would, except that a record that
+ * was there keeps its name. The record the booking leaves, or whose name is now wrong, changes only when it is this
+ * booking's alone: no other booking is linked to it, none was merged into it, and it says what the booking said. Then
+ * its old values are sealed (ADR-0045) and it takes the new name, or is cleared when the booking left it.
+ */
+export async function correctGuest(
+  tx: DbTx,
+  venue: Parameters<typeof venueCountry>[0],
+  booking: Booking,
+  input: { name?: string; contact?: string },
+  actor: string,
+): Promise<Correction> {
+  const { venueId } = booking;
+  const name = input.name ?? booking.guestName;
+  const contact = input.contact ?? booking.guestContact;
+  const country = venueCountry(venue);
+  const read = (text: string) => normalizeContact(text, country);
+  const before = booking.contactKey ?? read(booking.guestContact)?.value ?? "";
+  const key = read(contact);
+  const moved =
+    contact !== booking.guestContact &&
+    (key ? key.value !== before : before !== "" || contact.trim() !== booking.guestContact.trim());
+
+  const recordOf = async (): Promise<Guest | undefined> => {
+    if (!moved || !key) return undefined;
+    const column = key.kind === "email" ? guests.email : guests.phone;
+    return (await tx.select().from(guests).where(and(eq(guests.venueId, venueId), eq(column, key.value))))[0];
+  };
+  // Every record this write may lock, with those each was merged into, in the order a merge and an erasure take them.
+  const family: Guest[] = [];
+  for (const start of [(await recordOf())?.id, booking.guestId]) {
+    for (let id = start; id && !family.some((g) => g.id === id); ) {
+      const [next] = await tx.select().from(guests).where(and(eq(guests.venueId, venueId), eq(guests.id, id)));
+      if (!next) break;
+      family.push(next);
+      id = next.mergedInto;
+    }
+  }
+  await lockChains(tx, venueId, family);
+
+  let guestId = booking.guestId;
+  if (moved) {
+    // Read again under the locks: one that was cleared meanwhile is no longer there to keep its name.
+    const kept = await recordOf();
+    guestId = key ? (await linkGuest(tx, venueId, key, kept ? "" : name, booking.startsAt, actor)).id : null;
+  }
+
+  const correction = {
+    guestName: name,
+    guestContact: contact,
+    // Text that did not change keeps its stored reading: the venue's phone country can have changed since.
+    contactKey: contact === booking.guestContact ? booking.contactKey : storedReading(contact, key),
+    guestId,
+    moved,
+  };
+  const left = booking.guestId !== guestId;
+  if (!booking.guestId || (!left && name === booking.guestName)) return correction;
+
+  const [record] = await tx.select().from(guests).where(and(eq(guests.venueId, venueId), eq(guests.id, booking.guestId)));
+  const saysTheSame =
+    record && !record.mergedInto && [booking.guestName, ""].includes(record.name) && (record.email ?? record.phone) === before;
+  if (!saysTheSame) return correction;
+  const [shared] = await tx
+    .select({ id: reservations.id })
+    .from(reservations)
+    .where(and(eq(reservations.venueId, venueId), eq(reservations.guestId, record.id), ne(reservations.id, booking.id)))
+    .limit(1);
+  const [absorbed] = await tx
+    .select({ id: guests.id })
+    .from(guests)
+    .where(and(eq(guests.venueId, venueId), eq(guests.mergedInto, record.id)))
+    .limit(1);
+  if (shared || absorbed) return correction;
+
+  await seal(tx, { venueId, subjectKind: "guest", reason: "rectification" }, [
+    { subjectId: record.id, values: { email: record.email, phone: record.phone, name: record.name } },
+  ]);
+  await tx
+    .update(guests)
+    .set(left ? { email: null, phone: null, name: "" } : { name })
+    .where(and(eq(guests.venueId, venueId), eq(guests.id, record.id)));
+  await tx.insert(guestAudit).values({ venueId, guestId: record.id, action: "corrected", principal: actor });
+  return correction;
 }
 
 export function encodeGuestCursor(venueId: string, cursor: GuestCursor): string {

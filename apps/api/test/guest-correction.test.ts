@@ -1,0 +1,259 @@
+// ADR-0065 (C4), what only the database and the mail provider show: the address of the next mail, the sealed old values, the
+// old self-service link, and the guest records that are not this booking's to change.
+import { createPrivateKey } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const mail = vi.hoisted(() => {
+  process.env.PUBLIC_CHALLENGE_SECRET = "test-secret-for-guest-corrections";
+  process.env.PUBLIC_POW_DIFFICULTY = "0";
+  return [] as { to: string }[];
+});
+
+vi.mock("../src/lib/mailer", async (original) => ({
+  ...(await original<typeof import("../src/lib/mailer")>()),
+  sendEmail: async (_key: string, _from: string, to: string) => {
+    mail.push({ to });
+  },
+}));
+
+import app from "../src/app";
+import { db } from "../src/db/client";
+import { migrateDb } from "../src/db/migrate";
+import { blockedData, demoSandboxes, guestAudit, guests, services, tables, user, venues } from "../src/db/schema";
+import { addKey } from "../src/lib/api-keys";
+import { DEV_PRIVATE_KEY, openSealed } from "../src/lib/blocking";
+import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
+import { saturdayAhead } from "./dates";
+
+const devPrivate = createPrivateKey({ key: Buffer.from(DEV_PRIVATE_KEY, "base64"), format: "der", type: "pkcs8" });
+const SATURDAY = saturdayAhead();
+const challenge = challengeConfigFromEnv();
+
+let count = 0;
+async function makeVenue() {
+  const id = `corr-${++count}`;
+  await db.insert(venues).values({
+    enabled: true,
+    id,
+    name: `Casa ${count}`,
+    timezone: "Europe/Madrid",
+    notificationsEnabled: true,
+    noticeAddress: "notice@example.com",
+    resendApiKey: "re_test",
+    fromEmail: "venue@example.invalid",
+  });
+  await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
+  await db.insert(tables).values([0, 1, 2, 3].map((i) => ({ id: `${id}-t${i}`, venueId: id, name: `T${i}`, seats: 4 })));
+  const admin = `${id}-admin`;
+  await addKey(db, admin, `admin-${id}`, [id], "admin");
+  const res = await app.request(`/v1/venues/${id}/online-booking`, {
+    method: "PUT",
+    headers: { apikey: admin, "content-type": "application/json" },
+    body: JSON.stringify({ enabled: true, privacyNoticeUrl: "https://casa.example.com/privacy" }),
+  });
+  if (res.status !== 200) throw new Error(`enable failed: ${await res.text()}`);
+  return { id, admin, bookingKey: (await res.json()).bookingKey as string };
+}
+type Venue = Awaited<ReturnType<typeof makeVenue>>;
+
+function staff(v: Venue, path: string, body?: unknown, method = "POST") {
+  return app.request(`/v1/venues/${v.id}${path}`, {
+    method,
+    headers: { apikey: v.admin, "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function book(v: Venue, name: string, contact: string, time = "20:00") {
+  const res = await staff(v, "/reservations", { date: SATURDAY, time, partySize: 2, guest: { name, contact } });
+  expect(res.status).toBe(200);
+  return (await res.json()) as { id: string; version: number; guest: { guestId: string } };
+}
+
+const correct = (v: Venue, r: { id: string; version: number }, guest: Record<string, string>) =>
+  staff(v, `/reservations/${r.id}/modify`, { version: r.version, guest });
+
+const record = async (id: string) => (await db.select().from(guests).where(eq(guests.id, id)))[0];
+
+async function bookOnline(v: Venue, contact: string) {
+  const solved = issueChallenge(challenge, v.bookingKey, Date.now() - 10_000);
+  const res = await app.request(`/v1/public/${v.bookingKey}/reservations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({
+      date: SATURDAY,
+      time: "20:00",
+      partySize: 2,
+      guest: { name: "Ana García", contact },
+      challenge: solved,
+      solution: solve(solved),
+    }),
+  });
+  expect(res.status).toBe(200);
+  const token = (await res.json()).selfServiceToken as string;
+  const open = async () =>
+    (await app.request("/v1/public/self-service", { headers: { "X-Self-Service-Token": token } })).status;
+  const listed = await (await staff(v, `/agenda?date=${SATURDAY}`, undefined, "GET")).json();
+  return { open, booking: listed.reservations[0] as { id: string; version: number } };
+}
+
+const logged: unknown[][] = [];
+const spies: { mockRestore(): void }[] = [];
+
+beforeAll(async () => {
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    spies.push(vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args)));
+  }
+  await migrateDb();
+  await db.execute(
+    sql`TRUNCATE TABLE "user", demo_sandbox, blocked_data, sent_emails, waitlist, events, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venue_online_booking, venues RESTART IDENTITY CASCADE`,
+  );
+});
+
+afterAll(() => {
+  for (const spy of spies) spy.mockRestore();
+});
+
+describe("after a correction (C4, ADR-0065)", () => {
+  it("sends the next notice to the corrected address and never again to the old one", async () => {
+    const v = await makeVenue();
+    const booking = await book(v, "Ana García", "ana.wrong@example.com");
+    await vi.waitFor(() => expect(mail.map((m) => m.to)).toContain("ana.wrong@example.com"));
+    await vi.waitFor(() => expect(mail).toHaveLength(2));
+    mail.length = 0;
+
+    expect((await correct(v, booking, { contact: "ana@example.com" })).status).toBe(200);
+    expect(mail).toEqual([]);
+    expect((await staff(v, `/reservations/${booking.id}/cancel`)).status).toBe(200);
+
+    await vi.waitFor(() => expect(mail.map((m) => m.to)).toEqual(["ana@example.com"]));
+  });
+
+  it("seals the old values of the booking and of its record, and logs neither", async () => {
+    const v = await makeVenue();
+    const booking = await book(v, "Zzoldname", "+34600123987");
+
+    expect((await correct(v, booking, { name: "Ana García", contact: "+34600123000" })).status).toBe(200);
+
+    const rows = await db.select().from(blockedData).where(eq(blockedData.venueId, v.id));
+    const opened = rows.map((r) => [
+      r.subjectKind,
+      r.reason,
+      openSealed(devPrivate, { venueId: v.id, subjectKind: r.subjectKind, subjectId: r.subjectId, reason: r.reason }, r.sealed),
+    ]);
+    expect(opened.sort()).toEqual([
+      ["guest", "rectification", { email: null, phone: "+34600123987", name: "Zzoldname" }],
+      ["reservation", "rectification", { guestName: "Zzoldname", guestContact: "+34600123987" }],
+    ]);
+    const { rows: clear } = await db.execute(sql`
+      select 1 from reservations r where r::text like '%600123987%' or r::text like '%Zzoldname%'
+      union all select 1 from guests g where g::text like '%600123987%' or g::text like '%Zzoldname%'
+      union all select 1 from events e where e::text like '%600123%' or e::text like '%Zzoldname%'
+      union all select 1 from idempotency_keys k where k::text like '%600123%'
+      union all select 1 from guest_audit a where a::text like '%600123%' or a::text like '%Zzoldname%'`);
+    expect(clear).toEqual([]);
+    expect(JSON.stringify(logged)).not.toContain("600123");
+    const audit = await db
+      .select()
+      .from(guestAudit)
+      .where(and(eq(guestAudit.guestId, booking.guest.guestId), eq(guestAudit.action, "corrected")));
+    expect(audit).toMatchObject([{ principal: `admin-${v.id}` }]);
+  });
+
+  it("ends the self-service link when the address it was mailed to is corrected", async () => {
+    const v = await makeVenue();
+    const { open, booking } = await bookOnline(v, "stranger@example.com");
+    expect(await open()).toBe(200);
+
+    expect((await correct(v, booking, { contact: "ana@example.com" })).status).toBe(200);
+
+    expect(await open()).toBe(404);
+  });
+
+  it("keeps the link when the name changes, the address reads differently, or the old contact was a phone", async () => {
+    const byMail = await makeVenue();
+    const mailed = await bookOnline(byMail, "ana@example.com");
+    expect((await correct(byMail, mailed.booking, { name: "Ana G.", contact: "Ana@Example.com" })).status).toBe(200);
+    expect(await mailed.open()).toBe(200);
+
+    const byPhone = await makeVenue();
+    const phoned = await bookOnline(byPhone, "+34600222333");
+    expect((await correct(byPhone, phoned.booking, { contact: "+34600222444" })).status).toBe(200);
+    expect(await phoned.open()).toBe(200);
+  });
+
+  it("leaves a record that says another name, though this booking is the only one left on it", async () => {
+    const v = await makeVenue();
+    const ana = await book(v, "Ana García", "+34600333111");
+    const bruno = await book(v, "Bruno Gil", "+34600333111", "22:00");
+    expect((await correct(v, ana, { contact: "+34600333222" })).status).toBe(200);
+    const before = await record(ana.guest.guestId);
+
+    expect((await correct(v, bruno, { name: "Bruno Gil Sanz", contact: "+34600333444" })).status).toBe(200);
+
+    expect(await record(ana.guest.guestId)).toEqual(before);
+    expect(before).toMatchObject({ name: "Ana García", phone: "+34600333111" });
+  });
+
+  it("leaves a record that another was merged into", async () => {
+    const v = await makeVenue();
+    const booking = await book(v, "Ana García", "+34600444111");
+    const other = await book(v, "Ana G", "ana.g@example.com", "22:00");
+    expect((await staff(v, `/reservations/${other.id}/cancel`)).status).toBe(200);
+    const merged = await staff(v, `/guests/${other.guest.guestId}/merge`, { intoGuestId: booking.guest.guestId });
+    expect(merged.status).toBe(200);
+    // The merge moved the cancelled booking here too. Without it, only the merged record says it is shared.
+    await db.execute(sql`update reservations set guest_id = null where id = ${other.id}`);
+    const before = await record(booking.guest.guestId);
+
+    expect((await correct(v, booking, { name: "Luis", contact: "+34600444222" })).status).toBe(200);
+
+    expect(await record(booking.guest.guestId)).toEqual(before);
+  });
+
+  it("answers no 500 when a merge of the same two records runs at once", async () => {
+    const v = await makeVenue();
+    for (let round = 0; round < 6; round++) {
+      const booking = await book(v, "Ana García", `+3460055510${round}`);
+      const target = await book(v, "Marta Ruiz", `+3460055520${round}`, "22:00");
+      const [source, into] =
+        round % 2 ? [booking.guest.guestId, target.guest.guestId] : [target.guest.guestId, booking.guest.guestId];
+
+      const [corrected, merged] = await Promise.all([
+        correct(v, booking, { contact: `+3460055520${round}` }),
+        staff(v, `/guests/${source}/merge`, { intoGuestId: into }),
+      ]);
+
+      expect([200, 409]).toContain(corrected.status);
+      expect([200, 404, 409]).toContain(merged.status);
+      for (const r of [booking, target]) await staff(v, `/reservations/${r.id}/cancel`);
+    }
+  });
+
+  it("is refused on a booking that was erased", async () => {
+    const v = await makeVenue();
+    const booking = await book(v, "Ana García", "+34600666111");
+    expect((await staff(v, "/erasure", { guestId: booking.guest.guestId })).status).toBe(200);
+    const read = await (await staff(v, `/reservations/${booking.id}`, undefined, "GET")).json();
+
+    const res = await correct(v, read, { contact: "+34600666222" });
+
+    const body = await res.json();
+    // Refused for what the booking is, and not for a field the body may not carry.
+    expect([res.status, body.code, body.details]).toEqual([400, "invalid_request", undefined]);
+  });
+
+  it("corrects a booking of a demo sandbox, under its cap", async () => {
+    const v = await makeVenue();
+    const booking = await book(v, "Ana García", "ana@example.com");
+    await db.insert(user).values({ id: "sandbox-owner", name: "Owner", email: "owner@example.com", emailVerified: true, createdAt: new Date(), updatedAt: new Date() });
+    await db.insert(demoSandboxes).values({ userId: "sandbox-owner", venueId: v.id, normalizedEmail: "owner@example.com" });
+    vi.stubEnv("DEMO_MODE", "1");
+    try {
+      expect((await correct(v, booking, { contact: "ana.g@example.com" })).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
