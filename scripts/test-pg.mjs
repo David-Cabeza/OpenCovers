@@ -59,14 +59,18 @@ export function pgHarness(prefix) {
   return { skip, work, url, user, shim, composeFile, envFile, pub, priv, psql };
 }
 
-/** Stands in for the monitor. The script under test has to run without blocking this process, or nobody answers it. */
-export async function monitor() {
+/**
+ * Stands in for the monitor, which answers 200 unless `reply` says otherwise. The script under test has to run without
+ * blocking this process, or nobody answers it.
+ */
+export async function monitor(reply = {}) {
   const calls = [];
   const server = createServer((req, res) => {
     let bytes = 0;
     req.on("data", (d) => (bytes += d.length));
     req.on("end", () => {
       calls.push({ method: req.method, url: req.url, bytes });
+      res.writeHead(reply.status ?? 200, reply.headers);
       res.end();
     });
   });

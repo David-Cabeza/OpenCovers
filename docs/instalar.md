@@ -477,13 +477,16 @@ Para volver a verde: `sudo systemctl start opencovers-backup`. Debe llegarte el 
 
 ### Paso 22. Provocar una copia que no llega
 
-**Dónde:** el navegador y el servidor. En Healthchecks.io, cambia un momento **Period** a 5 minutos y **Grace Time** a 5 minutos. En el servidor:
+**Dónde:** el navegador. En Healthchecks.io, cambia un momento **Period** a 5 minutos y **Grace Time** a 5 minutos. Puede ponerse en rojo al guardar, sin avisar.
+
+**Dónde:** el servidor. Ahora, después de cambiar el horario, para el reloj y haz una última copia:
 
 ```sh
 sudo systemctl stop opencovers-backup.timer
+sudo systemctl start opencovers-backup
 ```
 
-**Debes ver:** el aviso de que está caída, unos diez minutos después de la última copia. Después déjalo como estaba:
+**Debes ver:** unos diez minutos después, el aviso de que está caída. Después déjalo como estaba:
 
 ```sh
 sudo systemctl start opencovers-backup.timer
@@ -546,7 +549,7 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod start web
 
 ## Parte 6. Ensayo de restauración
 
-Una copia solo vale si se puede recuperar. Este ensayo se hace en **tu ordenador, nunca en el servidor**, porque necesita la clave privada. Hazlo ahora y después **cada lunes**. Si un lunes falla o no lo haces, el vigilante te avisa ese mismo día.
+Una copia solo vale si se puede recuperar. Este ensayo se hace en **tu ordenador, nunca en el servidor**, porque necesita la clave privada. Hazlo ahora y después **cada lunes**. Si un lunes falla o no lo haces, el vigilante te avisa ese mismo día. Hay una excepción: si la comprobación ya estaba en rojo, no hay un segundo aviso. Después de cada aviso, haz un ensayo bueno para ponerla en verde.
 
 ### Paso 25. El vigilante del ensayo
 
@@ -560,6 +563,8 @@ Una copia solo vale si se puede recuperar. Este ensayo se hace en **tu ordenador
 **El vigilante no vigila hasta que le llega el primer aviso.** Haz el paso 26 entero antes de darlo por puesto.
 
 ### Paso 26. Preparar tu ordenador para el ensayo
+
+`drill-box.sh`, el guion de este ensayo, está en las versiones **posteriores a v0.3.2**: la v0.3.2 no lo trae. Mientras no haya una publicada, los pasos 26 a 29 no se pueden seguir desde una versión.
 
 **Dónde:** el servidor, para saber qué versión tienes:
 
@@ -673,7 +678,7 @@ alias oc='sudo docker compose -f compose.prod.yaml --env-file .env.prod'
 | Solo el dueño tiene cuenta | `oc exec api printenv SIGNUP` | `first-user` |
 | Avisos de fuentes no seguras apagados | `oc exec api printenv WEBHOOK_ALLOW_INSECURE` | nada |
 | Copias de cada hora, fuera del servidor, y una recuperación probada. Sin las dos cosas, un restaurante real no abre | pasos 20 y 26 | hechos |
-| Alguien se entera el mismo día si el ensayo del lunes falla o no se hace | pasos 27 y 28 | los dos avisos, en el correo y en Telegram |
+| Alguien se entera el mismo día si el ensayo del lunes falla o no se hace. Excepción: si la comprobación ya estaba en rojo, no hay segundo aviso; hay que ponerla en verde | pasos 27 y 28 | los dos avisos, en el correo y en Telegram |
 | Clave de bloqueo y apertura de prueba | pasos 6 y 29 | hechos |
 
 Y el límite de intentos de entrada, desde tu ordenador (después **no entres en la aplicación durante 15 minutos**):

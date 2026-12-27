@@ -49,8 +49,8 @@ function machine() {
   const inner = join(work, `inner-${run}`);
   const stored = join(dir, "drill.env");
 
-  async function drill(input, env = {}, { args = [], onStart } = {}) {
-    const at = await monitor();
+  async function drill(input, env = {}, { args = [], onStart, reply, signal } = {}) {
+    const at = await monitor(reply);
     const child = spawn("bash", [join(repo, "scripts/drill-box.sh"), "-u", "u1", "-c", dir, ...args], {
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BOX_FINGERPRINT: fingerprint, INNER: inner, ...env },
       detached: true,
@@ -59,6 +59,8 @@ function machine() {
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.stdin.on("error", () => {});
+    // A test's signal is aborted when it ends, too: by then there is nothing to stop.
+    signal?.addEventListener("abort", () => child.exitCode === null && child.signalCode === null && process.kill(-child.pid, "SIGKILL"));
     const closed = new Promise((done) => child.on("close", done));
     const lines = typeof input === "function" ? input(at) : input;
     let status;
@@ -165,6 +167,13 @@ test("with no addresses it says nobody will hear, calls nothing and asks again t
     assert.match(r.output, /nadie se entera/);
     assert.deepEqual(r.calls, []);
   }
+});
+
+test("a monitor that asks it to come back in an hour does not keep the drill waiting", { timeout: 60_000 }, async (t) => {
+  const r = await machine().known({}, { reply: { status: 429, headers: { "Retry-After": "3600" } }, signal: t.signal });
+  assert.equal(r.status, 0, r.output);
+  assert.deepEqual(r.calls, called("/secret-ok"));
+  assert.match(r.output, /could not call the success address/);
 });
 
 test("an address that is not one is refused and not printed", async () => {

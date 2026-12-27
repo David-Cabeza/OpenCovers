@@ -40,8 +40,18 @@ usage() {
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 fail() { printf '%s backup: ERROR: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; exit 1; }
 
-# shellcheck source=lib-ping.sh
-. "$(cd "$(dirname "$0")" && pwd)/lib-ping.sh"
+# The address reaches curl on standard input, so it is not in the process list, and curl's own messages are dropped
+# because they can quote it. --retry-max-time keeps the whole call under a minute, also when the monitor answers 429 and
+# asks to wait. lib-ping.sh holds the same function for the drill: this script keeps its own, so that the copy is made
+# when a file beside it is missing and when it is called through a link.
+notify() {
+  [ -n "$1" ] || return 0
+  local status=0 code
+  code=$(printf 'url = "%s"\n' "$1" | curl -q --config - --globoff --fail --silent --output /dev/null --max-time 10 \
+    --retry 2 --retry-max-time 30 --write-out '%{http_code}' 2> /dev/null) || status=$?
+  # curl 8.14 ends with status 0 when it gives up on a long Retry-After: the answer says what happened.
+  [ "$status" = 0 ] && [ "$code" -lt 400 ] || log "warning: could not call the $2 address (curl exit $status, answer $code)"
+}
 
 partial="" finished=0
 on_exit() {
