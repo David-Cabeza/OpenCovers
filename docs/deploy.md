@@ -526,14 +526,14 @@ $dc up -d --build --wait
 
 The demo's privacy notice is the "La demo" section of [`apps/site/public/privacidad.html`](../apps/site/public/privacidad.html) (live at `https://opencovers.dev/privacidad.html#demo`). It is the one source of truth: change the page, not a copy here. A fork that runs its own demo replaces the controller, the privacy mailbox, the processors and the legal bases with its own. The page was written without a lawyer's review and is not legal advice. Its open points for a reviewer are in a comment at the top of the file, and the questions are in [`legal-review-demo.md`](legal-review-demo.md).
 
-The page names the controller and the processors (hosting, email, sign-in, DNS) and the international transfers. The controller's name, tax id and address are not in the repository. The site deploy fills the `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`). The sign-in form links to `condiciones.html` (terms of use) and `privacidad.html`, which a fork also adapts.
+The page names the controller and the processors (hosting, email, sign-in, DNS) and the international transfers. The controller's name, tax id and address are not in the repository. The site deploy fills the `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens from the [`site-legal` environment](#legal-details). The sign-in form links to `condiciones.html` (terms of use) and `privacidad.html`, which a fork also adapts.
 
 #### Launch checklist for your own demo
 
 Run through these steps before you publish your demo. The project's own status is in [`ROADMAP.md`](../ROADMAP.md), not here.
 
 1. Have a lawyer review your terms of use and privacy notice, including who the controller is, or decide knowingly to open without a review.
-2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
+2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` variables for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
 3. Check that the DNS records resolve, and that ports 80 and 443 are open on the server and nothing else.
 4. Verify the email domain in Resend, and check that a test magic link reaches a real inbox (look in spam too).
 5. Create the Google client and add its redirect URI, then test a sign-in. Or leave both Google variables empty.
@@ -643,7 +643,7 @@ Each push to `main` runs `deploy-site`, which builds the site and writes in the 
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
-The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. The legal details appear as `{{LEGAL_NAME}}` and the like, so a new value in the repository secrets does not show.
+The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. The legal details appear as `{{LEGAL_NAME}}` and the like, so a new value in the [`site-legal` environment](#legal-details) does not show.
 
 1. Start a run on the commit to publish. Actions, `deploy-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run deploy-site.yml -f commit=SHA`. Anyone with write access can do this step. It publishes nothing.
 2. Open the run. When `build` ends, read the list in its summary.
@@ -657,6 +657,7 @@ The only difference it leaves out is the name that the build gives a file after 
 | An old run still waits, because the cancellation failed | It blocks nothing. Open it, **Review deployments**, `github-pages`, **Reject**. |
 | A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
 | Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
+| The `site-legal` environment or one of its secrets is missing | The build fails and names the secrets without a value. |
 | The build fails | There is nothing to approve. The published site stays as it was. |
 | Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
 
@@ -667,6 +668,24 @@ dir=$(mktemp -d)
 bash apps/site/scripts/release.sh prepare "$(bash apps/site/scripts/release.sh published)" "$(git rev-parse HEAD)" "$dir"
 cat "$dir/summary.md"
 ```
+
+### Legal details
+
+The legal pages name the provider with three tokens. The `build` job of `deploy-site` fills them from the secrets of the `site-legal` environment, which only `main` can use:
+
+| Secret of `site-legal` | Token in the pages |
+| --- | --- |
+| `SITE_LEGAL_NAME` | `{{LEGAL_NAME}}` |
+| `SITE_LEGAL_TAX_ID` | `{{LEGAL_TAX_ID}}` |
+| `SITE_LEGAL_ADDRESS` | `{{LEGAL_ADDRESS}}` |
+
+- A push to `main` and a run that publishes both need the three values. Without one, the build fails and there is nothing to approve.
+- A pull request does not ask for the environment. It builds the pages with the tokens in them.
+- The environment has no required reviewers and no wait timer, because every push to `main` uses it. The approval that publishes stays in `github-pages`.
+- The job sets `deployment: false`, so it leaves no record among the deployments of the repository.
+- GitHub does not show a stored value. To change one, the owner types it again in Settings, Environments, `site-legal`, and then [publishes the site](#publish-the-site).
+
+The environment and its secrets have to exist before a workflow that uses them reaches `main`.
 
 ### Turn publishing on
 

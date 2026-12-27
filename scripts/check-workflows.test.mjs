@@ -47,3 +47,22 @@ test("only the publish job of deploy-site can publish the site, and only by hand
   assert.doesNotMatch(publish + before, /^ *concurrency:/m);
   assert.match(publish, /release\.sh gate [\s\S]*uses: actions\/deploy-pages@/);
 });
+
+// The secrets have names of their own: with the names of repository secrets, GitHub would hand those over when the
+// environment has none, and a run would not say whether the environment is complete.
+test("only the build job of deploy-site reads the legal details, from site-legal, and never in a pull request", () => {
+  const dir = resolve(import.meta.dirname, "../.github/workflows");
+  const files = readdirSync(dir).map((f) => [f, readFileSync(resolve(dir, f), "utf8")]);
+  assert.deepEqual(files.filter(([, text]) => /LEGAL_|site-legal/.test(text)).map(([f]) => f), ["deploy-site.yml"]);
+  const site = read(".github/workflows/deploy-site.yml");
+  assert.deepEqual([...site.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
+  const build = site.match(/^  build:\n([\s\S]*?)^  replace:$/m)?.[1];
+  assert.equal(build?.match(/secrets\./g)?.length, 3);
+  const name = build.match(/^    environment:\n      name: \$\{\{ (.+) \}\}\n      deployment: false$/m)?.[1];
+  assert.ok(name, "the build job must name its environment by event and record no deployment");
+  // `!=`, `&&` and `||` between strings mean the same in a workflow expression and in JavaScript.
+  const environment = (event) => new Function("github", `return ${name}`)({ event_name: event });
+  assert.deepEqual(["pull_request", "push", "workflow_dispatch"].map(environment), ["", "site-legal", "site-legal"]);
+  assert.match(build, /if: github\.event_name != 'pull_request'\n        env:\n          REQUIRE_LEGAL: "1"\n/);
+  assert.match(build, /release\.sh legal\n          node .*inject-legal\.mjs"/);
+});

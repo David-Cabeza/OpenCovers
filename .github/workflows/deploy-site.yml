@@ -24,6 +24,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The owner's details, for main only. A pull request asks for no environment and builds without them.
+    # It records no deployment, so the deployments of the repository stay the ones that published something.
+    environment:
+      name: ${{ github.event_name != 'pull_request' && 'site-legal' || '' }}
+      deployment: false
     permissions:
       contents: read
       deployments: read
@@ -60,15 +65,17 @@ jobs:
         run: |
           bash apps/site/scripts/release.sh prepare "$PUBLISHED" "$CANDIDATE" "$RUNNER_TEMP/site"
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/site/summary.md"
-      # After the list, so the owner's details are in no log or summary. A fork's pull request has no secrets.
+      # After the list, so the owner's details are in no log or summary.
       - name: Fill in the legal details
         if: github.event_name != 'pull_request'
         env:
           REQUIRE_LEGAL: "1"
-          LEGAL_NAME: ${{ secrets.LEGAL_NAME }}
-          LEGAL_TAX_ID: ${{ secrets.LEGAL_TAX_ID }}
-          LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
-        run: node "$RUNNER_TEMP/site/candidate/apps/site/scripts/inject-legal.mjs"
+          LEGAL_NAME: ${{ secrets.SITE_LEGAL_NAME }}
+          LEGAL_TAX_ID: ${{ secrets.SITE_LEGAL_TAX_ID }}
+          LEGAL_ADDRESS: ${{ secrets.SITE_LEGAL_ADDRESS }}
+        run: |
+          bash apps/site/scripts/release.sh legal
+          node "$RUNNER_TEMP/site/candidate/apps/site/scripts/inject-legal.mjs"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
         with:

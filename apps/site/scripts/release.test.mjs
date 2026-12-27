@@ -13,7 +13,7 @@ let dir;
 const GH = `#!/usr/bin/env bash
 case "$*" in
   *"--method POST"*) echo "ORDER $*" >&2; exit 0 ;;
-  *graphql*) answer=$DEPLOYMENTS ;;
+  *graphql*) answer=$(jq --arg query "$*" '.data.repository.deployments.nodes |= map(select(.environment as $e | $query | contains("\\"\\($e)\\"")))' <<< "$DEPLOYMENTS") ;;
   */approvals*) answer=$APPROVALS ;;
   *"deploy-site.yml/runs?status=waiting"*) answer=$WAITING ;;
 esac
@@ -29,7 +29,7 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const deployments = (...nodes) => JSON.stringify({ data: { repository: { deployments: { nodes } } } });
-const deployment = (state, commitOid, environmentUrl, minutes = 0) => ({ state, commitOid, updatedAt: new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+/, ""), latestStatus: { environmentUrl } });
+const deployment = (state, commitOid, environmentUrl, minutes = 0, environment = "github-pages") => ({ environment, state, commitOid, updatedAt: new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+/, ""), latestStatus: { environmentUrl } });
 const live = (sha) => deployments(deployment("ACTIVE", HEAD, `https://opencovers.dev/?commit=${sha}`));
 const approval = (state, name = "github-pages") => JSON.stringify([{ state, environments: [{ name }] }]);
 
@@ -56,6 +56,11 @@ describe("release.sh published", () => {
     expect(release(["published"], { DEPLOYMENTS: deployments(deployment("ACTIVE", NEW, "https://opencovers.dev/")) }).out).toBe(NEW);
   });
 
+  it("does not take a deployment of another environment for the published one", () => {
+    const DEPLOYMENTS = deployments(deployment("ACTIVE", HEAD, null, 0, "site-legal"), deployment("ACTIVE", HEAD, `https://opencovers.dev/?commit=${OLD}`));
+    expect(release(["published"], { DEPLOYMENTS }).out).toBe(OLD);
+  });
+
   it("fails when nothing is published", () => {
     expect(release(["published"], { DEPLOYMENTS: deployments() }).status).toBe(1);
   });
@@ -70,6 +75,7 @@ describe("release.sh gate", () => {
     ["nobody was asked", "[]"],
     ["the owner said no", approval("rejected")],
     ["the approval is for another environment", approval("approved", "demo")],
+    ["the approval is for the environment of the legal details", approval("approved", "site-legal")],
   ])("stops when %s", (_, APPROVALS) => {
     const { status, err } = release(["gate", OLD], { APPROVALS });
     expect(status).toBe(1);
@@ -97,11 +103,37 @@ describe("two publications at once", () => {
     expect(release(["gate", OLD], { APPROVALS: approval("approved"), DEPLOYMENTS }).status).toBe(0);
   });
 
+  it("is not held by the jobs of another environment", () => {
+    const DEPLOYMENTS = during(deployment("IN_PROGRESS", HEAD, null, 0, "site-legal"), deployment("QUEUED", HEAD, null, 0, "site-legal"));
+    expect(release(["gate", OLD], { APPROVALS: approval("approved"), DEPLOYMENTS }).status).toBe(0);
+  });
+
   it("cancels the earlier runs that wait, and no other", () => {
     const { status, err } = release(["replace"], { WAITING: JSON.stringify({ workflow_runs: [{ id: 9 }, { id: 7 }, { id: 5 }, { id: 3 }] }) });
     expect(status).toBe(0);
     expect(err.match(/runs\/\d+\/cancel/g)).toEqual(["runs/5/cancel", "runs/3/cancel"]);
     expect(release(["replace"], { WAITING: '{"workflow_runs":[]}' })).toMatchObject({ status: 0, err: "" });
+  });
+});
+
+describe("release.sh legal", () => {
+  const all = { LEGAL_NAME: "N N", LEGAL_TAX_ID: "X1", LEGAL_ADDRESS: "Calle A 1" };
+
+  it("accepts the three details and prints none", () => {
+    expect(release(["legal"], all)).toEqual({ status: 0, out: "", err: "" });
+  });
+
+  it("names every secret without a value when the environment gives nothing", () => {
+    const { status, err } = release(["legal"], { LEGAL_NAME: "", LEGAL_TAX_ID: "", LEGAL_ADDRESS: "" });
+    expect(status).toBe(1);
+    expect(err).toContain("The site-legal environment has no value for: SITE_LEGAL_NAME SITE_LEGAL_TAX_ID SITE_LEGAL_ADDRESS.");
+  });
+
+  it("names only the one that is missing, and none of the values", () => {
+    const { status, err } = release(["legal"], { ...all, LEGAL_TAX_ID: "  " });
+    expect(status).toBe(1);
+    expect(err).toContain("has no value for: SITE_LEGAL_TAX_ID.");
+    expect(err).not.toMatch(/N N|Calle/);
   });
 });
 
