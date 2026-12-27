@@ -10,7 +10,7 @@ Sidebar "Ajustes", sections "General" and "En línea". Only an admin changes the
 
 ## Driving it with Playwright
 
-`node .claude/skills/verify-opencovers/scripts/journeys/venue-settings.mjs [general|online]`. It signs up an admin with a new restaurant (`scripts/own-venue.mjs`), so the seeded one stays as the other journeys need it. Each change is read back from the server, and what a guest or a search engine sees is opened with no session.
+`node .claude/skills/verify-opencovers/scripts/journeys/venue-settings.mjs [general|online]`. It signs up an admin with a new restaurant (`scripts/own-venue.mjs`), so the seeded one stays as the other journeys need it. Each change is read back from the server, and what a guest or a search engine sees is opened with no session. The Online section ends by turning off the bookings, the booking page and the public profile, one at a time, and asks for the address of each.
 
 ## Gotchas
 
@@ -18,4 +18,5 @@ Sidebar "Ajustes", sections "General" and "En línea". Only an admin changes the
 - The logo upload needs `LOGO_TAKEDOWN_CONTACT`, which `verify.sh up` sets to an invented address.
 - The mail key is invented too: the walk confirms the sender and never sends a message.
 - Shortening how long guest data is kept opens a dialog; raising it does not.
+- Not looked at: that saving the booking policy alone leaves the booking rules as they were.
 - Not covered: a message that arrives, the nightly deletion, the export, and what someone who is not an admin sees (`team.mjs`).

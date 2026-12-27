@@ -14,7 +14,8 @@ No screen of its own: an integration, or an admin with their session, uses `/v1/
 
 ## Gotchas
 
-- An API key cannot read the list: it answers 403.
+- An API key cannot read the list: it answers 403. The walk tries one to read.
 - The refusal in the booking page must not say why: its text is the one of any failure it does not know. A server that breaks shows the same text, so the walk also needs the answer 409 `booking_declined`.
 - It uses the seeded restaurant, which has its booking page open, and leaves two bookings eight days ahead and no block.
+- Not looked at: that taking one block away leaves the others. The walk has one at a time.
 - Not covered: a button to block from the record of a guest, which does not exist, and the public waitlist.

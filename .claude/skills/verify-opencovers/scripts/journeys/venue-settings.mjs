@@ -20,6 +20,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
   let admin;
   const config = () => read(`${V}/config`);
   const online = () => read(`${V}/online-booking`);
+  const isOn = async (id) => (await page.locator(id).getAttribute("aria-checked")) === "true";
   /** Presses a save button and waits until the server took it. */
   const save = async (name) => {
     const answered = page.waitForResponse((r) => r.request().method() === "PUT");
@@ -332,7 +333,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       need((await visit(logo.url)).status === 404, "it still loads");
     });
 
-    await step("a mail account of its own sends nothing until the sender is confirmed", async () => {
+    await step("a mail account of its own says that it sends nothing until the sender is confirmed", async () => {
       await tab("General").tap();
       await page.getByLabel("Dirección de envío").fill("reservas@example.com");
       await page.getByLabel("Clave de API de Resend").fill(`re_prueba_${RUN}`);
@@ -345,12 +346,12 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await page.getByText("Se está enviando email a los clientes.").waitFor();
       await page.getByText("El email de este local sale desde su propia cuenta de Resend").waitFor();
     });
-    await step("the server has it confirmed, and never gives the mail key back", async () => {
+    await step("the server has it confirmed, and its answer does not have the mail key", async () => {
       const c = await config();
       need(c.notificationsEnabled && c.emailDefault.confirmedAt && c.mailSender === "venue", "it is not confirmed");
       need(!JSON.stringify(c).includes(`re_prueba_${RUN}`), "the answer has the key");
     });
-    await step("with email on, guests can join a waitlist", async () => {
+    await step("with email on, open the waitlist to guests", async () => {
       await tab("En línea").tap();
       await page.locator("#ob-waitlist").tap();
       await save("Guardar reserva en línea");
@@ -371,7 +372,7 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await dialog.waitFor({ state: "detached" });
       await button("Quitar la clave guardada").waitFor({ state: "detached" });
     });
-    await step("the server sends nothing and has no key", async () => {
+    await step("the server has guest email off, and no mail key", async () => {
       const c = await config();
       need(c.notificationsEnabled === false && c.resendConfigured === false, "it still can send");
     });
@@ -384,10 +385,53 @@ await run(`venue-settings-${pass}`, async ({ page, step, read, answer }) => {
       await page.waitForFunction((old) => document.querySelector("#ob-key").value !== old, key);
       await show(page.locator("#ob-key"));
     });
+    let guestPage;
     await step("the old page is gone and the new one opens", async () => {
       const { bookingKey } = await online();
+      guestPage = `${WEB}/w/${bookingKey}`;
       need((await visit(`${WEB}/w/${key}`)).status === 404, "the old one opens");
-      need((await visit(`${WEB}/w/${bookingKey}`)).status === 200, "the new one does not");
+      need((await visit(guestPage)).status === 200, "the new one does not");
+    });
+
+    /** Taps a switch, saves, and finds it like that after a reload. */
+    const turn = async (id, on, name) => {
+      await page.locator(id).tap();
+      await save(name);
+      await page.reload();
+      await show(page.locator(id));
+      need((await isOn(id)) === on, `the switch is ${on ? "off" : "on"} after a reload`);
+    };
+    await step("stop taking bookings", async () => {
+      await tab("General").tap();
+      await turn("#enabled", false, "Guardar ajustes");
+    });
+    await step("the server takes none, and the guest finds no booking page", async () => {
+      need((await config()).enabled === false, "it takes bookings");
+      need((await online()).enabled, "the booking page was turned off too");
+      need((await visit(guestPage)).status === 404, "the page opens");
+    });
+    await step("take them again", async () => {
+      await turn("#enabled", true, "Guardar ajustes");
+    });
+    await step("the server takes them, and the guest finds the page", async () => {
+      need((await config()).enabled, "it takes none");
+      need((await visit(guestPage)).status === 200, "the page does not open");
+    });
+    await step("turn the booking page off", async () => {
+      await tab("En línea").tap();
+      await turn("#ob-enabled", false, "Guardar reserva en línea");
+    });
+    await step("the server has the page off, and the guest does not find it", async () => {
+      need((await online()).enabled === false, "it is on");
+      need((await config()).enabled, "the restaurant stopped taking bookings too");
+      need((await visit(guestPage)).status === 404, "the page opens");
+    });
+    await step("take the public profile down", async () => {
+      await turn("#pp-enabled", false, "Guardar perfil público");
+    });
+    await step("the server has the profile off, and its address answers nothing", async () => {
+      need((await read(`${V}/public-profile`)).publicProfileEnabled === false, "it is on");
+      need((await visit(profileUrl)).status === 404, "it can be read");
     });
   };
 

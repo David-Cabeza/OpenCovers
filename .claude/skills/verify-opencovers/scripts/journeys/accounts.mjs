@@ -135,11 +135,11 @@ await run("accounts", async ({ page, person, step, answer, read }) => {
     const refused = await ask(page, "a change of the settings by a reader", "PUT", `${inviting.V}/config`, { slotIntervalMinutes: 30 });
     need(refused.status === 403, `a reader changed the settings: ${refused.status}`);
   });
-  await step("and no other", async () => {
+  await step("and not the first one", async () => {
     const { status } = await ask(page, "the tables of the first restaurant", "GET", `/v1/venues/${first.id}/tables`);
     need(status === 404, `it answers ${status}`);
   });
-  await step("a used link that was for anyone lets nobody else in", async () => {
+  await step("a used link that was for anyone does not let another account in", async () => {
     const late = await person();
     await send(late.context(), "POST", "/api/auth/sign-up/email", { name: "Llega Tarde", email: emailOf("tarde"), password: PASSWORD });
     await redeemAgain(late, "the used invitation, from another account", free.token);

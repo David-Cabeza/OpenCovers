@@ -1,5 +1,5 @@
-// Settings > Developers on a tablet: make an API key, copy it and the setup for Claude, use it, and revoke it. Each
-// change is read back from the server, or proved by using the key.
+// Settings > Developers on a tablet: make an API key to write, copy it and the setup for Claude, use it, and revoke
+// it; then make one to read. Each change is read back from the server, or proved by using the key.
 import { API, run, WEB } from "../harness.mjs";
 import { need, ownClipboard, ownVenue, RUN } from "../own-venue.mjs";
 
@@ -60,7 +60,7 @@ await run("developers", async ({ page, person, step, read, answer }) => {
     await dialog.getByRole("button", { name: "Copiar el id del local" }).tap();
     need((await copied()) === venue.id, "another restaurant's id");
   });
-  await step("the list has the key, and never shows it again", async () => {
+  await step("the list has the key, and does not show it", async () => {
     await dialog.getByRole("button", { name: "Hecho" }).tap();
     await dialog.waitFor({ state: "detached" });
     await page.reload();
@@ -72,7 +72,7 @@ await run("developers", async ({ page, person, step, read, answer }) => {
     need(keys.length === 1 && keys[0].principal === principal && keys[0].role === "write", "not that key alone");
     need(!JSON.stringify(keys).includes(key), "the list gives the key away");
   });
-  await step("the key reaches this restaurant alone", async () => {
+  await step("the key reaches this restaurant, and not the one of someone else", async () => {
     const { body } = await ask("the restaurants of the key", "GET", "/v1/venues");
     need(body.venues.length === 1 && body.venues[0].id === venue.id, "not this restaurant alone");
     need((await ask("the tables of this restaurant", "GET", `${venue.V}/tables`)).status === 200, "it does not read this one");
@@ -109,8 +109,27 @@ await run("developers", async ({ page, person, step, read, answer }) => {
     await page.reload();
     await page.getByText("Aún no hay claves.").waitFor();
   });
-  await step("the key opens nothing any more", async () => {
+  await step("the server refuses the revoked key", async () => {
     need((await ask("the restaurants of the revoked key", "GET", "/v1/venues")).status === 401, "it still works");
     need((await read(`${venue.V}/keys`)).keys.length === 0, "the server still lists it");
+  });
+
+  await step("make a key to read", async () => {
+    await page.getByRole("button", { name: "Nueva clave" }).tap();
+    await dialog.locator("#key-principal").fill(principal);
+    await dialog.getByLabel("Rol").selectOption({ label: "Lectura" });
+    await dialog.getByRole("button", { name: "Crear clave" }).tap();
+    await dialog.getByRole("button", { name: "Copiar clave" }).tap();
+    const made = await copied();
+    need(/^oc_[0-9a-f]{32}$/.test(made) && made !== key, "what is copied is not a new key");
+    key = made;
+  });
+  await step("the server lets it read, and refuses its write", async () => {
+    need((await ask("the tables, with the key to read", "GET", `${venue.V}/tables`)).status === 200, "it does not read");
+    const { status } = await ask("a party added to the waitlist, with the key to read", "POST", `${venue.V}/waitlist`, { partySize: 2, guest: { name: "Nadie" } });
+    need(status === 403, `the write answers ${status}`);
+    need((await read(`${venue.V}/waitlist`)).entries.length === 1, "the waitlist has it");
+    const { keys } = await read(`${venue.V}/keys`);
+    need(keys.length === 1 && keys[0].role === "read", "the server does not list it to read");
   });
 }, { signIn: false });

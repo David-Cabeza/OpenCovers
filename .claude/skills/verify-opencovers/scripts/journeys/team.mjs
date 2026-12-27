@@ -106,11 +106,16 @@ await run("team", async ({ page, person, step, read, answer }) => {
     need(sections === "General,Sala", `it offers ${sections}`);
     need(await other.getByLabel("El día cambia a las").isDisabled(), "they can change the hour of the day change");
   }, { on: other });
-  await step("the server does not give them the keys, nor takes their settings", async () => {
-    const keys = await theirs("the keys, asked for by someone who writes", "GET", `${V}/keys`);
-    need(keys.status === 403, `the keys: ${keys.status}`);
-    const change = await theirs("a change of the settings", "PUT", `${V}/config`, { dayChangeTime: "03:00" });
-    need(change.status === 403, `the settings: ${change.status}`);
+  await step("the server refuses them the keys, revoking one, and a change of the rules or of the booking page", async () => {
+    for (const [what, method, route, body] of [
+      ["the keys", "GET", "keys"],
+      ["revoking a key", "DELETE", "keys", { hash: "0".repeat(64) }],
+      ["a change of the rules", "PUT", "config", { dayChangeTime: "03:00" }],
+      ["a change of the booking page", "PUT", "online-booking", { maxPartySize: 3 }],
+    ]) {
+      const { status } = await theirs(`${what}, by someone who writes`, method, `${V}/${route}`, body);
+      need(status === 403, `${what}: ${status}`);
+    }
   });
 
   await step("change their role to read", async () => {
@@ -120,7 +125,7 @@ await run("team", async ({ page, person, step, read, answer }) => {
     const shown = await row("Miembros", member).getByLabel(`Rol de ${member}`).inputValue();
     need(shown === "read", `the screen says ${shown}`);
   });
-  await step("the server has the new role, and refuses their writes", async () => {
+  await step("the server has the new role, and refuses the write it took before", async () => {
     need((await members()).find((m) => m.email === member)?.role === "read", "not a reader");
     const refused = await theirs("the same write, now that they only read", "POST", `${V}/waitlist`, { partySize: 2, guest: { name: "Nadie" } });
     need(refused.status === 403, `a reader wrote: ${refused.status}`);

@@ -1,5 +1,5 @@
 // The list of blocked guests, which has no screen of its own: an admin's session blocks an email and a
-// phone through the API, the booking page then refuses them without saying why and takes everybody else, the team log
+// phone through the API, the booking page then refuses them without saying why and takes another guest, the team log
 // shows it, and unblocking lets the guest in.
 import { API, run, seedLog, WEB } from "../harness.mjs";
 import { need, RUN, send, show } from "../own-venue.mjs";
@@ -69,7 +69,7 @@ await run("blocklist", async ({ page, step, answer, get, read }) => {
     need(found.body.entries.length === 1 && found.body.entries[0].reason === "no_show" && found.body.entries[0].active, "not found by its email");
     need(!JSON.stringify([all.body, found.body]).toLowerCase().includes(email), "the answer gives the email away");
   });
-  await step("an API key cannot read the list", async () => {
+  await step("a key to read cannot read the list", async () => {
     const res = await fetch(`${API}${V}/blocklist`, { headers: { apikey: readKey } });
     answer(`the list with a key -> ${res.status}`, await res.text());
     need(res.status === 403, `it answers ${res.status}`);
