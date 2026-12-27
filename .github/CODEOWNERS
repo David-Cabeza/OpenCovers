@@ -2,7 +2,9 @@
 # A file is listed when its job is one of seven things: erasure, venue isolation, access, migrations, legal texts,
 # .github and the rules for agents. One that only reads a venue's rows or carries a legal sentence is not.
 
-# Erasure: by retention, on request, the sealed store, and the demo's cleanup and reset
+# Erasure: by retention and what starts it (index.ts), on request, the sealed store, the demo's cleanup and reset, and
+# the restore, which can drop the database
+/apps/api/src/index.ts @David-Cabeza
 /apps/api/src/lib/admin-writes.ts @David-Cabeza
 /apps/api/src/lib/blocked-export.ts @David-Cabeza
 /apps/api/src/lib/blocking.ts @David-Cabeza
@@ -16,6 +18,7 @@
 /apps/api/src/demo/purge.ts @David-Cabeza
 /apps/api/src/demo/reset.ts @David-Cabeza
 /apps/api/src/demo/settings.ts @David-Cabeza
+/scripts/restore.sh @David-Cabeza
 
 # Venue isolation and access: the door every venue request passes (app.ts), who gets in and what each may do
 /apps/api/src/app.ts @David-Cabeza
@@ -56,20 +59,21 @@ NOTICE @David-Cabeza
 /docs/legal* @David-Cabeza
 /docs/venue-notice-blocking.md @David-Cabeza
 
-# Three decisions that carry the owner's conditions. No other file of docs/adr or docs/contract has an owner.
+# Two decisions that carry the owner's conditions, and the text that asks consent to record an allergy. No other file of
+# docs/adr or docs/contract has an owner.
 /docs/adr/0020-monetization-and-premium-floor-plan.md @David-Cabeza
 /docs/adr/0060-a-mail-that-fails-is-sent-later.md @David-Cabeza
-/docs/adr/0063-an-agent-merges-only-through-the-owners-check.md @David-Cabeza
 /docs/contract/
+/docs/contract/dietary-consent-text.md @David-Cabeza
 
 # This file, CI, workflows and templates
 /.github/ @David-Cabeza
 
 # The rules for agents. The recipe for walking the app has no owner.
-AGENTS.md @David-Cabeza
-CLAUDE.md @David-Cabeza
 /.claude/ @David-Cabeza
 /.claude/skills/verify-opencovers/
+AGENTS.md @David-Cabeza
+CLAUDE.md @David-Cabeza
 /.cursor/ @David-Cabeza
 /docs/collaboration-security.md @David-Cabeza
 /tools/claude/ @David-Cabeza
