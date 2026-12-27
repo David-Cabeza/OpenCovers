@@ -189,8 +189,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     onSettled: () => setCancelling(null),
   });
 
-  // A refusal can come long after: it must not take the dialog of another booking's tables.
-  const { change, undo, savingId } = useStatusChange(venueId, (r) => setAssigning((open) => open ?? r));
+  const { change, undo, savingId } = useStatusChange(venueId, setAssigning);
 
   // A body of `dietary: null` alone, which the engine takes on every status, so a withdrawal always works.
   const withdraw = useMutation({

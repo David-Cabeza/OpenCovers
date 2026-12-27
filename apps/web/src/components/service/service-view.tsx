@@ -185,8 +185,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
     }
   }
 
-  // A refusal can come long after: it must not take the dialog of another booking's tables.
-  const { change, savingId } = useStatusChange(venueId, (r) => setAssigning((open) => open ?? r));
+  const { change, savingId } = useStatusChange(venueId, setAssigning);
   const setStatus = (r: Reservation, status: string) =>
     status === "no_show" ? setAbsent(r) : change.mutate({ reservation: r, status });
 

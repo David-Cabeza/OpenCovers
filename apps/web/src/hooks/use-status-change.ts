@@ -39,7 +39,10 @@ function undoRefusal(err: unknown, r: Reservation): string | null {
 }
 
 /** Changes the status of a booking, says so with a way to undo it for ten seconds, and undoes it. */
-export function useStatusChange(venueId: string, onTableRequired?: (reservation: Reservation) => void) {
+export function useStatusChange(
+  venueId: string,
+  onTableRequired?: (open: (current: Reservation | null) => Reservation) => void,
+) {
   const queryClient = useQueryClient();
   const { name, onRead } = useBookingWriteKit(venueId);
   const doubts = useDoubts(venueId);
@@ -166,7 +169,8 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
         refreshBookings(queryClient, venueId);
       } else if (isApiError(err, "table_required")) {
         toast.error(errorMessage(err, t("agenda.assignFirst")));
-        onTableRequired?.(reservation);
+        // A refusal can come long after: it must not take the dialog of another booking's tables.
+        onTableRequired?.((current) => current ?? reservation);
       } else if (isApiError(err, "table_occupied")) {
         toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
         refreshBookings(queryClient, venueId);
