@@ -539,7 +539,7 @@ $dc up -d --build --wait
 
 The demo's privacy notice is the "La demo" section of [`apps/site/public/privacidad.html`](../apps/site/public/privacidad.html) (live at `https://opencovers.dev/privacidad.html#demo`). It is the one source of truth: change the page, not a copy here. A fork that runs its own demo replaces the controller, the privacy mailbox, the processors and the legal bases with its own. The page was written without a lawyer's review and is not legal advice. Its open points for a reviewer are in a comment at the top of the file, and the questions are in [`legal-review-demo.md`](legal-review-demo.md).
 
-The page names the controller and the processors (hosting, email, sign-in, DNS) and the international transfers. The controller's name, tax id and address are not in the repository. The site deploy fills the `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens from the repository secrets of the same names (`apps/site/scripts/inject-legal.mjs`). The sign-in form links to `condiciones.html` (terms of use) and `privacidad.html`, which a fork also adapts.
+The page names the controller and the processors (hosting, email, sign-in, DNS) and the international transfers. The controller's name, tax id and address are not in the repository. The site deploy fills the `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens from the [`site-legal` environment](#legal-details). The sign-in form links to `condiciones.html` (terms of use) and `privacidad.html`, which a fork also adapts.
 
 #### Launch checklist for your own demo
 
@@ -656,7 +656,7 @@ Each push to `main` runs `deploy-site`, which builds the site and writes in the 
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
-The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. The legal details appear as `{{LEGAL_NAME}}` and the like, so a new value in the repository secrets does not show.
+The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are built with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
 
 1. Start a run on the commit to publish. Actions, `deploy-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run deploy-site.yml -f commit=SHA`. Anyone with write access can do this step. It publishes nothing.
 2. Open the run. When `build` ends, read the list in its summary.
@@ -680,6 +680,12 @@ dir=$(mktemp -d)
 bash apps/site/scripts/release.sh prepare "$(bash apps/site/scripts/release.sh published)" "$(git rev-parse HEAD)" "$dir"
 cat "$dir/summary.md"
 ```
+
+### Legal details
+
+`build` fills the three tokens of the legal pages from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. Without one, a run on `main` fails and there is nothing to approve. The environment has no protection rules, because every run uses it. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
+
+The environment and its secrets have to exist before a workflow that uses them reaches `main`.
 
 ### Turn publishing on
 

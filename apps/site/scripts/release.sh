@@ -2,7 +2,8 @@
 # The steps of .github/workflows/deploy-site.yml that decide what may be published. Nothing here publishes.
 #   release.sh published                  prints the commit that opencovers.dev serves now
 #   release.sh check COMMIT               fails unless COMMIT is a full SHA that is already on main
-#   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes DIR/summary.md
+#   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes DIR/summary.md.
+#                                         FROM, the published commit, has to be on main
 #   release.sh replace                    cancels the earlier runs that still wait for approval
 #   release.sh gate FROM                  fails unless this run was approved, nothing else is being published and
 #                                         FROM is still what is published
@@ -42,7 +43,7 @@ published() {
 
 check() {
   [[ $1 =~ ^[0-9a-f]{40}$ ]] || fail "Give the full 40-character SHA of a commit. Got '$1'."
-  git merge-base --is-ancestor "$1" origin/main || fail "$1 is not on main. Only a merged commit can be published."
+  git merge-base --is-ancestor "$1" refs/remotes/origin/main || fail "$1 is not on main. Only a merged commit can be published."
 }
 
 build() {
@@ -53,6 +54,7 @@ build() {
 
 prepare() {
   local from=$1 to=$2 dir=$3 range="$1...$2" order old new
+  check "$from"
   build "$from" "$dir/published" >&2 & old=$!
   build "$to" "$dir/candidate" >&2 & new=$!
   wait "$old" || fail "The site does not build at $from, the published commit, so there is nothing to compare with."

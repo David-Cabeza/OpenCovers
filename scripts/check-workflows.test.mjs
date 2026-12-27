@@ -47,3 +47,12 @@ test("only the publish job of deploy-site can publish the site, and only by hand
   assert.doesNotMatch(publish + before, /^ *concurrency:/m);
   assert.match(publish, /release\.sh gate [\s\S]*uses: actions\/deploy-pages@/);
 });
+
+test("the legal details come from the site-legal environment, never from the repository secrets", () => {
+  const dir = resolve(import.meta.dirname, "../.github/workflows");
+  const files = readdirSync(dir).filter((f) => /LEGAL_/.test(readFileSync(resolve(dir, f), "utf8")));
+  assert.deepEqual(files, ["deploy-site.yml"]);
+  const build = read(".github/workflows/deploy-site.yml").match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1];
+  assert.match(build, /^    environment:\n      name: site-legal\n      deployment: false$/m);
+  assert.deepEqual([...build.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
+});

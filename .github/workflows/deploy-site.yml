@@ -24,6 +24,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The owner's legal details. The job records no deployment: the ones in the repository are of what was published.
+    environment:
+      name: site-legal
+      deployment: false
     permissions:
       contents: read
       deployments: read
@@ -53,22 +57,18 @@ jobs:
           published=$(bash apps/site/scripts/release.sh published)
           echo "published=$published" >> "$GITHUB_OUTPUT"
           echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
+      # Both with the legal details in place, so the list is of the pages as they go out. A pull request leaves the tokens.
       - name: Build both versions and list the texts that change
         env:
+          REQUIRE_LEGAL: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          LEGAL_NAME: ${{ github.event_name != 'pull_request' && secrets.SITE_LEGAL_NAME || '' }}
+          LEGAL_TAX_ID: ${{ github.event_name != 'pull_request' && secrets.SITE_LEGAL_TAX_ID || '' }}
+          LEGAL_ADDRESS: ${{ github.event_name != 'pull_request' && secrets.SITE_LEGAL_ADDRESS || '' }}
           PUBLISHED: ${{ steps.commits.outputs.published }}
           CANDIDATE: ${{ steps.commits.outputs.candidate }}
         run: |
           bash apps/site/scripts/release.sh prepare "$PUBLISHED" "$CANDIDATE" "$RUNNER_TEMP/site"
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/site/summary.md"
-      # After the list, so the owner's details are in no log or summary. A fork's pull request has no secrets.
-      - name: Fill in the legal details
-        if: github.event_name != 'pull_request'
-        env:
-          REQUIRE_LEGAL: "1"
-          LEGAL_NAME: ${{ secrets.LEGAL_NAME }}
-          LEGAL_TAX_ID: ${{ secrets.LEGAL_TAX_ID }}
-          LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
-        run: node "$RUNNER_TEMP/site/candidate/apps/site/scripts/inject-legal.mjs"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
         with:
