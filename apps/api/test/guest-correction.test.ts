@@ -7,20 +7,20 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const mail = vi.hoisted(() => {
   process.env.PUBLIC_CHALLENGE_SECRET = "test-secret-for-guest-corrections";
   process.env.PUBLIC_POW_DIFFICULTY = "0";
-  return [] as { to: string }[];
+  return [] as { to: string; subject: string; text: string }[];
 });
 
 vi.mock("../src/lib/mailer", async (original) => ({
   ...(await original<typeof import("../src/lib/mailer")>()),
-  sendEmail: async (_key: string, _from: string, to: string) => {
-    mail.push({ to });
+  sendEmail: async (_key: string, _from: string, to: string, subject: string, text: string) => {
+    mail.push({ to, subject, text });
   },
 }));
 
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { blockedData, demoSandboxes, guestAudit, guests, services, tables, user, venues } from "../src/db/schema";
+import { blockedData, demoSandboxes, guestAudit, guests, sentEmails, services, tables, user, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { DEV_PRIVATE_KEY, openSealed } from "../src/lib/blocking";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
@@ -31,17 +31,18 @@ const SATURDAY = saturdayAhead();
 const challenge = challengeConfigFromEnv();
 
 let count = 0;
-async function makeVenue() {
+const MAILING = { notificationsEnabled: true, resendApiKey: "re_test", fromEmail: "venue@example.invalid" };
+
+/** `email: {}` is a venue as it comes: email never switched on. */
+async function makeVenue(email: Partial<typeof venues.$inferInsert> = MAILING) {
   const id = `corr-${++count}`;
   await db.insert(venues).values({
     enabled: true,
     id,
     name: `Casa ${count}`,
     timezone: "Europe/Madrid",
-    notificationsEnabled: true,
     noticeAddress: "notice@example.com",
-    resendApiKey: "re_test",
-    fromEmail: "venue@example.invalid",
+    ...email,
   });
   await db.insert(services).values({ venueId: id, name: "dinner", openStart: "20:00", openEnd: "23:00" });
   await db.insert(tables).values([0, 1, 2, 3].map((i) => ({ id: `${id}-t${i}`, venueId: id, name: `T${i}`, seats: 4 })));
@@ -57,10 +58,10 @@ async function makeVenue() {
 }
 type Venue = Awaited<ReturnType<typeof makeVenue>>;
 
-function staff(v: Venue, path: string, body?: unknown, method = "POST") {
+function staff(v: Venue, path: string, body?: unknown, method = "POST", key: string = crypto.randomUUID()) {
   return app.request(`/v1/venues/${v.id}${path}`, {
     method,
-    headers: { apikey: v.admin, "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    headers: { apikey: v.admin, "content-type": "application/json", "Idempotency-Key": key },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -71,8 +72,8 @@ async function book(v: Venue, name: string, contact: string, time = "20:00") {
   return (await res.json()) as { id: string; version: number; guest: { guestId: string } };
 }
 
-const correct = (v: Venue, r: { id: string; version: number }, guest: Record<string, string>) =>
-  staff(v, `/reservations/${r.id}/modify`, { version: r.version, guest });
+const correct = (v: Venue, r: { id: string; version: number }, guest: Record<string, string>, key?: string) =>
+  staff(v, `/reservations/${r.id}/modify`, { version: r.version, guest }, "POST", key);
 
 const record = async (id: string) => (await db.select().from(guests).where(eq(guests.id, id)))[0];
 
@@ -92,11 +93,16 @@ async function bookOnline(v: Venue, contact: string) {
   });
   expect(res.status).toBe(200);
   const token = (await res.json()).selfServiceToken as string;
-  const open = async () =>
-    (await app.request("/v1/public/self-service", { headers: { "X-Self-Service-Token": token } })).status;
   const listed = await (await staff(v, `/agenda?date=${SATURDAY}`, undefined, "GET")).json();
-  return { open, booking: listed.reservations[0] as { id: string; version: number } };
+  return { open: () => opens(token), booking: listed.reservations[0] as { id: string; version: number } };
 }
+
+const opens = async (token: string) =>
+  (await app.request("/v1/public/self-service", { headers: { "X-Self-Service-Token": token } })).status;
+
+/** The mails of a booking that are recorded as gone: the row follows the send. */
+const recorded = async (id: string) =>
+  (await db.select({ kind: sentEmails.kind }).from(sentEmails).where(eq(sentEmails.reservationId, id))).map((r) => r.kind);
 
 const logged: unknown[][] = [];
 const spies: { mockRestore(): void }[] = [];
@@ -124,7 +130,8 @@ describe("after a correction (C4, ADR-0065)", () => {
     mail.length = 0;
 
     expect((await correct(v, booking, { contact: "ana@example.com" })).status).toBe(200);
-    expect(mail).toEqual([]);
+    await vi.waitFor(() => expect(mail.map((m) => m.to)).toEqual(["ana@example.com"]));
+    mail.length = 0;
     expect((await staff(v, `/reservations/${booking.id}/cancel`)).status).toBe(200);
 
     await vi.waitFor(() => expect(mail.map((m) => m.to)).toEqual(["ana@example.com"]));
@@ -169,6 +176,47 @@ describe("after a correction (C4, ADR-0065)", () => {
     expect((await correct(v, booking, { contact: "ana@example.com" })).status).toBe(200);
 
     expect(await open()).toBe(404);
+  });
+
+  it("ends no link that no mail carried, whether email is on now or not", async () => {
+    const never = await makeVenue({});
+    const unmailed = await bookOnline(never, "stranger@example.com");
+    mail.length = 0;
+    expect((await correct(never, unmailed.booking, { contact: "ana@example.com" })).status).toBe(200);
+    expect(await unmailed.open()).toBe(200);
+    expect(mail).toEqual([]);
+
+    const since = await makeVenue();
+    const mailed = await bookOnline(since, "stranger@example.com");
+    await vi.waitFor(async () => expect(await recorded(mailed.booking.id)).toContain("confirmation"));
+    await db.update(venues).set({ notificationsEnabled: false }).where(eq(venues.id, since.id));
+    expect((await correct(since, mailed.booking, { contact: "ana@example.com" })).status).toBe(200);
+    expect(await mailed.open()).toBe(404);
+  });
+
+  it("mails the new link to a corrected address, once, as a reissue does, and nothing for a name or a phone", async () => {
+    const v = await makeVenue();
+    const { open, booking } = await bookOnline(v, "ana.wrong@example.com");
+    const phoned = await book(v, "Marta Ruiz", "+34600777111", "22:00");
+    await vi.waitFor(async () => expect(await recorded(booking.id)).toContain("confirmation"));
+    await vi.waitFor(() => expect(mail.map((m) => m.to)).toContain("notice@example.com"));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    mail.length = 0;
+
+    const renamed = await (await correct(v, booking, { name: "Ana G." })).json();
+    expect((await correct(v, phoned, { contact: "+34600777222" })).status).toBe(200);
+    const key = crypto.randomUUID();
+    expect((await correct(v, renamed, { contact: "ana@example.com" }, key)).status).toBe(200);
+    expect((await correct(v, renamed, { contact: "ana@example.com" }, key)).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(mail.map((m) => m.to)).toEqual(["ana@example.com"]);
+    const token = /[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}/.exec(mail[0].text)![0];
+    expect(await opens(token)).toBe(200);
+    expect(await open()).toBe(404);
+    expect((await staff(v, `/reservations/${booking.id}/self-service-link`)).status).toBe(200);
+    await vi.waitFor(() => expect(mail).toHaveLength(2));
+    expect(mail[1].subject).toBe(mail[0].subject);
   });
 
   it("keeps the link when the name changes, the address reads differently, or the old contact was a phone", async () => {

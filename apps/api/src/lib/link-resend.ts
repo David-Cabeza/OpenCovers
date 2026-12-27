@@ -6,6 +6,7 @@ import { MAX_CONTACT_LENGTH, normalizeContact } from "./contact";
 import { emailController, emailVenue } from "./email-venue";
 import { guestLogo } from "./logo";
 import { buildLinkEmail, sendEmail, type LinkLine } from "./mailer";
+import { RESEND_KIND } from "./notifications";
 import type { PublicVenue } from "./public-booking";
 import { addLink, linkUrl } from "./self-service";
 import { formatTime } from "./time";
@@ -18,9 +19,6 @@ import { venueSender, type Db } from "./venue";
  * `perEmail` bookings, the earliest first. A booking left out keeps its link.
  */
 export const LINK_RESEND = { intervalMinutes: 15, perReservation: 3, perEmail: 5 } as const;
-
-/** The `sent_emails` kind of a resend. Its `version` counts the resends of that reservation, 1 to `perReservation`. */
-export const RESEND_KIND = "self_service_link_resend";
 
 /** The normalized email of a resend body (REQ-G2), or null for anything the route answers with `invalid_request`. */
 export function parseResendEmail(body: unknown): string | null {

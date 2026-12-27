@@ -14,11 +14,13 @@ Staff take bookings on the phone and type a name or a number wrong. Until now th
 
 `reservation.modify` takes `guest.name` and `guest.contact` (C4). It needs `version` when either differs from the booking, and it does not take them in one body with a change of date, time, zone, party size or tables.
 
-- The booking takes the new values. Every later message reads the contact of the booking when it is sent, so it goes to the new one. The engine sends nothing for the correction itself, and it sends no message to a phone.
+- The booking takes the new values. Every later message reads the contact of the booking when it is sent, so it goes to the new one. The engine sends no message to a phone.
+- A contact that moves a `booked` booking is held to what a staff create holds it to, in the same order: the daily limit per guest, the booking itself not counted (`guest_booking_limit`), then the blocklist of [ADR-0018](0018-guest-blocklist.md) (`booking_declined`). A refused correction writes nothing. A change of the name, or of how the same contact is written, asks neither. Nor does a correction of a `seated` or `attended` booking: that party came, and a walk-in is not checked.
 - A contact that moves links the booking to the record of the new one, as a create does, except that a record that was there keeps its name, also an empty one. The engine never merges two records here.
 - The record the booking leaves, or whose name is now wrong, changes only when it is the booking's alone: no other booking is linked to it, none was merged into it, and it holds the name (or none) and the contact the booking had. Then it takes the new name, or, if the booking left it, it is cleared. Otherwise it stays as it was.
 - The replaced values of the booking, and of a record that changes, are sealed as ADR-0045 does for a note, with the reason `rectification`.
-- When an email address is replaced by another contact, the booking's self-service links stop working: the mail that carried them went to the old address.
+- With no new link mailed (next point), a self-service link that no mail carried keeps working. When a mail did carry one (the confirmation of an online booking, a reissue or a lost-link resend) and the email address is replaced, the booking's links stop working.
+- **Proposed, decided when this is merged.** When the new contact is an email the engine can mail (guest email on, a sender, a widget to link to), a `booked` booking gets a new link as on a staff reissue (C51): the earlier ones stop working and the new one goes to the new address in the existing `self_service_link` email, unchanged. It leaves as every other mail does, right after the change commits, and a repeat of the key sends no second one.
 
 ## Consequences
 
@@ -26,9 +28,9 @@ A typing mistake is one edit. The history of the booking shows who changed it an
 
 A guest with other bookings keeps the old name and contact on the record and on those bookings. Staff correct each booking, and an admin can merge the two records that result. No screen edits a record directly.
 
-A correction does not run the checks of a new booking: the blocklist and the daily limit per guest. It is a fix of who already holds a table.
+A booking whose own contact was blocked, or is over the limit, after it was made can still have its name corrected.
 
-A guest whose link ends gets a new one from the booking page ("lost link"), which finds the booking by the new address.
+A link mail that fails is not sent again ([ADR-0060](0060-a-mail-that-fails-is-sent-later.md) is not built). The guest asks for another from the booking page ("lost link"). With email switched off after a link was mailed, a correction ends the link and the guest cannot ask for one. Staff can still issue one (C51).
 
 The waitlist entry that a booking was seated from keeps what it held.
 

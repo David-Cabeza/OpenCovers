@@ -905,9 +905,20 @@ paths:
         sends either of them cannot also send `date`, `time`, `zone`,
         `partySize` or `tables` (`invalid_request`). The booking links to the
         guest record of the new contact, and no record that another booking
-        holds changes its name, email or phone. No email goes out for it, and
-        a later one goes to the new address. Replacing an email address ends
-        the booking's self-service links.
+        holds changes its name, email or phone. A later email goes to the
+        new address.
+
+        A new email or phone on a `booked` booking is checked as on a staff
+        create: `guest_booking_limit` when the guest holds the most bookings
+        of that night without this one, then `booking_declined` when the
+        contact is on the blocklist. A name, or the same contact written
+        another way, is not checked.
+
+        When guest email can reach the new address, a `booked` booking gets a
+        new self-service link there, in the `self_service_link` email of a
+        reissue, and the earlier links stop. Otherwise no email goes out, and
+        the links stop only if an email address is replaced and a mail had
+        carried one.
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"

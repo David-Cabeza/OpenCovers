@@ -30,6 +30,7 @@ import { ratingColumns, type Rating } from "./rating";
 import { arrivalIsPast, NO_LATE_NOTICE } from "./late";
 import { reconfirmationColumns, type Reconfirmation } from "./reconfirmation";
 import { linkWorks, mintLink, moveLinkExpiry, revokeForCancel, revokeLinks, rotateLink } from "./self-service";
+import { linkWasMailed } from "./notifications";
 import { overdueMinutes, seatedHold, seating, type VenueDay, type Window } from "./seated-hold";
 import { pickInOneZone } from "./table-combination";
 import {
@@ -153,6 +154,8 @@ export interface ModifyReservationInput {
   guestContact?: string;
   /** Who writes, for the history of a guest record a correction touches. */
   principal?: string;
+  /** A link mail can reach `guestContact` (`canMailLink`): a correction that moves to it replaces the link. */
+  mailsLink?: boolean;
 }
 
 /** A guest write through a self-service link (ADR-0017). The checks run inside the write transaction. */
@@ -349,7 +352,8 @@ export type WriteErrorCode =
   | "venue_busy";
 
 /**
- * `selfServiceToken` is set only by a public create: the new link, or null on a repeat for a booking no longer `booked`.
+ * `selfServiceToken` is a new link: of a public create (null on a repeat for a booking no longer `booked`), or of the
+ * modify that corrected an address the new link can be mailed to.
  * `replayed` is set only by a create whose key had already created the booking, as the transaction saw it.
  * `slotOrPartyChanged` is set only by a modify that changed the date, the time or the party size (C90): a repeat of a
  * key never sets it.
@@ -1544,6 +1548,16 @@ function moveCap(venue: VenueRow, current: ReservationRow, startsAt: Date) {
   return moved && max !== null && current.guestId ? { max, guestId: current.guestId, night } : null;
 }
 
+/** What a staff create asks of a contact, in its order: the guest's limit for the night, then the blocklist (ADR-0018). */
+async function assertContactMayBook(tx: DbTx, venue: VenueRow, booking: ReservationRow, guestId: string, contact: ContactKey) {
+  const cap = venue.maxActivePerGuestPerDay;
+  const night = nightOf(booking.startsAt, venue.dayChangeTime, venue.timezone);
+  if (cap !== null && (await guestNightCount(tx, venue, guestId, night, booking.id)) >= cap) {
+    throw new ReservationError("guest_booking_limit");
+  }
+  if ((await countBlocklistEntries(tx, venue.id, [contact])) > 0) throw new ReservationError("booking_declined");
+}
+
 /**
  * Where a staff modify puts a `booked` reservation (ADR-0028, sections 3 and 4): the first refusal, thrown, or its
  * service, window and tables. The time rules and the service limits run only when the date or the time
@@ -1607,6 +1621,7 @@ export async function modifyReservation(
 ): Promise<WriteResult> {
   const guest = input.selfService;
   let slotOrPartyChanged = false;
+  let selfServiceToken: string | undefined;
   try {
     const version = await db.transaction(async (tx) => {
       await boundLockWaits(tx);
@@ -1768,6 +1783,14 @@ export async function modifyReservation(
         // Before any guest row, the lock a sandbox's cap is counted under.
         const sandbox = contactChanged && demoMode();
         if (sandbox) await lockSandbox(tx as unknown as Db, venueId);
+        // ADR-0065: a booking to come holds its new contact to what a create does. A party already here is a walk-in's case.
+        const asked =
+          contactChanged && current.status === "booked"
+            ? normalizeContact(input.guestContact!, venueCountry(venue))
+            : null;
+        if (asked && venue.maxActivePerGuestPerDay !== null) {
+          await lockGuestNight(tx, venueId, asked, nightOf(current.startsAt, venue.dayChangeTime, venue.timezone));
+        }
         correction = await correctGuest(
           tx,
           venue,
@@ -1776,7 +1799,14 @@ export async function modifyReservation(
           input.principal ?? "",
         );
         if (sandbox && correction.guestId) await enforceSandboxGuestCap(tx as unknown as Db, venueId);
-        if (correction.moved && current.guestContact.includes("@")) await revokeLinks(tx, venueId, id);
+        if (correction.moved) {
+          if (asked) await assertContactMayBook(tx, venue, current, correction.guestId!, asked);
+          // A rotation only when its mail can leave. Else the old link ends only if a mail carried it away.
+          if (input.mailsLink) selfServiceToken = (await rotateLink(tx, venueId, id))?.token;
+          if (!selfServiceToken && current.guestContact.includes("@") && (await linkWasMailed(tx, current))) {
+            await revokeLinks(tx, venueId, id);
+          }
+        }
       }
 
       // ADR-0045, C131: what this modify replaces or clears is sealed first, from the row read under the lock above,
@@ -1846,7 +1876,7 @@ export async function modifyReservation(
       slotOrPartyChanged = slotChanged || partyChanged;
       return nextVersion;
     });
-    return { ok: true, id, version, ...(slotOrPartyChanged ? { slotOrPartyChanged } : {}) };
+    return { ok: true, id, version, ...(slotOrPartyChanged ? { slotOrPartyChanged } : {}), selfServiceToken };
   } catch (error) {
     // A guest's party never uses the ceiling, so a table taken by a concurrent write leaves no fitting table.
     if (isExclusionViolation(error)) return { ok: false, code: guest ? "no_suitable_table" : "slot_taken" };

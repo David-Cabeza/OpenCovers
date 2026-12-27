@@ -1,6 +1,6 @@
 // ADR-0065 (C4): staff correct the name and the contact of a booking.
-import { describe, expect, it } from "vitest";
-import { daysAhead, newVenue, type Venue } from "./kit";
+import { afterEach, describe, expect, it } from "vitest";
+import { daysAhead, instantAt, needsClock, newVenue, resetClock, setClock, type Venue } from "./kit";
 
 const D = daysAhead(1);
 const OLD = "+34600111222";
@@ -24,6 +24,15 @@ const correct = (venue: Venue, id: string, version: number, guest: Record<string
   venue.post(`/reservations/${id}/modify`, { version, guest, ...extra });
 const read = (venue: Venue, id: string) => ok(venue.get(`/reservations/${id}`));
 const record = (venue: Venue, id: string) => venue.get(`/guests/${id}`);
+const block = async (venue: Venue, contact: string) =>
+  expect((await venue.asAdmin("/blocklist", { method: "POST", body: { contact } })).status).toBe(200);
+const capAt = (venue: Venue, maxActivePerGuestPerDay: number) =>
+  venue.asAdmin("/config", { method: "PUT", body: { maxActivePerGuestPerDay } });
+
+async function refused(reply: Promise<{ status: number; body: any }>, code: string) {
+  const { status, body } = await reply;
+  expect([status, body.code]).toEqual([409, code]);
+}
 
 describe("a correction of the name and the contact (C4, ADR-0065)", () => {
   it("changes them and nothing else of the booking", async () => {
@@ -215,5 +224,56 @@ describe("a correction of the name and the contact (C4, ADR-0065)", () => {
 
     expect(again).toEqual(first);
     expect(first.version).toBe(booking.version + 1);
+  });
+
+  it("refuses a blocked contact, as a staff create does, and still takes the name", async () => {
+    const venue = await room();
+    const booking = await book(venue, "Ana Grcia", OLD);
+    const before = await ok(record(venue, booking.guest.guestId));
+    await block(venue, NEW);
+
+    await refused(venue.post("/reservations", { date: D, time: "22:00", partySize: 2, guest: { contact: NEW } }), "booking_declined");
+    await refused(correct(venue, booking.id, booking.version, { name: "Ana García", contact: NEW }), "booking_declined");
+
+    expect(await read(venue, booking.id)).toEqual(booking);
+    expect(await ok(record(venue, booking.guest.guestId))).toEqual(before);
+    expect((await ok(venue.get(`/guests?contact=${encodeURIComponent(NEW)}`))).guests).toEqual([]);
+    // The contact the booking already has is not asked about again: neither a name nor another spelling of the number.
+    await block(venue, OLD);
+    const saved = await ok(correct(venue, booking.id, booking.version, { name: "Ana García" }));
+    await ok(correct(venue, booking.id, saved.version, { contact: "600 111 222" }));
+  });
+
+  it("holds a new contact to the daily limit, without counting the booking itself", async () => {
+    const venue = await room();
+    await book(venue, "Marta Ruiz", NEW, "22:00");
+    const booking = await book(venue, "Luis Gil", OLD);
+    await capAt(venue, 1);
+
+    await refused(venue.post("/reservations", { date: D, time: "21:00", partySize: 2, guest: { contact: NEW } }), "guest_booking_limit");
+    await refused(correct(venue, booking.id, booking.version, { contact: NEW }), "guest_booking_limit");
+    expect(await read(venue, booking.id)).toEqual(booking);
+
+    // A number with no other booking that night has room for this one, at a limit of one.
+    const moved = await ok(correct(venue, booking.id, booking.version, { contact: "+34600555666" }));
+    // Over the limit already, which a lowered setting allows: the name is still corrected.
+    await capAt(venue, 2);
+    const second = await book(venue, "Luis Gil", "+34600555666", "21:00");
+    await capAt(venue, 1);
+    expect((await ok(correct(venue, second.id, second.version, { name: "Luis Gil Sanz" }))).guest.name).toBe("Luis Gil Sanz");
+    expect((await read(venue, moved.id)).guest.contact).toBe("+34600555666");
+  });
+
+  afterEach(() => resetClock());
+
+  it("asks nothing for a party already seated, as for a walk-in, while a booking to come is refused", needsClock, async () => {
+    const venue = await room();
+    await block(venue, NEW);
+    await setClock(instantAt(D, "20:30"));
+    const booking = await book(venue, "Ana García", OLD, "22:00");
+    const seated = await ok(venue.post("/reservations/walk-in", { partySize: 2, guest: { name: "Luis Gil", contact: "+34600555666" } }));
+
+    await refused(correct(venue, booking.id, booking.version, { contact: NEW }), "booking_declined");
+    expect((await ok(correct(venue, seated.id, seated.version, { contact: NEW }))).guest.contact).toBe(NEW);
   });
 });
