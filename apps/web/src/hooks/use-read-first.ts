@@ -26,7 +26,7 @@ export function useReadFirst() {
     return () => observer.disconnect();
   }, []);
 
-  const tooSoon = (at: number) => at - asked.current.at < READ_MS;
+  const tooSoon = (at: number) => READ_MS > at - asked.current.at;
 
   return {
     question,
