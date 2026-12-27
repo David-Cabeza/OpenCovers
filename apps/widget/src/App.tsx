@@ -13,7 +13,7 @@ import { dateAfterPartyChange, nextFreeDay, pageBounds, shownDay, startFor, STRI
 import { createSubmitter, createTicketSource } from "./submit";
 import { PrivacyLayer } from "./PrivacyLayer";
 import { watchTheme } from "./theme";
-import { Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
+import { afterLoading, Field, inputClass, primaryButton, secondaryButton, Section, VenueHeader } from "./ui";
 import { groupSlots, hasZoneChoice, zonesToShow } from "./zones";
 import { WaitlistJoin, WaitlistJoined, WaitlistOffer } from "./WaitlistJoin";
 import { checkDetails, CONTACT_MAX, NAME_MAX, noteTooLong, withoutError, type DetailErrors } from "./validate";
@@ -70,7 +70,7 @@ export function App({ api, t, locale }: { api: PublicApi; t: Translate; locale: 
   }, [api, t, attempt]);
 
   return (
-    <main className="mx-auto w-full max-w-md p-4 text-text">
+    <main className="group/page mx-auto w-full max-w-md p-4 text-text">
       {"config" in phase && <VenueHeader venue={phase.config.venue} />}
       {phase.kind === "loading" && <p role="status">{t("loading")}</p>}
       {phase.kind === "unavailable" && (
@@ -138,10 +138,10 @@ function BookingForm(props: {
   // The chosen public zone; "" is any zone and sends nothing.
   const [zone, setZone] = useState("");
   const zones = hasZoneChoice(config.zones) ? config.zones : [];
-  // Until the first days answer arrives there is no date, and the times area says it is loading.
-  const [starting, setStarting] = useState(true);
-  const [times, setTimes] = useState<Times>({ kind: "loading" });
+  const [timesAnswer, setTimes] = useState<Times>({ kind: "loading" });
   const [strip, setStrip] = useState<Strip>({ kind: "loading" });
+  // The strip pushes the times down when it arrives, so no time shows before it.
+  const times: Times = strip.kind === "loading" ? { kind: "loading" } : timesAnswer;
   // The first day of the strip. One `/days` call per (from, party).
   const [stripFrom, setStripFrom] = useState(today);
   // A page left open can outlive the night its strip started on.
@@ -189,13 +189,7 @@ function BookingForm(props: {
   // that date can still be picked.
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
       useEffect(() => {
-    if (party === "more" || stripFailed.current) {
-      if (starting) {
-        setDate((current) => current || today);
-        setStarting(false);
-      }
-      return;
-    }
+    if (party === "more" || stripFailed.current) return;
     let live = true;
     setStrip({ kind: "loading" });
     void api.days(from, STRIP_DAYS, party).then((result) => {
@@ -206,7 +200,6 @@ function BookingForm(props: {
         stripFailed.current = true;
         setStrip({ kind: "hidden" });
         setDate((current) => current || today);
-        setStarting(false);
         return;
       }
       const days = result.value.days.map(shownDay);
@@ -215,7 +208,6 @@ function BookingForm(props: {
         if (!current) return days.find((day) => day.status === "available")?.date ?? today;
         return partyChanged ? dateAfterPartyChange(days, current) : current;
       });
-      setStarting(false);
     });
     return () => {
       live = false;
@@ -228,8 +220,7 @@ function BookingForm(props: {
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
       useEffect(() => {
     if (step !== "choose") return;
-    if (!date && starting) return setTimes({ kind: "loading" });
-    if (!date || party === "more") return setTimes({ kind: "pick-date" });
+    if (!date || party === "more") return setTimes({ kind: strip.kind === "loading" ? "loading" : "pick-date" });
     if (!config.weekdays.includes(isoWeekday(date))) return setTimes({ kind: "closed" });
     let live = true;
     setTimes({ kind: "loading" });
@@ -247,7 +238,7 @@ function BookingForm(props: {
     return () => {
       live = false;
     };
-  }, [api, config, date, party, zone, reload, step, starting]);
+  }, [api, config, date, party, zone, reload, step]);
 
   const stripDays = strip.kind === "ready" ? strip.days : [];
   const noFreeDay =
@@ -355,7 +346,7 @@ function BookingForm(props: {
             </div>
           </div>
 
-          {party !== "more" && strip.kind === "loading" && <p role="status">{t("strip.loading")}</p>}
+          {party !== "more" && strip.kind === "loading" && <p role="status" data-loading>{t("strip.loading")}</p>}
           {party !== "more" && strip.kind === "ready" && (
             <DayStrip
               days={visibleDays(strip.days)}
@@ -377,7 +368,7 @@ function BookingForm(props: {
           ) : (
             <>
             {zones.length > 0 && (
-              <fieldset className="space-y-2">
+              <fieldset className={`space-y-2 ${strip.kind === "loading" ? "invisible" : ""}`}>
                 <legend className="font-medium">{t("zone.label")}</legend>
                 <div className="flex flex-wrap gap-2">
                   {[{ value: "", label: t("zone.any") }, ...zones.map((name) => ({ value: name, label: name }))].map((option) => (
@@ -413,7 +404,7 @@ function BookingForm(props: {
                 explain={(failure) => noticeText(explain(failure))}
                 onRetry={() => setReload((n) => n + 1)}
               />
-              {offerWaitlist && <WaitlistOffer t={t} party={party} onJoin={() => setStep("waitlist")} />}
+              {offerWaitlist && times.kind !== "loading" && <WaitlistOffer t={t} party={party} onJoin={() => setStep("waitlist")} />}
               {freeDay && (
                 <button type="button" className={secondaryButton} onClick={() => pick(freeDay)}>
                   {t("strip.nextFree")}
@@ -429,7 +420,7 @@ function BookingForm(props: {
           )}
 
           {party !== "more" && !noFreeDay && (
-            <button type="submit" className={primaryButton}>
+            <button type="submit" className={`${primaryButton} ${afterLoading}`}>
               {t("action.continue")}
             </button>
           )}
@@ -615,7 +606,7 @@ export function TimeList(props: {
   const chosenZone = props.zone ?? "";
   if (times.kind === "pick-date") return <p className="text-muted">{t("times.pickDate")}</p>;
   if (times.kind === "closed") return <p role="status">{t("times.closed")}</p>;
-  if (times.kind === "loading") return <p role="status">{t("times.loading")}</p>;
+  if (times.kind === "loading") return <p role="status" data-loading>{t("times.loading")}</p>;
   if (times.kind === "failed") {
     return (
       <div className="space-y-2">

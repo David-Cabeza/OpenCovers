@@ -32,6 +32,12 @@ export const secondaryButton = `${buttonClass} border border-border bg-surface t
 export const dangerButton = `${buttonClass} w-full bg-danger text-on-primary`;
 
 /**
+ * For a control below something that loads: the answer will move it, so until then it keeps its place unseen and takes no
+ * press. What loads carries `data-loading`, inside the page's `group/page`.
+ */
+export const afterLoading = "group-has-[[data-loading]]/page:invisible";
+
+/**
  * The venue's logo from its theme, or nothing when the theme has no valid `https` logo. With `named`, the venue name
  * is already text beside the logo, so the image is decorative and has an empty alt (no double announcement).
  */
