@@ -12,7 +12,7 @@ const options = {
 }[mode];
 if (!options) throw new Error(`unknown mode ${mode}`);
 
-await run(`guests-${mode}`, async ({ page, step, log }) => {
+await run(`guests-${mode}`, async ({ page, step, log, reply }) => {
   const api = (path, init) =>
     page.evaluate(async ([path, init]) => {
       const res = await fetch(path, init);
@@ -129,7 +129,7 @@ await run(`guests-${mode}`, async ({ page, step, log }) => {
       await small("undo dialog");
     });
     await step("undone", async () => {
-      await dialog.getByRole("button", { name: "Deshacer fusión" }).tap();
+      await reply(dialog.getByRole("button", { name: "Deshacer fusión" }));
       await row("trabajo").waitFor();
       await record.getByText("Fichas fusionadas").waitFor({ state: "detached" });
       need((await count("Lucía Prado")) === 2, "the server lists one");

@@ -10,7 +10,7 @@ const pass = process.argv[2] ?? "tablet";
 const viewport = { tablet: { width: 1180, height: 820 }, phone: { width: 390, height: 844 } }[pass];
 if (!viewport) throw new Error(`unknown pass ${pass}`);
 
-await run(`room-setup-${pass}`, async ({ page, step, get, read, finger, center }) => {
+await run(`room-setup-${pass}`, async ({ page, step, get, read, finger, center, reply }) => {
   page.setDefaultTimeout(15_000);
   const dialog = page.getByRole("dialog");
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -197,7 +197,7 @@ await run(`room-setup-${pass}`, async ({ page, step, get, read, finger, center }
       await page.getByRole("group", { name: "Zona", exact: true }).getByRole("button", { name: /^Todas/ }).tap();
       await show(on(`item:${bar.id}`));
       await button("Eliminar Barra").tap();
-      await dialog.getByRole("button", { name: "Eliminar", exact: true }).tap();
+      await reply(dialog.getByRole("button", { name: "Eliminar", exact: true }));
       await dialog.waitFor({ state: "detached" });
       await on(`item:${bar.id}`).waitFor({ state: "detached" });
     });
