@@ -168,17 +168,17 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
       } else if (isApiError(err, "table_occupied")) {
         toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
         refreshBookings(queryClient, venueId);
-      } else if (status === "no_show" && isApiError(err, "reservation_changed")) {
-        refreshBookings(queryClient, venueId);
-        const action = t(ACTIONS[status]);
-        const what = name(reservation, reservation.tables, action);
-        toast.error(t("unsure.refused", { what, reason: t("agenda.unclosed.changed") }));
-      } else if (status === "no_show" && isApiError(err, "invalid_transition")) {
-        // One code for two reasons: the clock of this device runs ahead, or somebody changed the booking first.
+      } else if (status === "no_show" && (isApiError(err, "invalid_transition") || isApiError(err, "reservation_changed"))) {
+        // Refused by the engine or by the read before it. It refuses with one code for two reasons: the clock of this
+        // device runs ahead, or somebody changed the booking first.
         const fresh = await reread(reservation.id);
-        if (typeof fresh === "string") toast.error(errorMessage(err, t("agenda.updateFailed")));
-        else if (fresh.status === "booked") toast.error(t("reservation.noShow.tooEarly"));
-        else toast.error(t("agenda.unclosed.alreadyChanged", { status: statusLabel(fresh.status) }));
+        const what = name(reservation, reservation.tables, t(ACTIONS[status]));
+        if (typeof fresh === "string") toast.error(errorMessage(err, t("agenda.updateFailed")), { description: what });
+        else if (fresh.status !== "booked") {
+          toast.error(t("agenda.unclosed.alreadyChanged", { status: statusLabel(fresh.status) }), { description: what });
+        } else if (fresh.version !== reservation.version) {
+          toast.error(t("unsure.refused", { what, reason: t("agenda.unclosed.changed") }));
+        } else toast.error(t("reservation.noShow.tooEarly"), { description: what });
       } else toast.error(errorMessage(err, t("agenda.updateFailed")));
     },
   });

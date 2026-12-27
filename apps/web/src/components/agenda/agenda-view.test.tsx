@@ -140,6 +140,7 @@ describe("AgendaView actions", () => {
 
   it("marks a booked reservation as no-show", async () => {
     const { api, state, user } = setup(reservation(), {
+      "GET /v1/venues/v1/reservations/r1": () => ({ body: state.current }),
       "POST /v1/venues/v1/reservations/r1/status": () => {
         state.current = reservation({ status: "no_show", version: 2 });
         return { body: state.current };
