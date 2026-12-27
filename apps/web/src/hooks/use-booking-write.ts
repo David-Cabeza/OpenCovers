@@ -25,7 +25,8 @@ export interface BookingWrite {
   what: string;
   /** The tables it gives to the party, and whether the party sits at them now or at the hour of the booking. */
   claims?: { tables: string[]; now: boolean };
-  send: (key: string) => Promise<Reservation>;
+  /** `replaced` is true once another change of the same part was asked, for a send that has not gone out yet. */
+  send: (key: string, replaced: () => boolean) => Promise<Reservation>;
   /** True when what is stored shows what was asked. */
   done: (stored: Reservation) => boolean;
   /** Sends it again by the path of the first time, so that the answer does what it did then. */
@@ -80,7 +81,10 @@ export async function sendBookingWrite(write: BookingWrite): Promise<Reservation
   });
   const slow = setTimeout(() => doubt(id, key), SLOW_MS);
   try {
-    const saved = await write.send(key);
+    const saved = await write.send(key, () => {
+      const later = pendingOf(id);
+      return !!later && later.key !== key;
+    });
     if (pendingOf(id)?.key === key) drop(id);
     return saved;
   } catch (err) {

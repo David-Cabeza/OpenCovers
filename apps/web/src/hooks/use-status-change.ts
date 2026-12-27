@@ -140,12 +140,14 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
         action,
         what: name(reservation, reservation.tables, action),
         claims: status === "seated" ? { tables: reservation.tables ?? [], now: true } : undefined,
-        send: async (key) => {
+        send: async (key, replaced) => {
           // The engine takes no version with a status, and a no-show frees the tables: it is read first, so that it is
           // not written over a change made since the question was asked.
           if (status === "no_show") {
             const stored = await api.getReservation(reservation.venueId, reservation.id);
             if (stored.version !== reservation.version) throw new ApiError("reservation_changed", 409);
+            // The host asked for something else while it was being read, as when the party walks in.
+            if (replaced()) throw new ApiError("replaced", 409);
           }
           return api.setStatus(reservation.venueId, reservation.id, status, key);
         },
@@ -168,6 +170,9 @@ export function useStatusChange(venueId: string, onTableRequired?: (reservation:
       } else if (isApiError(err, "table_occupied")) {
         toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
         refreshBookings(queryClient, venueId);
+      } else if (isApiError(err, "replaced")) {
+        const what = name(reservation, reservation.tables, t(ACTIONS[status]));
+        toast.error(t("unsure.refused", { what, reason: "" }).trim());
       } else if (status === "no_show" && (isApiError(err, "invalid_transition") || isApiError(err, "reservation_changed"))) {
         // Refused by the engine or by the read before it. It refuses with one code for two reasons: the clock of this
         // device runs ahead, or somebody changed the booking first.

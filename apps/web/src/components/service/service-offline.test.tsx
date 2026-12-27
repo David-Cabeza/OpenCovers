@@ -221,6 +221,31 @@ describe("ServiceView, a write of one booking and the dialog of another", () => 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("does not send a no-show once the party was seated while the booking was being read", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { user, server, posts } = setup(PAST);
+    await open(user, /Ana Ruiz/);
+    const held = hold(/reservations\/r1\/status/);
+    const answered = window.fetch;
+    let read = () => {};
+    vi.stubGlobal("fetch", (input: RequestInfo, init?: RequestInit) =>
+      !init?.method && String(input).endsWith("/reservations/r1")
+        ? new Promise((resolve) => void (read = () => resolve(answered(input, init))))
+        : answered(input, init),
+    );
+    await press(user, "No-show");
+    await confirmNoShow(user);
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
+    // She walks in: the host seats her, and only then does the read of the no-show come back.
+    await press(user, "Seat");
+    await act(async () => read());
+
+    expect(await message(/It was not saved: Ana Ruiz .* No-show\.$/)).toBeInTheDocument();
+    act(() => held[0].arrive());
+    await waitFor(() => expect(server.ana.status).toBe("seated"));
+    expect(posts().map((r) => (r.body as { status: string }).status)).toEqual(["seated"]);
+  });
+
   it("does not mark as a no-show a booking that changed since it was asked", async () => {
     const { user, server, posts } = setup(PAST);
     await open(user, /Ana Ruiz/);
