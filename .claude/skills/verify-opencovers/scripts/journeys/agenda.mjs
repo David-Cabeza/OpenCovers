@@ -97,7 +97,7 @@ await run("agenda", async ({ page, step, log, get, read }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await menu(TYPO, "Editar detalles");
     await dialog.getByLabel("Nombre del cliente").fill(FIXED);
-    await dialog.getByLabel("Contacto").fill(RIGHT);
+    await dialog.getByLabel("Contacto", { exact: true }).fill(RIGHT);
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   });
   await step("save it, and the row reads the new ones", async () => {
