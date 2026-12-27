@@ -2,7 +2,11 @@
 
 ## La vía corta: una sola orden
 
-Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Necesitas:
+Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Pone siempre la **última versión publicada**, y te dice cuál es antes de pedirte el sí. Nunca cambia la del servidor por una más antigua.
+
+**Todavía no hay ninguna versión publicada que esta orden pueda poner:** la v0.3.2 es anterior a ella. La orden lo dice y se para sin instalar nada. Hay que esperar a la siguiente.
+
+Necesitas:
 
 - Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otro Docker u otro programa abierto a internet, la orden se para antes de tocar nada.
 - Poder entrar en él con tu llave (paso 2).
@@ -29,6 +33,8 @@ Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un 
 - Una contraseña nueva, de 12 letras o más, para administrar el servidor. Te la pedirá cada vez que actualices.
 - La clave **pública** de las copias (`age1...`, paso 5) y la de datos borrados (`MCow...`, paso 6). Si aún no las tienes, créalas en un ordenador con Ubuntu.
 - La clave de Resend (paso 7), si quieres que tus clientes reciban correos.
+
+**Si dice que GitHub no contesta o no admite más consultas**, espera lo que diga y lanza la misma orden. GitHub limita cuántas veces por hora se le puede preguntar sin cuenta desde una misma conexión.
 
 **Si se para**, haz lo que dice «Qué hacer». Casi siempre es lanzar la misma orden, que sigue desde donde quedó, también si cerraste la ventana. Si nadie puede reservar, lo dice la primera línea.
 

@@ -52,7 +52,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Updating a pinned instance
 
-An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. The exception is an instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)): it runs a commit of `main` that passed CI, and the same command updates it.
+An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. An instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)) runs a release too, and the same command updates it to the latest published one.
 
 ```sh
 scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z
@@ -80,7 +80,7 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 **Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
 
-**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.2` has no `scripts/drill.sh` and no install scripts, so the step by step path of [instalar.md](instalar.md) needs a later release. Its one command does not: it runs `main`.
+**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.2` has no `scripts/drill.sh` and no install scripts, so both paths of [instalar.md](instalar.md), step by step and one command, need a later release.
 
 ### Upgrading past migration 0069: allocations follow their reservation
 

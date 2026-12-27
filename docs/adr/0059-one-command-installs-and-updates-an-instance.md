@@ -6,19 +6,19 @@
 
 ## Context
 
-The owner of an instance is not technical and installs from their own computer, Ubuntu or macOS, with their SSH key. Copy and paste guides failed them several times. No release holds the install scripts yet, and cutting one is the owner's decision.
+The owner of an instance is not technical and installs from their own computer, Ubuntu or macOS, with their SSH key. Copy and paste guides failed them several times. Cutting a release is the owner's decision.
 
 Two earlier drafts of the update lost accepted bookings on the way back. Both rested on the same belief: that the script could find out afterwards whether anybody had written since the copy, by looking at whether the web was closed or by comparing keys. Somebody who starts the application from outside breaks that, and a changed setting leaves no new key.
 
 ## Decision
 
-`scripts/instalar.sh SERVER` installs a new Ubuntu 24.04 server or updates an installed one. It asks for names, keys and a final yes. The steps on the server are the project's scripts, taken from the version being installed.
+`scripts/instalar.sh SERVER` installs a new Ubuntu 24.04 server or updates an installed one. It asks for names, keys and a final yes. What it installs is the latest published release, never the tip of a branch. The steps on the server are the project's scripts, taken from the version being installed.
 
 **The rule for the data: PostgreSQL, not the script, decides who can write, and an opened database is never replaced.**
 
 1. The new version is built beside the running one.
 2. `opencovers` is renamed to `opencovers_antes`. PostgreSQL only renames a database nobody is connected to, so everything accepted is inside, and nothing that knows the usual name can write to it afterwards.
-3. An encrypted backup is taken from it, and that very file is restored as `opencovers_nueva` and compared with it, every table, row by row. The backup is also encrypted to a key made for this step and destroyed after it. Which database it is of, its size and its SHA-256 are written down in `/etc/opencovers/copia-de-antes`, and `sync` puts both on the disk.
+3. An encrypted backup is taken from it, and that very file is restored as `opencovers_nueva` and compared with it, every table, row by row. The backup is also encrypted to a key made for this step and destroyed after it. That key is in `/run`, which is memory, so a server that loses power keeps none of it. It is removed when the step ends, also on an error or a signal, and the next run removes one that a killed run left. Which database it is of, its size and its SHA-256 are written down in `/etc/opencovers/copia-de-antes`, and `sync` puts both on the disk.
 4. The copy is migrated. The new version then saves one booking, through its own HTTP API, in a restaurant made up for it, inside another copy of that copy (`opencovers_ensayo`), which is thrown away (`pnpm db:try-booking`). It runs as a command, not as a server, so no webhook or email of the real data goes out.
 5. The copy is set to `default_transaction_read_only = on`, and renamed to `opencovers`. The whole new version, with its own Caddyfile and web build, starts on the real addresses and is checked from outside. Whoever starts or uses it, PostgreSQL refuses the write.
 6. Removing that setting opens the application. **Before it, going back is a rename. After it, nothing goes back:** a later problem is fixed by a newer version.
@@ -43,8 +43,14 @@ What follows from the rule:
 
 The rest:
 
-- **The version is the tip of `main` whose `test` check succeeded**, not a release tag.
-- **Checks run before the yes**, and only read, except for opening an application found closed. A first install also stops there on whatever would stop it half way: a Docker that is not Ubuntu's, another program or container open to the internet on any port but SSH's, no key that `operador` could take, or an `operador` that this computer's key does not open. That last one is tried with a login, because the server cannot tell whose key it holds. What only listens inside the server does not count, nor do DHCP, mDNS and rpcbind, which a provider's Ubuntu may bring. On ports 80 and 443 what listens inside counts too, because the web could not start. Before, it found out after it had closed root.
+- **The version is the latest published release**, decided on 2026-12-27. It comes from the list of releases that GitHub gives without an account: publishing a release is what the owner does to say that a version is ready, and a pushed tag alone says nothing. Of those releases it takes the highest number among the ones that are not drafts and are tagged `vX.Y.Z`. That leaves out a trial (`v1.0.0-rc.1`) and the MCP server (`mcp-v1.0.0`). The "pre-release" mark of GitHub is ignored, because every release of this project carries it while it is pre-alpha, so `releases/latest` answers 404. The highest number and not the newest date, so a patch of an old line published later is not taken for the latest.
+  - With no release, the script says so and stops. It shows the number before it asks for anything, and again beside the yes.
+  - GitHub allows 60 questions an hour without an account, from one address. The script asks three per run, and it says which of the two it is when GitHub refuses (`403` or `429`) or does not answer.
+  - The release must hold this script. An older one lacks the scripts that the server needs, and would fail after the server had changed. So the script stops before the yes and says that the next release is needed. `v0.3.2`, the latest release on 2026-12-27, is one of those.
+  - The script does not ask whether the tests of the release passed. A release made on a branch of its own has no run of them on its commit (`v0.3.2` has none), and publishing is the owner's word that it is ready.
+  - **An update never goes to an older version.** If the server has a higher release than the latest published, or a commit that the release does not contain, it says so and changes nothing. A release made on a branch of its own is not an ancestor of the next one, so between two releases the numbers decide. The new one must also start with every migration of the one in place, in the same order, or the update stops.
+  - `OPENCOVERS_RAMA` installs the tip of a branch, to rehearse before a release exists. The screen says that it is not a published version.
+- **Checks run before the yes**, and only read, except for opening an application found closed. A first install also stops there on whatever would stop it half way: a Docker that is not Ubuntu's, another program or container open to the internet on any port but SSH's, anything at all on port 80 or 443, no key that `operador` could take, or an `operador` that this computer's key does not open. That last one is tried with a login, because the server cannot tell whose key it holds. What only listens inside the server does not count, nor do DHCP, mDNS and rpcbind, which a provider's Ubuntu may bring. On ports 80 and 443 what listens inside counts too, because the web could not start, and the screen says that it is inside only. SSH on one of those two ports counts too, with its own advice: check the way in by port 22 before removing it. Before, it found out after it had closed root.
 - **The names are compared with a public address, and "right" is only said of one.** Behind a provider's NAT the server knows only its private address, so the script also uses the one that the owner's computer reached it at. A name that points to a private address stops an install. If no public address is known, the script says that it cannot check, shows where the names point, and goes on.
 - **The same command works for ever.** If the user it was given no longer gets in, the script tries `operador` and says so. It closes root and passwords, and no other user: if the owner came in with another one, the screen says that it stays open.
 - **Keys** are read without echo and sent on standard input, never as arguments.
@@ -60,7 +66,8 @@ The rest:
 - If the power goes in step 5, the server comes back with the new version up and refusing writes until somebody repeats the command. The monitor on `/health/ready` is what tells them.
 - If the power goes in the second between the opening and the deletion, the old database stays until the next run.
 - An update needs free disk for about four times the database, and 8 GB in all.
-- An instance can run a commit between two releases.
+- A fix reaches an instance only when a release holds it. The guide downloads `instalar.sh` itself from `main`, so a later change that makes the script need something more from the version must check for it before the yes, as it does for the script's own presence.
+- Until the first release after `v0.3.2`, the command installs nothing.
 - The backup made by the update stays on the server for 30 days, the limit of ADR-0045, and is then deleted, also when it is the only one there. The owner decided this on 2026-12-26. It goes to a folder that only this script uses, `/var/backups/opencovers-actualizaciones`, and a timer, `opencovers-copias.timer`, deletes the old ones in that folder and nowhere else. The update sets it before it builds anything. Whatever else is scheduled, with its own days, is neither looked for nor touched: an earlier draft shared the folder and guessed from cron and systemd whether `backup.sh` ran, and it deleted backups that the owner meant to keep. The hourly job does not copy these off the machine. Each run of it copies the database itself.
 - An instance whose `backup.sh` is from before the mark gets the warning on its first update with this command, even if its hourly backups work. The next hourly run leaves the mark. The screen says so.
 - The age of the last good backup is as right as the server's clock. A clock put back by less than the age of the mark makes an old backup look recent, and nothing on the server tells. The next runs leave a new mark if they work.
@@ -77,4 +84,7 @@ The rest:
 - **Keep the old database until a person deletes it.** Guests who asked to be erased would stay in it, out of reach of erasure and retention (ADR-0045).
 - **Set `default_transaction_read_only` on the good database.** A failed update would have to change it back, and a session can turn it off. The rename needs neither.
 - **Copy the database with `CREATE DATABASE ... TEMPLATE`.** Faster, and it proves nothing about the backup file.
-- **Install the latest release tag.** No tag holds these scripts.
+- **The tip of `main` whose tests passed**, the first decision here. A server got whatever had been merged that day, published or not.
+- **`GET /releases/latest`.** It skips pre-releases, which today are all of them.
+- **The tags, with `git ls-remote`.** A tag exists before its release is published, and the owner's computer may not have git.
+- **A file in the repository that names the version.** One more thing to change at each release, and to forget.
