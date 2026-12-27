@@ -2,15 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CrownIcon } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { api, type Member, type Role } from "@/lib/api";
 import { errorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
@@ -74,24 +67,17 @@ export function MakeCreatorButton({ member }: { member: Member }) {
       >
         <CrownIcon className="size-4" />
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("team.creator.title")}</DialogTitle>
-            <DialogDescription>
-              {t("team.creator.description", { email: member.email })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button disabled={transfer.isPending} onClick={() => transfer.mutate()}>
-              {t("team.creator.confirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={open}
+        title={t("team.creator.title")}
+        description={t("team.creator.description", { email: member.email })}
+        confirmLabel={t("team.creator.confirm")}
+        confirmVariant="default"
+        keepLabel={t("common.cancel")}
+        pending={transfer.isPending}
+        onConfirm={() => transfer.mutate()}
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 }
