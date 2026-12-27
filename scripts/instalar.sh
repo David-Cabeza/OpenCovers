@@ -1447,7 +1447,7 @@ main() {
   fi
   # A version from before this script lacks what it needs on the server, and would fail half way through.
   codigo=$(pedir "$api/contents/scripts/instalar.sh?ref=$sha" application/vnd.github+json)
-  [ "$codigo" != 404 ] || parar "la última versión publicada, la $numero, es anterior a esta orden y no trae lo que necesita en el servidor" "No es cosa tuya: hay que esperar a que se publique la siguiente, y entonces volver a lanzar la misma orden."
+  [ "$codigo" != 404 ] || parar "${numero:+la última versión publicada, la $numero,}${rama:+la rama $rama} es anterior a esta orden y no trae lo que necesita en el servidor" "No es cosa tuya: hay que esperar a que se publique la siguiente, y entonces volver a lanzar la misma orden."
   [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
   bien "se va a poner $nombre"
 

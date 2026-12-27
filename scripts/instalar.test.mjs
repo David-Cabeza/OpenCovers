@@ -1076,6 +1076,8 @@ test("a rehearsal of a branch installs its latest commit, and says that it is no
   assert.equal(r.status, 0, r.out);
   assert.equal(s.version(), unpublished);
   assert.match(r.stdout, /AVISO: vas a usar la rama main, no la versión publicada/);
+  const old = server().run([], { fail: "sin-instalador", env: { OPENCOVERS_RAMA: "main" } });
+  assert.match(old.stdout, /Qué ha pasado: la rama main es anterior a esta orden/, old.out);
 });
 
 // The key that opens the backup of an update must not outlive the step, however the step ends.
