@@ -10,6 +10,7 @@ import {
   addVenueKey,
   authenticate,
   authenticateAdmin,
+  isKey,
   listKeys,
   listKeyVenues,
   listVenueKeys,
@@ -120,7 +121,7 @@ import {
   upsertService,
   upsertTable,
 } from "./lib/catalog";
-import { asRecord, checkFields, checkNoFields, parseBody, text, type FieldProblem } from "./lib/body";
+import { asRecord, checkFields, checkNoFields, nulInBody, nulInQuery, parseBody, text, type FieldProblem } from "./lib/body";
 import { CONFIG_FIELDS, checkErasure } from "./lib/admin-writes";
 import {
   ACKNOWLEDGE_LATE_FIELDS,
@@ -258,13 +259,57 @@ const generalBodyLimit = limitBody(256 * 1024);
 app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
 
+/** The route that will answer, or nothing when the path or the method names none. */
+const routeOf = (c: any) => matchedRoutes(c).find(({ method }) => method !== "ALL");
+
 // The one check of a query, in front of every route and before the caller is known (C155): a filter nobody applied would
 // answer another question than the one asked. A route reads its parameters already in the form the contract gives them,
 // and refuses only what the contract cannot say in a schema, with `invalidQuery`.
 app.use("/v1/*", async (c, next) => {
-  const route = matchedRoutes(c).find(({ method }) => method !== "ALL");
+  const route = routeOf(c);
   const query = route && checkQuery(route, c.req.url);
-  return query && !query.ok ? invalidQuery(c, query.fields) : next();
+  if (query && !query.ok) return invalidQuery(c, query.fields);
+  return nulInQuery(c.req.url) ? error(c, "invalid_request") : next();
+});
+
+const isWrite = (c: any) => ["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method);
+const hasSession = async (c: any) => (await auth.api.getSession({ headers: c.req.raw.headers })) !== null;
+
+const bookingKeyOf = (c: any) => c.req.path.split("/")[3] as string;
+/** An unknown booking key, or a write without a usable idempotency key. */
+const refuseGuest = (kind: string) => async (c: any): Promise<ErrorCode | null> => {
+  const key = c.req.header("Idempotency-Key");
+  if (!(await resolveBookingKey(db, bookingKeyOf(c), { key, kind }))) return "venue_not_found";
+  return isPublicIdempotencyKey(key) ? null : "invalid_request";
+};
+const refuseUnknownBookingKey = async (c: any): Promise<ErrorCode | null> =>
+  (await resolveBookingKey(db, bookingKeyOf(c))) ? null : "venue_not_found";
+
+// The writes outside a venue that a caller has to be let into, each with its refusal.
+// This only asks whether the key, the session or the venue exists: the route still makes the whole check.
+const REFUSE_STRANGER: Record<string, (c: any) => Promise<ErrorCode | null>> = {
+  "/v1/venues": async (c) => ((await hasSession(c)) ? null : "unauthorized"),
+  "/v1/invitations/redeem": async (c) => ((await hasSession(c)) ? null : "unauthorized"),
+  "/v1/account/transfer-creator": async (c) =>
+    c.req.header("apikey") ? "forbidden" : (await hasSession(c)) ? null : "unauthorized",
+  "/v1/auth/keys": async (c) => ((await isKey(db, c.req.header("apikey") ?? "")) ? null : "unauthorized"),
+  "/v1/public/:bookingKey/reservations": refuseGuest("create"),
+  "/v1/public/:bookingKey/waitlist": refuseGuest(JOIN_KIND),
+  "/v1/public/:bookingKey/self-service/resend": refuseUnknownBookingKey,
+};
+
+// PostgreSQL cannot hold a NUL, so no route takes one in its query, above, or its JSON body (C61). It is refused in the
+// middleware, so a route cannot forget it. The caller comes first where the route needs one, so the routes of a venue look
+// for it in the venue middleware, below. An id in the path that carries one names nothing: see there too.
+const VENUE_PATH = /^\/v1\/venues\/[^/]/;
+/** These take no body, so there is nothing to look for. */
+const NO_BODY = ["/v1/public/self-service/cancel", "/v1/public/waitlist-entry/leave"];
+app.use("/v1/*", async (c, next) => {
+  const route = isWrite(c) && !VENUE_PATH.test(c.req.path) ? routeOf(c)?.path : undefined;
+  if (route === undefined || NO_BODY.includes(route)) return next();
+  const refusal = await REFUSE_STRANGER[route]?.(c);
+  if (refusal) return error(c, refusal);
+  return nulInBody(await c.req.text().catch(() => "")) ? error(c, "invalid_request") : next();
 });
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
@@ -737,8 +782,9 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
   // A write is authorised after its body has arrived (ADR-0011, amendment of 2026-12-14). A client that sent the
   // headers and held the body could otherwise be authorised, be removed, and still commit. The read is cached, so the
   // handler's own read of the body costs nothing. The logo upload reads its own body under its own limit.
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method) && !LOGO_PATH.test(c.req.path)) {
-    await c.req.arrayBuffer().catch(() => undefined);
+  let body = "";
+  if (isWrite(c) && !LOGO_PATH.test(c.req.path)) {
+    body = await c.req.text().catch(() => "");
   }
 
   let principal: string;
@@ -767,13 +813,13 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
     origin = sessionOrigin(user.id);
   }
 
-  const isWrite = ["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method);
-  if (isWrite && role === "read") {
+  if (isWrite(c) && role === "read") {
     return error(c, "forbidden");
   }
+  if (nulInBody(body)) return error(c, "invalid_request");
   // `public:` keys are the guest channel's (public-booking.ts `storedKey`). A staff write under one would land in that
   // namespace, and a later guest request with the same UUID would replay it.
-  if (isWrite && c.req.header("Idempotency-Key")?.toLowerCase().startsWith(PUBLIC_KEY_PREFIX)) {
+  if (isWrite(c) && c.req.header("Idempotency-Key")?.toLowerCase().startsWith(PUBLIC_KEY_PREFIX)) {
     return error(c, "invalid_request");
   }
   c.set("principal", principal);

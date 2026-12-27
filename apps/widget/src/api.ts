@@ -179,6 +179,10 @@ async function call<T>(fetcher: Fetch, path: string, init: RequestInit = {}): Pr
   };
 }
 
+/** The body of a guest write, without the NULs a paste can bring: nobody sees them and the engine refuses the text (C61). */
+const guestJson = (body: object) =>
+  JSON.stringify(body, (_key, value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "") : value));
+
 export function publicApi(
   bookingKey: string,
   fetcher: Fetch = (input, init) => fetch(input, init),
@@ -202,7 +206,7 @@ export function publicApi(
       call<Created>(fetcher, `${base}/reservations`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({
+        body: guestJson({
           date: fields.date,
           time: fields.time,
           partySize: fields.partySize,
@@ -219,7 +223,7 @@ export function publicApi(
       call<Joined>(fetcher, `${base}/waitlist`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({
+        body: guestJson({
           date: fields.date,
           partySize: fields.partySize,
           ...(fields.window ? { window: { from: fields.window.from, to: fields.window.to } } : {}),
@@ -234,7 +238,7 @@ export function publicApi(
       call<{ accepted: true }>(fetcher, `${base}/self-service/resend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: guestJson({ email: email.trim() }),
       }),
   };
 }
@@ -340,7 +344,7 @@ export function selfServiceApi(token: SelfServiceToken, fetcher: Fetch = (input,
       call<PublicReservation>(fetcher, `${base}/modify`, {
         method: "POST",
         headers: { ...auth, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({ version, ...changes }),
+        body: guestJson({ version, ...changes }),
       }),
     cancel: (idempotencyKey: string) =>
       call<PublicReservation>(fetcher, `${base}/cancel`, {
