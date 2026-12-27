@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { emailOutbox, reservations, services, tables, venues } from "../src/db/schema";
+import { mergeGuest } from "../src/lib/guests";
 import { createReservation } from "../src/lib/reservations";
 import { runRetention } from "../src/lib/retention";
 import { erase, type DbTx } from "../src/lib/venue";
@@ -126,6 +127,75 @@ describe("erasing a person takes the mails they are owed", () => {
       await db.execute(sql`drop function eo_refuse()`);
     }
     expect(await outbox()).toEqual(both(id));
+  });
+});
+
+describe("an erasure that goes by the contact stored with each booking (ADR-0003)", () => {
+  const TYPED = "612 34 56 78";
+  const SPAIN = "+34612345678";
+  const FRANCE = "+33612345678";
+
+  async function owed(contact: string, tableId: string) {
+    const id = await book(V, contact, tableId);
+    await owesBothMails(db, V, id);
+    return id;
+  }
+  const country = (phoneCountry: "ES" | "FR") => db.update(venues).set({ phoneCountry }).where(eq(venues.id, V));
+
+  it("deletes the mails of a booking made while the person was merged into another guest, and none of the other's", async () => {
+    const ana = await owed(ANA, "1");
+    const eva = await guestOf(await owed(EVA, "2"));
+    expect((await mergeGuest(db, V, eva, await guestOf(ana), "eo-merge", "test")).ok).toBe(true);
+    const whileMerged = await owed(EVA, "3");
+    expect(await guestOf(whileMerged)).toBe(await guestOf(ana));
+
+    expect(await erase(db, V, eva)).toMatchObject({ erasedReservations: 2, possibleMatchesKept: 0 });
+    expect(await outbox()).toEqual(both(ana));
+  });
+
+  it("deletes them for a booking older than the stored contact, whose text nobody can read, by the guest it links to", async () => {
+    const old = await owed(EVA, "1");
+    await db.update(reservations).set({ contactKey: null, guestContact: "call the hotel" }).where(eq(reservations.id, old));
+
+    expect(await erase(db, V, await guestOf(old))).toMatchObject({ erasedReservations: 1, possibleMatchesKept: 0 });
+    expect(await outbox()).toEqual([]);
+  });
+
+  it("deletes them for a contact nobody could read, by its text, stored as unread or older than that", async () => {
+    await owed("call the hotel", "1");
+    const old = await owed("call the hotel", "2");
+    await db.update(reservations).set({ contactKey: null }).where(eq(reservations.id, old));
+    const other = await owed("call the office", "3");
+
+    const erased = await erase(db, V, undefined, undefined, "test", null, "call the hotel");
+    expect(erased).toMatchObject({ erasedReservations: 2, possibleMatchesKept: 0 });
+    expect(await outbox()).toEqual(both(other));
+  });
+
+  it("keeps them for the bookings that can be another person's, which stay and are counted", async () => {
+    await country("FR");
+    const french = await owed(TYPED, "1");
+    await country("ES");
+    const spanish = await owed(TYPED, "2");
+    const words = await owed("Eva 612345678", "3");
+
+    // Two bookings, their two guest records, and the one that nobody could read.
+    expect(await erase(db, V, TYPED)).toMatchObject({ erasedReservations: 0, possibleMatchesKept: 5 });
+    expect(await outbox()).toEqual(both(french, spanish, words));
+
+    expect(await erase(db, V, SPAIN)).toMatchObject({ erasedReservations: 1, possibleMatchesKept: 3 });
+    expect(await outbox()).toEqual(both(french, words));
+  });
+
+  it("keeps them for a booking that only loses its link to the erased guest", async () => {
+    const eva = await guestOf(await owed(SPAIN, "1"));
+    const pierre = await owed(FRANCE, "2");
+    await db.update(reservations).set({ guestId: eva }).where(eq(reservations.id, pierre));
+
+    expect((await erase(db, V, eva)).erasedReservations).toBe(1);
+    const [left] = await db.select().from(reservations).where(eq(reservations.id, pierre));
+    expect(left).toMatchObject({ erased: false, guestContact: FRANCE, guestId: null });
+    expect(await outbox()).toEqual(both(pierre));
   });
 });
 
