@@ -1,0 +1,1 @@
+- With `log` or `debug` turned on in the shipped Caddyfile, the query is now removed from `uri`, `headers>Location` and `resp_headers>Location` too; the installed configuration writes the same as before.

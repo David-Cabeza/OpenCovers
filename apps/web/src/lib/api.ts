@@ -22,6 +22,7 @@ export interface Member {
 
 export type AuditAction =
   | "venue_exported"
+  | "password_reset"
   | "invited"
   | "invite_revoked"
   | "redeemed"

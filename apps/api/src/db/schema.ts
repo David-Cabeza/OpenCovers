@@ -689,6 +689,7 @@ export const membershipAudit = pgTable(
         | "retention_changed"
         | "email_identity_confirmed"
         | "venue_exported"
+        | "password_reset"
       >()
       .notNull(),
     actorUserId: text("actor_user_id"),
@@ -705,7 +706,7 @@ export const membershipAudit = pgTable(
     uniqueIndex("uq_membership_audit_venue_seq").on(t.venueId, t.seq),
     check(
       "membership_audit_action",
-      sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed', 'email_identity_confirmed', 'venue_exported')`,
+      sql`${t.action} IN ('invited', 'invite_revoked', 'redeemed', 'member_removed', 'role_changed', 'creator_transferred', 'guest_blocked', 'guest_unblocked', 'retention_changed', 'email_identity_confirmed', 'venue_exported', 'password_reset')`,
     ),
   ],
 );

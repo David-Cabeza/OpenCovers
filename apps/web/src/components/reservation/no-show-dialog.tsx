@@ -1,6 +1,7 @@
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
+import { whoBooked } from "@/lib/format";
 
 /** Asks before a no-show, because it frees the tables for somebody else. */
 export function NoShowDialog({
@@ -15,12 +16,9 @@ export function NoShowDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const describe = ({ time, partySize, guest, tables = [] }: Reservation) => {
-    const party = t("reservation.noShow.party", { count: partySize });
-    const who = guest.name
-      ? t("reservation.noShow.who", { time, party, name: guest.name })
-      : t("reservation.noShow.whoUnnamed", { time, party });
-    return tables.length > 0 ? `${who} ${t("reservation.noShow.frees", { count: tables.length })}` : who;
+  const describe = (r: Reservation) => {
+    const count = r.tables?.length ?? 0;
+    return count > 0 ? `${whoBooked(r)} ${t("reservation.noShow.frees", { count })}` : whoBooked(r);
   };
   return (
     <ConfirmDialog
