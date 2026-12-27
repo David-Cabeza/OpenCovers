@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { reservations, services, venueOnlineBooking, venues } from "../db/schema";
 import { isCommentary } from "./commentary";
-import { normalizeContact, publicAddress, venueCountry } from "./contact";
+import { MAX_CONTACT_LENGTH, normalizeContact, publicAddress, venueCountry } from "./contact";
 import { findKey, storedKey } from "./idempotency";
 import { effectiveLogoUrl, guestLogo } from "./logo";
 import { effectivePublicZones, getOnlineBooking, LOCALE_CODES, type OnlineBooking, type Theme } from "./online-booking";
@@ -190,7 +190,7 @@ export function parsePublicCreate(body: unknown, target: PublicVenue): PublicCre
   if (typeof body.partySize !== "number" || !Number.isInteger(body.partySize) || body.partySize < 1) return null;
   const { name, contact, consent } = body.guest;
   if (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100) return null;
-  if (typeof contact !== "string" || contact.length > 254) return null;
+  if (typeof contact !== "string" || contact.length > MAX_CONTACT_LENGTH) return null;
   if (!normalizeContact(contact, venueCountry(target.venue))) return null;
   if (consent !== undefined && consent !== "unknown" && consent !== "granted") return null;
   if (body.commentary !== undefined && !isCommentary(body.commentary)) return null;

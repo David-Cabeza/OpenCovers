@@ -3,6 +3,7 @@
 import { INVALID, integer, oneOf, optional, optionalObject, text, type Check } from "./body";
 import { isCommentary } from "./commentary";
 import { CONSENTS } from "./consent";
+import { MAX_CONTACT_LENGTH } from "./contact";
 import { dietaryField } from "./dietary";
 import { lateMinutes } from "./late";
 import { isRating, type Rating } from "./rating";
@@ -10,8 +11,6 @@ import { RECONFIRMATIONS } from "./reconfirmation";
 import { isCalendarDate } from "./time";
 
 export const MAX_PARTY_SIZE = 10_000;
-/** The public create's limit. A longer address does not fit the guest index and used to answer 500. */
-export const MAX_CONTACT_LENGTH = 254;
 
 // A text column cannot store a NUL, so it fails here and not as a database error.
 const NO_NUL = /^[^\0]*$/;

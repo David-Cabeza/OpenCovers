@@ -8,6 +8,8 @@ import { ZONE_COUNTRIES } from "./zone-countries";
 import type { ContactKey } from "../db/stored-types";
 export type { ContactKey };
 
+/** The longest contact any write takes. A longer address does not fit the guest index and used to answer 500. */
+export const MAX_CONTACT_LENGTH = 254;
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
