@@ -137,8 +137,7 @@ for (const stack of STACKS) {
   });
 }
 
-// One case for each field that only `log` or `debug` writes a query in. `from` is what the client gets back, and
-// `field` is where the log repeats it.
+// One case for each field that only `log` or `debug` writes a query in. `field` reads it from a log line.
 const VERBOSE_CASES = [
   {
     title: "the debug line of a rewrite",
