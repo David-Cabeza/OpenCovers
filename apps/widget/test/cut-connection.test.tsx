@@ -22,6 +22,20 @@ const UNSURE: Record<Locale, string> = {
   pt: "Não sabemos se a sua reserva foi guardada. Consulte o seu email antes de voltar a reservar ou ligue para o restaurante.",
 };
 
+/** A guest who left only a phone gets no email to look at. */
+const UNSURE_PHONE: Record<Locale, string> = {
+  es: "No sabemos si tu reserva se ha guardado. Llama al restaurante antes de volver a reservar.",
+  en: "We do not know whether your booking was saved. Call the restaurant before booking again.",
+  ca: "No sabem si la teva reserva s'ha desat. Truca al restaurant abans de tornar a reservar.",
+  fr: "Nous ne savons pas si votre réservation a été enregistrée. Appelez le restaurant avant de réserver à nouveau.",
+  de: "Wir wissen nicht, ob deine Reservierung gespeichert wurde. Ruf das Restaurant an, bevor du noch einmal reservierst.",
+  it: "Non sappiamo se la tua prenotazione è stata salvata. Chiama il ristorante prima di prenotare di nuovo.",
+  pt: "Não sabemos se a sua reserva foi guardada. Ligue para o restaurante antes de voltar a reservar.",
+};
+
+const EMAIL = "ana@example.com";
+const PHONE = "600 000 000";
+
 const config: PublicConfig = {
   venue: { name: "Casa Test", locale: "es", phone: "+34 600 000 000" },
   minPartySize: 1,
@@ -36,7 +50,7 @@ const config: PublicConfig = {
 };
 
 /** What happens to one press of Book on its way to the engine and back. */
-type Press = () => Response;
+type Press = (key: string) => Response;
 
 const fails: Press = () => {
   throw new TypeError("Failed to fetch");
@@ -49,16 +63,30 @@ const answers =
   () =>
     new Response(body, { status });
 
+const created = {
+  reservation: {
+    venue: config.venue,
+    date: todayLocal(),
+    time: "20:00",
+    partySize: 2,
+    status: "booked",
+    guest: { name: "Ana", contact: "a***@example.com" },
+    commentary: "",
+  },
+  selfServiceToken: null,
+};
+
 const goOffline = () => vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
 
 /** The widget over a network that treats each press of Book as the next entry of `presses`, up to the details step. */
-async function openDetails(presses: Press[], locale: Locale = "es") {
+async function openDetails(presses: Press[], locale: Locale = "es", contact = EMAIL) {
   const t = translator(locale);
   const keys: string[] = [];
   const api = publicApi("pk_AAAAAAAAAAAAAAAAAAAAAA", async (url, init) => {
     if (init.method === "POST") {
-      keys.push((init.headers as Record<string, string>)["Idempotency-Key"]!);
-      return presses.shift()!();
+      const key = (init.headers as Record<string, string>)["Idempotency-Key"]!;
+      keys.push(key);
+      return presses.shift()!(key);
     }
     const query = new URL(url, "http://widget.test").searchParams;
     if (url.includes("/days?")) {
@@ -82,7 +110,7 @@ async function openDetails(presses: Press[], locale: Locale = "es") {
   await user.click(screen.getByRole("button", { name: t("action.continue") }));
   await user.click(await screen.findByRole("button", { name: t("action.continue") }));
   await user.type(await screen.findByRole("textbox", { name: t("field.name") }), "Ana");
-  await user.type(screen.getByRole("textbox", { name: t("field.contact") }), "ana@example.com");
+  await user.type(screen.getByRole("textbox", { name: t("field.contact") }), contact);
   ahead = 60_000;
   const alert = screen.getByRole("alert");
   const press = async () => {
@@ -94,7 +122,8 @@ async function openDetails(presses: Press[], locale: Locale = "es") {
     });
     return alert.textContent;
   };
-  return { t, keys, press, alert };
+  const book = () => user.click(screen.getByRole("button", { name: t("action.book") }));
+  return { t, keys, press, book, alert };
 }
 
 describe("a connection cut while the booking is sent", () => {
@@ -110,11 +139,50 @@ describe("a connection cut while the booking is sent", () => {
     },
   );
 
+  it.each(Object.keys(UNSURE_PHONE) as Locale[])(
+    "asks a guest in %s who left only a phone to call, and promises no email",
+    async (locale) => {
+      const { press } = await openDetails([fails], locale, PHONE);
+      expect(await press()).toBe(UNSURE_PHONE[locale]);
+    },
+  );
+
+  // A server in between answers for the engine, with or without the booking behind it. Only the engine's own code
+  // says what happened.
+  const between = [403, 404, 408, 502, 504, 520, 524].flatMap((status) =>
+    (["before", "after"] as const).flatMap((when) =>
+      ([["an email", EMAIL, UNSURE.es], ["a phone", PHONE, UNSURE_PHONE.es]] as const).map(
+        ([left, contact, notice]) => ({ status, when, left, contact, notice }),
+      ),
+    ),
+  );
+  it.each(between)(
+    "keeps one booking over three presses: $status $when the engine saves, a guest who left $left",
+    async ({ status, when, contact, notice }) => {
+      /** The engine, which books once for each key it sees. */
+      const booked = new Set<string>();
+      const inBetween: Press = (key) => {
+        if (when === "after") booked.add(key);
+        return new Response("<html>Sorry</html>", { status });
+      };
+      const through: Press = (key) => {
+        booked.add(key);
+        return new Response(JSON.stringify(created));
+      };
+      const { t, keys, press, book } = await openDetails([inBetween, inBetween, through], "es", contact);
+      expect(await press()).toBe(notice);
+      expect(await press()).toBe(notice);
+      await book();
+      await screen.findByRole("heading", { name: t("done.title") });
+      expect(booked.size).toBe(1);
+      expect(new Set(keys).size).toBe(1);
+    },
+  );
+
   it.each([
     ["the body of a 200 is cut", bodyCut],
     ["a captive portal answers 200 with its own page", answers(200, "<html>Sign in to this network</html>")],
-    ["a proxy answers 502", answers(502, "<html>Bad gateway</html>")],
-    ["a proxy answers 504", answers(504, "")],
+    ["a server in between answers with its own JSON", answers(403, JSON.stringify({ error: { code: "blocked" } }))],
   ])("says it and keeps the key when %s", async (_name, first) => {
     const { keys, press } = await openDetails([first, fails]);
     expect(await press()).toBe(UNSURE.es);
@@ -133,6 +201,7 @@ describe("a connection cut while the booking is sent", () => {
     ["the venue is busy", () => {}, answers(503, JSON.stringify({ code: "venue_busy", retryable: true }))],
     ["there were too many attempts", () => {}, answers(429, JSON.stringify({ code: "rate_limited", retryable: true }))],
     ["the API fails", () => {}, answers(500, JSON.stringify({ code: "transient", retryable: true }))],
+    ["a server in between refuses", () => {}, answers(403, "Forbidden")],
   ])("goes on saying it when the next press finds that %s", async (_name, before, second) => {
     const { keys, press } = await openDetails([fails, second]);
     expect(await press()).toBe(UNSURE.es);
@@ -154,6 +223,11 @@ describe("a connection cut while the booking is sent", () => {
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
+  });
+
+  it("gives the engine's answer, and no doubt, when the engine says the venue is busy", async () => {
+    const { t, press } = await openDetails([answers(503, JSON.stringify({ code: "venue_busy", retryable: true }))]);
+    expect(await press()).toBe(t("error.busy"));
   });
 
   it("gives the engine's answer once it refuses the booking", async () => {
