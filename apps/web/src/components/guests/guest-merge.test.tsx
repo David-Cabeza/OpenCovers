@@ -3,11 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigationProvider } from "@/components/layout/navigation";
 import type { Role } from "@/lib/api";
+import { AT_ONCE, doubleTap, holdTheClock } from "@/test/double-tap";
 import { GUESTS, guestServer } from "@/test/guest-server";
 import { renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { GuestsView } from "./guests-view";
 
-afterEach(resetApiMocks);
+afterEach(() => {
+  vi.useRealTimers();
+  resetApiMocks();
+});
 
 const record = () => screen.getByRole("region", { name: "Guest record" });
 const list = () => screen.getByRole("region", { name: "Guest list" });
@@ -40,6 +44,22 @@ describe("merge", () => {
 
     expect(await within(record()).findByText("jon@example.com")).toBeInTheDocument();
     expect(within(record()).queryByRole("button", { name: /merge/i })).not.toBeInTheDocument();
+  });
+
+  it.each(AT_ONCE)("takes no double tap for the answer to merging two records, and $by answers at once", async ({ answer }) => {
+    holdTheClock();
+    const server = guestServer();
+    const user = await openEva();
+    await user.click(await openButton());
+    await pick(user, /\+34600123456/);
+    await waitFor(() => expect(confirm()).toBeEnabled());
+
+    await doubleTap(user, ["Merge records", "Choose another record"]);
+    expect(server.writes()).toEqual([]);
+    expect(dialog()).toHaveAccessibleDescription("Check what stays and what moves.");
+
+    await answer(user, confirm());
+    expect(await screen.findByText("Records merged")).toBeInTheDocument();
   });
 
   it("looks for the duplicate by the guest's name, without the guest itself", async () => {
