@@ -117,9 +117,11 @@ info:
     with `invalid_request` only a type a page can send without a CORS
     preflight.
 
-    A NUL character (U+0000) in the query, or in any text of a JSON body,
-    fails with `invalid_request` on every route under `/v1`, before the
-    caller is identified. The error names no field of the body (C61).
+    A NUL character (U+0000) in the query, or in any text of the JSON body
+    a route takes, fails with `invalid_request` under `/v1`. The caller is
+    identified after the query is checked, and before the body is on every
+    route that needs credentials. The error names no field of the body
+    (C61).
 
     The staff reservation and waitlist writes take only the fields their
     request schema lists (C94). An unknown field, a wrong type, a number

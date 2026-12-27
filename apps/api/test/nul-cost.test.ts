@@ -1,5 +1,5 @@
-// The search for a NUL reads the body once, as text (C61). It runs before anyone knows who is asking, so it neither
-// parses the body nor writes any part of it again, whatever its shape.
+// The search for a NUL reads the body once, as text (C61). On a route that asks for no credentials anyone can make it run,
+// so it neither parses the body nor writes any part of it again, whatever its shape.
 import { afterEach, expect, it, vi } from "vitest";
 import app from "../src/app";
 
@@ -18,7 +18,7 @@ it.each([
   expect(body.length).toBeLessThan(256 * 1024);
   const parse = vi.spyOn(JSON, "parse");
   const stringify = vi.spyOn(JSON, "stringify");
-  const reply = await app.request("/v1/venues/none/reservations", {
+  const reply = await app.request("/v1/invitations/check", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
