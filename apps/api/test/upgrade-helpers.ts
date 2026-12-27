@@ -22,6 +22,11 @@ export async function resetDatabase() {
 /** Empties the worker's database and applies the migrations before `tag`, as a database deployed before it did. */
 export async function migrateBefore(tag: string) {
   await resetDatabase();
+  await runMigrationsBefore(tag);
+}
+
+/** Runs the migrations before `tag` on the database as it is, as the release from before `tag` does when it starts. */
+export async function runMigrationsBefore(tag: string) {
   const folder = mkdtempSync(join(tmpdir(), "migrations-"));
   cpSync("migrations", folder, { recursive: true });
   const journalPath = join(folder, "meta", "_journal.json");

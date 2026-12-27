@@ -512,6 +512,13 @@
       "when": 1798279184941,
       "tag": "0072_contact_key",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798332242420,
+      "tag": "0073_email_outbox",
+      "breakpoints": true
     }
   ]
 }
