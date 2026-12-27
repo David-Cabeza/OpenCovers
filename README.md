@@ -36,7 +36,7 @@ OpenCovers answers that with code anyone can read and change. Any developer can 
 
 **Where it stands.** Pre-alpha. It already has the booking engine, the staff app, a guest booking widget, a waitlist and an MCP server, a public [roadmap](ROADMAP.md) for what comes next, and a hosted demo you can try now. It needs collaborators and [sponsors](#sponsors) to stay maintained and keep growing.
 
-**Who it is for.** Developers and agencies building a booking front end or an agent, and restaurants with technical help that want to own their book. A restaurant that does not want to run a server will be able to use [OpenCovers Cloud](#opencovers-cloud). It is not open yet, and OpenCovers is not ready for a venue that needs a supported service: this is pre-alpha.
+**Who it is for.** Developers and agencies building a booking front end or an agent, and restaurants with technical help that want to own their book. A restaurant that does not want to run a server can ask to join [OpenCovers Cloud](#opencovers-cloud). OpenCovers is not ready for a venue that needs a supported service: this is pre-alpha.
 
 **Try it.** There are three routes. The [hosted demo](https://demo.opencovers.dev) gives you a sandbox restaurant with invented data after you sign in with an email link or Google, with nothing to install (see [Hosted demo](#hosted-demo)). To run it on your machine, follow the [quick start](#quick-start). To deploy it, use the production Compose stack in [docs/deploy.md](docs/deploy.md).
 
@@ -271,7 +271,7 @@ A hosted demo is open to the public at [demo.opencovers.dev](https://demo.openco
 
 OpenCovers Cloud is the paid service that runs OpenCovers for a venue: hosting, backups, updates and support, on the same code as this repository ([ADR-0020](docs/adr/0020-monetization-and-premium-floor-plan.md)). The whole program is free for every restaurant, also for one that hosts it itself.
 
-It is not open yet. Up to three founding venues will join first, with assisted sign-up and an instance of their own, at a founder price or at no cost in exchange for taking part: testing features still in development, giving feedback, and accepting that incidents can happen and are fixed as soon as possible. No price is published yet. The script for hourly encrypted backups is ready. A restore script exists. A rehearsed restore and alerts do not, and the service will not open before they do. The legal texts are provisional and no lawyer has reviewed them.
+Sign-up is by request, with up to three founding places. A founding venue gets assisted sign-up and an instance of its own, at a founder price or at no cost in exchange for taking part: testing features still in development, giving feedback, and accepting that incidents can happen and are fixed as soon as possible. No price is published yet. There are scripts for an encrypted copy every hour, for a restore, for rehearsing it, and for an alert when a copy fails or does not arrive. They are set up in each installation. A rehearsal with invented data is scheduled every week in this repository. No venue takes real bookings before a restore is rehearsed and the alerts are on in its own installation. The legal texts are provisional and no lawyer has reviewed them.
 
 The page for restaurants, in Spanish, is [opencovers.dev/restaurantes](https://opencovers.dev/restaurantes/). The terms of the founding programme are in the [roadmap](ROADMAP.md).
 

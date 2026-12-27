@@ -20,11 +20,11 @@ Status by area, checked against the repository on 26 December 2026:
 - Reports. Works today: A pacing view. Not built: Covers, no-shows, source and exports.
 - Several venues. Works today: Venues isolated from each other. A team with invitations, roles and an audit log. Not built: A group dashboard.
 - Privacy. Works today: Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file. Not built: A trust center.
-- Operations. Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it is not running yet. A restore script and a restore drill script exist. Not built: A restore rehearsed every week, alerts, a rollback.
+- Operations. Works today: Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. There are scripts for an encrypted copy every hour, for a restore, for rehearsing it, and for an alert when a copy fails or does not arrive. They are set up in each installation. A rehearsal with invented data is scheduled every week in the repository. Not built: A rollback.
 - Community. Works today: Contributing guide, governance, security policy. Not built: No outside contribution credited yet.
 <!-- status:end -->
 
-OpenCovers Cloud is the planned paid service that runs the engine for a venue: hosting, backups, updates and support, on the same code. It is not open yet. Up to three founding venues will join first, at a founder price or at no cost in exchange for taking part. No price is published. The whole program is free for every restaurant, also for one that hosts it itself.
+OpenCovers Cloud is the paid service that runs the engine for a venue: hosting, backups, updates and support, on the same code. Sign-up is by request, with up to three founding places, at a founder price or at no cost in exchange for taking part. No price is published. The whole program is free for every restaurant, also for one that hosts it itself.
 
 OpenCovers is source-available: anyone can read the code, run it and change it. The FSL does not allow offering the engine or the staff app to others in a commercial product or service that takes the place of OpenCovers, that takes the place of another product or service we already offer with it, or that does the same or nearly the same. It has more conditions, on copies, patents and the name, and its [text](https://github.com/David-Cabeza/OpenCovers/blob/main/LICENSE) is what counts. Versions 0.3 and earlier stay under Apache-2.0, and what we published under AGPL-3.0 stays under AGPL-3.0. Each version we publish under FSL-1.1-ALv2 also becomes available under Apache-2.0 two years after we make it available. Details: [LICENSING.md](https://github.com/David-Cabeza/OpenCovers/blob/main/LICENSING.md).
 
@@ -32,7 +32,7 @@ Goals (these are GOALS, not facts; the roadmap has had no dates or deadlines sin
 
 ## Start here
 
-- [OpenCovers Cloud for restaurants (Spanish)](https://opencovers.dev/restaurantes/): the paid hosted service, not open yet; up to three founding venues.
+- [OpenCovers Cloud for restaurants (Spanish)](https://opencovers.dev/restaurantes/): the paid hosted service; sign-up by request, up to three founding places.
 - [Overview for developers (English)](https://opencovers.dev/en/): what it is, guarantees, API, MCP server and local setup.
 - [Roadmap](https://github.com/David-Cabeza/OpenCovers/blob/main/ROADMAP.md): goals in order, measures, milestones and what is blocked on someone outside the code.
 - [README](https://github.com/David-Cabeza/OpenCovers/blob/main/README.md): features, architecture and quick start.

@@ -185,15 +185,15 @@
       "id": "operations",
       "es": {
         "area": "Operación",
-        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, termina las peticiones en curso. Cada actualización rechaza conexiones nuevas un momento, y la primera a esta versión no está protegida. El script para hacer copias cifradas cada hora está preparado, pero todavía no está en marcha. Hay un script de restauración y otro que la ensaya.",
+        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, termina las peticiones en curso. Cada actualización rechaza conexiones nuevas un momento, y la primera a esta versión no está protegida. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Un ensayo con datos inventados está programado cada semana en el repositorio.",
         "preview": "",
-        "missing": "Restauración ensayada cada semana, alertas, marcha atrás."
+        "missing": "Marcha atrás."
       },
       "en": {
         "area": "Operations",
-        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. The script for hourly encrypted backups is ready, but it is not running yet. A restore script and a restore drill script exist.",
+        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. There are scripts for an encrypted copy every hour, for a restore, for rehearsing it, and for an alert when a copy fails or does not arrive. They are set up in each installation. A rehearsal with invented data is scheduled every week in the repository.",
         "preview": "",
-        "missing": "A restore rehearsed every week, alerts, a rollback."
+        "missing": "A rollback."
       }
     },
     {

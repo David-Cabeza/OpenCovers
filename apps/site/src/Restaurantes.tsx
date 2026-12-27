@@ -7,7 +7,7 @@ export const RESTAURANTES_PAGE = "/restaurantes/";
 const includes = [
   "Una instancia propia, solo para tu local. Tus reservas no se mezclan con las de otro.",
   "Alta asistida, carga inicial y formación de sala.",
-  "Copias de seguridad cifradas, actualizaciones y vigilancia del servicio, a nuestro cargo. El script para hacer copias cifradas cada hora está preparado. No abriremos antes de tener ensayada la restauración y listas las alertas.",
+  "Copias de seguridad cifradas, actualizaciones y vigilancia del servicio, a nuestro cargo. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Ningún local recibe reservas reales sin una restauración ensayada y las alertas puestas en la suya.",
   "Un canal directo con horario escrito. Respondemos en ese horario, no a cualquier hora.",
   "La agenda del día, el plano de sala, la lista de espera y el widget de reservas para tu web, hoy en pruebas.",
   "Descargar desde la app todo lo que guarda tu local, en un fichero JSON. Lo hace un administrador.",
@@ -21,7 +21,6 @@ const steps = [
 ];
 
 const missing = [
-  "Restauración ensayada cada semana y alertas de caída: las estamos construyendo. El script para hacer copias cifradas cada hora está preparado.",
   "Depósitos y pagos con tarjeta del comensal. OpenCovers no cobra al comensal ni guarda datos de tarjeta.",
   "Avisos por SMS o WhatsApp, recordatorios y un informe de ocupación más allá del ritmo del servicio.",
   "Conexión con tu TPV.",
@@ -45,7 +44,7 @@ export function Restaurantes() {
         <div className="sub warm">
           <H n={3}>Dónde estamos, antes de que sigas leyendo</H>
           <p>
-            OpenCovers está en pre-alfa. OpenCovers Cloud todavía no está abierto a cualquiera, ni es para el servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.
+            OpenCovers está en pre-alfa. OpenCovers Cloud no tiene alta inmediata, ni es para el servicio de esta noche. El alta es a petición, con plaza para hasta tres restaurantes fundadores y con nosotros al lado.
           </p>
           <p className="acts">
             <a className="btn accent" href="#como-se-entra">Cómo se entra</a>
