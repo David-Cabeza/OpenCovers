@@ -1,52 +1,79 @@
-# The last matching pattern wins. Every path below needs the owner's review (CLAUDE.md, "How agents work here").
-* @David-Cabeza
+# The owner reviews a change to any file listed here. A file that is not listed has no code owner.
+# A file is listed when its job is one of seven things: erasure, venue isolation, access, migrations, legal texts,
+# .github and the rules for agents. One that only reads a venue's rows or carries a legal sentence is not.
 
-# Erasure, guest data, retention and the blocked store (ADR-0045)
-/apps/api/src/lib/blocking.ts @David-Cabeza
+# Erasure: by retention and what starts it (index.ts), on request, the sealed store, the demo's cleanup and reset, and
+# the restore, which can drop the database
+/apps/api/src/index.ts @David-Cabeza
+/apps/api/src/lib/admin-writes.ts @David-Cabeza
 /apps/api/src/lib/blocked-export.ts @David-Cabeza
-/apps/api/src/lib/blocklist.ts @David-Cabeza
-/apps/api/src/lib/retention.ts @David-Cabeza
-/apps/api/src/lib/guests.ts @David-Cabeza
-/apps/api/src/lib/consent.ts @David-Cabeza
-/apps/api/src/lib/self-service.ts @David-Cabeza
-/apps/api/src/db/blocked-export.ts @David-Cabeza
-/apps/api/src/db/venue-export.ts @David-Cabeza
-
-# Venue isolation, authentication, keys and memberships
+/apps/api/src/lib/blocking.ts @David-Cabeza
+/apps/api/src/lib/erasure*.ts @David-Cabeza
+/apps/api/src/lib/retention*.ts @David-Cabeza
 /apps/api/src/lib/venue.ts @David-Cabeza
-/apps/api/src/lib/auth.ts @David-Cabeza
-/apps/api/src/lib/api-keys.ts @David-Cabeza
-/apps/api/src/lib/members.ts @David-Cabeza
-/apps/api/src/lib/memberships.ts @David-Cabeza
-/apps/api/src/lib/membership-audit.ts @David-Cabeza
-/apps/api/src/lib/invitations.ts @David-Cabeza
-/apps/api/src/lib/startup-secrets.ts @David-Cabeza
-
-# Schema and migrations
-/apps/api/migrations/ @David-Cabeza
-/apps/api/src/db/schema.ts @David-Cabeza
-/apps/api/src/db/migrate.ts @David-Cabeza
-/apps/api/src/db/run-migrate.ts @David-Cabeza
-/apps/api/drizzle.config.ts @David-Cabeza
-
-# Contract and decisions
-/docs/contract/ @David-Cabeza
-/docs/adr/ @David-Cabeza
-/docs/collaboration-security.md @David-Cabeza
-
-# CI, deploys and production
-/.github/ @David-Cabeza
-/compose.prod.yaml @David-Cabeza
-/compose.tunnel.yaml @David-Cabeza
-/compose.tunnel.Caddyfile @David-Cabeza
-/scripts/backup.sh @David-Cabeza
+/apps/api/src/db/blocked-export.ts @David-Cabeza
+/apps/api/src/demo/activity.ts @David-Cabeza
+/apps/api/src/demo/cleanup*.ts @David-Cabeza
+/apps/api/src/demo/guard.ts @David-Cabeza
+/apps/api/src/demo/purge.ts @David-Cabeza
+/apps/api/src/demo/reset.ts @David-Cabeza
+/apps/api/src/demo/settings.ts @David-Cabeza
 /scripts/restore.sh @David-Cabeza
-/scripts/update.sh @David-Cabeza
 
-# What tells agents how to behave, and what runs on their edits
-/CLAUDE.md @David-Cabeza
-/AGENTS.md @David-Cabeza
+# Venue isolation and access: the door every venue request passes (app.ts), who gets in and what each may do
+/apps/api/src/app.ts @David-Cabeza
+/apps/api/src/lib/api-keys.ts @David-Cabeza
+/apps/api/src/lib/auth*.ts @David-Cabeza
+/apps/api/src/lib/invitations.ts @David-Cabeza
+/apps/api/src/lib/mcp-remote.ts @David-Cabeza
+/apps/api/src/lib/member*.ts @David-Cabeza
+/apps/api/src/lib/self-service.ts @David-Cabeza
+/apps/api/src/lib/signup.ts @David-Cabeza
+/apps/api/src/lib/staff-origin.ts @David-Cabeza
+/apps/api/src/lib/startup-secrets.ts @David-Cabeza
+/scripts/invariants/ @David-Cabeza
+
+# Listed until a test covers a fault in them that deletes data or reaches another venue
+/apps/api/src/lib/catalog.ts @David-Cabeza
+/apps/api/src/lib/logo.ts @David-Cabeza
+/apps/api/src/lib/reservations.ts @David-Cabeza
+/apps/api/src/lib/waitlist.ts @David-Cabeza
+/apps/api/src/lib/webhooks.ts @David-Cabeza
+
+# Migrations and schema
+/apps/api/drizzle.config.ts @David-Cabeza
+/apps/api/migrations/ @David-Cabeza
+/apps/api/src/db/*migrate.ts @David-Cabeza
+/apps/api/src/db/schema.ts @David-Cabeza
+/apps/api/src/db/stored-types.ts @David-Cabeza
+
+# Legal and privacy texts, and the programs that write the legal notice
+LICENS* @David-Cabeza
+NOTICE @David-Cabeza
+/apps/site/public/aviso-legal.html @David-Cabeza
+/apps/site/public/condiciones.html @David-Cabeza
+/apps/site/public/contacto.html @David-Cabeza
+/apps/site/public/privacidad.html @David-Cabeza
+/apps/site/scripts/ @David-Cabeza
+/apps/widget/src/PrivacyLayer.tsx @David-Cabeza
+/docs/legal* @David-Cabeza
+/docs/venue-notice-blocking.md @David-Cabeza
+
+# Two decisions that carry the owner's conditions, and the text that asks consent to record an allergy. No other file of
+# docs/adr or docs/contract has an owner.
+/docs/adr/0020-monetization-and-premium-floor-plan.md @David-Cabeza
+/docs/adr/0060-a-mail-that-fails-is-sent-later.md @David-Cabeza
+/docs/contract/
+/docs/contract/dietary-consent-text.md @David-Cabeza
+
+# This file, CI, workflows and templates
+/.github/ @David-Cabeza
+
+# The rules for agents. The recipe for walking the app has no owner.
 /.claude/ @David-Cabeza
+/.claude/skills/verify-opencovers/
+AGENTS.md @David-Cabeza
+CLAUDE.md @David-Cabeza
 /.cursor/ @David-Cabeza
-/tools/ @David-Cabeza
-/biome.json @David-Cabeza
+/docs/collaboration-security.md @David-Cabeza
+/tools/claude/ @David-Cabeza
