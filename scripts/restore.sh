@@ -67,6 +67,17 @@ log "restoring $(basename "$dump") into $newdb"
 if [ "$keyfile" = "-" ]; then identity="-"; else identity=$keyfile; fi
 age -d -i "$identity" "$dump" | oc exec -T db pg_restore -U "$db_user" -d "$newdb" --no-owner --exit-on-error \
   || fail "decrypt or pg_restore failed"
+
+# A mail that was waiting when the dump was made may have left since, or be for a guest erased since. None may leave by
+# itself: the venue sees which bookings to check (ADR-0060). The same statement is in docs/hardening.md#restore.
+oc exec -T db psql -U "$db_user" -d "$newdb" -v ON_ERROR_STOP=1 -q <<'SQL' \
+  || fail "restored, but the mails that were waiting could not be stopped. Do not start the API on $newdb"
+DO $$ BEGIN
+  IF to_regclass('public.email_outbox') IS NOT NULL THEN
+    UPDATE public.email_outbox SET state = 'uncertain', last_error = 'restored', finished_at = now() WHERE state = 'pending';
+  END IF;
+END $$;
+SQL
 secs=$(( $(date +%s) - start ))
 
 log "restored in ${secs}s. Row counts per table (counts only):"
