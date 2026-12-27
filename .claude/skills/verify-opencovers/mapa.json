@@ -251,6 +251,6 @@
     "apps/widget/playwright.config.ts",
     "apps/{api,web}/scripts/**",
     "apps/api/.env*",
-    "apps/site/scripts/{record/**,features.mjs,release.sh,status.mjs,texts.mjs}"
+    "apps/site/scripts/{record/**,check-nif.mjs,features.mjs,release.sh,status.mjs,texts.mjs}"
   ]
 }
