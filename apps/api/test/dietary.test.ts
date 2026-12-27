@@ -431,7 +431,7 @@ describe("modify", () => {
     for (const end of ["cancel", "no_show"] as const) {
       const created = await v.create({ dietary: VALUE });
       if (end === "cancel") await v.post(`/reservations/${created.id}/cancel`, {});
-      else await v.post(`/reservations/${created.id}/status`, { status: "no_show" });
+      else await onTheDay(DATE, () => v.post(`/reservations/${created.id}/status`, { status: "no_show" }));
 
       for (const body of [
         { dietary: VALUE },
@@ -834,7 +834,7 @@ describe("the hidden values flag of the venue config", () => {
       process.env.DIETARY = "off";
       expect(await flag(v)).toBe(true);
       if (end === "cancel") await v.post(`/reservations/${ended.id}/cancel`, {});
-      else await v.post(`/reservations/${ended.id}/status`, { status: "no_show" });
+      else await onTheDay(DATE, () => v.post(`/reservations/${ended.id}/status`, { status: "no_show" }));
       expect(await flag(v)).toBe(false);
       expect(await v.stored(ended.id)).not.toBeNull();
     }

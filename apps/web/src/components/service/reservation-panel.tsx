@@ -18,6 +18,7 @@ export function ReservationPanel({
   tableNames,
   seatsMissing,
   canWrite,
+  started,
   saving,
   onBack,
   onStatus,
@@ -29,6 +30,8 @@ export function ReservationPanel({
   tableNames: Map<string, string>;
   seatsMissing: number;
   canWrite: boolean;
+  /** Its hour has come, so the guest can be missing. */
+  started: boolean;
   saving: boolean;
   onBack: () => void;
   onStatus: (status: string) => void;
@@ -78,7 +81,7 @@ export function ReservationPanel({
           <Button variant="outline" className="h-12" disabled={saving} onClick={onEdit}>
             {t("service.edit")}
           </Button>
-          {r.status === "booked" && (
+          {r.status === "booked" && started && (
             <Button variant="ghost" className="col-span-2 h-12 text-destructive" disabled={saving} onClick={() => onStatus("no_show")}>
               {t("service.noShow")}
             </Button>

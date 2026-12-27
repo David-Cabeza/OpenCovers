@@ -97,7 +97,8 @@ describe("the reservation cap of a sandbox counts active reservations", () => {
     expect(await s.book()).toMatchObject(refused("reservations"));
     expect((await s.post(`/reservations/${cancelled.body.id}/cancel`)).status).toBe(200);
 
-    const noShow = await s.book();
+    // Of a night that is over: a no-show is marked once its hour has come (C157).
+    const noShow = await s.post("/reservations", { ...s.booking(), date: nightAhead(DEMO_TEMPLATE, -31) });
     expect(noShow.status).toBe(200);
     expect(await s.book()).toMatchObject(refused("reservations"));
     expect((await s.post(`/reservations/${noShow.body.id}/status`, { status: "no_show" })).status).toBe(200);
@@ -112,7 +113,19 @@ describe("the reservation cap of a sandbox counts active reservations", () => {
     expect((await s.book()).status).toBe(200);
   });
 
-  it("never lets a finished booking turn active again", async () => {
+  it("asks for a place again to undo a no-show (C158)", async () => {
+    const s = await sandbox();
+    const missed = await s.post("/reservations", { ...s.booking(), date: nightAhead(DEMO_TEMPLATE, -31) });
+    const marked = await s.post(`/reservations/${missed.body.id}/status`, { status: "no_show" });
+    expect(marked.status).toBe(200);
+    const undo = () => s.post(`/reservations/${missed.body.id}/status/undo`, { version: marked.body.version });
+    await roomFor(s.venueId, 0);
+    expect(await undo()).toMatchObject(refused("reservations"));
+    await roomFor(s.venueId, 1);
+    expect(await undo()).toMatchObject({ status: 200, body: { status: "booked" } });
+  });
+
+  it("never lets a cancelled booking turn active again", async () => {
     const s = await sandbox();
     const made = await s.book();
     await s.post(`/reservations/${made.body.id}/cancel`);

@@ -66,7 +66,7 @@ export function ReservationTraceDialog({
                   <li key={entry.id} className="space-y-1 border-l-2 pl-3">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <Pill tone={entry.tone} dot>
-                        {eventLabel(entry.type).label}
+                        {eventLabel(entry).label}
                       </Pill>
                       <span className="text-xs tabular-nums text-muted-foreground">
                         {t("reservation.trace.version", { version: entry.version })}

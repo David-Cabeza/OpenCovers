@@ -18,6 +18,11 @@ export function minutesUntil(r: Reservation, now: { date: string; time: string }
 export const canSit = (r: Reservation, now: { night: string; date: string; time: string }) =>
   nightOfReservation(r) <= now.night || minutesUntil(r, now) <= SOON_MINUTES;
 
+/** Whether its hour has come. The API refuses a no-show before it (C157). */
+export function hasStarted(r: Reservation, now: { date: string; time: string }): boolean {
+  return minutesUntil(r, now) <= 0;
+}
+
 export function matches(r: Reservation, filter: ServiceFilter, now: { date: string; time: string }): boolean {
   switch (filter) {
     case "upcoming":

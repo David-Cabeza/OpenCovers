@@ -32,6 +32,7 @@ import { AssignTablesDialog } from "@/components/reservation/assign-tables-dialo
 import { CancelReservationDialog } from "@/components/reservation/cancel-reservation-dialog";
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { MoveReservationDialog } from "@/components/reservation/move-reservation-dialog";
+import { NoShowDialog } from "@/components/reservation/no-show-dialog";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
 import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
@@ -44,6 +45,7 @@ import { StaleNotice } from "@/components/stale-notice";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useAvailability } from "@/hooks/use-availability";
 import { useDayLabel } from "@/hooks/use-day-label";
+import { useStatusChange } from "@/hooks/use-status-change";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
 import { useUnclosedReservations } from "@/hooks/use-unclosed-reservations";
@@ -56,19 +58,19 @@ import { errorMessage, isApiError } from "@/lib/error-message";
 import { dateInNight, isNextDay } from "@/lib/night";
 import { rememberReservation } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
-import { canSit } from "@/lib/service";
+import { canSit, hasStarted } from "@/lib/service";
 import { guestInitials } from "@/lib/format";
 
 type RowAction =
   | { kind: "status"; labelKey: MessageKey; status: string }
   | { kind: "cancel"; labelKey: MessageKey };
 
-function rowActions(status: string, canSeat: boolean): RowAction[] {
+function rowActions(status: string, canSeat: boolean, started: boolean): RowAction[] {
   switch (status) {
     case "booked":
       return [
         ...(canSeat ? [{ kind: "status" as const, labelKey: "agenda.action.seat" as const, status: "seated" }] : []),
-        { kind: "status", labelKey: "common.status.noShow", status: "no_show" },
+        ...(started ? [{ kind: "status" as const, labelKey: "common.status.noShow" as const, status: "no_show" }] : []),
         { kind: "cancel", labelKey: "common.cancel" },
       ];
     case "seated":
@@ -137,6 +139,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const movedId = useRef("");
   const [assigning, setAssigning] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState<Reservation | null>(null);
+  const [absent, setAbsent] = useState<Reservation | null>(null);
   const [tracing, setTracing] = useState<Reservation | null>(null);
   const [withdrawing, setWithdrawing] = useState<Reservation | null>(null);
   // Deleting a recorded value needs no config: the server sends one only while it takes them.
@@ -177,33 +180,16 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       rememberReservation(queryClient, venueId, saved);
       invalidate();
     },
-    onError: (err) => toast.error(errorMessage(err, t("agenda.cancelFailed"))),
+    onError: (err) => {
+      // The row was of a visit that somebody has closed meanwhile.
+      const finished = isApiError(err, "invalid_transition");
+      toast.error(finished ? t("agenda.cancelFinished") : errorMessage(err, t("agenda.cancelFailed")));
+      if (finished) invalidate();
+    },
     onSettled: () => setCancelling(null),
   });
 
-  const setStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      api.setStatus(venueId, id, status),
-    onSuccess: (saved, { status }) => {
-      toast.success(t("agenda.statusChanged", { status: statusLabel(status) }));
-      rememberReservation(queryClient, venueId, saved);
-      invalidate();
-    },
-    onError: (err, { id }) => {
-      if (isApiError(err, "table_required")) {
-        toast.error(errorMessage(err, t("agenda.assignFirst")));
-        const reservation = reservations.find((r) => r.id === id);
-        if (reservation) setAssigning(reservation);
-        return;
-      }
-      if (isApiError(err, "table_occupied")) {
-        toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
-        invalidate();
-        return;
-      }
-      toast.error(errorMessage(err, t("agenda.updateFailed")));
-    },
-  });
+  const { change, undo, savingId } = useStatusChange(venueId, setAssigning);
 
   // A body of `dietary: null` alone, which the engine takes on every status, so a withdrawal always works.
   const withdraw = useMutation({
@@ -318,10 +304,12 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     reservation={r}
                     tableNames={tableNames}
                     seatsMissing={bookingSeatsMissing(r, tablesData?.tables ?? [])}
-                    saving={setStatus.isPending && setStatus.variables.id === r.id}
+                    started={hasStarted(r, now)}
+                    saving={savingId === r.id}
                     onAssign={() => setAssigning(r)}
                     onCancel={() => setCancelling(r)}
-                    onStatus={(status) => setStatus.mutate({ id: r.id, status })}
+                    onStatus={(status) => (status === "no_show" ? setAbsent(r) : change.mutate({ reservation: r, status }))}
+                    onUndo={canWrite && r.undoTo ? () => undo(r) : undefined}
                     onEdit={() => setEditing(r)}
                     onMove={
                       canWrite && r.status === "booked"
@@ -370,6 +358,14 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         pending={cancel.isPending}
         onConfirm={() => cancelling && cancel.mutate(cancelling.id)}
         onClose={() => setCancelling(null)}
+      />
+      <NoShowDialog
+        reservation={absent}
+        pending={change.isPending}
+        onConfirm={() =>
+          absent && change.mutate({ reservation: absent, status: "no_show" }, { onSettled: () => setAbsent(null) })
+        }
+        onClose={() => setAbsent(null)}
       />
       <EditReservationDialog
         venueId={venueId}
@@ -425,6 +421,7 @@ function ReservationRow({
   venueId,
   canWrite,
   canSeat,
+  started,
   reservation,
   tableNames,
   seatsMissing,
@@ -432,6 +429,7 @@ function ReservationRow({
   onAssign,
   onCancel,
   onStatus,
+  onUndo,
   onEdit,
   onMove,
   onTrace,
@@ -441,6 +439,8 @@ function ReservationRow({
   /** Write and admin roles: they can mark a late notice as seen. */
   canWrite: boolean;
   canSeat: boolean;
+  /** Its hour has come, so the guest can be missing. */
+  started: boolean;
   reservation: Reservation;
   tableNames: Map<string, string>;
   seatsMissing: number;
@@ -449,6 +449,8 @@ function ReservationRow({
   onAssign: () => void;
   onCancel: () => void;
   onStatus: (status: string) => void;
+  /** Absent when no status change can be taken back, or the role cannot write. */
+  onUndo?: () => void;
   onEdit: () => void;
   /** Absent unless the booking is `booked` and the role can write. */
   onMove?: () => void;
@@ -457,7 +459,7 @@ function ReservationRow({
   onWithdraw?: () => void;
 }) {
   const t = useT();
-  const actions = rowActions(reservation.status, canSeat);
+  const actions = rowActions(reservation.status, canSeat, started);
   const canEdit = ["booked", "seated", "attended"].includes(reservation.status);
   const canAssign = ["booked", "seated"].includes(reservation.status);
   const tableIds = reservation.tables ?? [];
@@ -507,6 +509,11 @@ function ReservationRow({
                 {t(action.labelKey)}
               </DropdownMenuItem>
             ))}
+            {onUndo && (
+              <DropdownMenuItem onSelect={onUndo} disabled={saving}>
+                {t("reservation.undo.menu", { status: statusLabel(reservation.status) })}
+              </DropdownMenuItem>
+            )}
             {onMove && (
               <DropdownMenuItem onSelect={onMove} disabled={saving}>{t("agenda.move")}</DropdownMenuItem>
             )}

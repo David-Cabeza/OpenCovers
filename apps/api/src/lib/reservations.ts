@@ -186,6 +186,8 @@ export interface Reservation {
   lateAcknowledgedAt: string | null;
   /** C159. Worked out on every read, never stored. Staff answers only. */
   overdueMinutes: number | null;
+  /** C158. What undoing its last status change gives back, or null when there is none to undo. Staff answers only. */
+  undoTo: "booked" | "seated" | null;
   guestLocale: string | null;
   tableIds: string[];
   /** As stored. Only the answers that `dietaryViews` builds show it (ADR-0027, decision 7). */
@@ -358,6 +360,7 @@ export type CancelResult =
       code:
         | "reservation_not_found"
         | "already_cancelled"
+        | "invalid_transition"
         | "invalid_request"
         | "venue_not_found"
         | "self_service_link_invalid"
@@ -367,10 +370,11 @@ export type CancelResult =
 
 const ACTIVE_STATUSES = ["booked", "seated"];
 const MODIFIABLE_STATUSES = [...ACTIVE_STATUSES, "attended"];
-const ALLOWED_TRANSITIONS: Record<StatusTransition, string[]> = {
-  seated: ["booked"],
-  attended: ["seated"],
-  no_show: ["booked"],
+/** The only status that leads to each one, and so the one that undoing it gives back (C158). */
+const CAME_FROM: Record<StatusTransition, "booked" | "seated"> = {
+  seated: "booked",
+  attended: "seated",
+  no_show: "booked",
 };
 
 /**
@@ -1115,7 +1119,7 @@ function toReservation(
   row: typeof reservations.$inferSelect,
   venue: VenueDay,
   tableIds: string[],
-): Reservation {
+): Omit<Reservation, "undoTo"> {
   return {
     id: row.id,
     date: row.date,
@@ -1170,13 +1174,34 @@ async function tablesHeld(exec: Db | DbTx, venueId: string, rows: Pick<Reservati
   return held;
 }
 
+/**
+ * Which of the `seated` rows were a booking first (C158): their history has the move to `seated`. A guest without a
+ * booking has none, and neither has a party whose history retention has deleted.
+ */
+async function seatedFromBooking(exec: Db | DbTx, venueId: string, rows: Pick<ReservationRow, "id" | "status">[]) {
+  const seated = rows.filter((r) => r.status === "seated").map((r) => r.id);
+  if (seated.length === 0) return new Set<string>();
+  const moves = await exec
+    .select({ id: events.reservationId })
+    .from(events)
+    .where(and(eq(events.venueId, venueId), anyOf(events.reservationId, seated), eq(events.type, "seated")));
+  return new Set(moves.map((m) => m.id));
+}
+
+/** What undoing the last status change of a reservation gives back, or null when there is nothing to undo (C158). */
+function undoTo(row: ReservationRow, fromBooking: ReadonlySet<string>): Reservation["undoTo"] {
+  if (row.erased || (row.status === "seated" && !fromBooking.has(row.id))) return null;
+  return CAME_FROM[row.status as StatusTransition] ?? null;
+}
+
 async function withTables(
   db: Db,
   rows: (typeof reservations.$inferSelect)[],
   venue: VenueRow,
 ): Promise<Reservation[]> {
   const held = await tablesHeld(db, venue.id, rows);
-  return rows.map((r) => toReservation(r, venue, held.get(r.id)!));
+  const fromBooking = await seatedFromBooking(db, venue.id, rows);
+  return rows.map((r) => ({ ...toReservation(r, venue, held.get(r.id)!), undoTo: undoTo(r, fromBooking) }));
 }
 
 // An erased booking answers a public replay like a malformed body: nothing of it comes back (C53).
@@ -1886,6 +1911,7 @@ export async function cancelReservation(
       if (!current) throw new ReservationError("reservation_not_found");
       if (guest) assertChangeable(current, guest);
       if (current.status === "cancelled") throw new ReservationError("already_cancelled");
+      if (!ACTIVE_STATUSES.includes(current.status)) throw new ReservationError("invalid_transition");
       const nextVersion = current.version + 1;
       await tx.update(reservations).set({ status: "cancelled", version: nextVersion, ...NO_LATE_NOTICE }).where(eq(reservations.id, id));
       await tx.delete(tableAllocations).where(eq(tableAllocations.reservationId, id));
@@ -1934,10 +1960,8 @@ export async function setStatus(
           .limit(1)
       )[0];
       if (!current) throw new ReservationError("reservation_not_found");
-      const allowed = ALLOWED_TRANSITIONS[status];
-      if (!allowed || !allowed.includes(current.status)) {
-        throw new ReservationError("invalid_transition");
-      }
+      if (current.status !== CAME_FROM[status]) throw new ReservationError("invalid_transition");
+      if (status === "no_show" && current.startsAt > new Date()) throw new ReservationError("invalid_transition");
       if (status === "seated") {
         const [venue] = await tx.select().from(venues).where(eq(venues.id, venueId));
         if (seating(current.startsAt, venue, new Date()) === "ahead") throw new ReservationError("not_today");
@@ -1964,6 +1988,92 @@ export async function setStatus(
   } catch (error) {
     if (error instanceof ReservationError) return { ok: false, code: error.code };
     if (isLockFailure(error)) return { ok: false, code: "venue_busy" };
+    throw error;
+  }
+}
+
+/**
+ * Gives a visit that is over its tables back, all of them or a refusal (C158). The planner lock comes first, as in every
+ * write that claims a table. The caller then writes the status, and the exclusion constraint refuses a table that
+ * another booking took meanwhile.
+ */
+async function holdAgain(tx: DbTx, venue: VenueRow, current: ReservationRow, to: "booked" | "seated") {
+  if (demoMode()) await enforceSandboxReservationCaps(tx as unknown as Db, venue.id, ACTIVE_STATUSES);
+  await lockPlanner(tx, venue.id);
+  const held = await tx
+    .select({ tableId: tableAllocations.tableId })
+    .from(tableAllocations)
+    .innerJoin(tables, heldTable)
+    .where(eq(tableAllocations.reservationId, current.id));
+  if (to === "seated") {
+    if (held.length === 0) throw new ReservationError("table_required");
+    const hold = seatedHold(current, venue, new Date());
+    await refuseSeatedAt(tx, venue, held.map((t) => t.tableId), hold, "table_occupied", current.id);
+  } else if (
+    held.length === 0 &&
+    !(await claimOverbookRoom(tx, venue.id, current.startsAt, current.endsAt, current.partySize, current.id))
+  ) {
+    throw new ReservationError("no_suitable_table");
+  }
+  await tx.update(tableAllocations).set({ active: true }).where(eq(tableAllocations.reservationId, current.id));
+}
+
+/**
+ * C158: undoes the last status change of the `version` the person saw. It corrects a mistake and is not a new booking,
+ * so it asks nothing of hours, notice, the blocklist or the guest's cap. A late notice is gone for good: it was deleted
+ * when the booking stopped being `booked` (ADR-0043).
+ */
+export async function undoStatus(
+  db: Db,
+  venueId: string,
+  id: string,
+  version: number,
+  key: string,
+  origin: Origin | null,
+): Promise<WriteResult> {
+  try {
+    const next = await db.transaction(async (tx) => {
+      await boundLockWaits(tx);
+      const existing = await claimKey(tx, venueId, key);
+      if (existing) {
+        if (existing.kind !== "modify" || existing.reservationId !== id) throw new ReservationError("invalid_request");
+        return existing.version;
+      }
+      const current = (
+        await tx
+          .select()
+          .from(reservations)
+          .where(and(eq(reservations.id, id), eq(reservations.venueId, venueId)))
+          .for("update")
+          .limit(1)
+      )[0];
+      if (!current) throw new ReservationError("reservation_not_found");
+      if (current.version !== version) throw new ReservationError("reservation_changed");
+      const to = undoTo(current, await seatedFromBooking(tx, venueId, [current]));
+      if (to === null) throw new ReservationError("invalid_transition");
+      const [venue] = await tx.select().from(venues).where(eq(venues.id, venueId));
+      const place = async (row: ReservationRow) => ({
+        ...placementOf(row, venue, (await tablesHeld(tx, venueId, [row])).get(id)!),
+        status: row.status,
+      });
+      const from = await place(current);
+      if (!ACTIVE_STATUSES.includes(current.status)) await holdAgain(tx, venue, current, to);
+      const nextVersion = current.version + 1;
+      const [updated] = await tx
+        .update(reservations)
+        .set({ status: to, version: nextVersion })
+        .where(eq(reservations.id, id))
+        .returning();
+      await tx.insert(idempotencyKeys).values({ key, venueId, reservationId: id, kind: "modify", version: nextVersion });
+      const placement = { from, to: await place(updated) };
+      await appendEvents(tx, venueId, [{ type: "modified", reservationId: id, version: nextVersion, placement, origin }]);
+      return nextVersion;
+    });
+    return { ok: true, id, version: next };
+  } catch (error) {
+    if (isExclusionViolation(error)) return { ok: false, code: "slot_taken" };
+    if (isLockFailure(error)) return { ok: false, code: "venue_busy" };
+    if (error instanceof ReservationError) return { ok: false, code: error.code };
     throw error;
   }
 }
@@ -2219,7 +2329,9 @@ async function attendedTimes(db: Db, venueId: string, attended: { id: string; cr
         eq(events.type, "attended"),
         inArray(events.reservationId, attended.map((r) => r.id)),
       ),
-    );
+    )
+    // One marked, undone and marked again has two. The last one stands.
+    .orderBy(events.seq);
   return new Map(marks.map((m) => [m.id, m.at]));
 }
 

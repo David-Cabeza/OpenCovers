@@ -75,6 +75,8 @@ export interface Placement {
   partySize: number;
   zone: string;
   tables: string[];
+  /** Only on the event that undoes a status change (C158): no other `modified` write changes it. */
+  status?: string;
 }
 
 /**

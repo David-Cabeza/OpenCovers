@@ -5,13 +5,13 @@
       "id": "bookings",
       "es": {
         "area": "Reservas y disponibilidad",
-        "works": "Crear, modificar, cancelar y sentar. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.",
+        "works": "Crear, modificar, cancelar y sentar. Sentar, cerrar la visita o marcar que no se presentó se puede deshacer si su mesa sigue libre. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.",
         "preview": "",
         "missing": "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)."
       },
       "en": {
         "area": "Bookings and availability",
-        "works": "Create, modify, cancel and seat. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed.",
+        "works": "Create, modify, cancel and seat. Seating, closing a visit or marking a no-show can be undone while its table is still free. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed.",
         "preview": "",
         "missing": "Moving a booking from the MCP tools. Showing in the staff app where it was before (the API already keeps it)."
       }
@@ -213,8 +213,8 @@
     }
   ],
   "facts": {
-    "conformancePass": 141,
-    "conformanceTotal": 145,
+    "conformancePass": 143,
+    "conformanceTotal": 147,
     "conformancePartial": 4,
     "mcpTools": 21
   }

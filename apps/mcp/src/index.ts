@@ -562,7 +562,8 @@ export function createServer(): McpServer {
     "reservation.cancel",
     {
       title: "Cancel reservation",
-      description: "Cancel a reservation." + RETRY,
+      description:
+        "Cancel a reservation that is booked or seated. A visit marked attended or no_show is over: it fails with invalid_transition and stays as it is." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,
@@ -589,7 +590,7 @@ export function createServer(): McpServer {
     {
       title: "Set reservation status",
       description:
-        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first. While another party still sits at one of its tables it fails with table_occupied: ask the person before you mark that party attended. A booking of a later night cannot be seated until 30 minutes before its time and fails with not_today: move it to the service running now first with reservation.modify." + RETRY,
+        "Advance a reservation status: seat, mark attended, or mark no-show. Seating needs a table: a booking without tables fails with table_required, so assign one with reservation.modify first. While another party still sits at one of its tables it fails with table_occupied: ask the person before you mark that party attended. A booking of a later night cannot be seated until 30 minutes before its time and fails with not_today: move it to the service running now first with reservation.modify. no_show is taken from the time of the booking on and fails with invalid_transition before it: a guest who says they are not coming is a reservation.cancel. No tool undoes a status: if you marked the wrong booking, tell the person, who can undo it in the staff app." + RETRY,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: closed({
         venueId: venueIdSchema,

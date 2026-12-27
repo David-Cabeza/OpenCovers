@@ -66,7 +66,7 @@ The database holds the same line for any path that does not go through the API: 
 
 ## C9. Status transitions
 
-`reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call. A move to `seated` also needs a table (C26) with nobody else at it (C159).
+`reservation.status` moves a reservation to seated, attended, or no_show and emits an event. A transition that is not allowed fails with `invalid_transition`. Cancelling twice returns `already_cancelled` on the second call. A visit that is over, `attended` or `no_show`, cannot be cancelled: the call fails with `invalid_transition`, writes nothing, emits no event and sends no email. A `seated` one can. `no_show` can be marked from the hour of the booking on (C157), and the last change can be undone (C158). A move to `seated` also needs a table (C26) with nobody else at it (C159).
 
 ## C10. Venue isolation
 
@@ -140,7 +140,7 @@ Amended by [ADR-0045](../adr/0045-erased-data-is-blocked-before-it-is-destroyed.
 
 ## C24. Overbooking ceiling
 
-A venue has `overbookingCeiling` in its config, an integer from 0 to 1000, default 0. Any other value fails with `invalid_request`, changes nothing, and only an `admin` key sets it. At 0 a create that finds no free tables of one zone that seat the party (C127) fails with `no_suitable_table`, and a modify that would leave a booking without tables fails with it too. Above 0 a create that fits the venue but finds none is accepted when the party sizes of every `booked` or `seated` booking without tables whose window overlaps the new one, plus the new party, are at most the ceiling. The booking has `tables: []`, version 1, status `booked`, and holds no row in the table allocations. A booking left without tables because the venue deleted them counts too (C145). The next create that would pass the ceiling fails with `no_suitable_table`. A booking that is cancelled, attended, or a no-show stops counting. A booking that does not overlap does not count. The ceiling never admits a party larger than the venue, which keeps `party_size_too_large`, a create that names tables another booking holds, which keeps `slot_taken`, or a walk-in, which keeps `no_suitable_table`. Availability and the explanation show a time as bookable exactly when a create would succeed. Staff give the booking tables with a modify, and the database exclusion constraint still refuses a table that another booking holds, with `slot_taken`. A modify that releases the tables of a booking, or raises the party of a `seated` one without tables, passes the same ceiling check. On a `booked` reservation, releasing them is also held to the capacity limit (C85). A change of party size of a `booked` booking without tables places it as C85 says. Concurrent creates never take more than the ceiling in total. A ceiling in one venue does not change another venue.
+A venue has `overbookingCeiling` in its config, an integer from 0 to 1000, default 0. Any other value fails with `invalid_request`, changes nothing, and only an `admin` key sets it. At 0 a create that finds no free tables of one zone that seat the party (C127) fails with `no_suitable_table`, and a modify that would leave a booking without tables fails with it too. Above 0 a create that fits the venue but finds none is accepted when the party sizes of every `booked` or `seated` booking without tables whose window overlaps the new one, plus the new party, are at most the ceiling. The booking has `tables: []`, version 1, status `booked`, and holds no row in the table allocations. A booking left without tables because the venue deleted them counts too (C145). The next create that would pass the ceiling fails with `no_suitable_table`. A booking that is cancelled, attended, or a no-show stops counting, and counts again if the mark is undone (C158). A booking that does not overlap does not count. The ceiling never admits a party larger than the venue, which keeps `party_size_too_large`, a create that names tables another booking holds, which keeps `slot_taken`, or a walk-in, which keeps `no_suitable_table`. Availability and the explanation show a time as bookable exactly when a create would succeed. Staff give the booking tables with a modify, and the database exclusion constraint still refuses a table that another booking holds, with `slot_taken`. A modify that releases the tables of a booking, or raises the party of a `seated` one without tables, passes the same ceiling check. On a `booked` reservation, releasing them is also held to the capacity limit (C85). A change of party size of a `booked` booking without tables places it as C85 says. Concurrent creates never take more than the ceiling in total. A ceiling in one venue does not change another venue.
 
 The ceiling that binds a write is the one in force when the write commits, not the one stored when the request arrived. A change of `overbookingCeiling` waits for a write that already counted against the old value, so that write commits first. A write that counts after the change is held to the new value, and no write that would pass the new value commits after it. A lowered ceiling evicts nothing: bookings committed before it stay. A config save that changes `overbookingCeiling` waits at most 5 seconds for the writes ahead of it, then fails with `venue_busy` (`503`, retryable) and saves none of its fields. A save that leaves the value as it is waits for no booking.
 
@@ -528,6 +528,8 @@ In `GET /v1/venues/{venueId}/reservations/{reservationId}/trace`, the entry of a
 
 Amended by ADR-0043 (C123 and C124 built): a late notice and its acknowledgement each write one `modified` event with `changed: []`. The set of names in `changed` does not gain a value, and no new event type exists.
 
+Amended by [ADR-0063](../adr/0063-undo-a-status-change.md) (C158): undoing a status change writes one `modified` event whose `changed` names `status`, last in the order. In the trace, `from` and `to` of that entry also carry `status`. No other `modified` event names it, and the moves to `seated`, `attended` and `no_show` keep their own types.
+
 ## C92. Checking a move before sending it
 
 Specified in ADR-0028. `GET /v1/venues/{venueId}/availability` and `GET /v1/venues/{venueId}/availability/explain` check a move before it is sent.
@@ -837,7 +839,7 @@ Only a staff session with the `write` or `admin` role may call it. A `read` sess
 
 Specified in [ADR-0043](../adr/0043-guest-running-late.md). Built in `apps/api` (ADR-0043, rollout steps 2 and 3). The MCP tool (C126) is a later step.
 
-A notice changes nothing the engine decides: not availability, not the tables, not the end of the booking, not the pacing, not the status. No timer marks a no-show and no table is released because of it, and no email goes out. It is data on the row, as `reconfirmation` is (C25). It leaves `booked` with the reservation: seating, cancelling and no-show set `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` to null in the same transaction as the status change, with no extra version and no extra event. A moved booking keeps it only as C123 says. Erasure (C5) and retention (C18) leave the three fields null. The three fields are not in any event, in `changed` (C91), in a webhook body, in a guest email, in the guest view, in the calendar file or in a log line, and the trace holds none of them. The set of event types and the names `changed` can hold stay as C91 says. An instance that reports `capabilities.reportsGuestDelay` stores and returns the notice. It does not say that anyone looks, and a client reads `lateAcknowledgedAt` for that. The database refuses a `late_minutes` outside 1 to 30, and a state with an acknowledgement and no notice.
+A notice changes nothing the engine decides: not availability, not the tables, not the end of the booking, not the pacing, not the status. No timer marks a no-show and no table is released because of it, and no email goes out. It is data on the row, as `reconfirmation` is (C25). It does not come back when the status change is undone (C158). It leaves `booked` with the reservation: seating, cancelling and no-show set `lateMinutes`, `lateReportedAt` and `lateAcknowledgedAt` to null in the same transaction as the status change, with no extra version and no extra event. A moved booking keeps it only as C123 says. Erasure (C5) and retention (C18) leave the three fields null. The three fields are not in any event, in `changed` (C91), in a webhook body, in a guest email, in the guest view, in the calendar file or in a log line, and the trace holds none of them. The set of event types and the names `changed` can hold stay as C91 says. An instance that reports `capabilities.reportsGuestDelay` stores and returns the notice. It does not say that anyone looks, and a client reads `lateAcknowledgedAt` for that. The database refuses a `late_minutes` outside 1 to 30, and a state with an acknowledgement and no notice.
 
 ## C126. The MCP modify carries the notice
 
@@ -1133,6 +1135,33 @@ The pages and files of the widget are not under `/v1`: `/w/{bookingKey}`, `/r`, 
 A write under `/api/auth` takes a body of type `application/json`, with or without parameters such as `charset`. A `Content-Type` that names another type, a form included, or that is not exactly one type with its parameters fails with `unsupported_media_type`, `415`, whether the route exists or not. So does a body with no `Content-Type`. The body is not read, nothing is written, and the call spends no budget of C28. A write with no body and no `Content-Type` passes, so signing out needs neither.
 
 With `MCP_REMOTE=experimental` ([ADR-0014](../adr/0014-remote-mcp-oauth.md)) the OAuth routes that take a form by their standards take `application/x-www-form-urlencoded` of up to 8 KB: `authorize`, `token`, `introspect`, `revoke`, `userinfo`, `end-session` and `end-session/confirm` under `/api/auth/oauth2/`. A larger one fails with `invalid_request`. `end-session` takes JSON too. No route takes `multipart/form-data`.
+
+## C157. A no-show is marked from the hour of the booking on
+
+Specified in [ADR-0063](../adr/0063-undo-a-status-change.md).
+
+A move to `no_show` before the start of the reservation fails with `invalid_transition` (`409`). Nothing is written, no event is emitted, and the same idempotency key works once the hour has come. From the first instant of the start on it is taken, whatever the night: a booking at 00:30 is refused at 00:29 and taken at 00:30, also where that night began the day before. It binds every caller, keys and MCP included.
+
+## C158. The last status change can be undone
+
+Specified in [ADR-0063](../adr/0063-undo-a-status-change.md).
+
+`POST /v1/venues/{venueId}/reservations/{reservationId}/status/undo` with `{ "version" }` and an `Idempotency-Key` gives the reservation the status it had before its last status change: a `no_show` or a `seated` one goes back to `booked`, and an `attended` one to `seated`. Party, hours, zone, note and tables are as they were, the version goes up by one, and one `modified` event says it (C91). It sends no email. There is no time limit.
+
+`undoTo`, on the staff answers with a reservation, is the status that an undo gives back: `booked`, `seated`, or null when there is nothing to undo. It is null on a `booked` or `cancelled` reservation, on an erased one, and on a `seated` one that was never `booked`: a walk-in, or a guest seated from the waitlist. It is null too on a `seated` one whose event retention has deleted. A call on any of them fails with `invalid_transition`. A walk-in marked `attended` goes back to `seated`, and then has nothing more to undo. It is worked out on each read and is never in an event, a webhook or a public answer.
+
+`version` is required, and one that is not the stored version fails with `reservation_changed`: of two people who undo at once, one does it. A repeat of a key answers as the first time and changes nothing. A reservation of another venue fails with `reservation_not_found`, and a `read` key with `forbidden`.
+
+It comes back whole or not at all. When it fails nothing is written and no event is emitted, and the same key works once the cause is gone:
+
+| Meanwhile | Undoing a no-show | Undoing `attended` |
+| --- | --- | --- |
+| Another booking took one of its tables for those hours | `slot_taken` | `slot_taken` |
+| Another party sits at one of its tables, with planned hours that do not overlap | It goes back to `booked` and waits for the table (C159) | `table_occupied` |
+| The venue deleted one of its tables | It comes back with the others, as C145 reads it | The same |
+| It has no table left, or never had one | It has to fit under `overbookingCeiling` (C24), or fails with `no_suitable_table` | `table_required` |
+
+Undoing `seated` changes no table: the party keeps the ones it has, and a booking left without tables while it was seated stays without them. Of an undo and a create at once for one table, one succeeds. Hours, lead time, the blocklist (C52) and `maxActivePerGuestPerDay` (C35) are not asked again. A late notice that was deleted when the booking was marked stays deleted (C125).
 
 ## C159. A table with people at it is taken until somebody marks them
 
