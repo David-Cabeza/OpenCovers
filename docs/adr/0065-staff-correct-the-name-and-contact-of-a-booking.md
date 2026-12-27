@@ -17,7 +17,9 @@ Staff take bookings on the phone and type a name or a number wrong. Until now th
 - The booking takes the new values. Every later message reads the contact of the booking when it is sent, so it goes to the new one. The engine sends no message to a phone.
 - A contact that moves a `booked` booking is held to what a staff create holds it to, in the same order: the daily limit per guest, the booking itself not counted (`guest_booking_limit`), then the blocklist of [ADR-0018](0018-guest-blocklist.md) (`booking_declined`). A refused correction writes nothing. A change of the name, or of how the same contact is written, asks neither. Nor does a correction of a `seated` or `attended` booking: that party came, and a walk-in is not checked.
 - A contact that moves links the booking to the record of the new one, as a create does, except that a record that was there keeps its name, also an empty one. The engine never merges two records here.
-- The record the booking leaves, or whose name is now wrong, changes only when it is the booking's alone: no other booking is linked to it, none was merged into it, and it holds the contact the booking had. If the booking left it, it is deleted, whatever name it says: nobody booked with that contact. If it did not, it takes the new name when it held the old one or none. Otherwise it stays as it was.
+- The record of the contact the booking had, when it is the booking's alone (no other booking is linked to it and none was merged into it), is deleted if the contact was corrected, whatever name it says: nobody booked with that contact. If only the name was, it takes the new name when it held the old one or none.
+- When others stay on that record and the contact was corrected, the record stops saying the name of who left. It keeps its name while another booking with its contact says it. If none does, it takes the name of the latest of those bookings, or none when there is no such booking, as when only records merged into it are left. Its email and phone stay.
+- A name corrected alone changes no record that others share, and a correction changes no record that was merged into another.
 - The waitlist entry the booking was seated from stops holding a name, a contact and a consent time. From then on only the booking says who it was.
 - The replaced values of the booking, of its waitlist entry and of a record that changes are sealed as ADR-0045 does for a note, with the reason `rectification`.
 - Undoing a merge goes by the contact each booking holds now, before the list of what the merge moved ([ADR-0003](0003-guest-identity.md), amendment of 2026-12-27).
@@ -38,12 +40,17 @@ With email switched off after a link was mailed, a correction ends the link and 
 
 Until this decision a booking kept its contact for life, and other parts relied on it. An erasure found a waitlist entry by the entry's own contact, so one left with the old contact outlived the erasure of the person. An unmerge gave back every booking the merge had moved, also one that was somebody else's by then. The points above on the entry, the record and the unmerge close those.
 
+Two people can share a phone, and a record says one name. If Ana's booking is corrected away from the phone she shared with Luis, an erasure of Ana goes by her contact of now and does not reach the record he stays on, which said "Ana". So the correction takes the name off, where the two part. The record can also lose a name that only a booking already cleared by retention said, and then takes that of a booking it has.
+
+A record that was merged into another keeps its name and contact, and the merge entry of the audit keeps them too, because undoing the merge gives them back. After a correction to a third contact, an erasure by the record the booking has now does not reach them. An erasure of the record it was merged into does.
+
 A guest id read before a correction can name a record that is gone. Reading it answers `guest_not_found`, and an erasure by it counts nothing. Read the booking again for the id it has now.
 
 ## Alternatives considered
 
 - **Give the waitlist entry the new name and contact.** An erasure would find it, but the engine would hold two copies to keep equal, and the leave link of a public entry, which went to the old address, would show the new contact, masked.
 - **Refuse to correct a booking that came from the waitlist or from a merge.** Neither is rare, and staff would be back to cancelling and booking again.
+- **Let an erasure look for the name in the other records.** Two people can have the same name, so it would erase what is not theirs.
 - **Change the record's contact in place.** One record serves every booking of a contact, so this would change the data of whoever else shares it, and it collides when the new contact has a record already.
 - **Merge the old record into the one of the new contact.** A merge is a decision an admin takes, and it can move another person's history.
 - **A new route for the correction.** `reservation.modify` already has the lock, the `version`, the idempotency key, the role check, the sealing and the event.

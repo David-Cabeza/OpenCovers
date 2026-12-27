@@ -74,7 +74,20 @@ describe("a correction of the name and the contact (C4, ADR-0065)", () => {
     expect(await ok(record(venue, saved.guest.guestId))).toMatchObject({ name: "Bruno Gil", phone: NEW, visitCount: 1 });
   });
 
-  it("changes no name of a record that another booking holds", async () => {
+  it("names the record a booking leaves after a guest who stays on it", async () => {
+    const venue = await room();
+    const ana = await book(venue, "Ana García", OLD);
+    const luis = await book(venue, "Luis Gil", OLD, "22:00");
+    expect(await ok(record(venue, luis.guest.guestId))).toMatchObject({ name: "Ana García", visitCount: 2 });
+
+    const saved = await ok(correct(venue, ana.id, ana.version, { contact: NEW }));
+
+    expect(await ok(record(venue, luis.guest.guestId))).toMatchObject({ name: "Luis Gil", phone: OLD, visitCount: 1 });
+    expect(await ok(record(venue, saved.guest.guestId))).toMatchObject({ name: "Ana García", phone: NEW, visitCount: 1 });
+    expect(await read(venue, luis.id)).toEqual(luis);
+  });
+
+  it("changes no name of a record that another booking holds when only the name is corrected", async () => {
     const venue = await room();
     const first = await book(venue, "Ana García", OLD);
     const second = await book(venue, "Ana García", OLD, "22:00");

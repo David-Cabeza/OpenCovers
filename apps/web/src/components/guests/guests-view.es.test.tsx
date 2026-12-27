@@ -89,7 +89,7 @@ describe("la pantalla de clientes", () => {
     expect(await screen.findByText("Fichas fusionadas", { selector: "[data-title]" })).toBeInTheDocument();
     await user.click(await within(record()).findByRole("button", { name: "Deshacer la fusión de +34600123456" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Eva Ruiz vuelve a la lista de clientes, con las reservas que pasaron al fusionar y las que se hicieron después con su email o teléfono.",
+      "Eva Ruiz vuelve a la lista de clientes, con las reservas que ahora tienen su email o teléfono, o los de una ficha que se fusionó antes con la suya.",
     );
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Deshacer fusión" }));
 

@@ -231,12 +231,12 @@ describe("after a correction (C4, ADR-0065)", () => {
     expect(await phoned.open()).toBe(200);
   });
 
-  it("deletes the record its last booking leaves, whatever name it says, and an erasure that names it counts nothing", async () => {
+  it("deletes the record its last booking leaves, and an erasure that names it counts nothing", async () => {
     const v = await makeVenue();
     const ana = await book(v, "Ana García", "+34600333111");
     const bruno = await book(v, "Bruno Gil", "+34600333111", "22:00");
     expect((await correct(v, ana, { contact: "+34600333222" })).status).toBe(200);
-    expect(await record(ana.guest.guestId)).toMatchObject({ name: "Ana García", phone: "+34600333111" });
+    expect(await record(ana.guest.guestId)).toMatchObject({ name: "Bruno Gil", phone: "+34600333111" });
 
     expect((await correct(v, bruno, { name: "Bruno Gil Sanz", contact: "+34600333444" })).status).toBe(200);
 
@@ -245,7 +245,7 @@ describe("after a correction (C4, ADR-0065)", () => {
     expect(erased).toMatchObject({ erasedReservations: 0, erasedGuests: 0 });
   });
 
-  it("leaves a record that another was merged into", async () => {
+  it("keeps a record that another was merged into, without the name of the one who left", async () => {
     const v = await makeVenue();
     const booking = await book(v, "Ana García", "+34600444111");
     const other = await book(v, "Ana G", "ana.g@example.com", "22:00");
@@ -254,11 +254,95 @@ describe("after a correction (C4, ADR-0065)", () => {
     expect(merged.status).toBe(200);
     // The merge moved the cancelled booking here too. Without it, only the merged record says it is shared.
     await db.execute(sql`update reservations set guest_id = null where id = ${other.id}`);
-    const before = await record(booking.guest.guestId);
+    const [before, absorbed] = [await record(booking.guest.guestId), await record(other.guest.guestId)];
 
     expect((await correct(v, booking, { name: "Luis", contact: "+34600444222" })).status).toBe(200);
 
-    expect(await record(booking.guest.guestId)).toEqual(before);
+    expect(await record(booking.guest.guestId)).toEqual({ ...before, name: "" });
+    expect(await record(other.guest.guestId)).toEqual(absorbed);
+  });
+
+  describe("two people on one contact, and the one its record is named after corrected away", () => {
+    const SHARED = "+34600777111";
+    const HERS = "+34600777222";
+    const stays = (v: Venue) => book(v, "Luis Ortega", SHARED, "22:00");
+    const nameSaid = (v: Venue) =>
+      db.select({ name: guests.name }).from(guests).where(and(eq(guests.venueId, v.id), eq(guests.phone, SHARED)));
+    const left = async (v: Venue) => {
+      const { rows } = await db.execute(sql`
+        select 'reservations' as held from reservations r where r.venue_id = ${v.id} and r::text ilike '%zubeldia%'
+        union all select 'waitlist' from waitlist w where w.venue_id = ${v.id} and w::text ilike '%zubeldia%'
+        union all select 'guests' from guests g where g.venue_id = ${v.id} and g::text ilike '%zubeldia%'
+        union all select 'guest_audit' from guest_audit a where a.venue_id = ${v.id} and a::text ilike '%zubeldia%'`);
+      return rows;
+    };
+
+    it.each([
+      { how: "both booked with it" },
+      { how: "she came from the waitlist", seated: true },
+      { how: "its record had no name before her", nameless: true },
+      { how: "her name is corrected too", guest: { name: "Ana Zubeldia Ruiz" } },
+      { how: "her name was corrected before", first: { name: "Ana Zubeldía" } },
+      { how: "she is erased by her contact", byContact: true },
+    ])("leaves nothing of her name once she is erased: $how", async ({ seated, nameless, guest, first, byContact }) => {
+      const v = await makeVenue();
+      await db.update(services).set({ openStart: "00:00", openEnd: "24:00" }).where(eq(services.venueId, v.id));
+      if (nameless) await book(v, "", SHARED, "22:00");
+      let hers: { id: string; version: number };
+      if (seated) {
+        const joined = await (await staff(v, "/waitlist", { partySize: 2, guest: { name: "Ana Zubeldia", contact: SHARED } })).json();
+        hers = await (await staff(v, `/waitlist/${joined.entries[0].id}/seat`)).json();
+      } else hers = await book(v, "Ana Zubeldia", SHARED);
+      if (!nameless) await stays(v);
+      expect(await nameSaid(v)).toEqual([{ name: "Ana Zubeldia" }]);
+      if (first) hers = await (await correct(v, hers, first)).json();
+
+      const saved = await correct(v, hers, { contact: HERS, ...guest });
+      expect(saved.status).toBe(200);
+      const { guestId } = (await saved.json()).guest;
+      const erased = await (await staff(v, "/erasure", { guestId: byContact ? HERS : guestId })).json();
+
+      expect(erased).toMatchObject({ erasedReservations: 1, erasedGuests: 1 });
+      expect(await left(v)).toEqual([]);
+      expect(await nameSaid(v)).toEqual([{ name: nameless ? "" : "Luis Ortega" }]);
+    });
+
+    it("seals the name the record stops saying", async () => {
+      const v = await makeVenue();
+      const hers = await book(v, "Ana Zubeldia", SHARED);
+      await stays(v);
+
+      expect((await correct(v, hers, { contact: HERS })).status).toBe(200);
+
+      const rows = await db.select().from(blockedData).where(eq(blockedData.subjectId, hers.guest.guestId));
+      expect(
+        rows.map((b) => openSealed(devPrivate, { venueId: v.id, subjectKind: b.subjectKind, subjectId: b.subjectId, reason: b.reason }, b.sealed)),
+      ).toMatchObject([{ name: "Ana Zubeldia", phone: SHARED }]);
+    });
+
+    it("keeps the name while another booking with that contact says it, and changes nothing then", async () => {
+      const v = await makeVenue();
+      const his = await stays(v);
+      const hers = await book(v, "Ana Zubeldia", SHARED);
+      const before = await record(his.guest.guestId);
+
+      expect((await correct(v, hers, { contact: HERS })).status).toBe(200);
+
+      expect(await record(his.guest.guestId)).toEqual(before);
+      expect(await db.select().from(blockedData).where(eq(blockedData.subjectId, his.guest.guestId))).toEqual([]);
+    });
+
+    it("does not take the name of a merged guest, which undoing the merge takes away", async () => {
+      const v = await makeVenue();
+      const hers = await book(v, "Ana Zubeldia", SHARED);
+      const walter = await book(v, "Walter Gil", "walter@example.com", "22:00");
+      expect((await staff(v, `/guests/${walter.guest.guestId}/merge`, { intoGuestId: hers.guest.guestId })).status).toBe(200);
+
+      expect((await correct(v, hers, { contact: HERS })).status).toBe(200);
+
+      expect(await nameSaid(v)).toEqual([{ name: "" }]);
+      expect(await record(walter.guest.guestId)).toMatchObject({ name: "Walter Gil" });
+    });
   });
 
   it("answers no 500 when a merge of the same two records runs at once", async () => {

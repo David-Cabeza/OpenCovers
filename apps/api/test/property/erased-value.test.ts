@@ -23,10 +23,11 @@
 // note or dietary note that a modify replaced must be gone (ADR-0045, decision 6: the old value is sealed, not kept).
 //
 // A correction (ADR-0065) gives a booking to another person, or another name. From then on the old name and contact may
-// be only where somebody else still has them: a contact in a table only while a live row there is that person's, and
-// in the guest records also once a merge touched that record, since undoing one gives a record back without bookings. A
-// name in the records only while one of a person who had a booking under it can be there. Everything is searched after
-// each erasure and at the end.
+// be only where somebody else still has them: a contact in a table only while a live row there is that person's, a name
+// in the guest records only while a booking that said it still has the contact it said it with. A merge is the one
+// exception: undoing it gives a record back as it was, so the record that was merged keeps its name and its contact, and
+// the one it was merged into keeps its contact, until an erasure or retention. Everything is searched after each erasure
+// and at the end.
 //
 // The second rule: after every command, each booking hangs from a record that holds its contact, itself or through a
 // record merged into it. So no booking ends on somebody else's record, whatever was merged, corrected and undone.
@@ -128,6 +129,8 @@ type Booking = {
   id: string;
   person: number;
   name: string;
+  /** The names it had since it has its contact: its record can hold any of them. */
+  said: Set<string>;
   /** Every free-text token the booking ever carried, and the ones a modify replaced. */
   tokens: Map<string, string>;
   replaced: Set<string>;
@@ -155,10 +158,17 @@ async function run(scenario: ErasedValueScenario) {
   const today = localDateTime(new Date(), ZONE).date;
   const bookings: Booking[] = [];
   const waits: WaitEntry[] = [];
-  // The people whose guest record can hold a name: those who had a booking under it.
-  const carriers = new Map<string, Set<number>>();
-  // Whose record a merge touched. The engine deletes the record its last booking leaves, and not one of these.
+  // Whose record a merge touched, which the engine keeps when its last booking leaves it, and the names that one that
+  // was merged into another can hold.
   const kept = new Set<number>();
+  const mergedNames = new Map<number, Set<string>>();
+  /** Every name the history used. */
+  const names = new Set<string>();
+  /** A record that was merged once can take the name of a later booking with its contact. */
+  const remember = (b: Booking) => {
+    const held = mergedNames.get(b.person);
+    if (held) for (const name of b.said) held.add(name);
+  };
   let counter = 0;
   const trail: string[] = [];
   const fail = (what: string, detail?: unknown): never => {
@@ -213,11 +223,11 @@ async function run(scenario: ErasedValueScenario) {
       if (gone(b)) for (const [token, what] of b.tokens) if (what !== "name") found.push({ token, digits: false, label: `${what} of an erased booking` });
       for (const token of b.replaced) found.push({ token, digits: false, label: "a note a modify replaced" });
     }
-    for (const token of new Set([...carriers.keys(), ...waits.map((w) => w.name)])) {
+    for (const token of names) {
       const except = allowed(
         live.some((b) => nameOf(b) === token),
         waiting.some((w) => w.name === token),
-        [...(carriers.get(token) ?? [])].some(hasRecord),
+        live.some((b) => b.said.has(token)) || [...mergedNames.values()].some((held) => held.has(token)),
       );
       found.push({ token, digits: false, label: "a name", except });
     }
@@ -268,15 +278,20 @@ async function run(scenario: ErasedValueScenario) {
         `book-${k}`,
       );
       if (res.ok) {
-        bookings.push({ id: res.id, person: cmd.person, name, tokens, replaced: new Set(), erasedByModel: false });
-        carriers.set(`${tag}n${k}z`, new Set([cmd.person]));
+        bookings.push({ id: res.id, person: cmd.person, name, said: new Set([`${tag}n${k}z`]), tokens, replaced: new Set(), erasedByModel: false });
+        names.add(`${tag}n${k}z`);
+        remember(bookings.at(-1)!);
       } else trail.push(`   refused: ${res.code}`);
     } else if (cmd.kind === "merge") {
       const [from, to] = [await guestIdOf(cmd.from), await guestIdOf(cmd.to)];
       if (from && to) {
         const res = await mergeGuest(db, V, from, to, `merge-${n}`, "property");
         trail.push(`   ${res.ok ? "merged" : `refused: ${res.code}`}`);
-        if (res.ok) for (const p of [cmd.from, cmd.to]) kept.add(p);
+        if (res.ok) {
+          for (const p of [cmd.from, cmd.to]) kept.add(p);
+          const held = bookings.filter((b) => b.person === cmd.from && !b.erasedByModel).flatMap((b) => [...b.said]);
+          mergedNames.set(cmd.from, new Set([...(mergedNames.get(cmd.from) ?? []), ...held]));
+        }
       }
     } else if (cmd.kind === "unmerge") {
       const id = await guestIdOf(cmd.person);
@@ -293,7 +308,7 @@ async function run(scenario: ErasedValueScenario) {
       for (const w of waits) if (family.includes(w.person)) w.erasedByModel = true;
       for (const p of family) {
         kept.delete(p);
-        for (const people of carriers.values()) people.delete(p);
+        mergedNames.delete(p);
       }
       await search();
     } else if (cmd.kind === "cancel") {
@@ -316,6 +331,7 @@ async function run(scenario: ErasedValueScenario) {
       counter += 1;
       const name = `Wanda ${tag}w${counter}z`;
       const res = await addWaitlist(db, V, { partySize: 2, guestName: name, guestContact: contactOf(cmd.person) }, `wait-${counter}`);
+      if (res.ok) names.add(`${tag}w${counter}z`);
       if (res.ok) waits.push({ id: res.id, person: cmd.person, name: `${tag}w${counter}z`, erasedByModel: false });
     } else if (cmd.kind === "seat") {
       const open = waits.filter((w) => !w.seated && !w.erasedByModel);
@@ -323,9 +339,9 @@ async function run(scenario: ErasedValueScenario) {
       if (!w) continue;
       const res = await seatWaitlist(db, V, w.id, `seat-${n}`, null);
       if (res.ok) {
-        w.seated = { id: res.reservationId, person: w.person, name: w.name, tokens: new Map([[w.name, "name"]]), replaced: new Set(), erasedByModel: false };
+        w.seated = { id: res.reservationId, person: w.person, name: w.name, said: new Set([w.name]), tokens: new Map([[w.name, "name"]]), replaced: new Set(), erasedByModel: false };
         bookings.push(w.seated);
-        carriers.set(w.name, new Set([w.person]));
+        remember(w.seated);
       } else trail.push(`   refused: ${res.code}`);
     } else if (cmd.kind === "correct") {
       const b = target(cmd.target);
@@ -344,17 +360,26 @@ async function run(scenario: ErasedValueScenario) {
         continue;
       }
       if (res.version === input.version) continue;
-      if (cmd.what !== "name") b.person = cmd.person;
+      if (cmd.what !== "name" && b.person !== cmd.person) {
+        b.person = cmd.person;
+        b.said.clear();
+      }
       if (cmd.what !== "contact") {
         b.tokens.delete(nameOf(b));
         b.tokens.set(fresh, "name");
+        names.add(fresh);
       }
-      carriers.set(nameOf(b), (carriers.get(nameOf(b)) ?? new Set()).add(b.person));
+      b.said.add(nameOf(b));
+      remember(b);
       for (const w of waits) if (w.seated === b) w.cleared = true;
     } else if (cmd.kind === "retention") {
       const now = cmd.at === "mid" ? new Date() : new Date(Date.now() + 400 * DAY);
       const result = await runRetention(db, now);
       if (result.failures.length > 0) fail("a retention step failed", result.failures);
+      if (cmd.at === "late") {
+        kept.clear();
+        mergedNames.clear();
+      }
     }
     const { rows: misplaced } = await db.execute(ON_ANOTHERS_RECORD);
     if (misplaced.length > 0) fail("a booking hangs from a record that does not hold its contact", misplaced);

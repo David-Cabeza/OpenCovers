@@ -904,10 +904,13 @@ paths:
         A value that differs from the booking needs `version`. A body that
         sends either of them cannot also send `date`, `time`, `zone`,
         `partySize` or `tables` (`invalid_request`). The booking links to the
-        guest record of the new contact, and no record that another booking
-        holds changes its name, email or phone. A record that is left with no
-        booking, and with no record merged into it, is deleted: its id then
-        fails with `guest_not_found`. A later email goes to the new address.
+        guest record of the new contact. The record it leaves is deleted
+        when no other booking and no merged record is on it: its id then
+        fails with `guest_not_found`. When others stay on it, it keeps its
+        email and phone, and stops holding the name of the guest who left. A
+        name corrected alone changes only a record that nobody else is on.
+        No other record changes its name, email or phone. A later email goes
+        to the new address.
 
         A new email or phone on a `booked` booking is checked as on a staff
         create: `guest_booking_limit` when the guest holds the most bookings

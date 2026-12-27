@@ -123,10 +123,12 @@ export interface Correction {
  * caller holds the booking's row lock and writes the booking.
  *
  * A contact that moves links the booking to the record of the new one, as a create would, except that a record that
- * was there keeps its name. The record the booking leaves, or whose name is now wrong, changes only when it is this
- * booking's alone: no other booking is linked to it and none was merged into it. Then its old values are sealed
- * (ADR-0045), and it is deleted when the booking left it, whatever name it says, or takes the new name if it said the
- * booking's. Deleted and not cleared: an erasure that still names it must not count a guest it did not erase.
+ * was there keeps its name. The record of the old contact, when it is this booking's alone (no other booking is linked
+ * to it and none was merged into it), is deleted, whatever name it says. Deleted and not cleared: an erasure that still
+ * names it must not count a guest it did not erase. When others stay on it, it says one of them (`nameOfThoseLeft`).
+ *
+ * A name corrected alone reaches the record only when it is this booking's alone and said the old name. What a record
+ * stops saying is sealed (ADR-0045).
  */
 export async function correctGuest(
   tx: DbTx,
@@ -178,12 +180,10 @@ export async function correctGuest(
     guestId,
     moved,
   };
-  const left = booking.guestId !== guestId;
-  if (!booking.guestId || (!left && name === booking.guestName)) return correction;
+  if (!booking.guestId || (!moved && name === booking.guestName)) return correction;
 
   const [record] = await tx.select().from(guests).where(and(eq(guests.venueId, venueId), eq(guests.id, booking.guestId)));
   if (!record || record.mergedInto || (record.email ?? record.phone) !== before) return correction;
-  if (!left && ![booking.guestName, ""].includes(record.name)) return correction;
   const [shared] = await tx
     .select({ id: reservations.id })
     .from(reservations)
@@ -194,20 +194,50 @@ export async function correctGuest(
     .from(guests)
     .where(and(eq(guests.venueId, venueId), eq(guests.mergedInto, record.id)))
     .limit(1);
-  if (shared || absorbed) return correction;
+  const alone = !shared && !absorbed;
+  const deleted = alone && moved;
+  let recordName = record.name;
+  if (moved && !alone) recordName = await nameOfThoseLeft(tx, record, before, booking.id);
+  else if (alone && [booking.guestName, ""].includes(record.name)) recordName = name;
+  if (!deleted && recordName === record.name) return correction;
 
   await seal(tx, { venueId, subjectKind: "guest", reason: "rectification" }, [
     { subjectId: record.id, values: { email: record.email, phone: record.phone, name: record.name } },
   ]);
   const itself = and(eq(guests.venueId, venueId), eq(guests.id, record.id));
-  if (left) {
+  if (deleted) {
     await tx.update(reservations).set({ guestId }).where(and(eq(reservations.venueId, venueId), eq(reservations.id, booking.id)));
     await tx.delete(guests).where(itself);
   } else {
-    await tx.update(guests).set({ name }).where(itself);
+    await tx.update(guests).set({ name: recordName }).where(itself);
   }
   await tx.insert(guestAudit).values({ venueId, guestId: record.id, action: "corrected", principal: actor });
   return correction;
+}
+
+/**
+ * The name a record goes by once a booking stops holding its contact (`contact`): its own while another booking with that
+ * contact says it, else that of the latest one, else none. An erasure of the person who left goes by their contact of
+ * now and does not reach this record, so it must not go on saying their name (C5). A booking with the contact of a
+ * record merged into this one does not count: undoing the merge takes it away and would leave its name here.
+ */
+async function nameOfThoseLeft(tx: DbTx, record: Guest, contact: string, leavingId: string): Promise<string> {
+  const [stays] = await tx
+    .select({ name: reservations.guestName })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.venueId, record.venueId),
+        eq(reservations.guestId, record.id),
+        ne(reservations.id, leavingId),
+        ne(reservations.guestName, ""),
+        // Without a stored reading (rows from before it was kept) the link is all that says whose the booking is.
+        or(eq(reservations.contactKey, contact), isNull(reservations.contactKey)),
+      ),
+    )
+    .orderBy(desc(eq(reservations.guestName, record.name)), desc(reservations.startsAt), reservations.id)
+    .limit(1);
+  return stays?.name ?? "";
 }
 
 /**

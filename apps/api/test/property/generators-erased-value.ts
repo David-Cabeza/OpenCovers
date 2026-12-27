@@ -57,7 +57,7 @@ export type ErasedValueScenario = {
 };
 
 const book = (p: number, when: "old" | "recent" = "recent"): ErasedValueCommand => ({ kind: "book", person: p, when, note: true, diet: true, typed: "plain" });
-const correct = (target: number, p: number): ErasedValueCommand => ({ kind: "correct", target, person: p, what: "both" });
+const correct = (target: number, p: number, what: "name" | "contact" | "both" = "both"): ErasedValueCommand => ({ kind: "correct", target, person: p, what });
 const merge = (from: number, to: number): ErasedValueCommand => ({ kind: "merge", from, to });
 
 /**
@@ -80,6 +80,10 @@ export const STORIES: ErasedValueCommand[][] = [
   [book(0), book(0), correct(0, 1), correct(1, 1)],
   [book(0), book(1), merge(0, 1), correct(0, 1), { kind: "unmerge", person: 0 }],
   [book(0), book(1), book(2), merge(0, 1), merge(1, 2), correct(2, 0), { kind: "unmerge", person: 1 }],
+  // Two people on one contact, and the one whose name the record says is corrected away from it.
+  [book(1), book(1), correct(0, 2, "contact")],
+  [book(1), book(1), correct(0, 1, "name"), correct(0, 2, "contact")],
+  [book(1), book(0), merge(0, 1), correct(0, 2, "contact")],
 ];
 
 export const erasedValueScenarioArb = (maxLength: number): fc.Arbitrary<ErasedValueScenario> =>
