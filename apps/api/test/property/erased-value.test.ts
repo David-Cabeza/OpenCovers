@@ -20,8 +20,16 @@
 // of its own. Erasing a person erases that person's bookings and waitlist entries and those of everyone merged into
 // them; the model reads who is merged into whom from the database after each merge, since that is not what is under
 // test. Retention is judged by the database: a booking whose `erased` flag is set must hold none of its tokens. A
-// contact must be gone once nobody holds a live booking or waitlist entry under it. A note or dietary note that a
-// modify replaced must be gone too (ADR-0045, decision 6: the old value is sealed, not kept).
+// note or dietary note that a modify replaced must be gone (ADR-0045, decision 6: the old value is sealed, not kept).
+//
+// A correction (ADR-0065) gives a booking to another person, or another name. From then on the old name and contact may
+// be only where somebody else still has them: a contact in a table only while a live row there is that person's, and
+// in the guest records also once a merge touched that record, since undoing one gives a record back without bookings. A
+// name in the records only while one of a person who had a booking under it can be there. Everything is searched after
+// each erasure and at the end.
+//
+// The second rule: after every command, each booking hangs from a record that holds its contact, itself or through a
+// record merged into it. So no booking ends on somebody else's record, whatever was merged, corrected and undone.
 //
 // Rows are written through the engine's own functions and truncated before and after, so the suite's sweep finds none.
 import { randomBytes } from "node:crypto";
@@ -37,10 +45,11 @@ import { cancelReservation, createReservation, getEvents, modifyReservation } fr
 import { runRetention } from "../../src/lib/retention";
 import { addDays, localDateTime } from "../../src/lib/time";
 import { erase } from "../../src/lib/venue";
-import { addWaitlist } from "../../src/lib/waitlist";
+import { addWaitlist, seatWaitlist } from "../../src/lib/waitlist";
 import { createWebhook, runWebhookDeliveries, type DeliveryDeps, type WebhookRequest } from "../../src/lib/webhooks";
+import { ON_ANOTHERS_RECORD } from "./anothers-record";
 import { check } from "./config";
-import { type ErasedValueScenario, PEOPLE, erasedValueScenarioArb } from "./generators-erased-value";
+import { type ErasedValueScenario, PEOPLE, STORIES, erasedValueScenarioArb } from "./generators-erased-value";
 
 const V = "erased-value";
 const ZONE = "Europe/Madrid";
@@ -55,7 +64,8 @@ const RUN = randomBytes(4).toString("hex");
 const RUN_DIGITS = String(10_000 + (randomBytes(4).readUInt32BE() % 90_000));
 let iteration = 0;
 
-type Sentinel = { token: string; digits: boolean; label: string };
+/** `except`: the tables where somebody who was not erased still has the value. */
+type Sentinel = { token: string; digits: boolean; label: string; except?: Set<string> };
 
 async function clear() {
   await db.execute(CLEAR);
@@ -105,7 +115,7 @@ async function searchDatabase(sentinels: Sentinel[]): Promise<Hit[]> {
       for (const column of columns) {
         const value = row[column];
         if (value == null) continue;
-        for (const s of sentinels) if (matches(value, s)) hits.push({ table, column, label: s.label, value: value.slice(0, 200) });
+        for (const s of sentinels) if (!s.except?.has(table) && matches(value, s)) hits.push({ table, column, label: s.label, value: value.slice(0, 200) });
       }
     }
   }
@@ -123,7 +133,7 @@ type Booking = {
   replaced: Set<string>;
   erasedByModel: boolean;
 };
-type WaitEntry = { id: string; person: number; name: string; erasedByModel: boolean };
+type WaitEntry = { id: string; person: number; name: string; erasedByModel: boolean; seated?: Booking; cleared?: true };
 
 async function run(scenario: ErasedValueScenario) {
   iteration += 1;
@@ -145,6 +155,10 @@ async function run(scenario: ErasedValueScenario) {
   const today = localDateTime(new Date(), ZONE).date;
   const bookings: Booking[] = [];
   const waits: WaitEntry[] = [];
+  // The people whose guest record can hold a name: those who had a booking under it.
+  const carriers = new Map<string, Set<number>>();
+  // Whose record a merge touched. The engine deletes the record its last booking leaves, and not one of these.
+  const kept = new Set<number>();
   let counter = 0;
   const trail: string[] = [];
   const fail = (what: string, detail?: unknown): never => {
@@ -180,6 +194,45 @@ async function run(scenario: ErasedValueScenario) {
   const dietaryOf = (note: string) => ({ allergens: ["peanuts" as const], diets: [], note, consentVersion: null });
   const target = (n: number) => (bookings.length === 0 ? null : bookings[n % bookings.length]!);
 
+  const nameOf = (b: Booking) => [...b.tokens].find(([, what]) => what === "name")![0];
+
+  async function sentinelsNow(): Promise<Sentinel[]> {
+    const { rows: stored } = await db.execute<{ id: string; erased: boolean }>(sql`select id, erased from reservations where venue_id = ${V}`);
+    const erasedInDb = new Set(stored.filter((r) => r.erased).map((r) => r.id));
+    const { rows: listed } = await db.execute<{ id: string }>(sql`select id from waitlist where venue_id = ${V}`);
+    const inList = new Set(listed.map((w) => w.id));
+    const gone = (b: Booking) => b.erasedByModel || erasedInDb.has(b.id);
+    const live = bookings.filter((b) => !gone(b));
+    const waiting = waits.filter((w) => !w.erasedByModel && !w.cleared && inList.has(w.id));
+    const hasRecord = (p: number) => kept.has(p) || live.some((b) => b.person === p);
+    const allowed = (reservation: boolean, entry: boolean, record: boolean) =>
+      new Set([...(reservation ? ["reservations"] : []), ...(entry ? ["waitlist"] : []), ...(record ? ["guests", "guest_audit"] : [])]);
+
+    const found: Sentinel[] = [];
+    for (const b of bookings) {
+      if (gone(b)) for (const [token, what] of b.tokens) if (what !== "name") found.push({ token, digits: false, label: `${what} of an erased booking` });
+      for (const token of b.replaced) found.push({ token, digits: false, label: "a note a modify replaced" });
+    }
+    for (const token of new Set([...carriers.keys(), ...waits.map((w) => w.name)])) {
+      const except = allowed(
+        live.some((b) => nameOf(b) === token),
+        waiting.some((w) => w.name === token),
+        [...(carriers.get(token) ?? [])].some(hasRecord),
+      );
+      found.push({ token, digits: false, label: "a name", except });
+    }
+    for (let p = 0; p < PEOPLE; p++) {
+      const except = allowed(live.some((b) => b.person === p), waiting.some((w) => w.person === p), hasRecord(p));
+      found.push({ ...contactSentinel(p), except });
+    }
+    return found;
+  }
+
+  async function search() {
+    const hits = await searchDatabase(await sentinelsNow());
+    if (hits.length > 0) fail("a value is still where nobody has it", hits.slice(0, 8));
+  }
+
   // A webhook that sees every event of the history; its deliveries are collected at the end.
   const policy = { allowInsecure: false, resolveHost: async () => [{ address: "93.184.215.14", family: 4 as const }] };
   const created = await createWebhook(db, V, "https://hook.example/h", policy);
@@ -214,13 +267,16 @@ async function run(scenario: ErasedValueScenario) {
         },
         `book-${k}`,
       );
-      if (res.ok) bookings.push({ id: res.id, person: cmd.person, name, tokens, replaced: new Set(), erasedByModel: false });
-      else trail.push(`   refused: ${res.code}`);
+      if (res.ok) {
+        bookings.push({ id: res.id, person: cmd.person, name, tokens, replaced: new Set(), erasedByModel: false });
+        carriers.set(`${tag}n${k}z`, new Set([cmd.person]));
+      } else trail.push(`   refused: ${res.code}`);
     } else if (cmd.kind === "merge") {
       const [from, to] = [await guestIdOf(cmd.from), await guestIdOf(cmd.to)];
       if (from && to) {
         const res = await mergeGuest(db, V, from, to, `merge-${n}`, "property");
         trail.push(`   ${res.ok ? "merged" : `refused: ${res.code}`}`);
+        if (res.ok) for (const p of [cmd.from, cmd.to]) kept.add(p);
       }
     } else if (cmd.kind === "unmerge") {
       const id = await guestIdOf(cmd.person);
@@ -235,6 +291,11 @@ async function run(scenario: ErasedValueScenario) {
       trail.push(`   erased ${JSON.stringify(answer)} family ${family}`);
       for (const b of bookings) if (family.includes(b.person)) b.erasedByModel = true;
       for (const w of waits) if (family.includes(w.person)) w.erasedByModel = true;
+      for (const p of family) {
+        kept.delete(p);
+        for (const people of carriers.values()) people.delete(p);
+      }
+      await search();
     } else if (cmd.kind === "cancel") {
       const b = target(cmd.target);
       if (b) await cancelReservation(db, V, b.id, `cancel-${n}`, null);
@@ -256,37 +317,50 @@ async function run(scenario: ErasedValueScenario) {
       const name = `Wanda ${tag}w${counter}z`;
       const res = await addWaitlist(db, V, { partySize: 2, guestName: name, guestContact: contactOf(cmd.person) }, `wait-${counter}`);
       if (res.ok) waits.push({ id: res.id, person: cmd.person, name: `${tag}w${counter}z`, erasedByModel: false });
+    } else if (cmd.kind === "seat") {
+      const open = waits.filter((w) => !w.seated && !w.erasedByModel);
+      const w = open[cmd.target % (open.length || 1)];
+      if (!w) continue;
+      const res = await seatWaitlist(db, V, w.id, `seat-${n}`, null);
+      if (res.ok) {
+        w.seated = { id: res.reservationId, person: w.person, name: w.name, tokens: new Map([[w.name, "name"]]), replaced: new Set(), erasedByModel: false };
+        bookings.push(w.seated);
+        carriers.set(w.name, new Set([w.person]));
+      } else trail.push(`   refused: ${res.code}`);
+    } else if (cmd.kind === "correct") {
+      const b = target(cmd.target);
+      if (!b) continue;
+      const fresh = `${tag}n${++counter}r${n}z`;
+      const { rows } = await db.execute<{ version: number }>(sql`select version from reservations where id = ${b.id}`);
+      const input = {
+        version: rows[0]!.version,
+        principal: "property",
+        ...(cmd.what === "contact" ? {} : { guestName: `Zed ${fresh}` }),
+        ...(cmd.what === "name" ? {} : { guestContact: contactOf(cmd.person) }),
+      };
+      const res = await modifyReservation(db, V, b.id, input, `correct-${n}`);
+      if (!res.ok) {
+        trail.push(`   refused: ${res.code}`);
+        continue;
+      }
+      if (res.version === input.version) continue;
+      if (cmd.what !== "name") b.person = cmd.person;
+      if (cmd.what !== "contact") {
+        b.tokens.delete(nameOf(b));
+        b.tokens.set(fresh, "name");
+      }
+      carriers.set(nameOf(b), (carriers.get(nameOf(b)) ?? new Set()).add(b.person));
+      for (const w of waits) if (w.seated === b) w.cleared = true;
     } else if (cmd.kind === "retention") {
       const now = cmd.at === "mid" ? new Date() : new Date(Date.now() + 400 * DAY);
       const result = await runRetention(db, now);
       if (result.failures.length > 0) fail("a retention step failed", result.failures);
     }
+    const { rows: misplaced } = await db.execute(ON_ANOTHERS_RECORD);
+    if (misplaced.length > 0) fail("a booking hangs from a record that does not hold its contact", misplaced);
   }
 
-  // What the database says is gone.
-  const { rows: stored } = await db.execute<{ id: string; erased: boolean }>(sql`select id, erased from reservations where venue_id = ${V}`);
-  const erasedInDb = new Set(stored.filter((r) => r.erased).map((r) => r.id));
-  const { rows: waiting } = await db.execute<{ id: string }>(sql`select id from waitlist where venue_id = ${V}`);
-  const stillWaiting = new Set(waiting.map((w) => w.id));
-
-  const sentinels: Sentinel[] = [];
-  const liveContact = new Set<number>();
-  for (const b of bookings) {
-    const gone = b.erasedByModel || erasedInDb.has(b.id);
-    if (gone) for (const [token, what] of b.tokens) sentinels.push({ token, digits: false, label: `${what} of an erased booking` });
-    else liveContact.add(b.person);
-    for (const token of b.replaced) sentinels.push({ token, digits: false, label: "a note a modify replaced" });
-    if (gone) for (const token of b.replaced) sentinels.push({ token, digits: false, label: "a note replaced on an erased booking" });
-  }
-  for (const w of waits) {
-    if (w.erasedByModel || !stillWaiting.has(w.id)) sentinels.push({ token: w.name, digits: false, label: "name on an erased waitlist entry" });
-    else liveContact.add(w.person);
-  }
-  const everBooked = new Set([...bookings.map((b) => b.person), ...waits.map((w) => w.person)]);
-  for (const p of everBooked) if (!liveContact.has(p)) sentinels.push(contactSentinel(p));
-
-  const hits = await searchDatabase(sentinels);
-  if (hits.length > 0) fail("an erased value is still in the database", hits.slice(0, 8));
+  await search();
 
   // What a webhook receiver and an event reader get.
   const deps: DeliveryDeps = {
@@ -299,6 +373,7 @@ async function run(scenario: ErasedValueScenario) {
   };
   for (let pass = 0; pass < 4; pass++) await runWebhookDeliveries(db, deps);
   const feed = JSON.stringify(await getEvents(db, V, 0, 1000));
+  const sentinels = await sentinelsNow();
   for (const [where, text] of [["a webhook delivery", delivered.join("\n")], ["the event feed", feed]] as const) {
     const found = sentinels.filter((s) => matches(text, s));
     if (found.length > 0) fail(`an erased value is in ${where}`, found.map((s) => s.label));
@@ -312,10 +387,13 @@ describe("an erased value is nowhere (property)", () => {
         await run(scenario);
       }),
       10,
-      // A booking made with a merged guest's contact, then an unmerge, then erasing that guest: the booking kept its
-      // name and contact (nightly run, fixed with unmerge moving such bookings back).
-      [{ seed: 504758816, path: "37:0:1:3:1:4:5:4:5:5:5:5:5:5:5:5:5" }],
     );
     expect(true).toBe(true);
   }, 300_000);
+
+  it.each(STORIES.map((story, i) => [i, story] as const))("holds after story %i, erasing everyone in turn", async (_i, story) => {
+    const erasures = [2, 1, 0].map((person) => ({ kind: "erase" as const, person, by: "guest" as const }));
+    await run({ phones: [false, true, false], commands: [...story, ...erasures] });
+    expect(true).toBe(true);
+  });
 });

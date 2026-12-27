@@ -20,7 +20,7 @@ import { normalizeCommentary } from "./commentary";
 import { consentColumns, type Consent } from "./consent";
 import { recordDietary, sameDietary, type DietaryValue, type StoredDietary } from "./dietary";
 import { contactKeyOf, normalizeContact, storedReading, venueCountry, type ContactKey } from "./contact";
-import { correctGuest, linkGuest, type Correction } from "./guests";
+import { clearSeatedEntry, correctGuest, linkGuest, type Correction } from "./guests";
 import { enforceSandboxGuestCap, enforceSandboxReservationCaps, lockSandbox } from "../demo/limits";
 import { demoMode } from "../demo/settings";
 import { appendEvents, changedFields, type Placement } from "./events";
@@ -1780,6 +1780,7 @@ export async function modifyReservation(
       }
       let correction: Correction | undefined;
       if (corrected) {
+        await clearSeatedEntry(tx, venueId, id);
         // Before any guest row, the lock a sandbox's cap is counted under.
         const sandbox = contactChanged && demoMode();
         if (sandbox) await lockSandbox(tx as unknown as Db, venueId);

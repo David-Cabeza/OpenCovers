@@ -905,8 +905,9 @@ paths:
         sends either of them cannot also send `date`, `time`, `zone`,
         `partySize` or `tables` (`invalid_request`). The booking links to the
         guest record of the new contact, and no record that another booking
-        holds changes its name, email or phone. A later email goes to the
-        new address.
+        holds changes its name, email or phone. A record that is left with no
+        booking, and with no record merged into it, is deleted: its id then
+        fails with `guest_not_found`. A later email goes to the new address.
 
         A new email or phone on a `booked` booking is checked as on a staff
         create: `guest_booking_limit` when the guest holds the most bookings
@@ -2723,8 +2724,10 @@ paths:
         Admin only. Any other role fails with `forbidden`. The guest returns
         to active with its prior name and contacts. The reservations moved at
         merge time return to it, and so do those booked after the merge with
-        its contact, which linked to the target. A reservation booked after
-        the merge with another contact stays with the target. The target's
+        its contact, or with that of a guest merged into it before, which
+        linked to the target. A reservation booked after the merge with
+        another contact stays with the target. One whose contact staff
+        corrected goes by the contact it holds now. The target's
         `lastVisitAt` is recomputed from the reservations it still holds.
 
         A guest that is not merged fails with `guest_not_merged`, so a second
@@ -7224,7 +7227,7 @@ components:
         guests: { type: array, items: { type: object } }
         guestAudit:
           type: array
-          description: The guest record history (created, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
+          description: The guest record history (created, corrected, erased, expired, merged, unmerged), with the prior state of a merge. The ids of what an erasure left because it can be the person's are not included.
           items: { type: object }
         reservations:
           type: array

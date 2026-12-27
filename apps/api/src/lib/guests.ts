@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { anyOf } from "./any-of";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { guestAudit, guests, idempotencyKeys, reservations, venues, type GuestSnapshot } from "../db/schema";
+import { guestAudit, guests, idempotencyKeys, reservations, venues, waitlist, type GuestSnapshot } from "../db/schema";
 import * as schema from "../db/schema";
 import { seal, type BlockedReason } from "./blocking";
 import { guestContactKeys } from "./blocklist";
@@ -124,8 +124,9 @@ export interface Correction {
  *
  * A contact that moves links the booking to the record of the new one, as a create would, except that a record that
  * was there keeps its name. The record the booking leaves, or whose name is now wrong, changes only when it is this
- * booking's alone: no other booking is linked to it, none was merged into it, and it says what the booking said. Then
- * its old values are sealed (ADR-0045) and it takes the new name, or is cleared when the booking left it.
+ * booking's alone: no other booking is linked to it and none was merged into it. Then its old values are sealed
+ * (ADR-0045), and it is deleted when the booking left it, whatever name it says, or takes the new name if it said the
+ * booking's. Deleted and not cleared: an erasure that still names it must not count a guest it did not erase.
  */
 export async function correctGuest(
   tx: DbTx,
@@ -181,9 +182,8 @@ export async function correctGuest(
   if (!booking.guestId || (!left && name === booking.guestName)) return correction;
 
   const [record] = await tx.select().from(guests).where(and(eq(guests.venueId, venueId), eq(guests.id, booking.guestId)));
-  const saysTheSame =
-    record && !record.mergedInto && [booking.guestName, ""].includes(record.name) && (record.email ?? record.phone) === before;
-  if (!saysTheSame) return correction;
+  if (!record || record.mergedInto || (record.email ?? record.phone) !== before) return correction;
+  if (!left && ![booking.guestName, ""].includes(record.name)) return correction;
   const [shared] = await tx
     .select({ id: reservations.id })
     .from(reservations)
@@ -199,12 +199,31 @@ export async function correctGuest(
   await seal(tx, { venueId, subjectKind: "guest", reason: "rectification" }, [
     { subjectId: record.id, values: { email: record.email, phone: record.phone, name: record.name } },
   ]);
-  await tx
-    .update(guests)
-    .set(left ? { email: null, phone: null, name: "" } : { name })
-    .where(and(eq(guests.venueId, venueId), eq(guests.id, record.id)));
+  const itself = and(eq(guests.venueId, venueId), eq(guests.id, record.id));
+  if (left) {
+    await tx.update(reservations).set({ guestId }).where(and(eq(reservations.venueId, venueId), eq(reservations.id, booking.id)));
+    await tx.delete(guests).where(itself);
+  } else {
+    await tx.update(guests).set({ name }).where(itself);
+  }
   await tx.insert(guestAudit).values({ venueId, guestId: record.id, action: "corrected", principal: actor });
   return correction;
+}
+
+/**
+ * Seals and clears who the waitlist entry of a corrected booking says it was, so that only the booking says it. An
+ * erasure finds an entry by its own contact, and one that kept the old contact would outlive it (C5). The caller holds
+ * the booking's row lock and no guest yet, the order an erasure takes them in.
+ */
+export async function clearSeatedEntry(tx: DbTx, venueId: string, reservationId: string): Promise<void> {
+  const itself = and(eq(waitlist.venueId, venueId), eq(waitlist.reservationId, reservationId));
+  const [entry] = await tx.select().from(waitlist).where(itself).for("update");
+  if (!entry || (entry.guestName === "" && entry.guestContact === "")) return;
+  const { guestName, guestContact, contactKey, consentAt } = entry;
+  await seal(tx, { venueId, subjectKind: "waitlist", reason: "rectification" }, [
+    { subjectId: entry.id, values: { guestName, guestContact, contactKey, consentAt } },
+  ]);
+  await tx.update(waitlist).set({ guestName: "", guestContact: "", contactKey: null, consentAt: null }).where(itself);
 }
 
 export function encodeGuestCursor(venueId: string, cursor: GuestCursor): string {
@@ -478,10 +497,9 @@ export async function unmergeGuest(db: Db, venueId: string, guestId: string, act
 
 function unmergeOnce(db: Db, venueId: string, guestId: string, actor: string): Promise<GuestWrite> {
   return db.transaction(async (tx) => {
-    // Reservations before guests, the order erasure takes. The merge entry names the rows moved at merge time; a
-    // read without locks finds those booked later with the guest's contact, which link to the target.
+    // Reservations before guests, the order erasure takes: a read without locks learns which rows to lock.
     const [mergedEntry] = await tx
-      .select({ reservationIds: guestAudit.reservationIds, priorState: guestAudit.priorState })
+      .select({ reservationIds: guestAudit.reservationIds })
       .from(guestAudit)
       .where(and(eq(guestAudit.venueId, venueId), eq(guestAudit.guestId, guestId), eq(guestAudit.action, "merged")))
       .orderBy(desc(guestAudit.id))
@@ -490,11 +508,9 @@ function unmergeOnce(db: Db, venueId: string, guestId: string, actor: string): P
       .select({ mergedInto: guests.mergedInto })
       .from(guests)
       .where(and(eq(guests.venueId, venueId), eq(guests.id, guestId)));
-    const laterSeen =
-      unlocked?.mergedInto && mergedEntry?.priorState
-        ? await bookedWhileMerged(tx, venueId, mergedEntry.priorState, unlocked.mergedInto)
-        : [];
-    const lockedIds = new Set([...(mergedEntry?.reservationIds ?? []), ...laterSeen]);
+    const lockedIds = new Set(
+      unlocked?.mergedInto ? await givenBack(tx, venueId, guestId, unlocked.mergedInto, mergedEntry?.reservationIds ?? []) : [],
+    );
     await lockReservations(tx, venueId, [...lockedIds]);
     // Absorbed before target, the order the booking path locks a merged chain in.
     const [source] = await tx
@@ -518,11 +534,10 @@ function unmergeOnce(db: Db, venueId: string, guestId: string, actor: string): P
     if (!target || !entry?.priorState) throw new GuestFailure("unmerge_unavailable");
     if (target.mergedInto) throw new GuestFailure("guest_merged");
 
-    // With the guest locked no booking can link through its contact, so this read is final. A booking that committed
-    // after the first read is not locked yet: start again rather than lock it after the guests.
-    const later = await bookedWhileMerged(tx, venueId, entry.priorState, target.id);
-    if (later.some((id) => !lockedIds.has(id))) throw new MovedUnderfoot();
-    const ids = [...new Set([...(entry.reservationIds ?? []), ...later])];
+    // With both guests locked no booking can link to them or be corrected away, so this read is final. One that
+    // committed after the first read is not locked yet: start again rather than lock it after the guests.
+    const ids = await givenBack(tx, venueId, guestId, target.id, entry.reservationIds ?? []);
+    if (ids.some((id) => !lockedIds.has(id))) throw new MovedUnderfoot();
     const restored =
       ids.length > 0
         ? await tx
@@ -561,9 +576,22 @@ function unmergeOnce(db: Db, venueId: string, guestId: string, actor: string): P
   });
 }
 
-/** The bookings `holderId` holds that were made with this merged guest's contact, by the contact stored with each. */
-async function bookedWhileMerged(tx: DbTx, venueId: string, prior: GuestSnapshot, holderId: string): Promise<string[]> {
-  const keys = guestContactKeys(prior).map((k) => k.value);
+/**
+ * The bookings `holderId` holds that undoing the merge of `guestId` gives back: every one stored with a contact of that
+ * guest or of a guest merged into it, and those the merge moved (`movedIds`), unless the contact stored with one is
+ * by now of another record the holder has. A contact belongs to one record (ADR-0003), and staff can correct the contact
+ * of a booking after the merge moved it (ADR-0065), so the list alone would hand one person's booking to another.
+ */
+async function givenBack(tx: DbTx, venueId: string, guestId: string, holderId: string, movedIds: string[]): Promise<string[]> {
+  const ends = await tx.select().from(guests).where(and(eq(guests.venueId, venueId), inArray(guests.id, [guestId, holderId])));
+  const familyOf = (id: string) => withMerged(tx, venueId, ends.filter((g) => g.id === id), false);
+  const returning = await familyOf(guestId);
+  const leaving = new Set(returning.map((g) => g.id));
+  const contacts = (family: Guest[]) => new Set(family.flatMap(guestContactKeys).map((k) => k.value));
+  const theirs = contacts(returning);
+  const others = contacts((await familyOf(holderId)).filter((g) => !leaving.has(g.id)));
+  const moved = new Set(movedIds);
+
   const rows = await tx
     .select({ id: reservations.id, text: reservations.guestContact, key: reservations.contactKey })
     .from(reservations)
@@ -571,9 +599,10 @@ async function bookedWhileMerged(tx: DbTx, venueId: string, prior: GuestSnapshot
   const [venue] = rows.some((r) => r.key === null && r.text !== "")
     ? await tx.select().from(venues).where(eq(venues.id, venueId))
     : [];
-  if (!venue) return rows.filter((r) => keys.includes(r.key ?? "")).map((r) => r.id);
-  const { bookings } = await heldRows(tx, venue, []);
-  return bookings.filter((r) => r.guestId === holderId && keys.includes(r.known ?? "")).map((r) => r.id);
+  const read = venue ? new Map((await heldRows(tx, venue, [])).bookings.map((b) => [b.id, b.known])) : null;
+  return rows
+    .filter((r) => theirs.has((read ? read.get(r.id) : r.key) ?? "") || (moved.has(r.id) && !others.has(r.key ?? "")))
+    .map((r) => r.id);
 }
 
 /**
