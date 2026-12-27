@@ -30,6 +30,13 @@
 /apps/api/src/lib/startup-secrets.ts @David-Cabeza
 /scripts/invariants/ @David-Cabeza
 
+# Listed until a test covers a fault in them that deletes data or reaches another venue
+/apps/api/src/lib/catalog.ts @David-Cabeza
+/apps/api/src/lib/logo.ts @David-Cabeza
+/apps/api/src/lib/reservations.ts @David-Cabeza
+/apps/api/src/lib/waitlist.ts @David-Cabeza
+/apps/api/src/lib/webhooks.ts @David-Cabeza
+
 # Migrations and schema
 /apps/api/drizzle.config.ts @David-Cabeza
 /apps/api/migrations/ @David-Cabeza
