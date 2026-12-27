@@ -2,7 +2,7 @@
 
 ## La vía corta: una sola orden
 
-Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Pone siempre la **última versión publicada**, y te dice cuál es antes de pedirte el sí. Nunca cambia la del servidor por una más antigua.
+Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Pone siempre la **última versión publicada**, solo si ha pasado sus pruebas, y te dice cuál es antes de pedirte el sí. Nunca cambia la del servidor por una más antigua.
 
 **Todavía no hay ninguna versión publicada que esta orden pueda poner:** la v0.3.2 es anterior a ella. La orden lo dice y se para sin instalar nada. Hay que esperar a la siguiente.
 

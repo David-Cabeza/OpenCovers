@@ -8,7 +8,7 @@
 # are the project's own scripts, from the version being installed. Keys are read without echo and travel on standard
 # input only, never as an argument. The messages are in Spanish, for somebody who does not know these tools.
 #
-# What it installs is the latest published release. For a fork: OPENCOVERS_REPO and OPENCOVERS_API. To rehearse a branch
+# What it installs is the latest published release, if its tests passed. For a fork: OPENCOVERS_REPO and OPENCOVERS_API. To rehearse a branch
 # that nobody has published: OPENCOVERS_RAMA.
 set -Eeuo pipefail
 
@@ -19,7 +19,6 @@ anterior() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -t. -k1,1n 
 # apt, git and Docker goes to a log, so a normal warning never reads as an error. It ignores a dropped connection and
 # finishes the step it is on. Lines that start with @ are for the other side.
 guion_remoto() {
-  declare -f anterior
   cat <<'REMOTO'
 set -Eeuo pipefail
 export LC_ALL=C.UTF-8
@@ -504,7 +503,7 @@ igual_que() {
 }
 # bajada SHA REF REPOSITORY. REF is the tag of a release, or the branch of a rehearsal.
 bajada() {
-  quiet git_app fetch --force --tags "$3" "+$2:refs/opencovers/elegida" && quiet git_app fsck --connectivity-only --no-dangling "$1" HEAD
+  quiet git_app fetch --tags "$3" "+$2:refs/opencovers/elegida" && quiet git_app fsck --connectivity-only --no-dangling "$1" HEAD
 }
 # A new download in place of a damaged one. The files in use and the configuration are not touched.
 rehacer_git() {
@@ -729,18 +728,9 @@ comprobar_instalacion() {
   borrar "$instalando"
 }
 
-migraciones_de() { git_app show "$1:apps/api/migrations/meta/_journal.json" 2>> "$log" | grep -oE '"tag": *"[^"]+"'; }
-# solo_adelante SHA RELEASE (empty in a rehearsal of a branch). A release made on a branch of its own is not an ancestor
-# of the next one. Between two releases the number decides, and the new one has to start with every change to the data
-# that the one in place has, in the same order, or the database would be left ahead of it or skip one.
 solo_adelante() {
-  local puesta antes
-  contiene HEAD "$1" && return 0
-  puesta=$(publicada HEAD)
-  [ -n "$puesta" ] && [ -n "$2" ] && anterior "$puesta" "$2" \
+  contiene HEAD "$1" \
     || motivo "El servidor tiene una versión más nueva que la publicada, o distinta" "No la cambio por una más antigua. Pide ayuda."
-  antes=$(migraciones_de HEAD) && [ -n "$antes" ] && [[ "$(migraciones_de "$1")"$'\n' == "$antes"$'\n'* ]] \
-    || motivo "No paso de la versión $puesta a la $2: la $2 no trae un cambio en los datos que la versión del servidor sí tiene" "Pide ayuda."
 }
 # The install puts it. A server prepared by hand may lack it, and without it there is no backup.
 poner_age() {
@@ -766,7 +756,7 @@ caducar_copias() {
 # Builds the new version beside the running one. Nothing that runs changes.
 # stdin: the backup key, when the server has none that works.
 construir() {
-  local sha=$1 ref=$2 repo=$3 nueva_publicada=$4 copia=""
+  local sha=$1 ref=$2 repo=$3 copia=""
   solo_uno
   vigila=1 limpia=1
   IFS= read -r copia || true
@@ -774,7 +764,7 @@ construir() {
   guardar_llave "$copia"
   caducar_copias || motivo "No he podido dejar puesto el borrado de las copias de seguridad a los 30 días" "$otra_vez"
   traer "$sha" "$ref" "$repo"
-  solo_adelante "$sha" "$nueva_publicada"
+  solo_adelante "$sha"
   borrar "$nueva"
   mkdir -p "$nueva"
   git_app archive "$sha" | tar -x -C "$nueva" && igual_que "$sha" "$nueva" || motivo "No he podido preparar la versión nueva" "$otra_vez"
@@ -946,7 +936,7 @@ asentar() {
 }
 
 actualizar() {
-  local sha=$1 app=$2 book=$3 nueva_publicada=$4 actual fallo
+  local sha=$1 app=$2 book=$3 actual fallo
   solo_uno
   vigila=1 limpia=1
   borrar "$ultimo"
@@ -957,7 +947,7 @@ actualizar() {
   # From here on it is an update, whatever became of the install.
   borrar "$instalando"
   actual=$(git_app rev-parse HEAD)
-  solo_adelante "$sha" "$nueva_publicada"
+  solo_adelante "$sha"
   preparar_llave || motivo "No he podido preparar la copia de seguridad" "$otra_vez"
   imagenes opencovers opencovers-antes || { construir_version "$app_dir" opencovers && imagenes opencovers opencovers-antes; } \
     || motivo "No he podido guardar la versión de ahora para poder volver a ella" "$otra_vez"
@@ -1449,7 +1439,19 @@ main() {
   codigo=$(pedir "$api/contents/scripts/instalar.sh?ref=$sha" application/vnd.github+json)
   [ "$codigo" != 404 ] || parar "${numero:+la última versión publicada, la $numero,}${rama:+la rama $rama} es anterior a esta orden y no trae lo que necesita en el servidor" "No es cosa tuya: hay que esperar a que se publique la siguiente, y entonces volver a lanzar la misma orden."
   [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
-  bien "se va a poner $nombre"
+  local runs total resultados
+  codigo=$(pedir "$api/commits/$sha/check-runs?check_name=test" application/vnd.github+json)
+  [ "$codigo" = 200 ] || sin_github "$codigo" "no puedo saber si $nombre ha pasado sus pruebas"
+  runs=$(tr -d '[:space:]' < "$tmp/respuesta")
+  total=$(printf '%s' "$runs" | grep -oE '"total_count":[0-9]+' | head -n 1 | cut -d: -f2 || true)
+  resultados=$(printf '%s' "$runs" | grep -oE '"conclusion":("[a-z_]+"|null)' | sort -u | tr '\n' ' ' || true)
+  [ "$total" != 0 ] || parar "$nombre no tiene ninguna ejecución de sus pruebas en GitHub" "Si se acaba de publicar, espera 15 minutos y vuelve a lanzar la misma orden. Si se repite, no es cosa tuya: hay que esperar a que se publique la siguiente."
+  case "$resultados" in
+    '"conclusion":"success" ') [ "${total:-0}" -ge 1 ] || parar "$nombre todavía no se ha probado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
+    '' | *null*) parar "las pruebas de $nombre todavía no han terminado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
+    *) parar "$nombre no pasa sus pruebas" "No es cosa tuya: hay que esperar a que la arreglen. Repite la orden mañana." ;;
+  esac
+  bien "$nombre ha pasado sus pruebas: es la que se va a poner"
 
   paso "Las direcciones de internet llevan al servidor"
   if [ -z "$app" ]; then
@@ -1596,10 +1598,10 @@ main() {
   else
     paso "Construir la versión nueva"
     entrada="$copia"$'\n'
-    remoto construir "$sha" "$ref" "$repo" "$numero"
+    remoto construir "$sha" "$ref" "$repo"
 
     paso "Copiar los datos, probar la versión nueva y abrirla"
-    remoto actualizar "$sha" "$app" "$book" "$numero"
+    remoto actualizar "$sha" "$app" "$book"
     bien "la aplicación responde y se puede reservar"
 
     terminado=1
