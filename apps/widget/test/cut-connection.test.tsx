@@ -141,6 +141,21 @@ describe("a connection cut while the booking is sent", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
+  it("brings the notice to the screen each time, since the button can be a whole screen below it", async () => {
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.textContent);
+    };
+    try {
+      const { press } = await openDetails([fails, fails]);
+      await press();
+      await press();
+      expect(seen).toEqual([UNSURE.es, UNSURE.es]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it("gives the engine's answer once it refuses the booking", async () => {
     const { t, press } = await openDetails([
       fails,

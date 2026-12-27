@@ -42,6 +42,11 @@ type Step = "choose" | "summary" | "details" | "waitlist";
 // A stable function, so the waitlist form keeps its idempotency key across renders.
 const newKey = () => crypto.randomUUID();
 
+// Stable, so it runs when a notice appears and not on every keystroke after it. jsdom has no `scrollIntoView`.
+const bringToScreen = (notice: HTMLElement | null) => {
+  notice?.scrollIntoView?.({ block: "center" });
+};
+
 type Sending = null | { kind: "checking" } | { kind: "sending" };
 
 export function App({ api, t, locale }: { api: PublicApi; t: Translate; locale: string }) {
@@ -292,7 +297,7 @@ function BookingForm(props: {
 
   const alert = (
     <div role="alert" className={notice ? "rounded-oc border border-danger p-3 text-danger" : undefined}>
-      {notice ? noticeText(notice) : null}
+      {notice ? <p ref={bringToScreen}>{noticeText(notice)}</p> : null}
     </div>
   );
 
