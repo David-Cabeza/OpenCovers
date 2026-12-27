@@ -6,17 +6,24 @@ import { InviteGate } from "@/components/auth/invite-screen";
 import { Dashboard } from "@/components/dashboard";
 import { isAppPath, NotFound } from "@/components/not-found";
 import { useAccountMessages } from "@/hooks/use-account-messages";
+import { useVenueInAddress } from "@/hooks/use-tab-venue";
 import { authClient } from "@/lib/auth-client";
 import { takeInviteToken } from "@/lib/invite-link";
-import { takeAccount } from "@/lib/sign-out";
+import { forgetAccount } from "@/lib/sign-out";
 
 export default function App({ inviteToken = null }: { inviteToken?: string | null }) {
   const { data: session, isPending, error, refetch } = authClient.useSession();
   const [token, setToken] = useState(inviteToken);
   // Another account may have signed in: drop the last one's data before anything below can read it.
   const userId = session?.user.id ?? null;
-  if (userId) takeAccount(userId);
+  const [lastUserId, setLastUserId] = useState(userId);
+  if (userId && userId !== lastUserId) {
+    setLastUserId(userId);
+    // The first account a page reads is the one that keeps its venue across a reload.
+    if (lastUserId) forgetAccount();
+  }
   useAccountMessages(userId);
+  useVenueInAddress(userId ? "in" : !isPending && !error ? "out" : "unknown");
   // An invitation opens from any path, as it always has.
   const [unknownPath, setUnknownPath] = useState(() => !inviteToken && !isAppPath(window.location.pathname));
 

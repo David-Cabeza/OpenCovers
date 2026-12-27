@@ -1,11 +1,15 @@
-// Signing in, every screen of the sidebar, what survives a reload, the chosen venue of two accounts with two venues
-// each, the dark theme, English, a server that does not answer, the menu of a phone and signing out.
+// Signing in, every screen of the sidebar, what survives a reload, the chosen venue of two tabs and of two accounts
+// with two venues each, the dark theme, English, a server that does not answer, the menu of a phone and signing out.
 import { run, WEB } from "../harness.mjs";
 import { ownVenue, PASSWORD, send } from "../own-venue.mjs";
 
 const SCREENS = ["Agenda", "Previo al servicio", "Plano de sala", "Disponibilidad", "Lista de espera", "Clientes", "Ritmo", "Ajustes", "Equipo", "Servicio"];
 const SERVER_DOWN = "No se puede conectar con el servidor.";
+const NOT_YOURS = "Ese local no está disponible para tu cuenta.";
 const need = (ok, message) => { if (!ok) throw new Error(message); };
+const venueInAddress = (page) => new URL(page.url()).searchParams.get("venue");
+const browserKeeps = (page) => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, document.cookie]));
+const accountId = async (page) => (await (await page.context().request.get(`${WEB}/api/auth/get-session`)).json()).user.id;
 
 /** Signs `who` up on a device of their own and gives them two restaurants, the second one later by name. */
 async function twoVenues(person, who) {
@@ -36,12 +40,12 @@ await run("navigation", async ({ page, person, step }) => {
   const a = await twoVenues(person, "local-a");
   const b = await twoVenues(person, "local-b");
   const device = a.page;
-  const selector = device.getByRole("combobox", { name: "Local" });
-  const shows = (name) => selector.filter({ hasText: new RegExp(`${name}$`) }).waitFor();
-  const choose = async (name) => {
-    await selector.tap();
-    await device.getByRole("option", { name, exact: true }).tap();
-    await shows(name);
+  const selectorOf = (tab) => tab.getByRole("combobox", { name: "Local" });
+  const shows = (name, tab = device) => selectorOf(tab).filter({ hasText: new RegExp(`${name}$`) }).waitFor();
+  const choose = async (name, tab = device) => {
+    await selectorOf(tab).tap();
+    await tab.getByRole("option", { name, exact: true }).tap();
+    await shows(name, tab);
   };
   const signOut = async () => {
     await device.locator("header button").last().tap();
@@ -62,8 +66,31 @@ await run("navigation", async ({ page, person, step }) => {
       await device.reload();
       await shows(a.names[1]);
     }, { on: device });
-    await step(`on a ${size} another account gets its own first venue, and keeps its choice too`, async () => {
+    await step(`on a ${size} each tab keeps its venue when it is reloaded`, async () => {
+      const other = await device.context().newPage();
+      await other.setViewportSize(viewport);
+      await other.goto(WEB);
+      await choose(a.names[0], other);
+      await device.reload();
+      await shows(a.names[1]);
+      await other.reload();
+      await shows(a.names[0], other);
+      await other.close();
+    }, { on: device });
+    await step(`on a ${size} signing out leaves nothing of the account in the browser`, async () => {
+      const id = await accountId(device);
+      const venue = venueInAddress(device);
+      need(venue, "the address names no venue");
+      need(!(await browserKeeps(device)).includes(id), "the browser keeps the account id while signed in");
       await signOut();
+      const kept = await browserKeeps(device);
+      need(!kept.includes(id), "the browser keeps the account id after signing out");
+      need(!kept.includes(venue), "the browser keeps the venue after signing out");
+      await device.goBack().catch(() => {});
+      await device.goto(WEB);
+      await device.locator("#signin-email").waitFor();
+    }, { on: device });
+    await step(`on a ${size} another account gets its own first venue, and keeps its choice too`, async () => {
       await signIn(b.email);
       await shows(b.names[0]);
       await choose(b.names[1]);
@@ -75,6 +102,7 @@ await run("navigation", async ({ page, person, step }) => {
       need(taken.status < 300, `sign in: ${taken.status}`);
       await device.reload();
       await shows(a.names[0]);
+      await device.getByText(NOT_YOURS).waitFor();
     }, { on: device });
   }
   await step("the dark theme stays after a reload", async () => {

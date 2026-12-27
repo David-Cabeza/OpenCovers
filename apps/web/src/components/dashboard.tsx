@@ -7,9 +7,9 @@ import { DietaryHiddenBand } from "./dietary/dietary-hidden-band";
 import { ServerBanner } from "@/components/server-banner";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { useEventFeed } from "@/hooks/use-event-feed";
+import { useOwnVenue } from "@/hooks/use-tab-venue";
 import { useVenues } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
-import { useUiStore } from "@/stores/ui-store";
 import { readSectionParam, sectionForTarget, setSectionParam } from "@/lib/settings-section";
 import { readViewParam, setViewParam, visibleView } from "@/lib/view-param";
 import { AgendaView } from "./agenda/agenda-view";
@@ -36,27 +36,18 @@ const LIVE_VIEWS: readonly ViewId[] = ["agenda", "service", "preshift", "floor"]
 export function Dashboard() {
   const t = useT();
   const { data: session } = authClient.useSession();
-  const { data, isPending, isError, error, isRefetching, refetch } = useVenues();
+  const { data, isPending, isError, error, isFetching, isRefetching, refetch } = useVenues();
   const demo = useDemoStatus();
-  const venueId = useUiStore((s) => s.venueId);
-  const setVenue = useUiStore((s) => s.setVenue);
   const [active, setActive] = useState<ViewId>(() => (readSectionParam() ? "setup" : (readViewParam() ?? "service")));
   const [navOpen, setNavOpen] = useState(false);
   const [section, setSection] = useState<string | null>(null);
 
   const venues = data?.venues ?? [];
-  const role = venues.find((v) => v.id === venueId)?.role;
+  // Nothing is asked about a venue until the account's list has it.
+  const venue = useOwnVenue(venues, isFetching);
+  const venueId = venue?.id ?? null;
+  const role = venue?.role;
   useEventFeed(role && LIVE_VIEWS.includes(active) ? venueId : null);
-
-  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
-  useEffect(() => {
-    if (
-      venues.length > 0 &&
-      (!venueId || !venues.some((v) => v.id === venueId))
-    ) {
-      setVenue(venues[0].id);
-    }
-  }, [venues, venueId, setVenue]);
 
   // A screen the role cannot see (a reader opening `?view=team`) falls back to the agenda once the role is known.
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
@@ -83,7 +74,7 @@ export function Dashboard() {
   useScrollToSection(section, sectionDone);
 
   // The tab says which screen and which venue it is, and a screen reader hears it when the page changes.
-  const venueName = venues.find((v) => v.id === venueId)?.name;
+  const venueName = venue?.name;
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     document.title = [viewLabel(active), venueName, "OpenCovers"].filter(Boolean).join(" · ");
