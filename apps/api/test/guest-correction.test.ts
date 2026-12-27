@@ -1,6 +1,7 @@
 // ADR-0065 (C4), what only the database and the mail provider show: the address of the next mail, the sealed old values, the
 // old self-service link, and the guest records that are not this booking's to change.
 import { createPrivateKey } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -103,6 +104,17 @@ const opens = async (token: string) =>
 /** The mails of a booking that are recorded as gone: the row follows the send. */
 const recorded = async (id: string) =>
   (await db.select({ kind: sentEmails.kind }).from(sentEmails).where(eq(sentEmails.reservationId, id))).map((r) => r.kind);
+
+/** Leaves a venue's bookings as a release without `contact_key` wrote them, and then as migration 0072 fills them. */
+async function upgradeFromBefore0072(v: Venue) {
+  await db.execute(sql`update reservations set contact_key = null where venue_id = ${v.id}`);
+  const statements = readFileSync(new URL("../migrations/0072_contact_key.sql", import.meta.url), "utf8").split("--> statement-breakpoint");
+  const fills = statements.filter((s) => /UPDATE "reservations"/.test(s) && !/CREATE (FUNCTION|TRIGGER)/.test(s));
+  expect(fills).toHaveLength(2);
+  for (const fill of fills) await db.execute(sql.raw(fill));
+  const { rows } = await db.execute(sql`select id from reservations where venue_id = ${v.id} and contact_key is not null`);
+  expect(rows).toEqual([]);
+}
 
 const logged: unknown[][] = [];
 const spies: { mockRestore(): void }[] = [];
@@ -343,6 +355,30 @@ describe("after a correction (C4, ADR-0065)", () => {
       expect(await nameSaid(v)).toEqual([{ name: "" }]);
       expect(await record(walter.guest.guestId)).toMatchObject({ name: "Walter Gil" });
     });
+
+    it.each([{ shared: false }, { shared: true }])(
+      "takes no name from a booking whose contact an upgrade could not settle (Luis there too: $shared)",
+      async ({ shared }) => {
+        const v = await makeVenue();
+        const hers = await book(v, "Ana Zubeldia", SHARED);
+        if (shared) await stays(v);
+        // The same last four digits, so migration 0072 cannot tell which of the two merged records a booking is of.
+        const walter = await book(v, "Walter Gil", "+34699997111", "22:00");
+        expect((await staff(v, `/guests/${walter.guest.guestId}/merge`, { intoGuestId: hers.guest.guestId })).status).toBe(200);
+        await upgradeFromBefore0072(v);
+
+        expect((await correct(v, hers, { contact: HERS })).status).toBe(200);
+        expect(await nameSaid(v)).toEqual([{ name: "" }]);
+        expect((await staff(v, `/guests/${walter.guest.guestId}/unmerge`)).status).toBe(200);
+        const erased = await (await staff(v, "/erasure", { guestId: walter.guest.guestId })).json();
+
+        expect(erased).toMatchObject({ erasedReservations: 1, erasedGuests: 1 });
+        const { rows } = await db.execute(sql`
+          select 'guests' as held from guests g where g.venue_id = ${v.id} and g::text ilike '%walter%'
+          union all select 'reservations' from reservations r where r.venue_id = ${v.id} and r::text ilike '%walter%'`);
+        expect(rows).toEqual([]);
+      },
+    );
   });
 
   it("answers no 500 when a merge of the same two records runs at once", async () => {

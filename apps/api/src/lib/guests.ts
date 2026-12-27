@@ -231,8 +231,8 @@ async function nameOfThoseLeft(tx: DbTx, record: Guest, contact: string, leaving
         eq(reservations.guestId, record.id),
         ne(reservations.id, leavingId),
         ne(reservations.guestName, ""),
-        // Without a stored reading (rows from before it was kept) the link is all that says whose the booking is.
-        or(eq(reservations.contactKey, contact), isNull(reservations.contactKey)),
+        // One without a stored reading (rows an upgrade could not settle) can be of a merged record, so it gives no name.
+        eq(reservations.contactKey, contact),
       ),
     )
     .orderBy(desc(eq(reservations.guestName, record.name)), desc(reservations.startsAt), reservations.id)
