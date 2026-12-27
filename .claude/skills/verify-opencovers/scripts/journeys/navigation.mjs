@@ -8,7 +8,11 @@ const SERVER_DOWN = "No se puede conectar con el servidor.";
 const NOT_YOURS = "Ese local no está disponible para tu cuenta.";
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const venueInAddress = (page) => new URL(page.url()).searchParams.get("venue");
-const browserKeeps = (page) => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, document.cookie]));
+// The event cursor of each venue stays after signing out, as the privacy page says of it.
+const browserKeeps = (page) => page.evaluate(() => {
+  const local = Object.entries(localStorage).filter(([key]) => !key.startsWith("oc-events-cursor:"));
+  return JSON.stringify([local, { ...sessionStorage }, location.href, document.cookie]);
+});
 const accountId = async (page) => (await (await page.context().request.get(`${WEB}/api/auth/get-session`)).json()).user.id;
 
 /** Signs `who` up on a device of their own and gives them two restaurants, the second one later by name. */
