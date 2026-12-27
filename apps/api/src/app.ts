@@ -1896,8 +1896,9 @@ app.post("/v1/venues/:venueId/erasure", adminOnly, async (c) => {
   const venueId = c.req.param("venueId");
   const body = checkErasure(await c.req.json().catch(() => undefined));
   if (!body.ok) return invalidBody(c, body.fields);
-  const { guestId, principal } = body.value;
-  const result = await erase(db, venueId, guestId, principal, c.get("principal") as string, c.get("origin"));
+  const { guestId, principal, unreadContact } = body.value;
+  const actor = c.get("principal") as string;
+  const result = await erase(db, venueId, guestId, principal, actor, c.get("origin"), unreadContact);
   return c.json(result);
 });
 

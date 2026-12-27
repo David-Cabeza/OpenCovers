@@ -5,6 +5,6 @@ import { sql, type AnyColumn, type SQL } from "drizzle-orm";
  * decides how many values there are (a merged family, a guest's reservations): `inArray` binds one parameter per
  * value, and PostgreSQL refuses a statement with more than 65,535.
  */
-export function anyOf(column: AnyColumn, values: readonly string[]): SQL {
+export function anyOf(column: AnyColumn | SQL, values: readonly string[]): SQL {
   return sql`${column} = any(${sql.param(values)}::text[])`;
 }
