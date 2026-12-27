@@ -6,7 +6,7 @@ import { emailOf, need, ownClipboard, ownVenue, PASSWORD, RUN, send, show } from
 
 const member = emailOf("plantilla");
 
-await run("team", async ({ page, person, step, read, answer }) => {
+await run("team", async ({ page, person, step, read, answer, reply }) => {
   const copied = await ownClipboard(page);
   const dialog = page.getByRole("dialog");
   const card = (title) => page.locator("[data-slot=card]").filter({ has: page.locator("[data-slot=card-title]", { hasText: title }) });
@@ -137,7 +137,7 @@ await run("team", async ({ page, person, step, read, answer }) => {
     taken = await invite("Lectura");
     await dialog.getByRole("button", { name: "Hecho" }).tap();
     await row("Invitaciones", "Enlace abierto").getByRole("button", { name: "Revocar" }).tap();
-    await dialog.getByRole("button", { name: "Revocar invitación" }).tap();
+    await reply(dialog.getByRole("button", { name: "Revocar invitación" }));
     await dialog.waitFor({ state: "detached" });
     await reload();
     await row("Invitaciones", "Enlace abierto").getByText("revocada", { exact: true }).waitFor();
