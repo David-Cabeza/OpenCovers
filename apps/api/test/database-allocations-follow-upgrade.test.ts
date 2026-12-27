@@ -11,6 +11,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
 import { backfillGuests } from "../src/lib/guests";
+import { onTheDay } from "./dates";
 import { migrateBefore, resetDatabase } from "./upgrade-helpers";
 
 /** The SQL blocks of the upgrade notes, in order: the query that finds the rows, and the repair. */
@@ -32,7 +33,7 @@ const post = async (path: string, body?: unknown) =>
     })
   ).status;
 
-const seat = (id: string) => post(`${id}/status`, { status: "seated" });
+const seat = (id: string) => onTheDay("2030-01-02", () => post(`${id}/status`, { status: "seated" }));
 
 /** A reservation and one allocation on a table of its own; `stale` gives the allocation yesterday's window (N3). */
 async function stored(id: string, status: string, { active = true, stale = false } = {}) {

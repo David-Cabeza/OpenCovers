@@ -9,7 +9,7 @@ import { events, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { pruneEvents } from "../src/lib/reservations";
 import { addDays, toTimestamp } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 
 const D = saturdayAhead();
 const PREV = addDays(D, -1);
@@ -115,7 +115,7 @@ describe("C102: pacing counts what each slot holds", () => {
     const venueId = await seedVenue("Europe/Madrid", [DINNER]);
     const { id } = await book(venueId, D, "21:00", { partySize: 4 });
     for (const status of ["seated", "attended"]) {
-      await ok(venueId, `/reservations/${id}/status`, { method: "POST", body: { status } });
+      await onTheDay(D, () => ok(venueId, `/reservations/${id}/status`, { method: "POST", body: { status } }));
     }
     const event = and(eq(events.venueId, venueId), eq(events.type, "attended"));
     await db.update(events).set({ occurredAt: toTimestamp(D, time, "Europe/Madrid") }).where(event);

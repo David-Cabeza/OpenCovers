@@ -33,6 +33,7 @@ import { CancelReservationDialog } from "@/components/reservation/cancel-reserva
 import { EditReservationDialog } from "@/components/reservation/edit-reservation-dialog";
 import { MoveReservationDialog } from "@/components/reservation/move-reservation-dialog";
 import { ReservationTraceDialog } from "@/components/reservation/reservation-trace-dialog";
+import { Overdue } from "@/components/reservation/overdue";
 import { SeatsMissing } from "@/components/reservation/seats-missing";
 import { Pill } from "@/components/pill";
 import { NewReservationDialog } from "@/components/reservation/new-reservation-dialog";
@@ -55,17 +56,18 @@ import { errorMessage, isApiError } from "@/lib/error-message";
 import { dateInNight, isNextDay } from "@/lib/night";
 import { rememberReservation } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
+import { canSit } from "@/lib/service";
 import { guestInitials } from "@/lib/format";
 
 type RowAction =
   | { kind: "status"; labelKey: MessageKey; status: string }
   | { kind: "cancel"; labelKey: MessageKey };
 
-function rowActions(status: string): RowAction[] {
+function rowActions(status: string, canSeat: boolean): RowAction[] {
   switch (status) {
     case "booked":
       return [
-        { kind: "status", labelKey: "agenda.action.seat", status: "seated" },
+        ...(canSeat ? [{ kind: "status" as const, labelKey: "agenda.action.seat" as const, status: "seated" }] : []),
         { kind: "status", labelKey: "common.status.noShow", status: "no_show" },
         { kind: "cancel", labelKey: "common.cancel" },
       ];
@@ -154,6 +156,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const { data: availability } = useAvailability(newOpen ? venueId : null, opened.night, 2, dayChangeTime);
   const label = useDayLabel(venueId, dayChangeTime);
   const isPast = date < tonight;
+  const now = clock.readNow();
   // The dialog books a time on the date that time has in its night, so no other time of the grid is a default for it.
   const firstFree = availability
     ?.flatMap(([, slots]) => slots)
@@ -191,6 +194,11 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         toast.error(errorMessage(err, t("agenda.assignFirst")));
         const reservation = reservations.find((r) => r.id === id);
         if (reservation) setAssigning(reservation);
+        return;
+      }
+      if (isApiError(err, "table_occupied")) {
+        toast.error(errorMessage(err, t("agenda.updateFailed")), { duration: 10_000 });
+        invalidate();
         return;
       }
       toast.error(errorMessage(err, t("agenda.updateFailed")));
@@ -305,6 +313,8 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                     key={r.id}
                     venueId={venueId}
                     canWrite={canWrite}
+                    // With the day change unread nobody here knows which day it is for, and the API does.
+                    canSeat={clock.assumed || canSit(r, now)}
                     reservation={r}
                     tableNames={tableNames}
                     seatsMissing={bookingSeatsMissing(r, tablesData?.tables ?? [])}
@@ -414,6 +424,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 function ReservationRow({
   venueId,
   canWrite,
+  canSeat,
   reservation,
   tableNames,
   seatsMissing,
@@ -429,6 +440,7 @@ function ReservationRow({
   venueId: string;
   /** Write and admin roles: they can mark a late notice as seen. */
   canWrite: boolean;
+  canSeat: boolean;
   reservation: Reservation;
   tableNames: Map<string, string>;
   seatsMissing: number;
@@ -445,7 +457,7 @@ function ReservationRow({
   onWithdraw?: () => void;
 }) {
   const t = useT();
-  const actions = rowActions(reservation.status);
+  const actions = rowActions(reservation.status, canSeat);
   const canEdit = ["booked", "seated", "attended"].includes(reservation.status);
   const canAssign = ["booked", "seated"].includes(reservation.status);
   const tableIds = reservation.tables ?? [];
@@ -545,6 +557,11 @@ function ReservationRow({
           // After the menu, as the allergy line below, so the menu stays on the first line.
           className="order-last col-span-3 md:col-span-5 md:col-start-2"
         />
+      )}
+      {reservation.overdueMinutes != null && (
+        <div className="order-last col-span-3 pl-[calc(3.5rem+0.75rem)] md:col-span-5 md:col-start-2 md:pl-0">
+          <Overdue minutes={reservation.overdueMinutes} />
+        </div>
       )}
       {reservation.dietary && (
         // Last in the row, after the menu that `md:order-last` moves to the end of the first line.

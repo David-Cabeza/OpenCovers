@@ -34,6 +34,9 @@ The owner decides these.
 - In the staff app, a click made up to about 140 ms after a list (venue, zone, consent) closes is lost: Radix keeps the page from taking clicks until the closing animation ends. The menus do not have this.
 - The dialog that removes a table or a service counts the bookings of the next 1,000 nights, the furthest horizon a venue can set, and says so. A venue with no horizon can hold later ones. If one does, an API read that counts by table or service, with no date limit, would close it.
 
+- Changing `dayChangeTime` with people seated frees the tables of the night it ends, or brings back until the new hour a party of the night before that nobody marked (C159, [ADR-0033](adr/0033-key-venue-discovery.md), amendment of 2026-12-26). Change it with the room empty.
+- On the night the clocks change, the Agenda and the API can disagree for up to an hour about whether a booking of the next night can be seated yet (C159). The Agenda subtracts wall-clock times and the API counts real minutes, so in March the button can be missing when the API would take it, and in October it can show when the API answers `not_today`. It needs a venue whose day changes at about 02:00 or 03:00 and that is open then.
+
 ## Not covered by a test or a check
 
 - **Night hours.** A test that depends on the venue's current day can pass all day and fail between 00:00 and 05:00 Europe/Madrid. No CI job runs the suite at those hours. Fix the clock in the test (`vi.useFakeTimers`) or use `nightOf`. One that adds days to the present as 24 hours each can also fail from 23:00 to 01:00, when the clock changes in between: take the date first and move that (`addDays`, or `daysAhead` in `test/contract/kit.ts`).

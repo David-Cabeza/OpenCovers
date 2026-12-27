@@ -28,7 +28,7 @@ import { api, type Reservation } from "@/lib/api";
 import { longDate, shiftIso } from "@/lib/date";
 import { apiErrorText, errorMessage, isApiError } from "@/lib/error-message";
 import { isNextDay, nightOfReservation } from "@/lib/night";
-import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
+import { refreshBookings, rememberReservation, sameTables } from "@/lib/reservation-cache";
 
 /** A time of a night. `nextDay` when it is after midnight, so on the calendar date after the night's. */
 interface Slot {
@@ -115,6 +115,14 @@ const SLOT_RULES = [
 ];
 
 const zoneValue = (zone: string) => `z:${zone}`;
+
+/** A table's name, with its zone when another table has the same name. */
+function tableLabel(tables: readonly { id: string; name: string; zone: string }[], id: string): string {
+  const table = tables.find((x) => x.id === id);
+  if (!table) return id;
+  const shared = tables.some((x) => x.id !== id && x.name === table.name);
+  return shared && table.zone ? `${table.name} (${table.zone})` : table.name;
+}
 
 export function MoveReservationDialog({
   venueId,
@@ -297,15 +305,20 @@ export function MoveReservationDialog({
       rememberReservation(queryClient, venueId, saved);
       const otherNight = nightOfReservation(saved) !== nightOfReservation(stored);
       refreshBookings(queryClient, venueId);
-      const held = (saved.tables ?? []).map((tableId) => tables.find((x) => x.id === tableId)?.name ?? tableId);
+      const names = (r: Reservation) => (r.tables ?? []).map((tableId) => tableLabel(tables, tableId)).join(", ");
+      const [before, now] = [names(stored), names(saved)];
+      // The engine picks the table again. When the booking's own is not free at the new time it gives another, or none
+      // under an overbooking ceiling.
+      const otherTable = before !== "" && !sameTables(stored.tables, saved.tables);
+      const said = !otherTable ? now : now ? t("reservation.move.otherTable", { before, now }) : t("reservation.move.lostTable", { before });
       toast.success(t("reservation.move.done"), {
         description: t("reservation.move.doneDetail", {
           date: longDate(saved.date),
           time: saved.time,
-          tables: held.join(", ") || t("reservation.move.noTable"),
+          tables: said || t("reservation.move.noTable"),
         }),
+        ...((otherNight || otherTable) && { duration: 10_000 }),
         ...(otherNight && {
-          duration: 10_000,
           action: { label: t("reservation.move.viewDay"), onClick: () => onViewDay(nightOfReservation(saved)) },
         }),
       });

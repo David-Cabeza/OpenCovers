@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { addDays, needsAdminKey, newVenue, request, type Venue, weekdayAhead } from "./kit";
+import { afterEach, describe, expect, it } from "vitest";
+import { addDays, instantAt, needsAdminKey, needsClock, newVenue, request, resetClock, setClock, type Venue, weekdayAhead } from "./kit";
 
-// Weekdays of one week that is ahead, so no case needs the clock.
+// Weekdays of one week that is ahead, so only the case of the walk-ins needs the clock.
 const MON = weekdayAhead(1, 7);
 const [TUE, WED, THU, FRI, SAT, SUN] = [1, 2, 3, 4, 5, 6].map((days) => addDays(MON, days));
 
@@ -48,6 +48,8 @@ async function explain(venue: Venue, date: string, time: string) {
   expect(res.status).toBe(200);
   return res.body as { available: boolean; reasons: Reason[] };
 }
+
+afterEach(resetClock);
 
 describe("service weekdays", () => {
   it("serves all seven days by default and keeps current behavior", async () => {
@@ -139,10 +141,13 @@ describe("service weekdays", () => {
     expect((await explain(venue, SAT, "18:00")).reasons[0].details.rule).toBe("weekday");
   });
 
-  it("holds walk-ins to the weekday and still skips the slot grid", async () => {
+  it("holds walk-ins to the weekday and still skips the slot grid", needsClock, async () => {
     const venue = await seedVenue("Europe/Madrid", [{ name: "dinner", openStart: "19:00", openEnd: "23:00", days: [4] }]);
-    expect((await book(venue, THU, "20:07", "/reservations/walk-in")).status).toBe(200);
+    // On each day: a walk-in is of the night running (C159).
+    await setClock(instantAt(MON, "20:00"));
     const closed = await book(venue, MON, "20:00", "/reservations/walk-in");
+    await setClock(instantAt(THU, "20:07"));
+    expect((await book(venue, THU, "20:07", "/reservations/walk-in")).status).toBe(200);
     expect(closed.status).toBe(400);
     expect(closed.body.code).toBe("outside_hours");
   });

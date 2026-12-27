@@ -6,6 +6,7 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, sentEmails, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { runRetention } from "../src/lib/retention";
+import { onTheDay } from "./dates";
 
 const VENUE = "commentary";
 const headers = { apikey: "commentary-key", "content-type": "application/json" };
@@ -76,13 +77,8 @@ describe("booking note", () => {
   });
 
   it("accepts a note on a walk-in", async () => {
-    const res = await post("/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-12",
-      time: "20:00",
-      tables: ["60"],
-      commentary: "regular, likes the corner",
-    });
+    const body = { partySize: 2, date: "2026-11-12", time: "20:00", tables: ["60"], commentary: "regular, likes the corner" };
+    const res = await onTheDay(body.date, () => post("/reservations/walk-in", body), body.time);
     expect(res.status).toBe(200);
     expect((await res.json()).commentary).toBe("regular, likes the corner");
   });

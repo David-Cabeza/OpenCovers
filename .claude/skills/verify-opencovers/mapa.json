@@ -21,7 +21,8 @@
     ],
     "service-screen": [
       "apps/web/src/components/service/**",
-      "apps/web/src/lib/service.ts",
+      "apps/web/src/hooks/use-tables-off-the-web.ts",
+      "apps/web/src/lib/{service,off-the-web}.ts",
       "apps/web/src/i18n/catalog/service.ts"
     ],
     "new-reservation": [
@@ -32,7 +33,7 @@
     ],
     "agenda": [
       "apps/web/src/components/agenda/{agenda-view,status-badge}.tsx",
-      "apps/web/src/components/reservation/{edit-reservation-dialog,cancel-reservation-dialog,move-reservation-dialog,assign-tables-dialog,reservation-trace-dialog,seats-missing,conflict-notice,consent-select}.tsx",
+      "apps/web/src/components/reservation/{edit-reservation-dialog,cancel-reservation-dialog,move-reservation-dialog,assign-tables-dialog,reservation-trace-dialog,seats-missing,overdue,conflict-notice,consent-select}.tsx",
       "apps/web/src/hooks/{use-agenda,use-reservation-conflict,use-reservation-trace,use-tables,use-availability}.ts",
       "apps/web/src/lib/{reservation-cache,reservation-trace,seats}.ts",
       "apps/web/src/i18n/catalog/{agenda,reservation}.ts",
@@ -173,7 +174,7 @@
     ],
     "http-api": [
       "apps/api/src/{app,index}.ts",
-      "apps/api/src/lib/{reservations,idempotency,body,query,contract-queries,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable,readable-request}.ts",
+      "apps/api/src/lib/{reservations,seated-hold,idempotency,body,query,contract-queries,errors,api-keys,origin,time,table-combination,turn-times,booking-policy,venue,staff-writes,consent,contact,commentary,rating,any-of,bounded-cache,loggable,readable-request}.ts",
       "apps/api/{package.json,tsconfig.json}",
       "apps/api/migrations/**",
       "apps/api/src/db/{schema,stored-types}.ts",

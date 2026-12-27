@@ -14,7 +14,7 @@ import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { challengeConfigFromEnv, issueChallenge, solve } from "../src/lib/public-challenge";
 import { addDays, nightOf, toTimestamp } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 
 const MADRID = "Europe/Madrid";
 const D = saturdayAhead();
@@ -174,7 +174,8 @@ describe("blocked dates close the night (C103)", () => {
 
   it("holds a walk-in to none of it", async () => {
     const v = await seedVenue({ blockedDates: [{ from: D, to: D }] });
-    expect(outcome(await call(v, "/reservations/walk-in", { body: { date: NEXT, time: "00:30", partySize: 2 } }))).toBe("ok");
+    const walked = await onTheDay(NEXT, () => call(v, "/reservations/walk-in", { body: { date: NEXT, time: "00:30", partySize: 2 } }), "00:30");
+    expect(outcome(walked)).toBe("ok");
   });
 
   it("refuses a move into the blocked night and lets one out of it", async () => {
@@ -255,9 +256,8 @@ describe("the per-guest cap counts nights (C103)", () => {
 
   it("counts a walk-in after midnight on its night", async () => {
     const v = await seedVenue(one);
-    const walked = await call(v, "/reservations/walk-in", {
-      body: { date: NEXT, time: "00:30", partySize: 2, guest: { contact: "cap@example.com" } },
-    });
+    const body = { date: NEXT, time: "00:30", partySize: 2, guest: { contact: "cap@example.com" } };
+    const walked = await onTheDay(NEXT, () => call(v, "/reservations/walk-in", { body }), "00:30");
     expect(outcome(walked)).toBe("ok");
     expect(outcome(await create(v, D, "20:00", "cap@example.com"))).toBe("guest_booking_limit");
   });

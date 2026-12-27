@@ -57,7 +57,8 @@ async function run(config: VenueConfig, commands: IdemCommand[]) {
   await db.insert(tables).values(config.tables.map((t) => ({ venueId: VENUE, name: t.id, ...t })));
   await addKey(db, KEY, "prop", [VENUE], "admin");
 
-  const day = addDays(localDateTime(new Date(), config.timezone).date, 5);
+  // Days that are over, so that a move to `seated` is taken and not refused as of a day to come (C159).
+  const day = addDays(localDateTime(new Date(), config.timezone).date, -5);
   const tableIds = config.tables.map((t) => t.id);
   const pickTables = (picks: number[]) => [...new Set(picks.map((p) => tableIds[p % tableIds.length]!))];
   const known: string[] = [];

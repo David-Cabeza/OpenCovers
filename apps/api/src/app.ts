@@ -1653,6 +1653,7 @@ function toApi(reservation: Reservation, venueId: string) {
     lateMinutes: reservation.lateMinutes,
     lateReportedAt: reservation.lateReportedAt,
     lateAcknowledgedAt: reservation.lateAcknowledgedAt,
+    overdueMinutes: reservation.overdueMinutes,
     guestLocale: reservation.guestLocale ?? null,
     tables: reservation.tableIds,
   };

@@ -402,12 +402,14 @@ const writers: { name: string; refusal: string; setUp: () => Promise<{ venueId: 
     name: "a walk-in that names the table",
     refusal: "slot_taken",
     setUp: async () => {
-      const venueId = await seedVenue(["1"]);
+      const venueId = await seedAllDayVenue();
+      // Both now, as a walk-in is of the night running (C159), at a quarter of an hour, as a create asks for.
+      const quarter = 15 * 60_000;
+      const now = localDateTime(new Date(Math.floor(Date.now() / quarter) * quarter), "Europe/Madrid");
       return {
         venueId,
-        claim: () =>
-          walkIn(db, venueId, { partySize: 2, tableIds: ["1"], date: booking.date, time: booking.time }, `${venueId}-claim`),
-        rival: () => create(venueId, "rival", { tableIds: ["1"] }),
+        claim: () => walkIn(db, venueId, { partySize: 2, tableIds: ["1"], ...now }, `${venueId}-claim`),
+        rival: () => create(venueId, "rival", { tableIds: ["1"], ...now }),
       };
     },
   },

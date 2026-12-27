@@ -22,7 +22,7 @@ import { addMembership } from "../src/lib/memberships";
 import { parseSelfServiceModify } from "../src/lib/public-booking";
 import { runRetention } from "../src/lib/retention";
 import { addDays, localDateTime, toTimestamp } from "../src/lib/time";
-import { saturdayAhead } from "./dates";
+import { onTheDay, saturdayAhead } from "./dates";
 import { writeStored } from "./stored-reservations";
 
 const VENUE = "late-notice";
@@ -186,7 +186,7 @@ describe("a modify with lateMinutes (C123)", () => {
     if (status === "cancelled") expect((await post(`/reservations/${id}/cancel`, undefined)).status).toBe(200);
     else if (status === "no_show") expect((await post(`/reservations/${id}/status`, { status })).status).toBe(200);
     else {
-      expect((await post(`/reservations/${id}/status`, { status: "seated" })).status).toBe(200);
+      expect((await onTheDay(DATE, () => post(`/reservations/${id}/status`, { status: "seated" }))).status).toBe(200);
       if (status === "attended") expect((await post(`/reservations/${id}/status`, { status })).status).toBe(200);
     }
     const before = await dump();
@@ -348,7 +348,7 @@ describe("the engine only stores the notice (C125)", () => {
   it.each(["seated", "no_show"])("clears the three fields on %s with one version and one event", async (status) => {
     const id = await noticed();
     const events = (await feed()).length;
-    const res = await post(`/reservations/${id}/status`, { status });
+    const res = await onTheDay(DATE, () => post(`/reservations/${id}/status`, { status }));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status, version: 3, ...NONE });
     expect(await feed()).toHaveLength(events + 1);
@@ -387,7 +387,7 @@ describe("the engine only stores the notice (C125)", () => {
   it("reports the capability and the contract version", async () => {
     const config = await call(VENUE, "GET", "/config", ADMIN);
     expect(config.body.capabilities.reportsGuestDelay).toBe(true);
-    expect(config.body.contractVersion).toBe("0.18.0");
+    expect(config.body.contractVersion).toBe("0.19.0");
   });
 
   it("holds no late field in the trace or the feed", async () => {

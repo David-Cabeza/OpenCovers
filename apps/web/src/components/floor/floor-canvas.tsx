@@ -11,7 +11,7 @@ import { useFloorSkinGate } from "./skin-gate";
 import { FLOOR_SKINS } from "./skins";
 import { arrowMove, SNAP } from "./floor-keys";
 import { dragFloor, holding, itemBounds, union, widened, type Box, type Placed, type Sides } from "./floor-frame";
-import { fitTableLabel, isShallow, TEXT_PX } from "./table-label";
+import { fitTableLabel, fitUnder, isShallow, TEXT_PX } from "./table-label";
 
 export interface CanvasTable {
   id: string;
@@ -26,6 +26,7 @@ export interface CanvasTable {
   partySize?: number;
   guestName?: string;
   dietary?: Dietary;
+  overdueMinutes?: number | null;
   /** The next booking of a table, drawn in place of its seats while it is free. `soon` marks the table. */
   next?: { time: string; guestName?: string; soon: boolean };
   /** The booking a finger can drag off this table. */
@@ -457,6 +458,7 @@ export function FloorCanvas({
   const handleStyle = scaled ? { scale: 1 / scale } : undefined;
   // Table text is drawn at 11 px, scaled plan or not; the plan geometry does not change.
   const textStyle = { fontSize: TEXT_PX / scale };
+  const middleOf = (t: CanvasTable) => ({ x: t.posX + NODE / 2 - (shown?.left ?? 0), y: t.posY + NODE / 2 });
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(updateMore, [frameWidth, naturalWidth, scale]);
@@ -579,6 +581,7 @@ export function FloorCanvas({
             },
           );
           const written = label.name?.text === t.name;
+          const overdue = movableInView ? t.overdueMinutes : null;
           return (
             <FloorTableCard key={t.id} venueId={venueId} table={t} tableNames={tableNames} enabled={!onSelect && Boolean(movableInView)} onMoveRequest={onMoveRequest ? () => onMoveRequest(t.id) : undefined} onDietaryRequest={onDietaryRequest}>
             <div
@@ -606,7 +609,7 @@ export function FloorCanvas({
                         guest: t.guestName ? `${t.guestName} ` : "",
                         pax: tr("floor.table.pax", { party: t.partySize ?? "?" }),
                         guests: guestsText(t.partySize),
-                      }) + (t.dietary ? `. ${tr(isAllergyRisk(t.dietary) ? "dietary.floor.allergy" : "dietary.floor.diet")}` : "")
+                      }) + (t.dietary ? `. ${tr(isAllergyRisk(t.dietary) ? "dietary.floor.allergy" : "dietary.floor.diet")}` : "") + (overdue == null ? "" : `. ${tr("reservation.overdue", { minutes: overdue })}`)
                     : mode === "edit"
                       ? t.name
                       : undefined
@@ -764,6 +767,21 @@ export function FloorCanvas({
                 </div>
               </div>
               {mode === "view" && t.occupied && t.dietary && <DietaryMark dietary={t.dietary} />}
+              {overdue != null && (
+                <span
+                  aria-hidden="true"
+                  data-slot="overdue-mark"
+                  className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 rounded-full border border-warning bg-warning-soft font-semibold leading-tight whitespace-nowrap text-warning tabular-nums"
+                  style={{ top: NODE / 2 + size.h / 2 - 2, padding: `${1 / scale}px ${5 / scale}px`, ...textStyle }}
+                >
+                  {fitUnder(
+                    [tr("floor.table.overdue", { minutes: overdue }), tr("floor.table.overdueShort", { minutes: overdue })],
+                    middleOf(t),
+                    tables.filter((other) => other.id !== t.id).map(middleOf),
+                    scale,
+                  )}
+                </span>
+              )}
               {mode === "edit" && (
                 <button
                   type="button"

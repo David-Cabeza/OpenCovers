@@ -16,5 +16,5 @@ It is the first screen after signing in. Sidebar "Servicio".
 
 - Not every table accepts a booking (seats, overlaps), so the journey tries tables in order until one does.
 - A table that is free now can have a booking soon, and then the server refuses the walk-in: the journey closes the message and tries the next table.
-- Not covered: the mouse hover preview, and a real iPad.
+- Not covered: the mouse hover preview, the notice of the tables the web leaves out because nobody marked them, and a real iPad.
 - Chrome's touch emulation is not an iPad. Scrolling and long-press behaviour in Safari still need a real device.

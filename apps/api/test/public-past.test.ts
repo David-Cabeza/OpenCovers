@@ -189,7 +189,7 @@ describe("public channel never takes a start in the past (C62)", () => {
     expect(ok.reason).toBeNull();
   });
 
-  it("the staff channel still takes a past booking and a walk-in", async () => {
+  it("the staff channel still takes a past booking, and not a walk-in of a night that is over (C159)", async () => {
     const v = await makeVenue();
     const created = await staff(v, "/reservations", {
       date: "2020-01-01",
@@ -199,7 +199,8 @@ describe("public channel never takes a start in the past (C62)", () => {
     });
     expect(created.status).toBe(200);
     const early = await staff(v, "/reservations/walk-in", { date: "2020-01-01", time: "20:30", partySize: 2, guest: { name: "Walk In", contact: nextContact() } });
-    expect(early.status).toBe(200);
+    expect(early.status).toBe(409);
+    expect((await early.json()).code).toBe("not_today");
   });
 
   it("parallel public creates for one future slot still give one booking", async () => {

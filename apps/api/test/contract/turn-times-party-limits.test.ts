@@ -136,8 +136,9 @@ describe("turn time by party size", () => {
     expect((await book(venue, "20:30", 2)).status).toBe(200);
   });
 
-  it("gives a walk-in the turn time of its party size", async () => {
+  it("gives a walk-in the turn time of its party size", needsClock, async () => {
     const venue = await seedVenue([10]);
+    await setClock(instantAt(DATE, "20:00"));
     expect((await setConfig(venue, { turnTimes: TURN_TIMES })).status).toBe(200);
     for (const [partySize, freeAt] of [
       [2, "21:30"],
@@ -246,8 +247,9 @@ describe("party size limits per service", () => {
     expect((await listServices(venue))[1]).toMatchObject({ minPartySize: 4, maxPartySize: 4 });
   });
 
-  it("lets a walk-in bypass the service limits, as it bypasses the slot grid and lead time", async () => {
+  it("lets a walk-in bypass the service limits, as it bypasses the slot grid and lead time", needsClock, async () => {
     const venue = await seedVenue([2, 4, 6]);
+    await setClock(instantAt(DATE, "20:05"));
     expect((await setService(venue, { minPartySize: 2, maxPartySize: 6 })).status).toBe(200);
     expect((await walkIn(venue, "20:05", 1)).status).toBe(200);
     expect((await walkIn(venue, "20:05", 7)).status).toBe(200);

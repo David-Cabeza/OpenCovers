@@ -6,6 +6,7 @@ import { migrateDb } from "../src/db/migrate";
 import { reservations, sentEmails, services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { runRetention } from "../src/lib/retention";
+import { onTheDay } from "./dates";
 
 const VENUE = "reconfirmation";
 const headers = { apikey: "reconfirmation-key", "content-type": "application/json" };
@@ -106,12 +107,8 @@ describe("per-reservation reconfirmation", () => {
     });
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
-    const plain = await post("/reservations/walk-in", {
-      partySize: 2,
-      date: "2026-11-12",
-      time: "20:00",
-      tables: ["60"],
-    });
+    const body = { partySize: 2, date: "2026-11-12", time: "20:00", tables: ["60"] };
+    const plain = await onTheDay(body.date, () => post("/reservations/walk-in", body), body.time);
     expect((await plain.json()).reconfirmation).toBe("none");
   });
 

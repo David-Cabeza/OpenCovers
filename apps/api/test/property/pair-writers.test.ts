@@ -80,7 +80,8 @@ async function seed(): Promise<World> {
   await db.insert(services).values({ venueId: venue, name: "dinner", openStart: "18:00", openEnd: "23:59" });
   await db.insert(tables).values(["t1", "t2", "t3", "t4"].map((id) => ({ id, venueId: venue, name: id, seats: 4 })));
   await addKey(db, key, "prop-pair", [venue], "admin");
-  const date = addDays(localDateTime(new Date(), "Europe/Madrid").date, 5);
+  // A day that is over, so that the writer that seats a booking is not refused as of a day to come (C159).
+  const date = addDays(localDateTime(new Date(), "Europe/Madrid").date, -5);
   const book = async (contact: string, name: string, table: string, time: string) => {
     const made = await createReservation(
       db,

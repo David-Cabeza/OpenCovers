@@ -4,6 +4,7 @@ import { refreshBookings, rememberReservation, rereadReservation, sameTables } f
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArmchairIcon } from "lucide-react";
+import { cn } from "cn";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { LoadError } from "@/components/load-error";
@@ -98,6 +99,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 
   const occupied = shownTables.filter((t) => t.occupied).length;
   const free = shownTables.length - occupied;
+  const overdue = shownTables.filter((t) => t.occupied && t.overdueMinutes != null).length;
   const seatedCovers = shownTables.reduce((n, t) => n + (t.occupied ? (t.partySize ?? 0) : 0), 0);
 
   // The plan carries no version, so the booking is read as a move begins: when "Move to…" opens, or at a drop.
@@ -219,6 +221,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <Legend tone="free" label={t("floor.free")} value={free} />
           <Legend tone="occupied" label={t("floor.occupied")} value={occupied} />
+          {overdue > 0 && <Legend tone="overdue" label={t("floor.overdue")} value={overdue} />}
           <span className="text-muted-foreground tabular-nums">{t("floor.seatedCovers", { count: seatedCovers })}</span>
           <span className="ml-auto">
             <FloorSkinToggle />
@@ -300,17 +303,16 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   );
 }
 
-function Legend({ tone, label, value }: { tone: "free" | "occupied"; label: string; value: number }) {
+const LEGEND_DOT = {
+  free: "border-wood-edge bg-tabletop",
+  occupied: "border-success bg-success-soft",
+  overdue: "border-warning bg-warning-soft",
+};
+
+function Legend({ tone, label, value }: { tone: keyof typeof LEGEND_DOT; label: string; value: number }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <span
-        aria-hidden="true"
-        className={
-          tone === "occupied"
-            ? "size-3 rounded-full border-2 border-success bg-success-soft"
-            : "size-3 rounded-full border-2 border-wood-edge bg-tabletop"
-        }
-      />
+      <span aria-hidden="true" className={cn("size-3 rounded-full border-2", LEGEND_DOT[tone])} />
       <span className="font-medium">{label}</span>
       <span className="text-muted-foreground tabular-nums">{value}</span>
     </span>

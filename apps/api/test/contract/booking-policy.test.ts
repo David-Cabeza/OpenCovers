@@ -261,10 +261,10 @@ describe("the booking horizon", () => {
     });
   });
 
-  it("does not hold a walk-in", needsClock, async () => {
+  it("is not what refuses a walk-in of a later day, which nobody can seat now", needsClock, async () => {
     const venue = await seedVenue({ maxAdvanceDays: 1 });
     await setClock(NOON);
-    expect((await walkIn(venue, { date: addDays(TODAY, 21), time: "21:00" })).status).toBe(200);
+    expectRefused(await walkIn(venue, { date: addDays(TODAY, 21), time: "21:00" }), 409, "not_today");
   });
 
   it("shows the days past the horizon as unavailable", needsClock, async () => {
@@ -300,8 +300,9 @@ describe("blocked dates", () => {
     expect(await listed(venue, addDays(BLOCKED, 3), "21:00")).toBe(true);
   });
 
-  it("does not hold a walk-in", async () => {
+  it("does not hold a walk-in", needsClock, async () => {
     const venue = await seedVenue(policy);
+    await setClock(instantAt(addDays(BLOCKED, 1), "21:00"));
     expect((await walkIn(venue, { date: addDays(BLOCKED, 1), time: "21:00" })).status).toBe(200);
   });
 
@@ -340,7 +341,7 @@ describe("the per-guest daily cap", () => {
     expectRefused(await bookFor(venue, DAY, GUEST, "19:00"), 409, "guest_booking_limit");
   });
 
-  it("does not count cancelled bookings, and counts a seated one", async () => {
+  it("does not count cancelled bookings, and counts a seated one", needsClock, async () => {
     const venue = await seedVenue({ maxActivePerGuestPerDay: 1 });
     const id = (await bookFor(venue, DAY)).body.id;
     expectRefused(await bookFor(venue, DAY, GUEST, "19:00"), 409, "guest_booking_limit");
@@ -348,6 +349,7 @@ describe("the per-guest daily cap", () => {
     const again = await bookFor(venue, DAY, GUEST, "19:00");
     expect(again.status).toBe(200);
     const next = again.body.id;
+    await setClock(instantAt(DAY, "19:00"));
     expect((await venue.post(`/reservations/${next}/status`, { status: "seated" })).status).toBe(200);
     expectRefused(await bookFor(venue, DAY, GUEST, "22:00"), 409, "guest_booking_limit");
   });
@@ -380,9 +382,10 @@ describe("the per-guest daily cap", () => {
     }
   });
 
-  it("does not hold a walk-in, and a walk-in does not block the guest from booking", async () => {
+  it("does not hold a walk-in, and a walk-in does not block the guest from booking", needsClock, async () => {
     const venue = await seedVenue({ maxActivePerGuestPerDay: 1 });
     expect((await bookFor(venue, DAY)).status).toBe(200);
+    await setClock(instantAt(DAY, "19:00"));
     const walk = await walkIn(venue, { date: DAY, time: "19:00", guest: { contact: GUEST } });
     expect(walk.status).toBe(200);
   });
