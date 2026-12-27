@@ -24,18 +24,21 @@ function ok<T extends { ok: boolean }>(result: T): T & { ok: true } {
   if (!result.ok) throw new Error(`seed step ${n} failed: ${JSON.stringify(result)}`);
   return result as T & { ok: true };
 }
-const date = addDays(localDateTime(new Date(), timezone).date, 7);
-const book = async (i: number, time: string, contact = `guest${i}@drill.invalid`) =>
-  ok(await createReservation(db, VENUE, { date, time, partySize: 2, guestName: `Zzdrill ${i}`, guestContact: contact, commentary: `Zzdrill note ${i}` }, key())).id;
+const today = localDateTime(new Date(), timezone).date;
+const ahead = addDays(today, 7);
+// A booking of a later night cannot be seated, and one of an earlier night can, whatever the hour the seed runs at.
+const over = addDays(today, -2);
+const book = async (i: number, time: string, date = ahead) =>
+  ok(await createReservation(db, VENUE, { date, time, partySize: 2, guestName: `Zzdrill ${i}`, guestContact: `guest${i}@drill.invalid`, commentary: `Zzdrill note ${i}` }, key())).id;
 
 await book(1, "13:00");
 const cancelled = await book(2, "13:00");
 ok(await cancelReservation(db, VENUE, cancelled, key(), null));
 const moved = await book(3, "15:00");
 ok(await modifyReservation(db, VENUE, moved, { time: "17:00", version: 1 }, key()));
-const seated = await book(4, "19:00");
+const seated = await book(4, "19:00", over);
 ok(await setStatus(db, VENUE, seated, "seated", key(), null));
-const attended = await book(5, "21:00");
+const attended = await book(5, "21:00", over);
 ok(await setStatus(db, VENUE, attended, "seated", key(), null));
 ok(await setStatus(db, VENUE, attended, "attended", key(), null));
 const noShow = await book(6, "11:00");
