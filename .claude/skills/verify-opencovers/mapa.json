@@ -15,7 +15,7 @@
       "apps/web/src/stores/**",
       "apps/web/src/i18n/{boundary.tsx,index.ts,define.ts,locales.ts}",
       "apps/web/src/i18n/catalog/{index,common,dates,errors,elements,layout,auth,venue}.ts",
-      "apps/api/src/lib/{auth,auth-body,memberships,oauth-grants,staff-origin}.ts",
+      "apps/api/src/lib/{auth,auth-body,auth-password,memberships,oauth-grants,staff-origin}.ts",
       "apps/web/{vite.config.ts,package.json,tsconfig.json}",
       "{pnpm-lock.yaml,pnpm-workspace.yaml,.pnpmfile.cjs}"
     ],

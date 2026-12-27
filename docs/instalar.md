@@ -681,7 +681,7 @@ En el servidor, pega esto con su correo en lugar de `CORREO`. Pide dos veces la 
 sudo docker compose -f /srv/opencovers/compose.prod.yaml --env-file /srv/opencovers/.env.prod exec api pnpm -s password:reset CORREO
 ```
 
-**Debes ver:** `has a new password`. Ya puede entrar. Se cierran sus sesiones abiertas, sus permisos no cambian y el día queda apuntado en **Equipo**. Si sale `no account has the email`, nadie tiene cuenta con ese correo.
+**Debes ver:** `has a new password`. Ya puede entrar. Se cierran sus sesiones abiertas, sus permisos no cambian y el día queda apuntado en **Equipo**. Las claves de API que creó siguen valiendo. Si sale `no account has the email`, nadie tiene cuenta con ese correo.
 
 ### Cambiar la clave de Resend
 

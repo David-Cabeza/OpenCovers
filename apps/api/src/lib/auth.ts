@@ -23,6 +23,7 @@ import { magicLinkChallenges, type MagicLinkChallenges } from "../demo/magic-lin
 import { provisionSandbox } from "../demo/provision";
 import { demoSettings, type DemoSettings } from "../demo/settings";
 import { deleteSandboxlessAccount } from "../demo/cleanup";
+import { noteStoredPassword, refuseSessionOfReplacedPassword, storeChangedPassword } from "./auth-password";
 import { authSecretFromEnv } from "./startup-secrets";
 import {
   INVITATION_TOKEN_HEADER,
@@ -446,6 +447,7 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       : {}),
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await noteStoredPassword(ctx);
         if (mcpRemote) {
           if (REVOKES_OAUTH_GRANTS.has(ctx.path)) await revokeOAuthGrants(ctx);
           if (ctx.path === "/oauth2/token") await endExpiredGrants();
@@ -529,9 +531,16 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       },
       account: {
         create: { before: async (data) => withoutOAuthTokens(data) },
-        update: { before: async (data) => withoutOAuthTokens(data) },
+        update: {
+          before: async (data, context) => {
+            const changing = context?.path === "/change-password" ? context.context.session : null;
+            if (!context || !changing || typeof data.password !== "string") return withoutOAuthTokens(data);
+            await storeChangedPassword(context, changing.user.id, data.password);
+            return false;
+          },
+        },
       },
-      ...(demo ? { session: { create: { after: onSession } } } : {}),
+      session: { create: { after: demo ? onSession : refuseSessionOfReplacedPassword } },
     },
     trustedOrigins,
     ...(deps.disableOriginCheck === undefined ? {} : { advanced: { disableOriginCheck: deps.disableOriginCheck } }),

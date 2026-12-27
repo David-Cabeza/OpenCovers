@@ -6,7 +6,8 @@ import { deleteOAuthGrants } from "./oauth-grants";
 
 export type PasswordAccount = { ok: true; userId: string } | { ok: false; code: "no_account" | "no_password" };
 
-const passwordOf = (userId: string) =>
+/** The password sign-in of an account. */
+export const passwordOf = (userId: string) =>
   and(eq(account.userId, userId), eq(account.providerId, "credential"), isNotNull(account.password));
 
 /** The account that signs in with this email and a password. Better Auth stores and compares emails in lower case. */
@@ -20,7 +21,8 @@ export async function findPasswordAccount(db: Db, email: string): Promise<Passwo
 /**
  * Replaces the password of an account that has one, ends its sessions and the agents it connected, and records it in
  * each of its venues, all in one transaction (ADR-0066). It never creates a login. Null when the account no longer
- * has a password to replace, with nothing changed.
+ * has a password to replace, with nothing changed. The password goes first: a sign-in still running counts on it
+ * (lib/auth-password.ts).
  */
 export async function resetPassword(
   db: Db,
