@@ -15,8 +15,14 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `guests`: search, record, merge and undo, erasure | [guests.md](guests.md) | `guests.mjs` | Tablet, phone, keyboard | Yes |
 | `removing-a-table`: removing a table or a service | [removing-a-table.md](removing-a-table.md) | `removal.mjs` | Tablet, phone at 320 px, Spanish and English | Tablet in Spanish |
 | `venue-export`: venue data export | [venue-export.md](venue-export.md) | `export.mjs` | Tablet | Yes |
+| `room-setup`: tables, services and the editor of the plan | [room-setup.md](room-setup.md) | `room-setup.mjs` | Tablet, phone | No |
+| `venue-settings`: booking rules, guest data, policy, mail account, public profile, booking page, logo | [venue-settings.md](venue-settings.md) | `venue-settings.mjs` | Tablet | No |
+| `developers`: make, copy and revoke an API key, setup for Claude | [developers.md](developers.md) | `developers.mjs` | Tablet | No |
+| `team`: invite, change a role, remove, audit log | [team.md](team.md) | `team.mjs` | Two tablets | No |
+| `accounts`: sign up, first restaurant, join from an invitation | [accounts.md](accounts.md) | `accounts.mjs` | Tablet | No |
 | `widget-booking`: guest booking widget | [guest-booking.md](guest-booking.md) | `widget.mjs` | Phone | Yes |
 | `guest-link`: the guest changes and cancels from the private link | [guest-link.md](guest-link.md) | `guest-link.mjs` | Phone | No |
+| `blocklist`: a blocked guest cannot book online | [blocklist.md](blocklist.md) | `blocklist.mjs` | API, seen on tablet | No |
 | `http-api`: availability and the life of one booking, with a key | [http-api.md](http-api.md) | `http-api.mjs` | No screen | No |
 | `mcp`: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet | Yes |
 | `site`: every page of the public website | [site.md](site.md) | `site.mjs` | Desktop, phone | No |
@@ -34,11 +40,6 @@ A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` le
 | `availability` | a read-only screen used less than the ones walked |
 | `pre-shift` | a read-only summary used less than the ones walked |
 | `pacing` | a read-only report used less than the ones walked |
-| `room-setup` | set up once per venue; removing-a-table walks only the removal dialog |
-| `venue-settings` | set up once per venue; the cards have component tests |
-| `developers` | creating an API key or copying the MCP setup is done once; the keys themselves are used by mcp and http-api |
-| `team` | needs a second person; component and contract tests cover it |
-| `accounts` | sign-up, invitations and the first venue happen once; journeys sign in with the seeded account |
 | `demo-sandbox` | needs DEMO_MODE, which the verification instance does not set |
 | `widget-embed` | the script a restaurant pastes in its own page; the widget browser tests cover it |
 | `public-waitlist` | offered only on a full day; the widget browser tests join and leave it |
@@ -46,7 +47,6 @@ A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` le
 | `guest-emails` | needs a mail key; apps/api/scripts/email-samples.ts writes them out for a person to read |
 | `mcp-remote` | off by default and only partly built |
 | `webhooks` | needs a receiver; contract tests cover delivery and signatures |
-| `blocklist` | no screen; contract tests cover it |
 | `reconfirmation` | a state set through the API only; contract tests cover it |
 | `rate-limits` | the verification instance runs with RATE_LIMIT=off |
 | `production-pages` | what Caddy serves in production: its pages for an address with nothing, and the headers that decide which pictures load. The verification instance has no Caddy; scripts/check-caddy-widget.sh and apps/api/test/caddyfile.test.ts read it |

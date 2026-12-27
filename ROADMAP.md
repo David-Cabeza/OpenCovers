@@ -4,7 +4,7 @@
 
 ## Where the project stands
 
-OpenCovers is pre-alpha. No restaurant runs on it yet.
+OpenCovers is pre-alpha and is not ready for a real venue's bookings yet.
 
 What exists: the booking engine and its HTTP API, a staff app, a guest booking widget, an MCP server with 21 tools on npm, signed webhooks, a production Docker Compose stack, and a hosted demo with invented data. The database, not the application, refuses a double booking. 141 of the 145 conformance cases pass and 4 are partial. The API moves a booking to another date or time, checks a move before it is sent and keeps where the booking was ([ADR-0028](docs/adr/0028-move-a-reservation.md)), and the staff app moves one from its agenda. One of the partial ones is allergies and diets (C82): built in the API and the staff app behind a switch that is off by default, not yet in the MCP tools. The hosted demo turns the switch on, for invented data only. With real guests it will be on only in OpenCovers Cloud, with a consent text the owner approved on 2026-12-09 ([ADR-0046](docs/adr/0046-allergies-on-for-real-guests.md)). No lawyer has reviewed it, and the impact assessment, the controller and processor split and the retention period are still open.
 
@@ -23,15 +23,14 @@ This page is the plan. It does not list what is done.
 
 **That a restaurant runs a full service on software it can read, host and leave, and that anyone can check it works.**
 
-Three numbers measure progress. All three are zero today.
+Two numbers measure progress. Both are zero today.
 
 | Measure | Today | Goal |
 | --- | --- | --- |
-| Venues in service | 0 | 10, at least 3 run by someone other than the maintainer |
 | Third parties that pass the conformance kit on their own deployment | 0 | 3 |
 | Outside people credited in [CONTRIBUTORS.md](CONTRIBUTORS.md) | 0 | 25, of them 12 with a merged pull request |
 
-A venue is "in service" when a real restaurant has taken all its bookings on OpenCovers for four weeks in a row, under a signed agreement, on an instance whose restore has been rehearsed. The demo does not count.
+The goal for venues in service is 10, at least 3 run by someone other than the maintainer. A venue is "in service" when a real restaurant has taken all its bookings on OpenCovers for four weeks in a row, under a signed agreement, on an instance whose restore has been rehearsed. The demo does not count.
 
 One maintainer runs the project, and AI agents write most of the code under review. Code is rarely what holds an item back. A venue, a server and people from outside are, so every item below says which.
 
@@ -129,7 +128,7 @@ No tasks beyond the commitment itself. It needs C1 and the rules from the owner.
 
 - **ADR-0021 and ADR-0022 accepted or amended.** Both are still proposals. Blocked on: owner.
 - **A decision record on payments.** Blocked on: owner.
-- **The project name.** It is provisional. The decision is pending, to be resolved before the first commercial licence is sold. Blocked on: owner.
+- **The project name.** It is provisional. The decision is pending. Blocked on: owner.
 
 ### After C1
 
@@ -171,7 +170,7 @@ For now:
 - **Our own AI:** voice, no-show prediction, notes. The MCP door lets someone else's agent in.
 - **Redis, queues, Kubernetes, a high-availability database, an availability guarantee in a contract.**
 
-Not at all, because an open-source engine cannot or should not own them:
+Not at all, because an engine that each restaurant can host cannot or should not own them:
 
 - A consumer marketplace or demand network.
 - Enrichment of guest profiles from third-party consumer data.

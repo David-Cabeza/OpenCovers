@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, lt, max, ne, notExists, or, sql } from "drizzle-orm";
 import { anyOf } from "./any-of";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, blockedData, guestBlocklist, guests, membershipAudit, reservations, venues, waitlist } from "../db/schema";
 import { sealBlocklistEntries } from "./blocklist";
@@ -166,9 +166,25 @@ async function inBatches(
   }
 }
 
+/**
+ * A guest goes once their last visit is out of the period, and a cancelled booking is not a visit (C18). `lastVisitAt`
+ * cannot say it alone: a booking moves it and the cancellation does not move it back. With no visit the period counts
+ * from the record, `createdAt` at the latest, which no booking moves.
+ */
 async function expireGuests(db: Db, venueId: string, now: Date, limit: number): Promise<number> {
   return db.transaction(async (tx) => {
     const cutoff = await lockedCutoff(tx, venueId, now);
+    const lastVisitEnd = tx
+      .select({ at: max(reservations.endsAt) })
+      .from(reservations)
+      .where(
+        and(
+          eq(reservations.venueId, venueId),
+          eq(reservations.guestId, guests.id),
+          eq(reservations.erased, false),
+          ne(reservations.status, "cancelled"),
+        ),
+      );
     const roots = await tx
       .select()
       .from(guests)
@@ -176,22 +192,8 @@ async function expireGuests(db: Db, venueId: string, now: Date, limit: number): 
         and(
           eq(guests.venueId, venueId),
           isNull(guests.mergedInto),
-          lt(guests.lastVisitAt, cutoff),
           or(isNotNull(guests.email), isNotNull(guests.phone), ne(guests.name, "")),
-          notExists(
-            tx
-              .select({ id: reservations.id })
-              .from(reservations)
-              .where(
-                and(
-                  eq(reservations.venueId, venueId),
-                  eq(reservations.guestId, guests.id),
-                  eq(reservations.erased, false),
-                  ne(reservations.status, "cancelled"),
-                  gte(reservations.endsAt, cutoff),
-                ),
-              ),
-          ),
+          lt(sql`coalesce(${lastVisitEnd}, least(${guests.createdAt}, ${guests.lastVisitAt}))`, cutoff),
         ),
       )
       .orderBy(guests.lastVisitAt, guests.id)
@@ -216,12 +218,20 @@ async function expireGuests(db: Db, venueId: string, now: Date, limit: number): 
     }
     const owned = and(eq(reservations.venueId, venueId), anyOf(reservations.guestId, ids), eq(reservations.erased, false));
     const visits = await tx
-      .select({ id: reservations.id, version: reservations.version })
+      .select({
+        id: reservations.id,
+        version: reservations.version,
+        guestId: reservations.guestId,
+        status: reservations.status,
+        endsAt: reservations.endsAt,
+      })
       .from(reservations)
       .where(owned)
       .for("update", { skipLocked: true });
     const [{ total }] = await tx.select({ total: count() }).from(reservations).where(owned);
     if (visits.length < total) return 0;
+    // A booking made or moved after the read of the roots is only seen now, under the locks: its guest is not due.
+    if (visits.some((v) => rootIds.has(v.guestId as string) && v.status !== "cancelled" && v.endsAt >= cutoff)) return 0;
     const erased = await eraseReservations(tx, venueId, visits, "retention");
     // Read under the locks this step holds now: the merged guests were first read without one.
     const family = await tx

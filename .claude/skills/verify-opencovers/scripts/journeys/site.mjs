@@ -14,8 +14,8 @@ const { preview } = await import(pathToFileURL(createRequire(path.join(app, "pac
 await preview({ root: app, preview: { port: PORTS.site, strictPort: true } });
 const SITE = `http://localhost:${PORTS.site}`;
 
-// scripts/story-html.mjs leaves these three out of the page on purpose.
-const areas = JSON.parse(readFileSync(path.join(app, "status.json"), "utf8")).areas.filter((a) => !["operations", "community", "venues"].includes(a.id));
+// scripts/story-html.mjs leaves these two out of the page on purpose.
+const areas = JSON.parse(readFileSync(path.join(app, "status.json"), "utf8")).areas.filter((a) => !["operations", "community"].includes(a.id));
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
 await run("site", async ({ page, step, answer }) => {

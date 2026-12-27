@@ -48,7 +48,7 @@ The rules that bind the answer:
 
 ## Amendment, 2026-12-26: a seated party holds its table until somebody marks it
 
-- Status: Accepted (owner, 2026-12-26: a table with people at it stays taken "until it is marked"; it is let go when the day ends, and the plan says when it is over time). Specified as C159.
+- Status: Accepted (owner, 2026-12-26: a table with people at it stays taken "until it is marked"). Specified as C159. That the table is let go when the day ends was told to the owner, not put as a decision of its own.
 
 Decision 6 said that a party still at its table after its planned end reads as free. The floor, availability and the assignment of tables all worked from the planned hours, so at that minute the engine gave a table with people at it to a walk-in, to a web booking or to the next booking without a table chosen, and a second party could be moved to `seated` on top of the first. A party seated before its hour had the same problem until its hour came.
 
@@ -69,4 +69,4 @@ Alternatives considered:
 - **Lengthen the stored hours as the party stays.** Rejected: something would have to write on every minute, or invent an end. The hours of the reservation would change too, and the longer window would collide with the next booking, which must keep its table.
 - **A unique index on the table of a seated reservation.** Rejected for now: the allocation does not know the status, so it needs a migration and a trigger, and a party nobody marked would block its table on every later night.
 - **Store when the party sat.** Rejected for now: it needs a migration, and it changes only what the plan says of an earlier hour of the same night.
-- **Hold the table for good, until it is marked.** Rejected by the owner: a party forgotten at closing would block the next day.
+- **Hold the table for good, until it is marked.** Rejected: a party forgotten at closing would block the next day.

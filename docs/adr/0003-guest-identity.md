@@ -122,7 +122,7 @@ This is the decision above.
 The maintainer settled these on 2026-11-12.
 
 - Allergies and diet. Phase 10 does not store them as a structured field on the guest record. A guest has a free-text note, with an on-screen warning not to record health details. Allergies stay as a note on each reservation. A structured field waits for the legal review of Phase 7, because allergies can reveal health information. That reading is general knowledge and a lawyer must confirm it. Amended on 2026-11-26: the structured field is per reservation, in [ADR-0027](0027-allergies-and-dietary-needs.md). See the amendment at the end.
-- Guest record lifetime. A guest record reuses `venues.retention_days` (default 400). That many days after the last visit, the guest's personal fields are cleared and the visits stay as anonymous rows. The default is a starting value, and the legal review may change it.
+- Guest record lifetime. A guest record reuses `venues.retention_days` (default 400). That many days after the last visit, the guest's personal fields are cleared and the visits stay as anonymous rows. The default is a starting value, and the legal review may change it. [ADR-0064](0064-a-cancelled-booking-is-not-a-visit.md) says what counts as a visit.
 - `guestId` in erasure. It becomes the guest record id, which is what the contract already says. The contact match stays as a fallback for one version and is documented as deprecated. No contract version bump, because the project is pre-alpha with no stable version. Known consumers are told when the change ships.
 - A walk-in with no contact does not create a guest.
 - Only an admin can merge and unmerge. Opening it to `write` keys can come later.

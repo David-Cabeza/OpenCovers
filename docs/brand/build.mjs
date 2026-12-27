@@ -185,11 +185,11 @@ function social(out, w, h, { size, right, top, headline, sub, pad, name, hl }) {
 }
 
 const HEAD = "Tu libro de<br>reservas es tuyo.";
-const SUB = "Motor de reservas open source con API y servidor MCP.";
+const SUB = "Motor de reservas con el código a la vista, API y MCP.";
 social("og-image.png", 1200, 630, { size: 760, right: -150, top: -65, headline: HEAD, sub: SUB, pad: 56, name: 40, hl: 64 });
 social("github-social-preview.png", 1280, 640, { size: 780, right: -160, top: -70, headline: HEAD, sub: SUB, pad: 60, name: 42, hl: 68 });
 social("x-header.png", 1500, 500, { size: 700, right: -120, top: -100, headline: HEAD, sub: SUB, pad: 48, name: 34, hl: 58 });
-social("linkedin-banner.png", 1584, 396, { size: 620, right: -100, top: -112, headline: HEAD, sub: "Motor de reservas open source.", pad: 40, name: 30, hl: 50 });
+social("linkedin-banner.png", 1584, 396, { size: 620, right: -100, top: -112, headline: HEAD, sub: "Motor de reservas con el código a la vista.", pad: 40, name: 30, hl: 50 });
 render("avatar-400.png", 400, 400, fit("app-icon.svg", 400, 400));
 
 /* ICO (16, 32, 48) wrapping the PNGs. */
