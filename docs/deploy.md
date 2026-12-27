@@ -657,7 +657,7 @@ The only difference it leaves out is the name that the build gives a file after 
 | An old run still waits, because the cancellation failed | It blocks nothing. Open it, **Review deployments**, `github-pages`, **Reject**. |
 | A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
 | Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
-| The `site-legal` environment or one of its secrets is missing | The build fails and names the secrets without a value. |
+| The `site-legal` environment or one of its secrets is missing | The `legal` job fails and names the secrets without a value. There is nothing to approve, and the published site stays as it was. |
 | The build fails | There is nothing to approve. The published site stays as it was. |
 | Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
 
@@ -671,7 +671,7 @@ cat "$dir/summary.md"
 
 ### Legal details
 
-The legal pages name the provider with three tokens. The `build` job of `deploy-site` fills them from the secrets of the `site-legal` environment, which only `main` can use:
+The legal pages name the provider with three tokens. The `legal` job of `deploy-site` takes the site that `build` made and fills them from the secrets of the `site-legal` environment, which only `main` can use. The job builds and installs nothing:
 
 | Secret of `site-legal` | Token in the pages |
 | --- | --- |
@@ -679,8 +679,8 @@ The legal pages name the provider with three tokens. The `build` job of `deploy-
 | `SITE_LEGAL_TAX_ID` | `{{LEGAL_TAX_ID}}` |
 | `SITE_LEGAL_ADDRESS` | `{{LEGAL_ADDRESS}}` |
 
-- A push to `main` and a run that publishes both need the three values. Without one, the build fails and there is nothing to approve.
-- A pull request does not ask for the environment. It builds the pages with the tokens in them.
+- A push to `main` and a run that publishes both need the three values. Without one, the `legal` job fails and there is nothing to approve.
+- A pull request skips the `legal` job. It builds the pages with the tokens in them.
 - The environment has no required reviewers and no wait timer, because every push to `main` uses it. The approval that publishes stays in `github-pages`.
 - The job sets `deployment: false`, so it leaves no record among the deployments of the repository.
 - GitHub does not show a stored value. To change one, the owner types it again in Settings, Environments, `site-legal`, and then [publishes the site](#publish-the-site).
