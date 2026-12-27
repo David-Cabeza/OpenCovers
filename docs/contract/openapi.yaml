@@ -6038,18 +6038,23 @@ components:
               retention_changed,
               email_identity_confirmed,
               venue_exported,
+              password_reset,
             ]
           description: |
             `venue_exported` is an export of the venue (ADR-0047, C138), from
             `0.14.0`: `actorUserId` is the admin who asked, or null for the
             operator's command `venue:export`, and every other field is null.
+            `password_reset` is a password the operator replaced with the
+            command `password:reset` (ADR-0066, C31), from `0.21.0`:
+            `actorUserId` is null and `targetUserId` is the person.
         actorUserId: { type: string, nullable: true }
         targetUserId:
           type: string
           nullable: true
           description: |
             The account that redeemed, the member removed, the member whose
-            role changed, or the new creator.
+            role changed, the new creator, or the person whose password was
+            reset.
         invitationId: { type: string, nullable: true }
         role:
           type: string

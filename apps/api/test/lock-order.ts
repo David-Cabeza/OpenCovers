@@ -43,6 +43,7 @@ export const LOCK_ORDER: readonly (LockClass | readonly LockClass[])[] = [
   // Access to a venue.
   "row:venue_memberships",
   ["row:grants", "row:api_keys"],
+  "row:account",
   "row:session",
   "row:oauth_access_token",
   "row:oauth_refresh_token",
