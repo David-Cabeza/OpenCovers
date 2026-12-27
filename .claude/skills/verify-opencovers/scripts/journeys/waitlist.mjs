@@ -5,7 +5,7 @@ const RUN = Date.now().toString(36).slice(-4);
 const [SEATED, LEFT] = ["sienta", "sevaya"].map((what) => `Prueba ${what} ${RUN}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
-await run("waitlist", async ({ page, step, get, read }) => {
+await run("waitlist", async ({ page, step, get, read, reply }) => {
   const dialog = page.getByRole("dialog");
   const row = (name) => page.locator("[data-slot=waitlist-row]").filter({ hasText: name });
   let V;
@@ -57,7 +57,7 @@ await run("waitlist", async ({ page, step, get, read }) => {
 
   await step("take the other off, after being asked", async () => {
     await row(LEFT).getByRole("button", { name: "Quitar de la lista de espera" }).tap();
-    await dialog.getByRole("button", { name: "Quitar de la lista" }).tap();
+    await reply(dialog.getByRole("button", { name: "Quitar de la lista" }));
     await dialog.waitFor({ state: "detached" });
     await page.reload();
     await page.getByRole("heading", { name: "Lista de espera" }).waitFor();

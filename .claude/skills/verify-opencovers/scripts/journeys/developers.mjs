@@ -5,7 +5,7 @@ import { need, ownClipboard, ownVenue, RUN } from "../own-venue.mjs";
 
 const principal = `prueba-${RUN}`;
 
-await run("developers", async ({ page, person, step, read, answer }) => {
+await run("developers", async ({ page, person, step, read, answer, reply }) => {
   const copied = await ownClipboard(page);
   const dialog = page.getByRole("dialog");
   const revoke = page.getByRole("button", { name: `Revocar la clave de ${principal}` });
@@ -92,7 +92,7 @@ await run("developers", async ({ page, person, step, read, answer }) => {
     const revoked = [];
     page.on("request", (r) => { if (r.method() === "DELETE") revoked.push(r.url()); });
     await revoke.tap();
-    await dialog.getByRole("button", { name: "Conservar clave" }).tap();
+    await reply(dialog.getByRole("button", { name: "Conservar clave" }));
     await dialog.waitFor({ state: "detached" });
     need(revoked.length === 0, "it asked the server to revoke it");
     await page.reload();
@@ -104,7 +104,7 @@ await run("developers", async ({ page, person, step, read, answer }) => {
   });
   await step("revoke it", async () => {
     await revoke.tap();
-    await dialog.getByRole("button", { name: "Revocar clave" }).tap();
+    await reply(dialog.getByRole("button", { name: "Revocar clave" }));
     await dialog.waitFor({ state: "detached" });
     await page.reload();
     await page.getByText("Aún no hay claves.").waitFor();

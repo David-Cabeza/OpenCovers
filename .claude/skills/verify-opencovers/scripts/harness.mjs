@@ -86,6 +86,29 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
     await point("touchEnd");
   };
 
+  // A double tap in one place. `gap` is how long the finger is off the screen.
+  const twice = async ({ x, y }, gap) => {
+    await point("touchStart", x, y);
+    await point("touchEnd");
+    await page.waitForTimeout(gap);
+    await point("touchStart", x, y);
+    await point("touchEnd");
+  };
+  // Answers a question as a person does, after reading it: the app takes no touch that comes before
+  // (apps/web/src/hooks/use-read-first.ts).
+  const reply = async (button) => {
+    await button.waitFor();
+    await button.page().waitForTimeout(700);
+    await button.tap();
+  };
+
+  // The "Deshacer" of the last message.
+  // The message before leaves a frame after the new one comes, so for a moment there are two.
+  const undo = async () => {
+    await page.waitForFunction(() => document.querySelectorAll("[data-sonner-toast][data-removed=false] [data-action]").length === 1);
+    await page.locator("[data-sonner-toast][data-removed=false]").getByRole("button", { name: "Deshacer", exact: true }).tap();
+  };
+
   let failed = false;
   try {
     if (signIn) {
@@ -100,7 +123,7 @@ export async function run(journey, body, { viewport = { width: 1180, height: 820
         await page.locator("#signin-email").waitFor({ state: "detached" });
       });
     }
-    await body({ page, person, step, log, answer, get, read, finger, center, dir });
+    await body({ page, person, step, log, answer, get, read, finger, twice, center, reply, undo, dir });
     // A journey that only talks to the API never opens a page.
     if (page.url() !== "about:blank") await step("no page errors", async () => { if (errors.length) throw new Error(errors.join(" | ")); });
   } catch (e) {

@@ -26,7 +26,7 @@ if (!viewport || !say) throw new Error(`unknown mode ${mode} ${locale}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const SEARCH = "**/reservations/search?**";
 
-await run(`removal-${mode}-${locale}`, async ({ page, step, log, read }) => {
+await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) => {
   page.setDefaultTimeout(15_000);
   const api = (path, init) =>
     page.evaluate(async ([path, init]) => {
@@ -48,7 +48,7 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read }) => {
     await page.waitForTimeout(300);
   };
   const close = async (label = say.keepTable) => {
-    await dialog.getByRole("button", { name: label }).tap();
+    await reply(dialog.getByRole("button", { name: label }));
     await dialog.waitFor({ state: "detached" });
   };
   const buttons = async () => {
@@ -152,7 +152,7 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read }) => {
   await step("remove one of two joined tables", async () => {
     await open(`Unión ${tag}B`);
     await dialog.getByText(say.short, { exact: true }).waitFor();
-    await dialog.getByRole("button", { name: say.removeTable }).tap();
+    await reply(dialog.getByRole("button", { name: say.removeTable }));
     await dialog.waitFor({ state: "detached" });
     await page.getByRole("button", { name: say.remove(`Unión ${tag}B`), exact: true }).waitFor({ state: "detached" });
   });
@@ -162,7 +162,7 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read }) => {
     need((await dialog.getByText(say.keeps).count()) + (await dialog.getByText(say.short).count()) === 0, "it says the booking keeps a table");
   });
   await step("and it is", async () => {
-    await dialog.getByRole("button", { name: say.removeTable }).tap();
+    await reply(dialog.getByRole("button", { name: say.removeTable }));
     await dialog.waitFor({ state: "detached" });
     const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
     const { reservations } = await read(`${V}/reservations/search?dateStart=${day(10)}&dateEnd=${day(11)}`);
