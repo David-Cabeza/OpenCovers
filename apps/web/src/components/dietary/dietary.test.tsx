@@ -136,8 +136,8 @@ describe("a recorded value, where staff read the booking", () => {
   });
 
   it.each([
-    [true, "Allergies and diets, contact permission, rating and note"],
-    [false, "Contact permission, rating and note"],
+    [true, "Allergies and diets, guest, rating and note"],
+    [false, "Guest, rating and note"],
   ])("titles the edit dialog by what it holds, with the switch %s", async (enabled, title) => {
     setup(<EditReservationDialog venueId="v1" reservation={reservation()} onOpenChange={() => {}} />, { enabled });
 

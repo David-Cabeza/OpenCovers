@@ -225,7 +225,7 @@ describe("unmerge", () => {
 
     await user.click(await undo());
     expect(dialog()).toHaveTextContent(
-      "Jon Sanz returns to the guest list, with the bookings that moved at the merge and any made later with its email or phone.",
+      "Jon Sanz returns to the guest list, with the bookings that now have its email or phone, or those of a record merged into it before.",
     );
     expect(dialog()).toHaveTextContent("jon@example.com");
     expect(server.writes()).toEqual([]);
