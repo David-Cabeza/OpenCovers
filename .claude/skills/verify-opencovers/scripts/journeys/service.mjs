@@ -102,6 +102,17 @@ await run("service", async ({ page, step, log, get, read, finger, center }) => {
       await page.getByRole("button", { name: "Nueva reserva", exact: true }).tap();
       await dialog.getByLabel("Nombre del cliente").fill(name);
       if (name === ABSENT) await dialog.getByLabel("Hora").fill(lastQuarter());
+      if (name === COMES) {
+        // It is seated ahead of its hour. A table given automatically can have a party still seated whose turn ends by
+        // then, and seating there is refused: this one takes a table that is free now and not busy at its hour.
+        const [venue] = (await get("/v1/venues")).venues;
+        const free = (await get(`/v1/venues/${venue.id}/floor`)).tables.filter((table) => !table.occupied && table.seats >= 2);
+        need(free.length > 0, "no table is free now");
+        await dialog.getByRole("radio", { name: "Elegir mesa" }).tap();
+        // A busy table says so in the name of its button, so the exact name is only that of one that can be chosen.
+        const choosable = free.map((table) => dialog.getByRole("button", { name: `${table.name} · ${table.seats}`, exact: true }));
+        await choosable.reduce((any, one) => any.or(one)).first().tap();
+      }
       await dialog.getByRole("button", { name: "Crear reserva" }).tap();
       await dialog.waitFor({ state: "detached" });
     }
