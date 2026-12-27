@@ -48,23 +48,11 @@ test("only the publish job of deploy-site can publish the site, and only by hand
   assert.match(publish, /release\.sh gate [\s\S]*uses: actions\/deploy-pages@/);
 });
 
-// The secrets have names of their own: with the names of repository secrets, GitHub would hand those over when the
-// environment has none, and a run would not say whether the environment is complete.
-test("only the legal job of deploy-site reads the legal details, from site-legal, and it builds and installs nothing", () => {
+test("the legal details come from the site-legal environment, never from the repository secrets", () => {
   const dir = resolve(import.meta.dirname, "../.github/workflows");
-  const files = readdirSync(dir).filter((f) => /LEGAL_|site-legal/.test(readFileSync(resolve(dir, f), "utf8")));
+  const files = readdirSync(dir).filter((f) => /LEGAL_/.test(readFileSync(resolve(dir, f), "utf8")));
   assert.deepEqual(files, ["deploy-site.yml"]);
-  const jobs = read(".github/workflows/deploy-site.yml").split(/^jobs:$/m)[1];
-  const [, before, legal, after] = jobs.match(/^([\s\S]*)^  legal:\n([\s\S]*?)(^  \w+:$[\s\S]*)$/m) ?? [];
-  assert.ok(legal, "no legal job");
-  assert.doesNotMatch(before + after, /secrets\.|site-legal\n/);
-  assert.deepEqual([...legal.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
-  assert.match(legal, /^    if: github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
-  assert.match(legal, /^    environment:\n      name: site-legal\n      deployment: false$/m);
-  assert.match(legal, /REQUIRE_LEGAL: "1"\n[\s\S]*release\.sh legal\n          node .*inject-legal\.mjs"/);
-  assert.doesNotMatch(legal, /\b(pnpm|npm|npx|corepack|release\.sh prepare)\b|setup-node/);
-  assert.deepEqual([...legal.matchAll(/uses: (\S+)@/g)].map((m) => m[1]), ["actions/checkout", "actions/download-artifact", "actions/upload-pages-artifact"]);
-  // Nothing is offered for approval, and no earlier run is replaced, before the pages are complete.
-  assert.match(after, /^  replace:\n    needs: legal$/m);
-  assert.match(after, /^  publish:\n    needs: \[build, legal\]$/m);
+  const build = read(".github/workflows/deploy-site.yml").match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1];
+  assert.match(build, /^    environment:\n      name: site-legal\n      deployment: false$/m);
+  assert.deepEqual([...build.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
 });

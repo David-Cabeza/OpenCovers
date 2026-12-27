@@ -4,11 +4,10 @@
 #   release.sh check COMMIT               fails unless COMMIT is a full SHA that is already on main
 #   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes DIR/summary.md.
 #                                         FROM, the published commit, has to be on main
-#   release.sh legal                      fails unless the environment gave the three legal details
 #   release.sh replace                    cancels the earlier runs that still wait for approval
 #   release.sh gate FROM                  fails unless this run was approved, nothing else is being published and
 #                                         FROM is still what is published
-# All but `check`, `prepare` and `legal` ask GitHub through `gh`. `prepare` runs on any machine:
+# All but `check` and `prepare` ask GitHub through `gh`. `prepare` runs on any machine:
 #   see "Publish the site" in docs/deploy.md.
 set -euo pipefail
 
@@ -80,15 +79,6 @@ prepare() {
   } > "$dir/summary.md"
 }
 
-# GitHub hands over an empty value, and no error, when the environment or a secret does not exist.
-legal() {
-  local name missing=()
-  for name in LEGAL_NAME LEGAL_TAX_ID LEGAL_ADDRESS; do
-    [[ ${!name:-} =~ [^[:space:]] ]] || missing+=("SITE_$name")
-  done
-  [ ${#missing[@]} -eq 0 ] || fail "The site-legal environment has no value for: ${missing[*]}. The environment or the secret is missing (docs/deploy.md#legal-details). Nothing was published."
-}
-
 # Only a run that waits is touched. One that was approved a moment ago still has to start its machine and pass the gate
 # before it deploys, so a cancellation that crosses with the approval arrives before anything is published.
 replace() {
@@ -115,9 +105,9 @@ gate() {
 
 command=${1:-}
 case "$command" in
-  published | check | prepare | legal | replace | gate)
+  published | check | prepare | replace | gate)
     shift
     "$command" "$@"
     ;;
-  *) fail "Unknown command '$command'. Use published, check, prepare, legal, replace or gate." ;;
+  *) fail "Unknown command '$command'. Use published, check, prepare, replace or gate." ;;
 esac

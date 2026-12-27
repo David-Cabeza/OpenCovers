@@ -19,7 +19,6 @@ Agents work with the owner's GitHub account, so GitHub cannot tell an agent's ac
 - A new request cancels the ones that still wait, and never one that is publishing. The publish job has no concurrency group: GitHub gives the group to the job that waits for approval, so an unanswered run would block the next publication and any step back.
 - The published commit is read from GitHub's record of deployments. The deployment's address carries it, because the record itself names the commit the run started on.
 - Going back is the same act with an earlier commit.
-- The `legal` job puts the provider's legal details in the built pages. It reads them from the `site-legal` environment, which only `main` can use, and builds and installs nothing. The environment is apart from `github-pages`, whose approval would stop every push. A pull request skips the job.
 
 ### The demo
 

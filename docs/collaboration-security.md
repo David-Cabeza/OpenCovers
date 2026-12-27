@@ -163,7 +163,6 @@ A change to any of these paths needs the extra review listed next to it. Agents 
 - [x] **Actions, allowed actions**: allow actions created by GitHub and by verified creators, or a pinned list. Set on 2026-11-17: GitHub actions plus `pnpm/action-setup@*`.
 - [x] **Actions, workflow permissions**: keep the default at read repository contents. Keep "Allow GitHub Actions to create and approve pull requests" off.
 - [ ] **`github-pages` environment**: add the maintainer as required reviewer, before merging the workflow that needs it. Until then, running an old `deploy-site` run again publishes without approval. The steps are in the [deploy guide](deploy.md#turn-publishing-on).
-- [ ] **`site-legal` environment**: limit it to `main` and add the three secrets that the [deploy guide](deploy.md#legal-details) lists, before merging the workflow that needs them.
 - [x] **Dependency graph**: enable it (Settings, Advanced Security). Enabled on 2026-11-17. Then add the repository variable `DEPENDENCY_REVIEW` with the value `enabled` (Settings, Secrets and variables, Actions, Variables). Until both are done, `dependency-review.yml` is skipped, because without the graph the action fails on every pull request.
 - [x] **Dependabot alerts**: enable. Enabled on 2026-11-17.
 - [x] **Dependabot security updates**: enable. Enabled on 2026-11-17.

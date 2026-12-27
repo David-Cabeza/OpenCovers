@@ -533,7 +533,7 @@ The page names the controller and the processors (hosting, email, sign-in, DNS) 
 Run through these steps before you publish your demo. The project's own status is in [`ROADMAP.md`](../ROADMAP.md), not here.
 
 1. Have a lawyer review your terms of use and privacy notice, including who the controller is, or decide knowingly to open without a review.
-2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` variables for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
+2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
 3. Check that the DNS records resolve, and that ports 80 and 443 are open on the server and nothing else.
 4. Verify the email domain in Resend, and check that a test magic link reaches a real inbox (look in spam too).
 5. Create the Google client and add its redirect URI, then test a sign-in. Or leave both Google variables empty.
@@ -657,8 +657,6 @@ The only difference it leaves out is the name that the build gives a file after 
 | An old run still waits, because the cancellation failed | It blocks nothing. Open it, **Review deployments**, `github-pages`, **Reject**. |
 | A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
 | Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
-| The `site-legal` environment or one of its secrets is missing | The `legal` job fails and names the secrets without a value. There is nothing to approve, and the published site stays as it was. |
-| The branch rule of `site-legal` does not let `main` in | GitHub refuses the `legal` job with a message about the rules of the environment, and names no secret. Correct the rule and run the failed job again. |
 | The build fails | There is nothing to approve. The published site stays as it was. |
 | Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
 
@@ -672,22 +670,9 @@ cat "$dir/summary.md"
 
 ### Legal details
 
-The legal pages name the provider with three tokens. The `legal` job of `deploy-site` takes the site that `build` made and fills them from the secrets of the `site-legal` environment, which only `main` can use. The job builds and installs nothing:
+`build` fills the three tokens of the legal pages from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. Without one, a run on `main` fails and there is nothing to approve. The environment has no protection rules, because every run uses it. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
 
-| Secret of `site-legal` | Token in the pages |
-| --- | --- |
-| `SITE_LEGAL_NAME` | `{{LEGAL_NAME}}` |
-| `SITE_LEGAL_TAX_ID` | `{{LEGAL_TAX_ID}}` |
-| `SITE_LEGAL_ADDRESS` | `{{LEGAL_ADDRESS}}` |
-
-- A push to `main` and a run that publishes both need the three values. Without one, the `legal` job fails and there is nothing to approve.
-- A pull request, or a run started on another branch, skips the `legal` job. It builds the pages with the tokens in them.
-- The environment has no required reviewers and no wait timer, because every push to `main` uses it. The approval that publishes stays in `github-pages`.
-- In the environment, **Deployment branches and tags** has one rule, the branch `main`, and **Allow administrators to bypass configured protection rules** is unticked.
-- The job sets `deployment: false`, so it leaves no record among the deployments of the repository.
-- GitHub does not show a stored value. To change one, the owner types it again in Settings, Environments, `site-legal`, and then [publishes the site](#publish-the-site).
-
-The environment and its secrets have to exist before a workflow that uses them reaches `main`. After `legal` passes on `main` for the first time, delete the old repository secrets `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS`.
+The environment and its secrets have to exist before a workflow that uses them reaches `main`.
 
 ### Turn publishing on
 

@@ -24,6 +24,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The owner's legal details. The job records no deployment: the ones in the repository are of what was published.
+    environment:
+      name: site-legal
+      deployment: false
     permissions:
       contents: read
       deployments: read
@@ -60,62 +64,27 @@ jobs:
         run: |
           bash apps/site/scripts/release.sh prepare "$PUBLISHED" "$CANDIDATE" "$RUNNER_TEMP/site"
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/site/summary.md"
-      - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
-        with:
-          name: site-without-legal-details
-          path: ${{ runner.temp }}/site/candidate/apps/site/dist
-          # /.well-known/security.txt lives in a dot directory, which the action leaves out by default.
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
-  # Puts the owner's details in the pages that `build` made. It builds and installs nothing.
-  legal:
-    needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    # Its secrets are for main only. The job records no deployment: the ones in the repository are of what was published.
-    environment:
-      name: site-legal
-      deployment: false
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      # The scripts of the commit to publish, because they know its pages.
-      - name: Take the scripts from the repository
-        env:
-          CANDIDATE: ${{ inputs.commit || github.sha }}
-        run: |
-          mkdir "$RUNNER_TEMP/site"
-          git archive "$CANDIDATE" apps/site/scripts | tar -x -C "$RUNNER_TEMP/site"
-      - uses: actions/download-artifact@v8
-        with:
-          name: site-without-legal-details
-          path: ${{ runner.temp }}/site/apps/site/dist
+      # After the list, so the owner's details are in no log or summary. A fork's pull request has no secrets.
       - name: Fill in the legal details
+        if: github.event_name != 'pull_request'
         env:
           REQUIRE_LEGAL: "1"
           LEGAL_NAME: ${{ secrets.SITE_LEGAL_NAME }}
           LEGAL_TAX_ID: ${{ secrets.SITE_LEGAL_TAX_ID }}
           LEGAL_ADDRESS: ${{ secrets.SITE_LEGAL_ADDRESS }}
-        run: |
-          bash apps/site/scripts/release.sh legal
-          node "$RUNNER_TEMP/site/apps/site/scripts/inject-legal.mjs"
+        run: node "$RUNNER_TEMP/site/candidate/apps/site/scripts/inject-legal.mjs"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
         with:
-          path: ${{ runner.temp }}/site/apps/site/dist
+          path: ${{ runner.temp }}/site/candidate/apps/site/dist
+          # /.well-known/security.txt lives in a dot directory, which the action leaves out by default.
           include-hidden-files: true
           # An approval can wait 30 days. The action keeps the build for one.
           retention-days: 30
 
   # The newest request takes the place of the ones nobody answered. If this fails, they wait and block nothing.
   replace:
-    needs: legal
+    needs: build
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -128,7 +97,7 @@ jobs:
         run: bash apps/site/scripts/release.sh replace
 
   publish:
-    needs: [build, legal]
+    needs: build
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
