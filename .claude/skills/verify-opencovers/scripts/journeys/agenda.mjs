@@ -120,7 +120,7 @@ await run("agenda", async ({ page, step, log, get, read, twice, center, reply, u
   });
   await step("cancel it, and go back to the night ahead", async () => {
     await menu(FIXED, "Cancelar");
-    await dialog.getByRole("button", { name: "Cancelar reserva" }).tap();
+    await reply(dialog.getByRole("button", { name: "Cancelar reserva" }));
     await dialog.waitFor({ state: "detached" });
     await page.goto(`${WEB}/?view=agenda&date=${night}`);
     await row(MAIN).waitFor();
