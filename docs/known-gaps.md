@@ -39,6 +39,7 @@ The owner decides these.
 
 - Changing `dayChangeTime` with people seated frees the tables of the night it ends, or brings back until the new hour a party of the night before that nobody marked (C159, [ADR-0033](adr/0033-key-venue-discovery.md), amendment of 2026-12-26). Change it with the room empty.
 - On the night the clocks change, the Agenda and the API can disagree for up to an hour about whether a booking of the next night can be seated yet (C159), or marked as a no-show (C157). The Agenda subtracts wall-clock times and the API counts real minutes, so in March the button can be missing when the API would take it, and in October it can show when the API answers `not_today`. It needs a venue whose day changes at about 02:00 or 03:00 and that is open then.
+- On the night the clocks change, "Choose table" in the staff app subtracts wall-clock times for the bookings that start after the new one, so in March it can show as free a table that the API then refuses. It needs a venue open at about 02:00.
 
 ## Not covered by a test or a check
 

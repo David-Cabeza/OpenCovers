@@ -27,7 +27,7 @@
     ],
     "new-reservation": [
       "apps/web/src/components/reservation/{new-reservation-dialog,walk-in-dialog,consent-select}.tsx",
-      "apps/web/src/hooks/{use-keyed-write,use-availability}.ts",
+      "apps/web/src/hooks/{use-keyed-write,use-availability,use-busy-tables}.ts",
       "apps/web/src/i18n/catalog/{reservation,unsure}.ts",
       "apps/web/src/components/limited-textarea.tsx"
     ],

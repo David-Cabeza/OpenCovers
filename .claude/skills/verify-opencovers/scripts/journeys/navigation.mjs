@@ -1,12 +1,23 @@
-// Signing in, every screen of the sidebar, what survives a reload, the dark theme, English, a server that does not
-// answer, the menu of a phone and signing out.
+// Signing in, every screen of the sidebar, what survives a reload, the chosen venue of two accounts with two venues
+// each, the dark theme, English, a server that does not answer, the menu of a phone and signing out.
 import { run, WEB } from "../harness.mjs";
+import { ownVenue, PASSWORD, send } from "../own-venue.mjs";
 
 const SCREENS = ["Agenda", "Previo al servicio", "Plano de sala", "Disponibilidad", "Lista de espera", "Clientes", "Ritmo", "Ajustes", "Equipo", "Servicio"];
 const SERVER_DOWN = "No se puede conectar con el servidor.";
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
-await run("navigation", async ({ page, step }) => {
+/** Signs `who` up on a device of their own and gives them two restaurants, the second one later by name. */
+async function twoVenues(person, who) {
+  const page = await person();
+  const first = await ownVenue(page, who);
+  const second = `${first.name} bis`;
+  const made = await send(page.context(), "POST", "/v1/venues", { name: second, timezone: "Europe/Madrid" });
+  need(made.status < 300, `the second venue of ${who}: ${made.status}`);
+  return { page, email: first.email, names: [first.name, second] };
+}
+
+await run("navigation", async ({ page, person, step }) => {
   const nav = page.getByRole("navigation", { name: "Principal" });
   const heading = (name) => page.getByRole("heading", { name, exact: true, level: 1 });
 
@@ -22,6 +33,50 @@ await run("navigation", async ({ page, step }) => {
     await heading("Clientes").waitFor();
     need((await nav.getByRole("button", { name: "Clientes", exact: true }).getAttribute("aria-current")) === "page", "the sidebar marks another screen");
   });
+  const a = await twoVenues(person, "local-a");
+  const b = await twoVenues(person, "local-b");
+  const device = a.page;
+  const selector = device.getByRole("combobox", { name: "Local" });
+  const shows = (name) => selector.filter({ hasText: new RegExp(`${name}$`) }).waitFor();
+  const choose = async (name) => {
+    await selector.tap();
+    await device.getByRole("option", { name, exact: true }).tap();
+    await shows(name);
+  };
+  const signOut = async () => {
+    await device.locator("header button").last().tap();
+    await device.getByRole("menuitem", { name: "Cerrar sesión" }).tap();
+    await device.locator("#signin-email").waitFor();
+  };
+  const signIn = async (email) => {
+    await device.fill("#signin-email", email);
+    await device.fill("#signin-password", PASSWORD);
+    await device.locator("button[type=submit]").tap();
+    await device.locator("#signin-email").waitFor({ state: "detached" });
+  };
+  for (const [size, viewport] of [["tablet", { width: 1180, height: 820 }], ["phone", { width: 390, height: 844 }]]) {
+    await step(`on a ${size} a reload keeps the chosen venue`, async () => {
+      await device.setViewportSize(viewport);
+      await device.goto(WEB);
+      await choose(a.names[1]);
+      await device.reload();
+      await shows(a.names[1]);
+    }, { on: device });
+    await step(`on a ${size} another account gets its own first venue, and keeps its choice too`, async () => {
+      await signOut();
+      await signIn(b.email);
+      await shows(b.names[0]);
+      await choose(b.names[1]);
+      await device.reload();
+      await shows(b.names[1]);
+    }, { on: device });
+    await step(`on a ${size} an account that takes over without signing out does not get the last one's venue`, async () => {
+      const taken = await send(device.context(), "POST", "/api/auth/sign-in/email", { email: a.email, password: PASSWORD });
+      need(taken.status < 300, `sign in: ${taken.status}`);
+      await device.reload();
+      await shows(a.names[0]);
+    }, { on: device });
+  }
   await step("the dark theme stays after a reload", async () => {
     const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
     await page.getByRole("button", { name: "Cambiar a tema oscuro" }).tap();

@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-Sign in, the ten screens of the sidebar, the screen kept across a reload, the dark theme, English, the banner and the screen of a server that does not answer, the page for an unknown address, the menu of a phone, sign out.
+Sign in, the ten screens of the sidebar, the screen kept across a reload, the chosen venue kept across a reload for each of two accounts (tablet and phone), the dark theme, English, the banner and the screen of a server that does not answer, the page for an unknown address, the menu of a phone, sign out.
 
 ## How to get to it (user POV)
 

@@ -6,3 +6,12 @@ import type { VenueConfig } from "@/lib/api";
  */
 export const refusesOutsideBookings = (config: VenueConfig | undefined): boolean =>
   config?.capabilities?.enforcesEnabled === true && !config.enabled;
+
+/** What a booking holds its tables for when the venue sets no turn times (`turnTimes` in the contract). */
+const DEFAULT_TURN = 120;
+
+/** The minutes a new booking of this size holds its tables for, as the engine counts them (C21). */
+export function turnOf(config: VenueConfig, partySize: number): number {
+  const rows = config.turnTimes ?? [];
+  return (rows.find((row) => row.upTo >= partySize) ?? rows.at(-1))?.minutes ?? DEFAULT_TURN;
+}

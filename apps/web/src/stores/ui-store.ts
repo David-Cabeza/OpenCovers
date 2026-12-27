@@ -5,6 +5,8 @@ import { detectLocale, isLocale, type Locale } from "@/i18n/locales";
 
 interface UiState {
   venueId: string | null;
+  /** The account the screen was last drawn for, which is whose `venueId` this is. */
+  accountId: string | null;
   setVenue: (venueId: string) => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
@@ -18,6 +20,7 @@ export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
       venueId: null,
+      accountId: null,
       setVenue: (venueId) => set({ venueId }),
       sidebarCollapsed: false,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
