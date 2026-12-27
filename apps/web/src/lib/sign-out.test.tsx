@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/lib/theme";
 import { queryClient } from "@/lib/query-client";
+import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { mockApi, resetApiMocks } from "@/test/mock-api";
 import { useUiStore } from "@/stores/ui-store";
@@ -32,6 +33,9 @@ const B = { venues: [{ id: "vB", name: "Venue of B", timezone: "Europe/Madrid", 
 
 const NOT_YOURS = "That venue is not available to your account. You are now in Venue of A.";
 
+const NOW_IN_B = "You are now in Venue of B.";
+const notices = () => screen.queryAllByText(/You are now in/);
+
 const signedIn = (id: string) => ({ data: { user: { id, email: `${id}@example.com` } }, isPending: false, error: null, refetch: () => {} });
 const signedOut = { data: null, isPending: false, error: null, refetch: () => {} };
 
@@ -52,7 +56,10 @@ beforeEach(() => {
   agendas.length = 0;
   auth.signOut = async () => {};
 });
-afterEach(resetApiMocks);
+afterEach(() => {
+  act(() => void toast.dismiss());
+  resetApiMocks();
+});
 
 describe("one account's data in the next account's session", () => {
   it("B, signing in on the tab A signed out of, sees only B's venue and asks for it", async () => {
@@ -309,5 +316,91 @@ describe("the venue in the address", () => {
     view.rerender(app());
     await screen.findByText("Agenda of vB");
     expect(address()).toBe("vB");
+  });
+});
+
+describe("signing in again on a tab", () => {
+  const theirs = { venues: [B.venues[0], two.venues[1]] };
+
+  it.each([
+    ["signed out in another tab", async () => {
+      auth.session = signedOut;
+    }],
+    ["signed out here", async () => {
+      auth.signOut = async () => {
+        auth.session = signedOut;
+        mockApi({ "GET /v1/venues": { status: 401 } });
+      };
+      await act(() => signOut());
+    }],
+  ])("keeps the venue for the same person, who %s", async (_, leave) => {
+    const view = await onTheSecondVenue();
+    await leave();
+    view.rerender(app());
+    expect(address()).toBeNull();
+    agendas.length = 0;
+
+    mockApi({ "GET /v1/venues": { body: two } });
+    auth.session = signedIn("a");
+    view.rerender(app());
+    await screen.findByText("Agenda of vZ");
+    expect(agendas).not.toContain("vA");
+    expect(address()).toBe("vZ");
+    expect(notices()).toEqual([]);
+    expect(kept()).not.toContain("a@example.com");
+  });
+
+  it("says which venue opens for another person, also when they have the one on screen before", async () => {
+    const view = await onTheSecondVenue();
+    auth.session = signedOut;
+    view.rerender(app());
+    mockApi({ "GET /v1/venues": { body: theirs } });
+    auth.session = signedIn("b");
+    view.rerender(app());
+    await screen.findByText("Agenda of vB");
+    expect(await screen.findByText(NOW_IN_B)).toBeInTheDocument();
+  });
+
+  it("says which venue opens when the account changes with the page open", async () => {
+    const view = await onTheSecondVenue();
+    mockApi({ "GET /v1/venues": { body: theirs } });
+    auth.session = signedIn("b");
+    view.rerender(app());
+    expect(await screen.findByText(NOW_IN_B)).toBeInTheDocument();
+  });
+
+  it("says which venue opens after a reload without a session", async () => {
+    await onTheSecondVenue();
+    const view = await reload();
+    auth.session = signedOut;
+    view.rerender(app());
+    auth.session = signedIn("a");
+    view.rerender(app());
+    await screen.findByText("Agenda of vA");
+    expect(await screen.findByText("You are now in Venue of A.")).toBeInTheDocument();
+  });
+
+  it("says nothing to someone with one venue", async () => {
+    mockApi({ "GET /v1/venues": { body: B } });
+    auth.session = signedOut;
+    const view = render(app());
+    auth.session = signedIn("b");
+    view.rerender(app());
+    await screen.findByText("Agenda of vB");
+    expect(notices()).toEqual([]);
+  });
+
+  it.each([
+    ["the venue opened for them", "/"],
+    ["that a venue is not theirs", "/?venue=vX"],
+  ])("takes back the message about %s when they choose another", async (_, from) => {
+    window.history.replaceState(null, "", from);
+    await useUiStore.persist.rehydrate();
+    mockApi({ "GET /v1/venues": { body: two } });
+    auth.session = signedIn("a");
+    render(app());
+    await screen.findByText(/You are now in Venue of A/);
+    act(() => useUiStore.getState().setVenue("vZ"));
+    await waitFor(() => expect(notices()).toEqual([]));
   });
 });
