@@ -58,7 +58,7 @@ try {
   const done = await resetPassword(db, found.userId, await hash(password));
   if (!done) fail(1, `${email} no longer signs in with a password, nothing changed`);
   console.log(
-    `password:reset: ${email} has a new password. ${done.sessions} open sessions closed. Recorded in the audit log of ${done.venues} venues.`,
+    `password:reset: ${email} has a new password. Open sessions closed: ${done.sessions}. Venues whose audit log records it: ${done.venues}.`,
   );
   process.exit(0);
 } catch (error) {

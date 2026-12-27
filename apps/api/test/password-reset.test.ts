@@ -125,7 +125,7 @@ describe("password:reset", () => {
 
     const { code, output } = await inTerminal("Ana@Example.com", [[FIRST, `${NEW}\r`], [AGAIN, `${NEW}\r`]]);
     expect(code, output).toBe(0);
-    expect(output).toContain("2 open sessions closed. Recorded in the audit log of 2 venues.");
+    expect(output).toContain("Open sessions closed: 2. Venues whose audit log records it: 2.");
     expect(output).not.toContain(NEW);
 
     expect((await venuesWith(ana.cookie)).status).toBe(401);
