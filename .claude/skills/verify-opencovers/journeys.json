@@ -10,6 +10,23 @@
       "scrolling and long press on a real iPad"
     ]
   },
+  "offline-marks": {
+    "journey": "offline-marks.mjs",
+    "passes": [
+      "tablet-es",
+      "tablet-en",
+      "phone-es",
+      "phone-en"
+    ],
+    "ci_passes": [
+      "tablet-es"
+    ],
+    "limits": [
+      "the drag of a booking, the undo and the late notice without network: component tests cover them",
+      "a real wifi that stays associated with no internet",
+      "what a reload loses: the messages in doubt are not stored"
+    ]
+  },
   "new-reservation": {
     "journey": "lost-answer.mjs",
     "passes": [

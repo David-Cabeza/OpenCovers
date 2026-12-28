@@ -25,6 +25,9 @@
       "apps/web/src/lib/{service,off-the-web}.ts",
       "apps/web/src/i18n/catalog/service.ts"
     ],
+    "offline-marks": [
+      "apps/web/src/hooks/use-booking-write.ts"
+    ],
     "new-reservation": [
       "apps/web/src/components/reservation/{new-reservation-dialog,walk-in-dialog,consent-select}.tsx",
       "apps/web/src/hooks/{use-keyed-write,use-availability}.ts",

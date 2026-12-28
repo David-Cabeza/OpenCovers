@@ -147,4 +147,40 @@ describe("cancelling a party that is already seated", () => {
     somebodySeats();
     expect(await screen.findByRole("dialog", { name: "Cancel a party that is already seated?" })).toBeInTheDocument();
   });
+
+  it("leaves the question of another booking alone while that mark has no answer, and when it arrives", async () => {
+    const both = [seated(), seated({ id: "r2", time: "21:00", guest: { name: "Bea Soto" }, tables: ["t2"] })];
+    mockApi({
+      "GET /v1/venues/v1/agenda": () => ({ body: { reservations: both } }),
+      "GET /v1/venues/v1/tables": { body: { tables: [] } },
+      [`POST ${PATH}/status`]: { body: { ...seated(), status: "attended", version: 3, undoTo: "seated" } },
+    });
+    const answered = window.fetch;
+    let arrive = () => {};
+    vi.stubGlobal("fetch", (input: RequestInfo, init?: RequestInit) =>
+      init?.method === "POST" && String(input).endsWith(`${PATH}/status`)
+        ? new Promise((resolve) => (arrive = () => resolve(answered(input, init))))
+        : answered(input, init),
+    );
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <AgendaView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup();
+    const cancelOf = async (guest: string) => {
+      await user.click(await screen.findByRole("button", { name: new RegExp(`^Actions.*${guest}`) }));
+      await user.click(await screen.findByRole("menuitem", { name: "Cancel" }));
+      return screen.findByRole("dialog");
+    };
+
+    await user.click(within(await cancelOf("Ana")).getByRole("button", { name: "Mark attended" }));
+    await closed();
+    const bea = await cancelOf("Bea");
+    for (const button of ["Keep seated", "Cancel reservation", "Mark attended"])
+      expect(within(bea).getByRole("button", { name: button })).toBeEnabled();
+    await act(async () => arrive());
+    expect(await screen.findByRole("button", { name: "Undo", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(expect.stringContaining("Bea Soto"));
+  });
 });

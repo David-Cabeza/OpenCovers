@@ -29,7 +29,7 @@ export default defineMessages({
     "layout.loadError.unreachable": "The server could not be reached, so this has not been read.",
     "layout.loadError.serverError": "The server answered with an error, so this has not been read.",
     "layout.serverBanner.message":
-      "Can't reach the server. What you see may be out of date, and changes will not be saved until it comes back. Trying again every few seconds.",
+      "Can't reach the server. What you see may be out of date, and we do not know if your last changes were saved: when it comes back, look in the agenda before you repeat them. Trying again every few seconds.",
     "layout.stale.message": "Could not update. Data from {time}.",
     "layout.confirm.keep": "Keep",
     "layout.notFound.title": "Page not found",
@@ -64,7 +64,7 @@ export default defineMessages({
     "layout.loadError.unreachable": "No se pudo conectar con el servidor, así que esto no se ha leído.",
     "layout.loadError.serverError": "El servidor respondió con un error, así que esto no se ha leído.",
     "layout.serverBanner.message":
-      "No se puede conectar con el servidor. Lo que ves puede estar desactualizado y los cambios no se guardarán hasta que vuelva. Lo intentamos de nuevo cada pocos segundos.",
+      "No se puede conectar con el servidor. Lo que ves puede estar desactualizado y no sabemos si los últimos cambios se han guardado: al volver, mira la agenda antes de repetirlos. Lo intentamos de nuevo cada pocos segundos.",
     "layout.stale.message": "No se ha podido actualizar. Hora de los datos: {time}.",
     "layout.confirm.keep": "Conservar",
     "layout.notFound.title": "Página no encontrada",

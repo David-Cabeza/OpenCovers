@@ -9,6 +9,7 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `navigation`: sign in and out, every screen of the sidebar, dark theme, English, a server that does not answer, the phone menu | [navigation.md](navigation.md) | `navigation.mjs` | Tablet, phone | No |
 | `service-screen`: plan, zones, swipe, drag to a table, seat, no-show, undo, walk-in | [service-screen.md](service-screen.md) | `service.mjs` | Tablet | Yes |
 | `new-reservation`: new reservation and walk-in when the answer is lost | [lost-answer.md](lost-answer.md) | `lost-answer.mjs` | Tablet, phone | Tablet |
+| `offline-marks`: the Service screen with no network | [offline-marks.md](offline-marks.md) | `offline-marks.mjs` | Tablet and phone, Spanish and English | Tablet in Spanish |
 | `agenda`: note, move, change table, history, seat, no-show, undo, cancel | [agenda.md](agenda.md) | `agenda.mjs` | Tablet | No |
 | `live-agenda`: agenda and floor plan kept current by the event feed | [live-agenda.md](live-agenda.md) | `live-agenda.mjs` | Two tablets | Yes |
 | `waitlist`: add, filter by day, seat, take off | [waitlist.md](waitlist.md) | `waitlist.mjs` | Tablet | No |

@@ -38,6 +38,14 @@ describe("ServerBanner", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
+  it("does not promise that nothing will be saved, which some screens do once the server is back", async () => {
+    useServerStatus.setState({ down: true });
+    show();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("we do not know if your last changes were saved");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("will not be saved");
+  });
+
   it("also counts a failed save, and a gateway error", async () => {
     show();
     await queryClient

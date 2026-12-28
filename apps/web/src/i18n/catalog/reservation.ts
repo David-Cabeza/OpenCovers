@@ -74,7 +74,6 @@ export default defineMessages({
     "reservation.edit.noRating": "No rating",
     "reservation.edit.done": "Reservation updated",
     "reservation.edit.failed": "Could not update the reservation.",
-    "reservation.edit.unsure": "We do not know if it was saved. Look in the agenda.",
     "reservation.conflict.changed": "Not saved: this booking changed while you had it open. Check it and save again.",
     "reservation.conflict.status": "Its status is now: {status}.",
     "reservation.conflict.closed":
@@ -235,7 +234,6 @@ export default defineMessages({
     "reservation.edit.noRating": "Sin valoración",
     "reservation.edit.done": "Reserva actualizada",
     "reservation.edit.failed": "No se pudo actualizar la reserva.",
-    "reservation.edit.unsure": "No sabemos si se ha guardado. Mira la agenda.",
     "reservation.conflict.changed":
       "No se ha guardado: esta reserva ha cambiado mientras la tenías abierta. Revísala y vuelve a guardar.",
     "reservation.conflict.status": "Su estado ahora es: {status}.",

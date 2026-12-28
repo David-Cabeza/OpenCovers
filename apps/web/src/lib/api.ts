@@ -420,6 +420,10 @@ export const api = {
       `/v1/venues/${venueId}/pacing?date=${date}`,
     ),
 
+  /** Which tables are taken at the hour of a booking, or now. */
+  floorAt: (venueId: string, at?: { date: string; time: string }) =>
+    request<{ tables: FloorTable[] }>(`/v1/venues/${venueId}/floor${at ? `?date=${at.date}&time=${at.time}` : ""}`),
+
   upsertTable: (venueId: string, body: { id: string; name: string; seats: number; zone?: string; shape?: string }) =>
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`, {
       method: "POST",
@@ -758,25 +762,25 @@ export const api = {
     }),
 
   /** Marks the guest's late notice as seen. Write and admin sessions only. `reservation_changed` for another version, `invalid_transition` without a notice. */
-  acknowledgeLate: (venueId: string, id: string, version: number) =>
+  acknowledgeLate: (venueId: string, id: string, version: number, idempotencyKey: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/late/acknowledge`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify({ version }),
     }),
 
-  setStatus: (venueId: string, id: string, status: string) =>
+  setStatus: (venueId: string, id: string, status: string, idempotencyKey: string = crypto.randomUUID()) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/status`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify({ status }),
     }),
 
   /** Takes back the last status change (C158). `version` is the one that change left: `reservation_changed` if anything came after it. */
-  undoStatus: (venueId: string, id: string, version: number) =>
+  undoStatus: (venueId: string, id: string, version: number, idempotencyKey: string) =>
     request<Reservation>(`/v1/venues/${venueId}/reservations/${id}/status/undo`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify({ version }),
     }),
 

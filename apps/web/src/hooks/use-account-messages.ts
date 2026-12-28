@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from "react";
+import { leaveBookingWrites } from "@/hooks/use-booking-write";
 import { leaveWrites } from "@/hooks/use-keyed-write";
 import { closeToasts, openToasts, showNotices, useAccountToasts } from "@/lib/account-toasts";
 
@@ -9,7 +10,7 @@ export function useAccountMessages(userId: string | null) {
   useLayoutEffect(() => {
     if (!userId) return;
     openToasts(userId);
-    return () => closeToasts(leaveWrites());
+    return () => closeToasts([...new Set([...leaveWrites(), ...leaveBookingWrites()])]);
   }, [userId]);
 }
 
