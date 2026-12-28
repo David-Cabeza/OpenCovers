@@ -686,6 +686,12 @@ cat "$dir/summary.md"
 
 `build` fills the three tokens of the legal pages from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. Without one, a run on `main` fails and there is nothing to approve. The environment has no protection rules, because every run uses it. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
 
+Before it builds anything, `build` checks that `SITE_LEGAL_TAX_ID` is a NIF: eight digits and their control letter, in capitals, with no space, hyphen or line break. It accepts no other tax id, such as a NIE or a company's. The check runs from `main`, so it also covers an earlier commit. A pull request has no legal details and skips it.
+
+If a run stops with "SITE_LEGAL_TAX_ID is not a valid NIF", there is nothing to approve and the published site stays as it was. The message does not show the value or say what is wrong with it, because the logs are public. The owner types the NIF again in `site-legal`, reading it from the document itself, and starts a new run. Do not run again one from before this check: GitHub repeats it with the scripts of its day.
+
+The check does not know whose NIF it is. A valid one that belongs to somebody else passes. It does not check the name or the address either.
+
 The environment and its secrets have to exist before a workflow that uses them reaches `main`.
 
 ### Turn publishing on
