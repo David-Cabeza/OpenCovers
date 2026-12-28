@@ -357,9 +357,10 @@ function kindOf(path) {
 }
 
 /**
- * Whether the arguments the caller added name a few test files and nothing wider: one to three files that exist, and no
- * folder or part of a name. An argument after an option without `=` may be that option's value (`--bail 1`,
- * `--exclude a.test.ts`), so it names nothing by itself. In doubt, take the turn.
+ * Whether the arguments the caller added name a few test files and nothing wider: one to three `.test.` or `.spec.`
+ * files that exist, and no folder, part of a name or other file (a script may hold the whole battery). An argument
+ * after an option without `=` may be that option's value (`--bail 1`, `--exclude a.test.ts`), so it names nothing by
+ * itself. In doubt, take the turn.
  */
 function namesAFewFiles(added) {
   let files = 0;
@@ -368,7 +369,8 @@ function namesAFewFiles(added) {
     if (arg.startsWith("-")) continue;
     const kind = kindOf(arg);
     const mayBeAValue = /^-[^=]*$/.test(added[i - 1] ?? "");
-    if (kind?.isDirectory() || (!kind?.isFile() && !mayBeAValue)) return false;
+    const testFile = kind?.isFile() && /\.(test|spec)\.[cm]?[jt]sx?$/.test(arg);
+    if (kind?.isDirectory() || (!testFile && !mayBeAValue)) return false;
     if (kind?.isFile()) files++;
     named ||= Boolean(kind?.isFile()) && !mayBeAValue;
   }
@@ -385,7 +387,8 @@ if (process.argv[2] === "--hold") {
   }
   const [command, ...fixed] = process.argv[2].split(" ");
   const added = process.argv.slice(3);
-  const ci = !["", "0", "false"].includes((process.env.CI ?? "").toLowerCase());
-  const free = ci || process.env.OPENCOVERS_TEST_TURN === "off" || namesAFewFiles(added) || insideTheTurn();
+  // Not `CI`, which people and tools also set on a machine that others share. Only GitHub sets this one.
+  const github = process.env.GITHUB_ACTIONS === "true";
+  const free = github || process.env.OPENCOVERS_TEST_TURN === "off" || namesAFewFiles(added) || insideTheTurn();
   (free ? runNow : runInTurn)(command, [...fixed, ...added]);
 }
