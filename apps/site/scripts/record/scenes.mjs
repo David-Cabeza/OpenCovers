@@ -54,13 +54,63 @@ export const scenes = [
   },
   {
     id: "service-screen",
+    // The clip needs two parties past their time, so they are booked here, on the last half hours that have passed.
+    // It works at any hour once two half hours the venue takes bookings at have passed since the day changed. With
+    // the demo's all-day service that is not so between the day change and about 09:35, and the setup then fails.
     async setup(p, h) {
+      await h.view("service");
+      await p.evaluate(async (guests) => {
+        const post = { method: "POST", headers: { "content-type": "application/json" } };
+        const send = async (path, body) => {
+          const init = body === undefined ? {} : { ...post, headers: { ...post.headers, "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify(body) };
+          const res = await fetch(path, init);
+          return { ok: res.ok, json: await res.json() };
+        };
+        const {
+          venues: [venue],
+        } = (await send("/v1/venues")).json;
+        const base = `/v1/venues/${venue.id}`;
+        const { dayChangeTime } = (await send(`${base}/config`)).json;
+        const local = (at) => {
+          const text = new Date(at).toLocaleString("sv", { timeZone: venue.timezone });
+          return { date: text.slice(0, 10), time: text.slice(11, 16) };
+        };
+        const nightOf = ({ date, time }) => (time < dayChangeTime ? new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10) : date);
+        const now = local(Date.now());
+        const night = nightOf(now);
+        const { reservations } = (await send(`${base}/agenda?night=${night}`)).json;
+        for (const r of reservations) {
+          // Whoever else is past their time would be on the list too, and a party that an earlier take seated keeps
+          // its table.
+          if (r.status === "booked" && !r.lateMinutes && `${r.date} ${r.time}` < `${now.date} ${now.time}`) await send(`${base}/reservations/${r.id}/cancel`, {});
+          else if (r.status === "seated" && guests.some((g) => g.name === r.guest.name)) await send(`${base}/reservations/${r.id}/status`, { status: "attended" });
+        }
+        const step = 30 * 60e3;
+        const waiting = [...guests];
+        let refused;
+        for (let at = Math.floor((Date.now() - 5 * 60e3) / step) * step; waiting.length && nightOf(local(at)) === night; at -= step) {
+          // A name and no contact, so no guest record gathers visits from one take to the next.
+          const { name, partySize } = waiting[0];
+          const made = await send(`${base}/reservations`, { ...local(at), partySize, guest: { name } });
+          if (made.ok) waiting.shift();
+          else refused = made.json;
+        }
+        if (waiting.length) throw new Error(`no past time left to book tonight: ${JSON.stringify(refused)}`);
+      }, [
+        { name: "Silvia Rueda", partySize: 2 },
+        { name: "Marcos Ibáñez", partySize: 4 },
+      ]);
       await h.view("service");
       await p.locator("section ul li button").first().waitFor();
     },
     async run(p, h) {
       await h.wait(1200);
-      await h.click(p.locator("section ul li button").first());
+      await h.click(p.getByRole("button", { name: /sin llegar ni avisar/ }));
+      // On a phone the second row is below the fold: scroll only what it lacks, so the button stays in view.
+      const rows = p.locator("section ul li button");
+      await rows.last().evaluate((e) => scrollBy({ top: Math.max(0, e.getBoundingClientRect().bottom - innerHeight + 8), behavior: "smooth" }));
+      await h.wait(2000);
+      await h.click(rows.first());
       await h.wait(1200);
       await h.click(p.getByRole("button", { name: "Sentar", exact: true }));
     },
