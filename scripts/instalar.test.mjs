@@ -94,7 +94,7 @@ github() {
   [ "$con_codigo" = 0 ] || printf '%s' "$1"
   [ "$1" != 000 ] || exit 7
   [ "$1" = 200 ] || [ "$con_codigo" = 1 ] || exit 22
-  exit 0
+  exit "\${3:-0}"
 }
 publicaciones() {
   local t coma="" borrador
@@ -115,13 +115,25 @@ case "$url" in
     case "$url" in
       */check-runs\?*)
         falla ci-red && github 000
+        falla pruebas-cortadas && github 200 '{ "total_count": 2, "check_runs": [ { "name": "test", "conclusion": "success" }' 18
+        falla pruebas-vacias && github 200 ''
+        falla pruebas-a-medias && github 200 '{ "total_count": 2, "check_runs": [ { "name": "test", "conclusion": "success" }'
         c='"success"'
         falla ci-rojo && c='"failure"'
         falla ci-pendiente && c=null
         falla ci-sin && github 200 '{ "total_count": 0, "check_runs": [] }'
         github 200 "$(printf '{ "total_count": 1, "check_runs": [ { "name": "test", "conclusion": %s } ] }' "$c")" ;;
-      */releases\?*) github 200 "$(publicaciones)" ;;
-      */commits/tags/* | */commits/heads/*) ref=\${url##*/commits/}; github 200 "$(git -C "$REPO" rev-parse "refs/$ref^{commit}" | tr -d '\\n')" ;;
+      */releases\?*)
+        # Cut: the transfer fails. Half: an answer with no length that ends early, right after a closing bracket, which
+        # no program can tell from a whole one. Neither holds a higher number.
+        falla lista-cortada && github 200 '[ { "tag_name": "v0.4.0", "draft": false,' 18
+        falla lista-a-medias && github 200 '[ { "tag_name": "v0.4.0", "draft": false, "assets": []'
+        falla lista-vacia && github 200 ''
+        github 200 "$(publicaciones)" ;;
+      */commits/tags/* | */commits/heads/*)
+        ref=\${url##*/commits/}; sha=$(git -C "$REPO" rev-parse "refs/$ref^{commit}")
+        falla etiqueta-cortada && github 200 "\${sha:0:20}" 18
+        github 200 "$sha" ;;
       */contents/*) falla sin-instalador && github 404; github 200 '{}' ;;
       *) github 404 ;;
     esac ;;
@@ -149,10 +161,12 @@ case " $* " in *" -w "*) printf '%s %s %s' "$codigo" "$bytes" "$tipo" ;; *) prin
 url="" salida=""
 antes=""
 for a in "$@"; do case "$a" in http*) url=$a ;; esac; [ "$antes" != -O ] || salida=$a; antes=$a; done
-codigo=$(curl -o "$salida" -w '%{http_code}' "$url")
+r=0
+codigo=$(curl -o "$salida" -w '%{http_code}' "$url") || r=$?
 [ "$codigo" != 000 ] || { echo "wget: unable to resolve host address" >&2; exit 4; }
 echo "  HTTP/1.1 $codigo X" >&2
 [ "$codigo" = 200 ] || exit 8
+[ "$r" = 0 ] || exit 4
 `,
   // The database server is $EST/db, one folder per database: `filas` (one line per row; the last \`ajuste=\` is the
   // setting), `migraciones`, `comentario`, and `solo_lectura` when it refuses writes. An image is a file that says which
@@ -181,7 +195,7 @@ version_de() { cat "$EST/img/$1" 2>/dev/null; }
 falla mudo-docker && exit 0
 case "$1 $2" in
   "volume ls") falla docker-mudo && exit 1; echo "DRIVER    VOLUME NAME"; [ -d "$base/opencovers" ] || [ -d "$base/opencovers_antes" ] && echo "local     opencovers_pgdata"; exit 0 ;;
-  "image rm") shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
+  "image rm") if falla luz-al-final && [[ "$*" == *opencovers-antes* ]]; then apagon; fi; shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
   "image inspect") [ "$5" != postgres:16 ] || { falla sin-postgres || echo postgres; }; version_de "$5"; exit 0 ;;
   "compose version") exit 0 ;;
 esac
@@ -652,6 +666,8 @@ const beforeTheYes = [
   ["github-mudo", 4, /GitHub no contesta\.\nQué hacer: Comprueba que tienes internet/],
   ["limite", 4, /GitHub no admite más consultas desde tu conexión[^\n]*\nQué hacer: Espera una hora/],
   ["github-roto", 4, /GitHub ha contestado con un error \(503\)/],
+  ...["lista-cortada", "lista-a-medias", "lista-vacia", "etiqueta-cortada"].map((fail) => [fail, 4, /no puedo saber cuál es la última versión publicada de OpenCovers: la respuesta de GitHub no ha llegado bien\.\nQué hacer: Vuelve a lanzar la misma orden/]),
+  ...["pruebas-cortadas", "pruebas-vacias", "pruebas-a-medias"].map((fail) => [fail, 4, /no puedo saber si la versión 0\.4\.0 ha pasado sus pruebas: la respuesta de GitHub no ha llegado bien\.\nQué hacer: Vuelve a lanzar la misma orden/]),
   ["sin-versiones", 4, /todavía no hay ninguna versión publicada de OpenCovers/],
   ["sin-instalador", 4, /la última versión publicada, la 0\.4\.0, es anterior a esta orden y no trae lo que necesita/],
   ["red", 2, /no consigo llegar a tu servidor/],
@@ -1005,7 +1021,7 @@ test("asks GitHub for the tests of the commit that the release is, and installs 
   assert.match(r.stdout.split("Escribe  sí")[0], /la versión 0\.4\.0 ha pasado sus pruebas/);
 });
 
-for (const fail of ["ci-red", "ci-rojo", "ci-pendiente", "ci-sin"]) {
+for (const fail of ["ci-red", "ci-rojo", "ci-pendiente", "ci-sin", "lista-cortada", "pruebas-cortadas"]) {
   test(`does not update when "${fail}": the version in place stays and nothing changes`, () => {
     const s = installed();
     const old = s.version();
@@ -1029,7 +1045,7 @@ test("asks GitHub with wget when there is no curl, and says the same when it ref
   const hide = join(s.dir, "sin-curl.sh");
   writeFileSync(hide, 'command() { [ "$*" != "-v curl" ] && builtin command "$@"; }\n');
   const env = { BASH_ENV: hide };
-  for (const [fail, says] of [["limite", /no admite más consultas/], ["github-mudo", /GitHub no contesta/], ["sin-instalador", /es anterior a esta orden/], ["ci-rojo", /no pasa sus pruebas/], ["ci-sin", /ninguna ejecución/]]) {
+  for (const [fail, says] of [["limite", /no admite más consultas/], ["github-mudo", /GitHub no contesta/], ["sin-instalador", /es anterior a esta orden/], ["ci-rojo", /no pasa sus pruebas/], ["ci-sin", /ninguna ejecución/], ...["lista-cortada", "etiqueta-cortada", "pruebas-cortadas"].map((f) => [f, /la respuesta de GitHub no ha llegado bien/])]) {
     const r = s.run([], { fail, env });
     assert.match(r.stdout, says, `${fail}\n${r.out}`);
     assert.match(r.stdout, nothingChanged);
@@ -1137,6 +1153,35 @@ test("keeps the temporary key only where a power cut wipes it, and the next run 
   assert.ok(left.length > 0, "the cut left no key, so this proves nothing");
   assert.equal(s.run([CLAVE]).status, 0);
   for (const key of left) assert.ok(!existsSync(key), `${key} is still there after the next run`);
+});
+
+// A run killed once the new version is open and the old data is gone leaves nothing to update, and its key.
+const killedAtTheEnd = () => {
+  const s = installed();
+  s.release();
+  update(s, { fail: "luz-al-final" });
+  const left = keys(s).filter((key) => existsSync(key));
+  assert.ok(left.length > 0, "the cut left no key, so this proves nothing");
+  return { s, left };
+};
+test("repeating the command removes the key that a killed run left, also with nothing to update", () => {
+  const { s, left } = killedAtTheEnd();
+  const r = s.run([CLAVE]);
+  assert.match(r.stdout, /Nada que hacer/, r.out);
+  for (const key of left) assert.ok(!existsSync(key), `${key} is still there`);
+});
+test("repeating the command removes the key that a killed run left, also when it stops at step 4", () => {
+  const { s, left } = killedAtTheEnd();
+  s.release();
+  const r = s.run([CLAVE], { fail: "ci-rojo" });
+  assert.match(r.stdout, /PARADO en el paso 4:/, r.out);
+  for (const key of left) assert.ok(!existsSync(key), `${key} is still there`);
+});
+test("does not remove the key while another run is working", () => {
+  const { s, left } = killedAtTheEnd();
+  const r = s.run([CLAVE], { fail: "ocupado" });
+  assert.match(r.stdout, /todavía está trabajando en una orden anterior/, r.out);
+  for (const key of left) assert.ok(existsSync(key), `${key} is gone`);
 });
 
 test("does nothing when the server already has the latest version", () => {
