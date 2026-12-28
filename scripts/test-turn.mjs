@@ -13,10 +13,13 @@
 //   Death   The system frees the port when the listener dies, so nothing goes stale. Its run dies with it. No child may
 //           inherit the listening socket (Node's default), or the port stays taken by a process that answers nobody.
 //   Limit   A run that has had the turn for its limit is cut by its own holder, with every process below it, and ends
-//           with 124, never a pass. The wait does not count, nor the time the machine slept. 60 minutes unless `--limit`
-//           says otherwise, and OPENCOVERS_TEST_TURN_LIMIT_MIN wins over both. Each cut is a line on stderr and in
-//           OPENCOVERS_TEST_TURN_CUTS (~/.cache/test-turn/cuts.log). Out of reach: containers, and a process that left
-//           the group and whose parent is already gone.
+//           with 124, never a pass. The holder kills, writes the cut down and ends, which frees the turn, without waiting
+//           for the run to be gone. The wait does not count, nor the time the machine slept. 60 minutes unless `--limit`
+//           says otherwise, and OPENCOVERS_TEST_TURN_LIMIT_MIN wins over both when it is a plain number above zero. Each
+//           cut is a line on stderr and in OPENCOVERS_TEST_TURN_CUTS (~/.cache/test-turn/cuts.log). Out of reach:
+//           containers, and a process that left the group and whose parent is already gone.
+//   Silent  Whoever has the turn writes nothing to stdout or stderr, and does not open them: the runner writes for it.
+//           A terminal or a pipe that nobody reads would stop it with the turn taken.
 //   Locks   Whoever already guards the same runs with another lock drops it, or everyone takes the two in the same
 //           order. Otherwise each can hold one and wait for the other for good.
 // Not pg_advisory_lock: it is per database server, not per machine, and a restart drops it while the tests go on.
@@ -47,7 +50,9 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 const self = fileURLToPath(import.meta.url);
 const port = Number(process.env.OPENCOVERS_TEST_TURN_PORT) || 27433;
 const remindEvery = Number(process.env.OPENCOVERS_TEST_TURN_REMIND_MS) || 120_000;
-const say = (text) => console.error(`test turn: ${text}`);
+// The holder of the turn hands its lines to the runner, which holds nothing: a write, or on macOS the opening of a
+// terminal that is gone, can stop a process for good.
+const say = (text) => (process.argv[2] === "--hold" ? process.send({ say: text }, () => {}) : console.error(`test turn: ${text}`));
 
 // The holder's pid is written in: `$PPID` would name the adopter if the holder died before this shell started. `kill 0`
 // is the run's own group, this watcher with it.
@@ -239,6 +244,12 @@ async function waitForTurn() {
   }
 }
 
+/** The minutes of a limit, only when written as a plain number above zero: neither a typo nor `Infinity` may lift a limit. */
+function limitFrom(text) {
+  const value = /^\d+(\.\d+)?$/.test(text) ? Number(text) : 0;
+  return value > 0 && Number.isFinite(value) ? value : undefined;
+}
+
 /** Calls `over` once the run has had those minutes awake: a machine that slept shows as one long gap between two looks. */
 function whenOver(minutes, over) {
   let had = 0;
@@ -280,11 +291,8 @@ async function hold(command, args) {
   group = child.pid;
   // With a callback, a runner that has just died is not an error here: its `disconnect` follows and ends the run.
   if (group) process.send({ group }, () => {});
-  let cut = false;
-  const limit = Number(process.env.OPENCOVERS_TEST_TURN_LIMIT_MIN) || 60;
+  const limit = limitFrom(process.env.OPENCOVERS_TEST_TURN_LIMIT_MIN) ?? 60;
   whenOver(limit, () => {
-    cut = true;
-    writeDown(`cut after ${limit} min with the turn, as a failure: ${[command, ...args].join(" ")} (${resolve(self, "../..")}, pid ${group})`);
     // Read before the group dies: what left it hangs from nothing afterwards.
     const left = below(group);
     killGroup(group);
@@ -295,11 +303,14 @@ async function hold(command, args) {
         // It went with the group.
       }
     }
+    writeDown(`cut by time at its limit of ${limit} min with the turn, not by a failed test (exit code 124): ${[command, ...args].join(" ")} (${resolve(self, "../..")}, pid ${group})`);
+    // Not after the run's `exit`: on macOS a killed process can stay exiting while its terminal is gone, and the turn
+    // with it.
+    process.exit(124);
   });
   child.on("exit", (code, signal) => {
     // Whatever the run left behind goes too: the next one must find the machine free.
     killGroup(group);
-    if (cut) process.exit(124);
     exitLike(code, signal);
   });
 }
@@ -313,7 +324,7 @@ function runInTurn(command, args) {
   }
   let group;
   const holder = spawn(process.execPath, [self, "--hold", command, ...args], { stdio: ["inherit", "inherit", "inherit", "ipc"], detached: true });
-  holder.on("message", (message) => (group = message.group));
+  holder.on("message", (message) => (message.say ? say(message.say) : (group = message.group)));
   for (const signal of SIGNALS) process.on(signal, () => holder.kill(signal));
   const watch = whenALauncherDies(chain, () => holder.connected && holder.disconnect());
   holder.on("exit", (code, signal) => {
@@ -369,7 +380,7 @@ if (process.argv[2] === "--hold") {
 } else {
   const limit = process.argv[2].match(/^--limit=(\d+)$/);
   if (limit) {
-    process.env.OPENCOVERS_TEST_TURN_LIMIT_MIN ||= limit[1];
+    if (!limitFrom(process.env.OPENCOVERS_TEST_TURN_LIMIT_MIN)) process.env.OPENCOVERS_TEST_TURN_LIMIT_MIN = limit[1];
     process.argv.splice(2, 1);
   }
   const [command, ...fixed] = process.argv[2].split(" ");
