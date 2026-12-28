@@ -199,34 +199,118 @@ The `caddy_data` volume holds certificates. Caddy can issue new ones, so backing
 
 ### Restore
 
-Do this on a spare machine with the stack running (`oc up -d db` is enough), before you need it. `scripts/restore.sh` decrypts into a pipe, creates a new empty database and restores into it with `pg_restore`. The private key is read from a file, or from standard input with `-k -`, and is never copied.
+Rehearse this on a spare machine with the database running (`oc up -d --wait db` is enough), before you need it. `scripts/restore.sh` decrypts into a pipe and restores with `pg_restore`. The private key is read from a file, or from standard input with `-k -`, and is never copied.
+
+**On a server set up with [instalar.md](instalar.md)**, become root before anything else: only root reads `.env.prod` and reaches Docker there. Without it the script says that the database does not answer.
 
 ```sh
-scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i opencovers-2026-12-09T0800.dump.age
+sudo -i
 ```
 
-The default target is the new database `opencovers_restore`; `-n NAME` picks another. The script refuses a database that already exists, and refuses the live database (`opencovers`) unless you pass `-L`. It prints the time taken and the row count of each table, then the checklist below. To make the restored data the live one on the spare machine, stop the API (`oc stop api web`), restore with `-L`, and start it again (`oc up -d`) only after the script prints `restored in`. If the script ends or is cut before that line, do not start the API: the database can look complete and still hold mails that were waiting, and nothing else warns of it. Run the script again. The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
-
-Manual fallback:
+Then, in the shell that opens, go to the checkout. `oc` is a short name for this instance's `docker compose`, used by every command below. It lasts until you close the shell. Anywhere else, run the second line from your checkout.
 
 ```sh
+cd /srv/opencovers
+alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
+```
+
+**Look first which `restore.sh` the server has.** This page can be newer than the server. The old script deletes the live database before it reads the copy, so with a cut file you lose both.
+
+```sh
+grep -q 'NOT CHANGED' scripts/restore.sh && echo 'NEW: go on' || echo 'OLD: do not use -L yet'
+```
+
+If it says `OLD`, do one of these and look again:
+
+- **Bring only the new script**, the quick way when the service is down. It works on a server that is not updated.
+
+  ```sh
+  git fetch https://github.com/David-Cabeza/OpenCovers.git main &&
+  git show FETCH_HEAD:scripts/restore.sh > scripts/restore.sh
+  ```
+
+  When the restore is over, put back the one of your release with `git checkout -- scripts/restore.sh`. An update refuses a checkout with changes.
+- **Update the instance**, when it still works: [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
+
+**Choose the copy.** The hourly ones are in `/var/backups/opencovers`, and the one made before each update in `/var/backups/opencovers-actualizaciones`. The name says when it was made, in UTC. Take the newest one from before the problem:
+
+```sh
+ls -l /var/backups/opencovers*/*.dump.age
+```
+
+If the server has none, bring them from the Storage Box with the `rclone copy` of the [restore drill](#restore-drill).
+
+**Bring the private key**, the `AGE-SECRET-KEY-1...` line in your password manager. This is the only time it goes to the server. Paste this command, then that line, which is not shown, and press Enter. It is kept in memory, not on the disk:
+
+```sh
+( umask 077; read -rsp 'Private key: ' line; echo "$line" > /dev/shm/dump-private.key )
+```
+
+**When you finish, whatever the result, delete it:** `rm /dev/shm/dump-private.key`.
+
+Leave neither the key nor a copy in `/srv/opencovers`: an update refuses a checkout with extra files.
+
+**To put a copy in the place of the live database**, with the new script, write the path of your copy in the first line and paste this block whole:
+
+```sh
+copy=/var/backups/opencovers/opencovers-2026-12-09T0800.dump.age
+ls "$copy" /dev/shm/dump-private.key > /dev/null &&
+{ grep -q 'NOT CHANGED' scripts/restore.sh || { echo 'OLD restore.sh: nothing was touched'; false; }; } &&
 oc stop api web &&
-oc exec db psql -U opencovers -d postgres -c "DROP DATABASE IF EXISTS opencovers WITH (FORCE)" &&
-oc exec db psql -U opencovers -d postgres -c "CREATE DATABASE opencovers OWNER opencovers" &&
-age -d -i dump-private.key opencovers-2026-12-09T0800.dump.age | oc exec -T db pg_restore -U opencovers -d opencovers --no-owner &&
-oc exec -T db psql -U opencovers -d opencovers -v ON_ERROR_STOP=1 <<'SQL' &&
-DO $$ BEGIN
-  IF to_regclass('public.email_outbox') IS NOT NULL THEN
-    UPDATE public.email_outbox SET state = 'uncertain', last_error = 'restored', finished_at = now() WHERE state = 'pending';
-  END IF;
-END $$;
-SQL
+scripts/restore.sh -f compose.prod.yaml -e .env.prod -k /dev/shm/dump-private.key -i "$copy" -L &&
 oc up -d
 ```
 
-Paste the block whole. It is one command, joined by `&&`: at the first step that fails it stops with that step's error, and `oc up -d` does not run. Then do not start the API yourself. Correct the cause and run the block again from the top.
+If it says `No such file or directory`, that path is wrong and nothing was touched or stopped: correct it and paste the block again.
 
-The statement before `oc up -d` stops the mails that were waiting when the dump was made. One may have left since, or be for a guest erased since. `scripts/restore.sh` runs the same statement. A dump from before the `email_outbox` table has nothing to stop, and the statement does nothing ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
+With the new script, and only with it, the live database stays as it is until the copy is known to be good. The script restores the copy beside it, reads it to the end, checks that it is of this instance, and only then changes the names of the two databases, in one step, and deletes the old one. If something fails, `oc up -d` does not run and the last line says which of three things happened and the command to go on:
+
+- `NOT CHANGED`: this run left `opencovers` as it was. A bad copy always ends here.
+- `CHANGED`: `opencovers` is the restored copy, whole and checked, but the server stopped answering before the old one was deleted.
+- `NOT KNOWN`: the server stopped answering during the change. `opencovers` is whole, and the line says how to see which of the two it is. Start the database before you do anything else, also before you paste the block again: `oc up -d --wait db`. With it stopped, a second run only says `NOT CHANGED`, and not where the database from before is.
+
+With the database running, pasting the block again is safe after any of them. The database from before is `opencovers_replaced_` with the date, the time and a number, and it is not deleted until a new copy has taken its place. This lists what there is:
+
+```sh
+oc exec db psql -U opencovers -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'opencovers%'"
+```
+
+**To go back to the database from before**, paste its whole name from that list in the second line, in place of `NAME_FROM_THE_LIST`. The third line opens it and counts its bookings. Only if it opens do the names change, both or neither:
+
+```sh
+oc stop api web &&
+before=NAME_FROM_THE_LIST &&
+oc exec db psql -U opencovers -d "$before" -c "SELECT count(*) FROM reservations" &&
+oc exec db psql -U opencovers -d postgres -1 -v ON_ERROR_STOP=1 \
+  -c "ALTER DATABASE opencovers RENAME TO opencovers_restoring" \
+  -c "ALTER DATABASE $before RENAME TO opencovers" &&
+oc up -d
+```
+
+If it stops with an error, no name has changed:
+
+- `does not exist`: the name in the second line is not one of the list. Correct it and paste the block again.
+- `cannot connect to invalid database`: the server went down while it was being deleted, and it cannot be recovered. Stay with `opencovers`, the restored copy: `oc up -d`. Then delete the broken one: `oc exec db dropdb --force -U opencovers NAME`.
+- `already exists`: an earlier run or going back left an `opencovers_restoring`, which is not the database from before. Delete it and paste the block again: `oc exec db dropdb --force -U opencovers opencovers_restoring`.
+
+After going back, the restored copy is `opencovers_restoring`, with any booking made on it, and the next restore deletes it. If a run was killed with no last line, look for these names in the list: they hold guest data.
+
+- **The API is stopped first** because a booking taken while the copy is restored would be lost with the old database.
+- **Disk for both databases.** The script works out how much it needs and refuses before it starts when it does not fit. Free some disk, enlarge it or restore on another machine.
+- **A copy of another instance is refused** when it has none of the venues of the live database. If you do mean to replace that database, as on a spare machine that held a test, delete it first: `oc exec db dropdb --force -U opencovers opencovers`. A copy with no venue is always refused.
+- **Mails that were waiting** when the dump was made are stopped: one may have left since, or be for a guest erased since ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
+- The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
+
+**To look at a copy without replacing anything**, with the key in its place as above, paste this block. The API does not stop:
+
+```sh
+copy=/var/backups/opencovers/opencovers-2026-12-09T0800.dump.age
+scripts/restore.sh -f compose.prod.yaml -e .env.prod -k /dev/shm/dump-private.key -i "$copy"
+```
+
+The copy goes into the new database `opencovers_restore`, or the one that `-n NAME` says, which must not exist. The script prints the time taken, the row count of each table and the checklist below.
+
+A dump made by hand with no encryption (`pg_dump -Fc`, above) goes through the same script once it is encrypted: `age -e -i dump-private.key -o NAME.dump.age NAME.dump`. With no key yet, `age-keygen -o dump-private.key` makes one.
 
 A restore brings back every guest value that was erased after the dump was taken, in clear. Before the venue uses the restored instance:
 

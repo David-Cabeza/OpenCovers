@@ -74,7 +74,7 @@ It prints the previous ref, the new ref, the backup file and the rollback steps,
 **Rollback of the code.** Run `scripts/update.sh ... <previous tag>`. It takes a new backup first, like any update. Migrations are forward-only: the repository has no down migrations. If the new release applied a migration, the previous code may not run on the new schema, and a health check that passes does not prove it does. Then:
 
 1. Do not force the old code onto the new schema. Restore the pre-update backup, which the script printed, into a NEW database with `scripts/restore.sh` (the default target is `opencovers_restore`, never the live database) and check it as [the restore drill](hardening.md#restore) says.
-2. Switch to it deliberately, as the manual steps in that section describe, and replay the erasures made since the backup.
+2. Put it in the place of the live one with `-L`, as [that section](hardening.md#restore) describes, and replay the erasures made since the backup.
 
 The script never restores by itself and never deletes a database, a volume or a backup.
 
