@@ -18,8 +18,8 @@
 //           says otherwise, and OPENCOVERS_TEST_TURN_LIMIT_MIN wins over both when it is a plain number above zero. Each
 //           cut is a line on stderr and in OPENCOVERS_TEST_TURN_CUTS (~/.cache/test-turn/cuts.log). Out of reach:
 //           containers, and a process that left the group and whose parent is already gone.
-//   Silent  Whoever has the turn writes nothing to stdout or stderr, and does not open them: the runner writes for it.
-//           A terminal or a pipe that nobody reads would stop it with the turn taken.
+//   Silent  Whoever has the turn writes nothing to stdout or stderr: the runner writes for it. A terminal or a pipe that
+//           nobody reads would stop it with the turn taken.
 //   Locks   Whoever already guards the same runs with another lock drops it, or everyone takes the two in the same
 //           order. Otherwise each can hold one and wait for the other for good.
 // Not pg_advisory_lock: it is per database server, not per machine, and a restart drops it while the tests go on.

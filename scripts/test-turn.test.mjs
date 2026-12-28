@@ -142,7 +142,7 @@ import fcntl, os, pty, select, subprocess, sys
 kind, command = sys.argv[1], sys.argv[2:]
 out, into = pty.openpty() if kind == "terminal" else os.pipe()
 run = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=into, stderr=into, start_new_session=True)
-reading = True
+reading, gone = True, False
 
 def fill():
     flags = fcntl.fcntl(into, fcntl.F_GETFL)
@@ -157,7 +157,11 @@ def fill():
     fcntl.fcntl(into, fcntl.F_SETFL, flags & ~os.O_NONBLOCK)
     os.write(2, b"filled")
 
-while run.poll() is None or (reading and select.select([out], [], [], 0)[0]):
+# A run may be over with its lines still in a terminal that was stopped: this does not end before it has read them all.
+def unread():
+    return not gone and (not reading or select.select([out], [], [], 0)[0])
+
+while run.poll() is None or unread():
     ready = select.select([0, out] if reading else [0], [], [], 0.05)[0]
     if 0 in ready:
         for word in os.read(0, 100).split():
@@ -170,7 +174,7 @@ while run.poll() is None or (reading and select.select([out], [], [], 0)[0]):
             if word == b"close":
                 os.close(out)
                 os.close(into)
-                reading = False
+                reading, gone = False, True
     if reading and out in ready:
         os.write(1, os.read(out, 65536))
 sys.exit(run.returncode if run.returncode >= 0 else 128 - run.returncode)
