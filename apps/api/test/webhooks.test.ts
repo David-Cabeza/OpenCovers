@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, gt, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
+import * as schema from "../src/db/schema";
 import { services, tables, venues, webhookEndpoints } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { createReservation, getEvents, pruneEvents } from "../src/lib/reservations";
@@ -139,6 +142,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.delete(webhookEndpoints);
 });
+
+afterAll(() => perRowPool.end());
 
 describe("webhook signature", () => {
   it("verifies with the documented algorithm and fails with a wrong secret or a stale timestamp", async () => {
@@ -412,6 +417,86 @@ describe("webhook claims across workers", () => {
     await first;
     await runWebhookDeliveries(db, deps);
     expect(receiver.idsFor(hook.url)).toEqual(ids);
+  });
+});
+
+// `where id in (select … limit 1 for update skip locked)` claims every due endpoint when PostgreSQL runs the subquery
+// once per row. It does so with default settings when the statistics of the table say one row and it has more. These
+// settings bring that plan out every time, on the connections of one pool and nowhere else.
+const PER_ROW_PLAN = ["material", "hashjoin", "mergejoin", "hashagg", "sort"].map((name) => `-c enable_${name}=off`).join(" ");
+// Switching plans off inflates the estimated cost, which would have PostgreSQL compile every statement.
+const perRowPool = new Pool({ connectionString: process.env.DATABASE_URL, options: `${PER_ROW_PLAN} -c jit=off` });
+const perRowDb = drizzle(perRowPool, { schema });
+
+/** How many endpoints the `in` form claims on that pool, undone afterwards. One means the plan is no longer the bad one. */
+async function claimedByListForm(): Promise<number> {
+  const client = await perRowPool.connect();
+  try {
+    await client.query("begin");
+    const { rowCount } = await client.query(
+      `update webhook_endpoints set next_attempt_at = now() + interval '5 minutes' where id in (
+         select id from webhook_endpoints where enabled = true and next_attempt_at <= now()
+         order by next_attempt_at asc limit 1 for update skip locked)`,
+    );
+    return rowCount ?? 0;
+  } finally {
+    await client.query("rollback");
+    client.release();
+  }
+}
+
+describe.each([
+  { plan: "the plan PostgreSQL picks", on: db, perRow: false },
+  { plan: "a plan that runs a subquery once per row", on: perRowDb, perRow: true },
+])("webhook claims under $plan", ({ on, perRow }) => {
+  // A fresh table keeps its rows in the order they were added, which decides how many the `in` form claims.
+  beforeEach(async () => {
+    await db.execute(sql`TRUNCATE TABLE webhook_endpoints`);
+  });
+
+  /** Endpoints of new venues, due in the order they are returned, each with the events it has to receive. */
+  async function dueEndpoints(venueCount: number, perVenue: number, eventCount: number, policy: TargetPolicy) {
+    const due: { id: string; url: string; events: string[] }[] = [];
+    for (let v = 0; v < venueCount; v++) {
+      const venueId = await seedVenue();
+      const hooks = [];
+      for (let i = 0; i < perVenue; i++) hooks.push(await register(venueId, `https://a.example/${venueId}/${i}`, policy));
+      const events = await book(venueId, eventCount);
+      due.push(...hooks.map(({ id, url }) => ({ id, url, events })));
+    }
+    if (perRow) expect(await claimedByListForm(), "PER_ROW_PLAN no longer brings out the plan this test is about").toBe(due.length);
+    return due;
+  }
+
+  const setAside = (now: Date) =>
+    db.select({ url: webhookEndpoints.url }).from(webhookEndpoints).where(gt(webhookEndpoints.nextAttemptAt, now)).orderBy(asc(webhookEndpoints.url));
+
+  it("sets aside only the endpoint it visits, the longest due first, and passes over a disabled one", async () => {
+    const { receiver, clock, policy, deps } = setup();
+    const [disabled, ...due] = await dueEndpoints(1, 5, 1, policy);
+    await db.update(webhookEndpoints).set({ enabled: false }).where(eq(webhookEndpoints.id, disabled.id));
+    const asideDuringVisit: string[][] = [];
+    receiver.respond = async () => {
+      asideDuringVisit.push((await setAside(clock.now())).map((e) => e.url));
+      return 200;
+    };
+
+    await runWebhookDeliveries(on, { ...deps, concurrency: 1 });
+
+    expect(asideDuringVisit).toEqual(due.map((e) => [e.url]));
+    expect(receiver.requests.map((r) => r.url.href)).toEqual(due.map((e) => e.url));
+  });
+
+  it("sends each event once from passes that run at the same time, and leaves no endpoint set aside", async () => {
+    const { receiver, clock, policy, deps } = setup();
+    const due = await dueEndpoints(2, 5, 3, policy);
+
+    await Promise.all(Array.from({ length: 4 }, () => runWebhookDeliveries(on, deps)));
+
+    expect(Object.fromEntries(due.map((e) => [e.url, receiver.idsFor(e.url)]))).toEqual(
+      Object.fromEntries(due.map((e) => [e.url, e.events])),
+    );
+    expect(await setAside(clock.now())).toEqual([]);
   });
 });
 
