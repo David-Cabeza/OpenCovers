@@ -106,7 +106,8 @@ describe("a credential requested before removal but written after it", () => {
     expect((await call(admin, "DELETE", `/v1/venues/v1/members/${leaver.id}`)).status).toBe(200);
     held.release();
     const res = await held.response;
-    expect(res.status).toBe(404);
+    // 401: the body is read before the check now, and the removal ended the account's only membership and its sessions.
+    expect([401, 404]).toContain(res.status);
     expect(await countInvitations("v1")).toBe(0);
   });
 

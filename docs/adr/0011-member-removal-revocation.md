@@ -120,3 +120,30 @@ Removal and demotion revoke the invitations and key grants they see. The admin c
 `createInvitation` and `addVenueKey` now read the actor's membership with `FOR SHARE` as the first statement of their transaction. Removal and demotion lock the venue's admin rows `FOR UPDATE` first, so the write either commits before the revocation, which then revokes it, or waits and finds the actor removed (`venue_not_found`) or no longer admin (`forbidden`). No new lock order: the share lock is taken before any other lock in those transactions, and the audit entry still goes last. A key grant from a session that ended while the body was in flight is refused as `unauthorized`.
 
 **Accepted.** A request made with an `admin` API key has no member to check, as before; it is revoked by revoking the key.
+
+## Amendment 2026-12-26: who is calling comes before the body, and what they may do comes after it
+
+The venue middleware checked the key or the session, the membership and the role when the request headers arrived, and the route read the body later. The size of a body was limited before any of that, for everybody alike. Two questions were tied to the wrong moment. Whether anyone is calling at all does not have to wait for the body. Whether the caller may still write does, because they can hold the body until they have been removed.
+
+A write that needs credentials now goes through these steps, in this order. They are the writes under `/v1/venues/{venueId}`, `POST /v1/venues`, `POST` and `DELETE /v1/auth/keys`, `POST /v1/account/transfer-creator` and `POST /v1/invitations/redeem`:
+
+1. A declared size over 256 KB fails with `invalid_request`, unread.
+2. The origin of a cookie write (C22) is checked.
+3. A caller without a registered key or a live session, whichever the route takes, gets the refusal of the route, unread.
+4. The body is read, and counted up to 256 KB when it declares no size.
+5. The authorisation runs whole: key or session, membership, role.
+
+Step 3 decides nothing else. A key of another venue, a `read` role and a member removed while the body is in flight are all answered by step 5, which runs after the last wait the client controls. A request whose sender was removed meanwhile fails as a new one from them would: `venue_not_found`, or `unauthorized` when the removal ended their last membership and their sessions.
+
+The rest reads as little as it can of a stranger's body:
+
+- A path or a method with no route, under `/api/auth` too, and the public cancel and leave, which take no body, read none.
+- `/api/auth/*` has to read one from people who are not signed in yet, and Better Auth reads it before it looks at the session. It reads 4 KB. The longest legitimate body, a sign-up with an address of 254 characters, a password of 128 and a name of 100, the last two in letters of 3 bytes, is about 1.1 KB. Someone signed in keeps 256 KB, because an OAuth consent carries a text the client chooses. With `MCP_REMOTE=experimental`, the OAuth routes that take a form read one of up to 8 KB from anyone (C156).
+- `POST /v1/invitations/check` reads 1 KB. A token makes a body of 92 bytes.
+- The four public routes that take a guest's body keep 16 KB (C52).
+- `POST /api/demo/reset` reads none from anyone who is not signed in, on an instance with the demo on.
+- A route that is added and not listed in `BODY_RULES` reads 4 KB, and `apps/api/test/unknown-caller-body.test.ts` asks every route of the program how much it reads.
+
+Rejected: a limit per client address on refused writes. The tablets of a restaurant and the phones of its guests often share one address, so a guest could stop the staff from booking or seating. A limit only for requests with no key does not help either, because a key can be invented.
+
+**Accepted.** A write by a known caller costs one more read of the key or the session. A known caller's body is read, up to 256 KB, before the venue refuses them. A window of a few milliseconds between the check and the handler remains. The logo upload is not affected: it is authorised first and reads its body after, under its own limit.

@@ -270,7 +270,7 @@ A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value sto
 
 ### Request size and cross-site writes
 
-- The API refuses a request body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget site and 1 MiB on the staff site (`request_body { max_size ... }`) and answers `413` beyond. Another proxy should set a similar cap.
+- The API refuses a request body over 16 KB under `/v1/public`, over 1 KB on `/v1/invitations/check`, over 4 KB under `/api/auth` from someone who is not signed in, and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget site and 1 MiB on the staff site (`request_body { max_size ... }`) and answers `413` beyond. Another proxy should set a similar cap.
 - A staff write made with the session cookie must come from `BETTER_AUTH_URL` or a `TRUSTED_ORIGINS` entry, when the browser sends an `Origin`, and carry `Content-Type: application/json` when it has a body. Otherwise it fails with `403 forbidden` or `400 invalid_request`. The staff app does this already. If the staff app is served from an origin missing from both, its writes fail. API keys and the MCP server are unaffected.
 - Staff in one venue usually share one public address. The defaults allow a shift change. Raise `RATE_LIMIT_AUTH` if a venue is large.
 - Behind a venue's shared network, one abusive device can spend the budget for everyone there until the window ends.

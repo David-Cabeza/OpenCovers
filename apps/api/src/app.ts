@@ -1,6 +1,7 @@
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { matchedRoutes } from "hono/route";
 import { db } from "./db/client";
 import {
   ACCOUNT_KEY_FIELDS,
@@ -9,6 +10,7 @@ import {
   addVenueKey,
   authenticate,
   authenticateAdmin,
+  isKey,
   listKeys,
   listKeyVenues,
   listVenueKeys,
@@ -232,29 +234,145 @@ app.use("/v1/public/*", async (c, next) => {
 const rateLimiter = createRateLimiter(rateLimitConfigFromEnv());
 app.use("*", rateLimiter.middleware);
 
-// Below the limiter, so an oversized body still spends the caller's budget. The widget's largest body is about
-// 2 KB and the staff app's (a config with 366 blocked date ranges) about 20 KB.
-const bodyTooLarge = (c: any) => error(c, "invalid_request");
-/** A declared length is judged by its header, so only the route opens the body. One without a length is counted here. */
-function limitBody(maxSize: number): MiddlewareHandler<AppEnv> {
-  const counted = bodyLimit({ maxSize, onError: bodyTooLarge });
-  return async (c, next) => {
-    const declared = c.req.header("content-length");
-    if (declared === undefined || c.req.header("transfer-encoding") !== undefined) return counted(c, next);
-    return Number(declared) > maxSize ? bodyTooLarge(c) : next();
-  };
+/** The route that will answer, or nothing when the path or the method names none. */
+const routeOf = (c: any) => matchedRoutes(c).find(({ method }) => method !== "ALL");
+const isWrite = (c: any) => ["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method);
+const hasSession = async (c: any) => (await auth.api.getSession({ headers: c.req.raw.headers })) !== null;
+const hasKey = async (c: any) => isKey(db, c.req.header("apikey") ?? "");
+
+/** How much of a body a route reads, and the refusal of a caller it does not know, for a route that needs credentials. */
+interface BodyRule {
+  max: number;
+  /** For someone signed in, where it is more. */
+  signedInMax?: number;
+  refusal?: (c: any) => Promise<ErrorCode | null>;
 }
-app.use("/v1/public/*", limitBody(16 * 1024));
-// A form holds a code, a token or the parameters of an authorization.
-if (mcpRemote) for (const path of OAUTH_FORM_PATHS) app.use(path, limitBody(8 * 1024));
-// The logo upload has its own limit and code (ADR-0042, C118), set on its route.
-const generalBodyLimit = limitBody(256 * 1024);
-app.use("*", (c, next) => (LOGO_PATH.test(c.req.path) ? next() : generalBodyLimit(c, next)));
+
+const KB = 1024;
+// The staff app's largest body, a config with 366 blocked date ranges, is about 20 KB.
+const KNOWN_CALLER_MAX = 256 * KB;
+// What anyone can make the API hold, for as long as they keep the connection open. The largest body a stranger has a
+// reason to send, a sign-up, is about 1.1 KB with the longest address and password and a name of 100 letters.
+const STRANGER_MAX = 4 * KB;
+
+const knownCaller = (known: (c: any) => Promise<boolean>): BodyRule => ({
+  max: KNOWN_CALLER_MAX,
+  refusal: async (c) => ((await known(c)) ? null : "unauthorized"),
+});
+const bySession = knownCaller(hasSession);
+/** Refuses any `apikey`, even beside a good session. */
+const bySessionOnly: BodyRule = {
+  ...bySession,
+  refusal: async (c) => (c.req.header("apikey") ? "forbidden" : bySession.refusal!(c)),
+};
+
+// The widget's largest body is about 2 KB.
+const PUBLIC_MAX = 16 * KB;
+
+// A write that is not here or under a venue takes a body from anyone, up to STRANGER_MAX. A refusal only asks whether the
+// key, the session or the venue exists: what the caller may do is decided once the body has arrived, and that check stays
+// whole (ADR-0011).
+const BODY_RULES: Record<string, BodyRule> = {
+  "/v1/venues": bySession,
+  "/v1/invitations/redeem": bySession,
+  "/v1/account/transfer-creator": bySessionOnly,
+  "/v1/auth/keys": knownCaller(hasKey),
+  // An invitation token, of 80 characters.
+  "/v1/invitations/check": { max: KB },
+  "/v1/public/:bookingKey/reservations": { max: PUBLIC_MAX },
+  "/v1/public/:bookingKey/waitlist": { max: PUBLIC_MAX },
+  "/v1/public/:bookingKey/self-service/resend": { max: PUBLIC_MAX },
+  "/v1/public/self-service/modify": { max: PUBLIC_MAX },
+  "/api/demo/reset": { max: STRANGER_MAX, refusal: async (c) => (demoMode() ? bySessionOnly.refusal!(c) : null) },
+};
+const VENUE_RULE = knownCaller((c) => (c.req.header("apikey") ? hasKey(c) : hasSession(c)));
+/** These take no body, so they read none. */
+const NO_BODY = ["/v1/public/self-service/cancel", "/v1/public/waitlist-entry/leave"];
+const VENUE_PATH = /^\/v1\/venues\/[^/]/;
+/** Better Auth finds its own routes, and reads the body before it looks at the session. */
+const AUTH_PATH = /^\/api\/auth(\/|$)/;
+const AUTH_ROUTES = Object.values(auth.api).flatMap(({ path, options }: { path?: string; options?: { method?: string | string[] } }) =>
+  path ? [{ path: new RegExp(`^/api/auth${path.replace(/:\w+/g, "[^/]+")}$`), methods: [options?.method ?? []].flat() }] : [],
+);
+const isAuthRoute = (c: any) => AUTH_ROUTES.some(({ path, methods }) => methods.includes(c.req.method) && path.test(c.req.path));
+const AUTH_RULE: BodyRule = { max: STRANGER_MAX, signedInMax: KNOWN_CALLER_MAX };
+/** A form holds a code, a token or the parameters of an authorization (C156). */
+const OAUTH_FORM_RULE: BodyRule = { max: 8 * KB };
+
+/** The rule of this request's body, or nothing when none is read. The logo route has its own limit and code (ADR-0042, C118). */
+function bodyRule(c: any): BodyRule | undefined {
+  if (AUTH_PATH.test(c.req.path)) {
+    if (c.req.method === "GET" || !isAuthRoute(c)) return undefined;
+    return OAUTH_FORM_PATHS.includes(c.req.path) ? OAUTH_FORM_RULE : AUTH_RULE;
+  }
+  if (!isWrite(c) || LOGO_PATH.test(c.req.path)) return undefined;
+  if (VENUE_PATH.test(c.req.path)) return VENUE_RULE;
+  const route = routeOf(c)?.path;
+  if (route === undefined || NO_BODY.includes(route)) return undefined;
+  return BODY_RULES[route] ?? { max: STRANGER_MAX };
+}
+
+const maxFor = async (c: any, { max, signedInMax }: BodyRule) => (signedInMax && (await hasSession(c)) ? signedInMax : max);
+
+const declaredSize = (c: any) => Number(c.req.header("content-length") ?? Number.NaN);
+
+/**
+ * A body in one buffer that never passes `max`, or null when it is longer or breaks off. `Request.text()` and
+ * `arrayBuffer()` on this server keep every piece as it came until the last one, so what they hold depends on the pieces.
+ */
+async function readBody(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const reader = stream.getReader();
+  let held = new Uint8Array(Math.min(max, KB));
+  let size = 0;
+  for (;;) {
+    const piece = await reader.read().catch(() => null);
+    if (piece === null) return null;
+    if (piece.done) return held.subarray(0, size);
+    const end = size + piece.value.length;
+    if (end > max) return null;
+    if (end > held.length) {
+      const larger = new Uint8Array(Math.min(max, Math.max(end, held.length * 2)));
+      larger.set(held);
+      held = larger;
+    }
+    held.set(piece.value, size);
+    size = end;
+  }
+}
+
+// Below the limiter, so an oversized body still spends the caller's budget. A declared size over the limit is refused by
+// its header alone. The rest is read below, once the origin and the caller have passed, and only for a route that
+// reads it: it is enough to look at a body for Node to start reading it, and dropping it half read cuts the connection, so
+// the sender may lose the answer.
+app.use("*", async (c, next) => {
+  if (LOGO_PATH.test(c.req.path)) return next();
+  const rule = bodyRule(c) ?? { max: c.req.path.startsWith("/v1/public/") ? PUBLIC_MAX : KNOWN_CALLER_MAX };
+  const size = declaredSize(c);
+  return size > rule.max && size > (await maxFor(c, rule)) ? error(c, "invalid_request") : next();
+});
 app.use("/v1/*", staffOriginGuard(trustedOrigins));
+
+// Who is calling, before any of the body is read, and then the body itself, for every reader below. Better Auth prepares
+// about 70 KB for a request before it reads one, so it too is called once the body has arrived.
+app.use("*", async (c, next) => {
+  const rule = bodyRule(c);
+  if (!rule) return next();
+  const refusal = await rule.refusal?.(c);
+  if (refusal) return error(c, refusal);
+  const declared = declaredSize(c);
+  if (declared === 0 || !c.req.raw.body) return next();
+  const body = await readBody(c.req.raw.body, declared > 0 ? declared : await maxFor(c, rule));
+  if (body === null) return error(c, "invalid_request");
+  c.req.raw = new Request(c.req.raw, { body });
+  return next();
+});
 
 app.get("/health", (c) => c.json({ ok: true, service: "opencovers" }));
 
-app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+// A path or a method it does not have is answered here, so that a body no rule covers never reaches it.
+app.all("/api/auth/*", async (c) =>
+  isAuthRoute(c) || ["GET", "HEAD"].includes(c.req.method) ? auth.handler(c.req.raw) : c.body(null, 404),
+);
 
 if (mcpRemote) {
   // RFC 8414 places the metadata of the issuer <origin>/api/auth at this path.
@@ -729,13 +847,12 @@ app.use("/v1/venues/:venueId/*", async (c, next) => {
     origin = sessionOrigin(user.id);
   }
 
-  const isWrite = ["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method);
-  if (isWrite && role === "read") {
+  if (isWrite(c) && role === "read") {
     return error(c, "forbidden");
   }
   // `public:` keys are the guest channel's (public-booking.ts `storedKey`). A staff write under one would land in that
   // namespace, and a later guest request with the same UUID would replay it.
-  if (isWrite && c.req.header("Idempotency-Key")?.toLowerCase().startsWith(PUBLIC_KEY_PREFIX)) {
+  if (isWrite(c) && c.req.header("Idempotency-Key")?.toLowerCase().startsWith(PUBLIC_KEY_PREFIX)) {
     return error(c, "invalid_request");
   }
   c.set("principal", principal);
