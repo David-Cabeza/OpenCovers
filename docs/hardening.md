@@ -264,6 +264,7 @@ A weekly timer on the drill machine, never on the production server, `/etc/syste
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/opencovers
+EnvironmentFile=-/etc/opencovers/drill.env
 ExecStart=/srv/opencovers/scripts/drill.sh -f compose.prod.yaml -e .env.prod -k /etc/opencovers/dump-private.key -d /var/backups/opencovers -o /var/log/opencovers-drill.jsonl
 ```
 
@@ -278,9 +279,13 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-Then `systemctl enable --now opencovers-drill.timer`. Nothing alerts you when a drill fails: read `journalctl -u opencovers-drill` or the report file. A database named `opencovers_drill_*` that is still there after the machine lost power holds a copy of the guest data: drop it.
+Then `systemctl enable --now opencovers-drill.timer`, and read the outcome with `journalctl -u opencovers-drill` or in the report file.
 
-**In CI, on invented data only.** Every week the workflow [`restore-drill`](../.github/workflows/restore-drill.yml) runs [`scripts/rehearse.sh`](../scripts/rehearse.sh), also on pull requests that change the scripts, the migrations or `compose.yaml`. It starts a PostgreSQL of its own, loads invented data, backs it up, drills the dump, restores it again, compares the row counts of every table and starts the API on the restored copy. A failed scheduled run emails the repository owner. It proves the scripts and the schema, not any real backup: no real dump is rehearsed by it. You can run it on your own machine (Docker, `age`, `pnpm install`).
+**Being told.** Set `DRILL_PING_OK_URL` and `DRILL_PING_FAIL_URL` in that environment file, readable by root only. `drill.sh` calls the first when the drill passes and the second when it does not, as `backup.sh` does: a plain `GET`, no data, the address never logged. A drill that never runs calls neither, so the monitor must expect the success address. With a cron schedule of `0 0 * * 1` and 20 hours of grace, it tells you on Monday evening that no drill has passed that day. A check that is already red sends no second alert, so run a drill that passes after each alert. `scripts/drill-box.sh` asks for the two addresses the first time, keeps them in its own directory and calls one when its whole run ends; [instalar.md](instalar.md#parte-6-ensayo-de-restauración) (in Spanish) sets up the monitor and provokes both alerts. Without the addresses, nothing alerts you.
+
+A database named `opencovers_drill_*` that is still there after the machine lost power holds a copy of the guest data: drop it.
+
+**In CI, on invented data only.** Every week the workflow [`restore-drill`](../.github/workflows/restore-drill.yml) runs [`scripts/rehearse.sh`](../scripts/rehearse.sh). It also runs on a pull request that changes any of these, and no other: the workflow file, `compose.yaml`, `db/init/`, `scripts/rehearse.sh`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/drill.sh`, `scripts/invariants/`, `apps/api/scripts/drill-seed.ts` and `apps/api/migrations/`. So a pull request that changes only `scripts/lib-ping.sh`, which `drill.sh` reads, does not run it. It starts a PostgreSQL of its own, loads invented data, backs it up, drills the dump, restores it again, compares the row counts of every table and starts the API on the restored copy. A failed scheduled run emails the repository owner. It proves the scripts and the schema, not any real backup: no real dump is rehearsed by it. You can run it on your own machine (Docker, `age`, `pnpm install`).
 
 ## Blocked data
 
