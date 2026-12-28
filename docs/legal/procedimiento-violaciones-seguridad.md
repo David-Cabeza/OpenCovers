@@ -85,14 +85,7 @@ Un servidor puede tener más de un local, y la cuenta robada puede entrar en var
    Salen dos líneas con `.env not found`, que no son un error. Después pide dos veces la contraseña nueva, en inglés (`New password`, `The same password again`). No se ve al escribirla. Se cierran las sesiones de esa cuenta.
 
    **Debes ver:** `has a new password`.
-2. **Claves e invitaciones.** Esta orden anula todas las de la instalación, también las que no salen en la pantalla. Una invitación pendiente deja volver a entrar. Las integraciones del restaurante dejan de funcionar hasta que pongas claves nuevas.
-
-   ```sh
-   oc exec -T db psql -U opencovers -d opencovers -1 -c "delete from grants" -c "delete from api_keys" -c "update invitations set revoked_at = now() where redeemed_at is null and revoked_at is null"
-   ```
-
-   **Debes ver:** dos líneas que empiezan por `DELETE` y una por `UPDATE`. Crea las claves nuevas en la aplicación, en **Ajustes** → **Desarrolladores** → **Nueva clave**, y pon cada una en su integración. Las invitaciones se vuelven a hacer en **Equipo**.
-3. **Equipo.** Lee al restaurante la tercera tabla del paso 2, local por local.
+2. **Equipo.** Lee al restaurante la tercera tabla del paso 2, local por local.
 
    Si hay una cuenta que nadie conoce, o de alguien que ya no trabaja allí, bórrala con su correo en lugar de `CORREO`. Sale de todos los locales y ya no puede entrar:
 
@@ -111,6 +104,23 @@ Un servidor puede tener más de un local, y la cuenta robada puede entrar en var
    ```
 
    **Debes ver:** `INSERT 0 1`. Con `INSERT 0 0`, el correo o el nombre no están bien escritos.
+3. **Claves e invitaciones.** Esta orden anula todas las de la instalación, también las que no salen en la pantalla. Una invitación pendiente deja volver a entrar. Las integraciones del restaurante dejan de funcionar hasta que pongas claves nuevas.
+
+   ```sh
+   oc exec -T db psql -U opencovers -d opencovers -1 -c "delete from grants" -c "delete from api_keys" -c "update invitations set revoked_at = now() where redeemed_at is null and revoked_at is null"
+   ```
+
+   **Debes ver:** dos líneas que empiezan por `DELETE` y una por `UPDATE`.
+
+   Entonces saca otra vez la tabla de cuentas:
+
+   ```sh
+   oc exec -T db psql -U opencovers -d opencovers -c "select coalesce(v.name, 'ninguno') as local, u.email as cuenta, m.role as permiso, to_char(u.created_at at time zone 'UTC' at time zone 'Europe/Madrid', 'DD-MM-YYYY HH24:MI') as cuenta_creada from \"user\" u left join venue_memberships m on m.user_id = u.id left join venues v on v.id = m.venue_id order by 1, 2"
+   ```
+
+   **Debes ver:** solo cuentas que el restaurante conoce. Si hay otra, repite los puntos 2 y 3 hasta que no salga ninguna.
+
+   Después crea las claves nuevas en la aplicación, en **Ajustes** → **Desarrolladores** → **Nueva clave**, y pon cada una en su integración. Las invitaciones se vuelven a hacer en **Equipo**.
 4. **Qué se llevó y qué cambió en el equipo.** Está en `cambios.txt`, la lista del paso 2, con todos los locales y los últimos 30 días.
 
    Si alguien se llevó los datos y no fue el restaurante, apúntalo en la ficha. Deshaz en la aplicación, en cada local, los bloqueos y el plazo de conservación que no cambiara el restaurante. El plazo corre prisa: si es más corto, el programa borra clientes solo.
@@ -290,9 +300,9 @@ En `quien`, lo que empieza por `key_` es una clave: la segunda tabla del paso 2 
    ```sh
    con_lista "" "update reservations r set owner_principal = 'lista-de-borrados' from lista l where l.tipo = 'reservation' and l.motivo = 'erasure' and l.id = r.id and not r.erased"
    oc exec -T db psql -U opencovers -d opencovers -Atc "select distinct venue_id, '{\"principal\":\"lista-de-borrados\"}' from reservations where owner_principal = 'lista-de-borrados' and not erased" | enviar
-   con_lista "-At" "select distinct g.venue_id, json_build_object('guestId', g.id)::text from guests g join lista l on l.tipo = 'guest' and l.id = g.id where g.email is not null or g.phone is not null or g.name <> ''" | sort -u | enviar
+   con_lista "-At" "select distinct g.venue_id, json_build_object('guestId', g.id)::text from guests g join lista l on l.tipo = 'guest' and l.motivo <> 'rectification' and l.id = g.id where g.email is not null or g.phone is not null or g.name <> ''" | sort -u | enviar
    con_lista "-At" "select distinct w.venue_id, json_build_object('guestId', coalesce(nullif(w.contact_key, ''), w.guest_contact))::text from waitlist w join lista l on l.tipo = 'waitlist' and l.motivo = 'erasure' and l.id = w.id where w.guest_contact <> '' and not exists (select 1 from reservations r where r.venue_id = w.venue_id and not r.erased and r.contact_key = w.contact_key)" | enviar
-   con_lista "-At" "select 'Quedan por borrar: ' || (select count(distinct r.id) from reservations r join lista l on l.tipo = 'reservation' and l.motivo = 'erasure' and l.id = r.id where not r.erased) + (select count(distinct g.id) from guests g join lista l on l.tipo = 'guest' and l.id = g.id where g.email is not null or g.phone is not null or g.name <> '') + (select count(distinct w.id) from waitlist w join lista l on l.tipo = 'waitlist' and l.motivo = 'erasure' and l.id = w.id)"
+   con_lista "-At" "select 'Quedan por borrar: ' || (select count(distinct r.id) from reservations r join lista l on l.tipo = 'reservation' and l.motivo = 'erasure' and l.id = r.id where not r.erased) + (select count(distinct g.id) from guests g join lista l on l.tipo = 'guest' and l.motivo <> 'rectification' and l.id = g.id where g.email is not null or g.phone is not null or g.name <> '') + (select count(distinct w.id) from waitlist w join lista l on l.tipo = 'waitlist' and l.motivo = 'erasure' and l.id = w.id)"
    con_lista "" "select distinct v.name as local, to_char(r.starts_at at time zone 'Europe/Madrid', 'DD-MM HH24:MI') as reserva, r.guest_name as cliente, case when r.dietary is not null then 'sí' else '' end as alergias, case when r.commentary <> '' then 'sí' else '' end as nota from reservations r join lista l on l.tipo = 'reservation' and l.id = r.id join venues v on v.id = r.venue_id where not r.erased and ((l.motivo in ('rectification', 'withdrawal') and (r.dietary is not null or r.commentary <> '')) or (l.motivo = 'retention' and r.dietary is not null and r.ends_at > now() - interval '7 days')) order by 1, 2"
    ```
 
