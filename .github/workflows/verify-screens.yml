@@ -3,8 +3,9 @@ name: verify-screens
 # Runs the screen journeys of the verify-opencovers skill on Linux, and then proves that verify.sh leaves nothing behind
 # when it fails, is interrupted, or runs from two folders at once. Contributors run the same on macOS.
 # It has no `paths`: a required check that does not run never reports, and deploy-demo waits for this one. On main it
-# runs every walk that CI runs; the ones marked `local` in journeys.json, except the site's, run only on a contributor's
-# machine. When a pull request has nothing to look at, it says so and ends green (scripts/screens-scope.mjs).
+# runs every walk that CI runs. A walk marked `local` in journeys.json runs on a contributor's machine, and in CI too
+# when the branch changes its file; the site's also runs when the site changes. When a pull request has nothing to look
+# at, it says so and ends green (scripts/screens-scope.mjs).
 on:
   pull_request:
   push:
@@ -54,7 +55,7 @@ jobs:
       - run: node .claude/skills/verify-opencovers/scripts/lifecycle.mjs "$RUNNER_TEMP/a second folder, año"
         id: lifecycle
         if: steps.scope.outputs.app == 'true'
-      # `run` leaves the site out in CI, so a change to the site asks for its walk by name.
+      # `run` leaves the site's walk out in CI unless the branch changes its file, so a change to the site asks for it by name.
       - run: .claude/skills/verify-opencovers/scripts/verify.sh run site
         id: site
         if: steps.scope.outputs.site == 'true'

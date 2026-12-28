@@ -258,7 +258,7 @@ test("the globs of the map", () => {
 
 const map = {
   mapa: { funciones: { agenda: ["web/agenda/**"] }, no_se_ve: ["**/*.test.tsx", "docs/**"] },
-  journeys: { agenda: { journey: "agenda.mjs" } },
+  journeys: { agenda: { journey: "agenda.mjs", min: 1 } },
   journeyFiles: ["agenda.mjs"],
 };
 

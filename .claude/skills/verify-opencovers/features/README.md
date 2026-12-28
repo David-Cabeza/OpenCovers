@@ -28,7 +28,7 @@ The functions of the product that someone sees or uses. [`../mapa.json`](../mapa
 | `mcp`: one booking and its refusals | [mcp.md](mcp.md) | `mcp.mjs` | Script, checked on tablet | Yes |
 | `site`: every page of the public website | [site.md](site.md) | `site.mjs` | Desktop, phone | No |
 
-A journey marked "No" has `"local": true` in `journeys.json`: `verify.sh run` leaves it out when `CI` is set, so it adds no runner minutes. Where the column names a pass, `ci_passes` leaves out the others in the same way. It runs on a contributor's machine.
+A journey marked "No" has `"local": true` in `journeys.json`: when `CI` is set, `verify.sh run` walks it only in a branch that changes its file, and then it adds runner minutes; if not, it runs on a contributor's machine. The site's walk is the exception: the `screens` job also runs it by name, when a change touches the site or the package files it shares with the apps, and on every push to `main`. Where the column names a pass, `ci_passes` leaves out the others when `CI` is set.
 
 ## Visible and not walked
 
