@@ -10,9 +10,9 @@
 #          refuses that name. Stop the API first (`oc stop api web`): a booking taken meanwhile would be lost.
 #
 # With -L the copy is restored into `DB_NAME_restoring` and checked there. Only then do the two databases change names,
-# in one transaction, and the one from before is `DB_NAME_replaced_` and the time until it is deleted, once the server
-# confirms the change. A run that does not reach its end says NOT CHANGED, CHANGED or NOT KNOWN, and where the database
-# from before is. It needs disk for both, and says so before it starts.
+# in one transaction. The one from before is `DB_NAME_replaced_`, the time and the copy's number, until it is deleted,
+# once the server confirms the change. A run that does not reach its end says NOT CHANGED, CHANGED or NOT KNOWN, and
+# where the database from before is. It needs disk for both, and says so before it starts.
 #
 # The dump is decrypted into a pipe, so no plaintext copy is written to disk.
 set -euo pipefail
@@ -84,7 +84,7 @@ insist() {
 here="docker compose -f $compose --env-file $envfile"
 # The copy is made in $target. With -L that name is this script's own, so what a cut run left there can go.
 target=$newdb replaced="" making=0 finished=0 changed=no kept=""
-if [ "$live" = "1" ]; then target=${live_db}_restoring replaced=${live_db}_replaced_$(date -u +%Y%m%d_%H%M%S); fi
+if [ "$live" = "1" ]; then target=${live_db}_restoring; fi
 
 on_exit() {
   [ "$finished" = 0 ] || return 0
@@ -184,6 +184,8 @@ SQL
   esac
 
   before=$(oid_of "$live_db") || fail "the database server stopped answering"
+  # The server gives each copy a number of its own, so the name is unique.
+  replaced=${live_db}_replaced_$(date -u +%Y%m%d_%H%M%S)_$oid
   # From here to the end the script does not stop at a signal. The docker client does, and takes the answer with it.
   trap '' INT TERM HUP
   making=0 changed=unknown

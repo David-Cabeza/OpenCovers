@@ -445,6 +445,36 @@ for (const [name, ending, pattern, does] of [
     }));
 }
 
+test("each database from before has a name of its own, and stays until a copy is in place", { skip: skipRoundTrip }, () =>
+  withLive("own-name", (dump) => {
+    const bin = join(work, "fixed-clock");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "sleep"), "#!/bin/sh\n");
+    writeFileSync(join(bin, "date"), '#!/bin/sh\ncommand -p date -d @1798405200 "$@"\n');
+    for (const name of ["sleep", "date"]) chmodSync(join(bin, name), 0o755);
+    const PATH = `${bin}:${process.env.PATH}`;
+    const restoreAt = (file, env = {}) => run(restore, ["-f", composeFile, "-e", envFile, "-k", priv, "-i", file, "-L"], { PATH, ...env });
+    // The name that an earlier version of the script gave, with no number.
+    const old = `${srcDb}_replaced_20261226_210000`;
+    psql("postgres", `CREATE DATABASE ${old} TEMPLATE ${srcDb}`);
+
+    const first = restoreAt(dump, { OC_DOCKER: dockerWith("keeps", DELETION, "exit 1") });
+    assert.match(first.stderr, /restore: CHANGED: /);
+    const names = ours().split(" ");
+    assert.equal(names.length, 3, names.join(" "));
+    assert.ok(names.includes(old));
+    const cut = join(work, "own-name-cut.dump.age");
+    writeFileSync(cut, readFileSync(dump).subarray(0, 4000));
+    assert.match(restoreAt(cut).stderr, /restore: NOT CHANGED: /);
+    assert.deepEqual(ours().split(" "), names);
+    for (const db of names) if (db !== srcDb) assert.equal(psql(db, "SELECT count(*) FROM reservations WHERE id = 'later'"), "1", db);
+
+    const second = restoreAt(dump);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(ours(), srcDb);
+    assert.match(liveIs(), /\|r1 r2$/);
+  }));
+
 test("a disk with no room for both databases is said before anything starts", { skip: skipRoundTrip }, () =>
   withLive("disk", (dump) => {
     const before = liveIs();

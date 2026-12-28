@@ -269,7 +269,7 @@ With the new script, and only with it, the live database stays as it is until th
 - `CHANGED`: `opencovers` is the restored copy, whole and checked, but the server stopped answering before the old one was deleted.
 - `NOT KNOWN`: the server stopped answering during the change. `opencovers` is whole, and the line says how to see which of the two it is. Start the database before you do anything else, also before you paste the block again: `oc up -d --wait db`. With it stopped, a second run only says `NOT CHANGED`, and not where the database from before is.
 
-With the database running, pasting the block again is safe after any of them. The database from before is `opencovers_replaced_` with the date and time, and it is not deleted until a new copy has taken its place. This lists what there is:
+With the database running, pasting the block again is safe after any of them. The database from before is `opencovers_replaced_` with the date, the time and a number, and it is not deleted until a new copy has taken its place. This lists what there is:
 
 ```sh
 oc exec db psql -U opencovers -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'opencovers%'"
