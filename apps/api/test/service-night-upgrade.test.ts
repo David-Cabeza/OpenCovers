@@ -7,7 +7,7 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { addKey } from "../src/lib/api-keys";
-import { migrateBefore, resetDatabase } from "./upgrade-helpers";
+import { allowingNewColumns, migrateBefore, resetDatabase, runMigrationsBefore } from "./upgrade-helpers";
 
 beforeAll(async () => {
   await migrateBefore("0052_service_night");
@@ -34,16 +34,14 @@ describe("the service night on a database with bookings from before it", () => {
           timestamp '2026-12-26 00:30' at time zone ${timezone},
           timestamp '2026-12-26 02:30' at time zone ${timezone}, 'booked', 3)`);
     }
-    // Later migrations add columns (the late notice, 0059; the contact as it was read, 0072): compare the rows without them.
-    const stored = async () =>
-      (await db.execute(sql`select * from reservations order by id`)).rows.map(
-        ({ late_minutes, late_reported_at, late_acknowledged_at, contact_key, ...row }) => row,
-      );
+    const stored = async () => (await db.execute(sql`select * from reservations order by id`)).rows;
     const before = await stored();
 
+    await runMigrationsBefore("0053_venues_accept_on_upgrade");
+    expect(await stored()).toEqual(before);
     await migrateDb();
 
-    expect(await stored()).toEqual(before);
+    expect(await stored()).toEqual(allowingNewColumns(before));
     for (const { venue } of OLD) {
       await addKey(db, `key-${venue}`, venue, [venue], "read");
       const read = async (path: string) =>
