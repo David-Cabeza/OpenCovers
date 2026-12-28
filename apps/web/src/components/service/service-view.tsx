@@ -39,7 +39,7 @@ import { isAllergyRisk } from "@/lib/dietary";
 import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
 import { refreshBookings, rememberReservation, sameTables } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
-import { byStart, hasStarted, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, type ServiceFilter } from "@/lib/service";
+import { byStart, hasStarted, matches, minutesUntil, nextByTable, TABLE_SOON_MINUTES, unannouncedMinutes, type ServiceFilter } from "@/lib/service";
 import { ReservationPanel } from "./reservation-panel";
 import { SwipeRow } from "./swipe-row";
 import { useDragToTable } from "./use-drag-to-table";
@@ -191,6 +191,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 
   const chips: { filter: ServiceFilter; label: string; value: number }[] = [
     { filter: "late", label: t("service.late", { count: count("late") }), value: count("late") },
+    { filter: "unannounced", label: t("service.unannounced", { count: count("unannounced") }), value: count("unannounced") },
     { filter: "soon", label: t("service.soon", { count: count("soon") }), value: count("soon") },
     { filter: "overdue", label: t("service.overdue", { count: count("overdue") }), value: count("overdue") },
     { filter: "allergy", label: t("service.allergies", { count: count("allergy") }), value: count("allergy") },
@@ -345,7 +346,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
                               : []
                           }
                         >
-                          <Row reservation={r} unsure={doubts.has(r.id)} tableNames={tableNames} seatsMissing={bookingSeatsMissing(r, tables)} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
+                          <Row reservation={r} waited={unannouncedMinutes(r, now)} unsure={doubts.has(r.id)} tableNames={tableNames} seatsMissing={bookingSeatsMissing(r, tables)} onSelect={() => setSelection({ kind: "reservation", id: r.id })} />
                         </SwipeRow>
                       </li>
                     );
@@ -442,7 +443,7 @@ function Service({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 }
 
 /** A line of the list. An allergy shows only as a mark: the screen can be read from the room. */
-function Row({ reservation: r, unsure, tableNames, seatsMissing, onSelect }: { reservation: Reservation; unsure: boolean; tableNames: Map<string, string>; seatsMissing: number; onSelect: () => void }) {
+function Row({ reservation: r, waited, unsure, tableNames, seatsMissing, onSelect }: { reservation: Reservation; waited: number | null; unsure: boolean; tableNames: Map<string, string>; seatsMissing: number; onSelect: () => void }) {
   const t = useT();
   const risk = r.dietary ? isAllergyRisk(r.dietary) : false;
   const Mark = risk ? TriangleAlertIcon : UtensilsIcon;
@@ -460,7 +461,7 @@ function Row({ reservation: r, unsure, tableNames, seatsMissing, onSelect }: { r
         </span>
         {r.commentary && <span className="block truncate text-sm">{r.commentary}</span>}
         {/* Under the name, so a mark never shortens it on a tablet. */}
-        {(unsure || r.status !== "booked" || !!r.lateMinutes || r.dietary || seatsMissing > 0) && (
+        {(unsure || r.status !== "booked" || !!r.lateMinutes || waited !== null || r.dietary || seatsMissing > 0) && (
           <span className="mt-1 flex flex-wrap gap-1.5">
             {unsure && <span className="rounded-md border border-warning/40 bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">{t("unsure.badge")}</span>}
             {r.status !== "booked" && <StatusBadge status={r.status} />}
@@ -469,6 +470,7 @@ function Row({ reservation: r, unsure, tableNames, seatsMissing, onSelect }: { r
             {r.status === "booked" && !!r.lateMinutes && (
               <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("service.lateShort", { minutes: r.lateMinutes })}</span>
             )}
+            {waited !== null && <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{t("service.unannouncedShort", { minutes: waited })}</span>}
             {r.dietary && (
               <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium", risk ? "border-2 border-destructive bg-danger-soft" : "border border-input")}>
                 <Mark className="size-3.5" aria-hidden="true" />
