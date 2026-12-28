@@ -107,8 +107,8 @@ await run("service", async ({ page, step, log, get, read, finger, center, reply,
         const free = (await get(`/v1/venues/${venue.id}/floor`)).tables.filter((table) => !table.occupied && table.seats >= 2);
         need(free.length > 0, "no table is free now");
         await dialog.getByRole("radio", { name: "Elegir mesa" }).tap();
-        // A busy table says so in the name of its button, so the exact name is only that of one that can be chosen.
-        const choosable = free.map((table) => dialog.getByRole("button", { name: `${table.name} · ${table.seats}`, exact: true }));
+        // Until the server says which tables are free, every button is disabled and has its plain name, busy ones too.
+        const choosable = free.map((table) => dialog.getByRole("button", { name: `${table.name} · ${table.seats}`, exact: true, disabled: false }));
         await choosable.reduce((any, one) => any.or(one)).first().tap();
       }
       await dialog.getByRole("button", { name: "Crear reserva" }).tap();
