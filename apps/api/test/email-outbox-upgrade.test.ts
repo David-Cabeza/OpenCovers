@@ -5,8 +5,10 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
+import { services, tables, venues } from "../src/db/schema";
 import { purgeVenue, VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { createReadiness } from "../src/lib/readiness";
+import { cancelReservation, createReservation } from "../src/lib/reservations";
 import { outbox, owesBothMails } from "./email-outbox-rows";
 import { migrateBefore, resetDatabase, runMigrationsBefore } from "./upgrade-helpers";
 
@@ -118,4 +120,19 @@ it("lets that release delete a booking or a whole venue that is owed mails", asy
   await purgeVenue(db, V);
   expect(await outbox()).toEqual([]);
   expect((await db.execute(sql`select 1 from venues where id = ${V}`)).rows).toEqual([]);
+});
+
+// 0073 adds this table and nothing else (the first case), so dropping it after every migration leaves a database that
+// lacks only 0073. Red here means that booking or cancelling now needs 0073. ADR-0060 plans that for the cancel, so the
+// change that builds it takes the cancel out of this case.
+it("books and cancels on a database without the table", async () => {
+  await db.execute(sql`drop table email_outbox cascade`);
+  const venueId = "without-outbox";
+  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", enabled: true });
+  await db.insert(services).values({ venueId, name: "all", openStart: "00:00", openEnd: "24:00" });
+  await db.insert(tables).values({ id: "1", venueId, name: "1", seats: 4 });
+  const booking = { date: "2027-03-12", time: "20:00", durationMinutes: 60, partySize: 2, tableIds: ["1"], guestName: "G", guestContact: "g@example.com" };
+  const made = await createReservation(db, venueId, booking, "without-outbox-create");
+  if (!made.ok) throw new Error(made.code);
+  expect(await cancelReservation(db, venueId, made.id, "without-outbox-cancel", null)).toMatchObject({ ok: true });
 });
