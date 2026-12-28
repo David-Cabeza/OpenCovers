@@ -1,0 +1,1 @@
+- When OpenCovers tells other systems about bookings (webhooks), some of those notices could go out up to 5 minutes late if several systems were waiting at once: it set several of them aside and sent to only one. Now it sets aside only the one it is about to send to. No notice was lost. If a system fails or answers slowly, its notices still wait and are sent later, as before.
