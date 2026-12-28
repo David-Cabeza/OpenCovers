@@ -1,13 +1,19 @@
 language js
 
-// Flags `in (select … limit n)` and `inArray(column, <query with .limit()>)` in an UPDATE or a DELETE: some plans run
-// the subquery once per row, so the statement writes more rows than the limit.
+// Flags `in (select … limit n)` and `inArray(column, <query with .limit()>)` in an UPDATE or a DELETE. Some plans run
+// the subquery once per row: with `for update` each run picks other rows, and the statement writes more than the
+// limit. In tests that did not happen without `for update`. The rule flags both.
 // `not in` and `notInArray` pass: a row they write is never one the subquery picked, so each run picks the same rows.
+// The message's `with … as materialized` is for SQL written by hand: the library writes a CTE without MATERIALIZED, so
+// there read the ids first.
+// It can flag too much, most likely `inArray(id, (await query.limit(n)).map(…))`, which does read the ids first: put
+// them in a variable.
 // It does not see:
-// - a condition or a write built outside its `.where(…)`, a query that a function returns or a later line limits,
-//   or one kept in a variable with an `await` inside;
-// - SQL in pieces (the subquery in a fragment of its own, `in ${query}`), parentheses more than three deep in the
-//   subquery, or a statement that also has a limited `not in`;
+// - a condition or a write built outside its `.where(…)`, or a query that a function returns or a later line limits;
+// - a query in a variable that has an `await` inside, is declared outside every function body with braces (at module
+//   level, say), is an object property, or is passed as `due as …` or `due!`;
+// - SQL in pieces (the subquery in a fragment of its own, `in ${query}`), `in ((select`, parentheses more than three
+//   deep in the subquery, or a statement that also has a limited `not in`;
 // - the same pick in another shape: `from (…)`, `using (…)`, `exists (…)`, a plain CTE, `fetch first`;
 // - anything outside apps/api/src.
 
