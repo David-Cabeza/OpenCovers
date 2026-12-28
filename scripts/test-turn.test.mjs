@@ -16,8 +16,9 @@ const manifest = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 // HOLD keeps the battery going until the case releases it (or a minute, should the case die).
 const BATTERY = `
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-const { LOG, NAME = "?", HOLD, EXIT = "0", STRAY, NESTED } = process.env;
+const { LOG, NAME = "?", HOLD, EXIT = "0", STRAY, NESTED, DEEP, SHOUT } = process.env;
 const alive = (pid) => /^[^Z]/.test(spawnSync("ps", ["-o", "state=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
 const events = () => { try { return readFileSync(LOG, "utf8").trim().split("\\n").map(JSON.parse); } catch { return []; } };
 const idle = (detached) => spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached });
@@ -27,7 +28,24 @@ const worker = idle(false);
 worker.unref();
 let stray;
 if (STRAY) { stray = idle(STRAY === "detached"); stray.unref(); }
-log("start", { pids: [process.pid, worker.pid], others, stray: stray?.pid, args: process.argv.slice(2) });
+const pids = [process.pid, worker.pid];
+if (DEEP) {
+  // A child in a group of its own, with a child: what a test that starts a server leaves when it hangs. None of the
+  // three minds being asked to end.
+  process.on("SIGTERM", () => {});
+  const code = 'process.on("SIGTERM", () => {}); const c = require("node:child_process").spawn(process.execPath, ["-e", "process.on(process.argv[1], () => {}); setInterval(() => {}, 1000)", "SIGTERM"], { stdio: "ignore" }); console.log(c.pid); setInterval(() => {}, 1000)';
+  const child = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  const [grandchild] = await once(child.stdout, "data");
+  pids.push(child.pid, Number(grandchild));
+}
+log("start", { pids, others, stray: stray?.pid, args: process.argv.slice(2) });
+if (SHOUT) {
+  const go = setInterval(() => {
+    if (!existsSync(LOG + "." + NAME + ".shout")) return;
+    clearInterval(go);
+    process.stdout.write("x".repeat(400000));
+  }, 50);
+}
 console.log("battery output");
 console.error("battery warning");
 if (NESTED) {
@@ -52,7 +70,9 @@ function makeCopy(name) {
   copyFileSync(join(ROOT, "scripts/test-turn.mjs"), join(dir, "scripts/test-turn.mjs"));
   const { packageManager, scripts } = manifest("package.json");
   // `outer` is a pnpm that runs another, with a shell that stays between them.
-  const own = { test: scripts.test, outer: "pnpm test; exit $?" };
+  // `bare` is the line of `test:scripts`, which names no limit, with the battery as its command.
+  const bare = scripts["test:scripts"].replace(/"node --test [^"]*"/, '"node apps/api/battery.mjs"');
+  const own = { test: scripts.test, outer: "pnpm test; exit $?", bare };
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name, private: true, packageManager, scripts: own }));
   writeFileSync(join(dir, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\n');
   const api = manifest("apps/api/package.json").scripts.test.replace("vitest run", "node battery.mjs");
@@ -63,6 +83,7 @@ function makeCopy(name) {
   return dir;
 }
 
+const cuts = join(work, "cuts.log");
 const [a, b, c] = ["copy-a", "copy-b", "copy-c"].map(makeCopy);
 
 // What a global pnpm of another version does to run the pinned one: it starts the copy it keeps (under `.tools` for pnpm
@@ -114,6 +135,69 @@ if (at && process.argv[1]?.endsWith("test-turn.mjs") && process.argv[2] !== "--h
 const corepack = join(work, "corepack");
 writeFileSync(corepack, blocksOn('"pnpm", process.argv.slice(3)'));
 
+// A terminal or a pipe for a command, which a case reads, stops reading, fills or closes by writing to this program.
+const TERMINAL = `
+import fcntl, os, pty, select, subprocess, sys
+
+kind, command = sys.argv[1], sys.argv[2:]
+out, into = pty.openpty() if kind == "terminal" else os.pipe()
+run = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=into, stderr=into, start_new_session=True)
+reading, gone = True, False
+
+def fill():
+    flags = fcntl.fcntl(into, fcntl.F_GETFL)
+    fcntl.fcntl(into, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+    for size in (4096, 1):
+        try:
+            while True:
+                os.write(into, b"x" * size)
+        except BlockingIOError:
+            pass
+    # Left blocking, as a pipe is born: a process of the run may have changed it, and then no write would wait.
+    fcntl.fcntl(into, fcntl.F_SETFL, flags & ~os.O_NONBLOCK)
+    os.write(2, b"filled")
+
+# A run may be over with its lines still in a terminal that was stopped: this does not end before it has read them all.
+def unread():
+    return not gone and (not reading or select.select([out], [], [], 0)[0])
+
+while run.poll() is None or unread():
+    ready = select.select([0, out] if reading else [0], [], [], 0.05)[0]
+    if 0 in ready:
+        for word in os.read(0, 100).split():
+            if word == b"stop":
+                reading = False
+            if word == b"read":
+                reading = True
+            if word == b"fill":
+                fill()
+            if word == b"close":
+                os.close(out)
+                os.close(into)
+                reading, gone = False, True
+    if reading and out in ready:
+        os.write(1, os.read(out, 65536))
+sys.exit(run.returncode if run.returncode >= 0 else 128 - run.returncode)
+`;
+const python = spawnSync("python3", ["--version"]).status === 0;
+
+// The holder of the turn looks at the clock once a second. Here each look comes after a millisecond and finds a second
+// gone by, so half an hour takes seconds. It writes down how long the run had when it ended.
+const fastClock = join(work, "fast-clock.mjs");
+writeFileSync(
+  fastClock,
+  `
+import { writeFileSync } from "node:fs";
+if (process.argv[1]?.endsWith("test-turn.mjs") && process.argv[2] === "--hold") {
+  const [every, start] = [setInterval, Date.now()];
+  let passed = 0;
+  Date.now = () => start + passed;
+  globalThis.setInterval = (look, ms, ...rest) => (ms === 1000 ? every(() => { passed += ms; look(); }, 1) : every(look, ms, ...rest));
+  process.on("exit", () => writeFileSync(process.env.CLOCK, String(passed / 60000)));
+}
+`,
+);
+
 const freePort = () =>
   new Promise((done) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
@@ -129,7 +213,8 @@ const table = () =>
     .filter(Boolean)
     .map(([, pid, ppid, state, command]) => ({ pid: Number(pid), ppid: Number(ppid), state, command }));
 
-const alive = (pid) => table().some((p) => p.pid === pid && !p.state.startsWith("Z"));
+// `E` (macOS) is a killed process on its way out: it runs nothing, and a terminal that is gone can keep it there.
+const alive = (pid) => table().some((p) => p.pid === pid && !p.state.startsWith("Z") && !p.state.includes("E"));
 
 function tree(pid) {
   const all = table();
@@ -168,11 +253,11 @@ async function stand(t) {
   /** `pnpm test` (or another command) in a copy, as its own process group so that a signal to the group is what a terminal's Ctrl-C does. */
   function test(dir, { name, env = {}, command = "pnpm", args = ["test"] }) {
     const base = { ...process.env };
-    for (const key of ["CI", "OPENCOVERS_TEST_TURN", "TEST_TURN_HOLDER"]) delete base[key];
+    for (const key of ["CI", "OPENCOVERS_TEST_TURN", "OPENCOVERS_TEST_TURN_LIMIT_MIN", "TEST_TURN_HOLDER"]) delete base[key];
     const child = spawn(command, args, {
       cwd: dir,
       detached: true,
-      env: { ...base, pnpm_config_verify_deps_before_run: "false", OPENCOVERS_TEST_TURN_PORT: String(port), LOG: log, NAME: name, ...env },
+      env: { ...base, pnpm_config_verify_deps_before_run: "false", OPENCOVERS_TEST_TURN_PORT: String(port), OPENCOVERS_TEST_TURN_CUTS: cuts, LOG: log, NAME: name, ...env },
     });
     const run = { name, child, stdout: "", stderr: "" };
     child.stdout.on("data", (chunk) => (run.stdout += chunk));
@@ -319,6 +404,142 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
       await s.ended(run);
       assert.equal(s.find("start", "first"), undefined);
       await s.passes(s.test(b, { name: "second" }));
+    });
+  }
+
+  it("cuts a run that goes over its limit, with all it started, as a failure, writes it down and lets the next one in", async (t) => {
+    const s = await twoRuns(t, { env: { DEEP: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.25" } });
+    await s.passes(s.second);
+    const { code } = await s.ended(s.first);
+    assert.equal(code, 124);
+    assert.equal(s.find("start", "first").pids.length, 4);
+    await s.stopped("first");
+    assert.deepEqual(s.find("start", "second").others, []);
+    const line = /cut by time at its limit of 0\.25 min with the turn, not by a failed test \(exit code 124\): pnpm -r .*copy-a, pid \d+\)/;
+    assert.match(s.first.stderr, line);
+    assert.match(readFileSync(cuts, "utf8"), line);
+  });
+
+  it("leaves a process of someone else alone when it cuts a run, however alike it looks", async (t) => {
+    const s = await stand(t);
+    // Named as the battery is, but started from here and not by the run.
+    const dir = join(work, "stranger");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "battery.mjs"), "setInterval(() => {}, 1000)");
+    const stranger = spawn(process.execPath, [join(dir, "battery.mjs")], { stdio: "ignore" });
+    t.after(() => stranger.kill("SIGKILL"));
+    const run = s.test(a, { name: "first", env: { HOLD: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.25" } });
+    await s.ended(run);
+    assert.match(run.stderr, /cut by time at its limit of 0\.25 min/);
+    await s.stopped("first");
+    assert.ok(alive(stranger.pid), "the cut killed a process the run did not start");
+  });
+
+  it("leaves a long run within its limit alone, and does not count the wait", async (t) => {
+    const s = await twoRuns(t, { env: { OPENCOVERS_TEST_TURN_LIMIT_MIN: "1" } }, { env: { HOLD: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.1" } });
+    await sleep(8000);
+    s.release("first");
+    await s.passes(s.first);
+    // Long enough for one look at the clock: a wait that counted would cut it here.
+    await s.started("second");
+    await sleep(1500);
+    s.release("second");
+    await s.passes(s.second);
+    s.oneAfterTheOther("first", "second");
+    assert.ok(!(s.first.stderr + s.second.stderr).includes("cut by time"));
+  });
+
+  it("does not count the time the machine slept", async (t) => {
+    const s = await stand(t);
+    const run = s.test(a, { name: "first", env: { HOLD: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.3" } });
+    await s.started("first");
+    const holder = tree(run.child.pid).find(holderOfTheTurn).pid;
+    process.kill(holder, "SIGSTOP");
+    await sleep(20_000);
+    process.kill(holder, "SIGCONT");
+    await sleep(2000);
+    s.release("first");
+    await s.passes(run);
+  });
+
+  // Each way an output can stop whoever writes to it. `told` goes to the terminal once the run has started or, for
+  // `atTheTurn`, while it still waits.
+  const unheard = {
+    "a terminal that nobody reads": { kind: "terminal", told: "stop", env: { SHOUT: "1" } },
+    "a full terminal": { kind: "terminal", told: "stop fill" },
+    "a terminal that is gone": { kind: "terminal", told: "close" },
+    "a full pipe, after it waited for the turn": { kind: "pipe", told: "stop fill", waits: true },
+    "a terminal that was full when its turn came": { kind: "terminal", told: "stop fill", waits: true, atTheTurn: true },
+  };
+  for (const [what, { kind, told, env, waits, atTheTurn }] of Object.entries(unheard)) {
+    it(`cuts a run by time, writes it down and frees the turn with ${what}`, { skip: !python && "python3 is not installed" }, async (t) => {
+      const s = await stand(t);
+      const written = `${s.log}.cuts`;
+      let first;
+      if (waits) {
+        first = s.test(a, { name: "first", env: { HOLD: "1" } });
+        await s.started("first");
+      }
+      const run = s.test(b, {
+        name: "stuck",
+        command: "python3",
+        args: ["-I", "-c", TERMINAL, kind, "pnpm", "test"],
+        env: { HOLD: "1", ...env, pnpm_config_update_notifier: "false", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.25", OPENCOVERS_TEST_TURN_CUTS: written },
+      });
+      const tell = async () => {
+        run.child.stdin.write(`${told}\n`);
+        if (told.includes("fill")) await s.said(run, "filled");
+      };
+      if (waits) {
+        await s.until("it to wait", () => run.stdout.includes("waiting for"));
+        if (atTheTurn) await tell();
+        s.release("first");
+        await s.passes(first);
+        // The waiter takes the turn at once. Not asked who has it: a holder that stopped cannot say.
+        await sleep(1000);
+      }
+      if (!atTheTurn) {
+        await s.started("stuck");
+        await tell();
+        s.release("stuck.shout");
+      }
+      await s.passes(s.test(c, { name: "next" }));
+      const line = /cut by time at its limit of 0\.25 min with the turn, not by a failed test \(exit code 124\)/;
+      // Outside macOS, closing a terminal can hang up the run, which then ends by itself before its limit.
+      if (told !== "close" || process.platform === "darwin") assert.match(readFileSync(written, "utf8"), line);
+      if (!atTheTurn) await s.stopped("stuck");
+      assert.ok(!tree(run.child.pid).some(holderOfTheTurn), "the holder of the turn is still there");
+      // Whoever reads again gets the cut and its code. A terminal that is gone has nobody to tell.
+      if (told !== "close") {
+        run.child.stdin.write("read\n");
+        assert.deepEqual(await s.ended(run), { code: 124, signal: null });
+        assert.match(run.stdout, line);
+      }
+    });
+  }
+
+  const limits = {
+    "`pnpm test` at the root": { minutes: 30 },
+    "`pnpm test` of the API": { dir: "apps/api", minutes: 30 },
+    "a line with no `--limit`, as that of `test:scripts`": { args: ["bare"], minutes: 60 },
+    "a run that asks for longer": { value: "45", minutes: 45 },
+    "a run that asks for `Infinity`": { value: "Infinity", minutes: 30 },
+    "a run that asks for `1e999`": { value: "1e999", minutes: 30 },
+    "a run that asks for `90min`": { value: "90min", minutes: 30 },
+    "a run that asks for `0`": { value: "0", minutes: 30 },
+    "a run that asks for `-5`": { value: "-5", minutes: 30 },
+    "a line with no `--limit` that asks for `Infinity`": { args: ["bare"], value: "Infinity", minutes: 60 },
+  };
+  for (const [what, { dir = "", args, value, minutes }] of Object.entries(limits)) {
+    it(`cuts ${what} at ${minutes} min, with exit code 124`, async (t) => {
+      const s = await stand(t);
+      const clock = `${s.log}.clock`;
+      const env = { HOLD: "1", NODE_OPTIONS: `--import=${pathToFileURL(fastClock)}`, CLOCK: clock, OPENCOVERS_TEST_TURN_CUTS: `${s.log}.cuts` };
+      if (value !== undefined) env.OPENCOVERS_TEST_TURN_LIMIT_MIN = value;
+      const run = s.test(join(a, dir), { name: "first", args, env });
+      assert.equal((await s.ended(run)).code, 124, run.stdout + run.stderr);
+      assert.equal(Number(readFileSync(clock, "utf8")), minutes);
+      assert.match(run.stderr, new RegExp(`cut by time at its limit of ${minutes} min`));
     });
   }
 
