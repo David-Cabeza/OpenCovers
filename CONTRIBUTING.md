@@ -71,6 +71,8 @@ pnpm dev
 
 **One run at a time.** A second battery does not fit on the same machine, so `pnpm test` takes a turn by itself. If another copy of the repository is running it, yours says for which folder and since when, repeats it every two minutes, and starts when that one ends. The turn is port 27433 on `127.0.0.1` (`scripts/test-turn.mjs`, which states the agreement for other programs), so it is freed however the run dies, and the run dies with it. `pnpm test` and `pnpm test:scripts` at the root, and `pnpm --filter @opencovers/api test`, take it, with any option (`--bail 1` included).
 
+A run that hangs does not keep the turn: after 30 minutes with it (`pnpm test`, at the root or of the API) or 60 (`pnpm test:scripts` and anything else run through the script) it is cut with every process it started, ends as a failure (exit code 124 from the script) and is written down in `~/.cache/test-turn/cuts.log`. The wait does not count. For a run you know is longer: `OPENCOVERS_TEST_TURN_LIMIT_MIN=120`.
+
 These take no turn and start at once, even while another run has it:
 
 - the tests of `web`, `widget`, `mcp` or `site` run by themselves (`pnpm --filter @opencovers/widget test`); a root `pnpm test` runs them inside its turn

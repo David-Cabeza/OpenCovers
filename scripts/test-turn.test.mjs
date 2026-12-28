@@ -16,8 +16,9 @@ const manifest = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 // HOLD keeps the battery going until the case releases it (or a minute, should the case die).
 const BATTERY = `
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-const { LOG, NAME = "?", HOLD, EXIT = "0", STRAY, NESTED } = process.env;
+const { LOG, NAME = "?", HOLD, EXIT = "0", STRAY, NESTED, DEEP } = process.env;
 const alive = (pid) => /^[^Z]/.test(spawnSync("ps", ["-o", "state=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
 const events = () => { try { return readFileSync(LOG, "utf8").trim().split("\\n").map(JSON.parse); } catch { return []; } };
 const idle = (detached) => spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached });
@@ -27,7 +28,15 @@ const worker = idle(false);
 worker.unref();
 let stray;
 if (STRAY) { stray = idle(STRAY === "detached"); stray.unref(); }
-log("start", { pids: [process.pid, worker.pid], others, stray: stray?.pid, args: process.argv.slice(2) });
+const pids = [process.pid, worker.pid];
+if (DEEP) {
+  // A child in a group of its own, with a child: what a test that starts a server leaves when it hangs.
+  const code = 'const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); console.log(c.pid); setInterval(() => {}, 1000)';
+  const child = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  const [grandchild] = await once(child.stdout, "data");
+  pids.push(child.pid, Number(grandchild));
+}
+log("start", { pids, others, stray: stray?.pid, args: process.argv.slice(2) });
 console.log("battery output");
 console.error("battery warning");
 if (NESTED) {
@@ -63,6 +72,7 @@ function makeCopy(name) {
   return dir;
 }
 
+const cuts = join(work, "cuts.log");
 const [a, b, c] = ["copy-a", "copy-b", "copy-c"].map(makeCopy);
 
 // What a global pnpm of another version does to run the pinned one: it starts the copy it keeps (under `.tools` for pnpm
@@ -168,11 +178,11 @@ async function stand(t) {
   /** `pnpm test` (or another command) in a copy, as its own process group so that a signal to the group is what a terminal's Ctrl-C does. */
   function test(dir, { name, env = {}, command = "pnpm", args = ["test"] }) {
     const base = { ...process.env };
-    for (const key of ["CI", "OPENCOVERS_TEST_TURN", "TEST_TURN_HOLDER"]) delete base[key];
+    for (const key of ["CI", "OPENCOVERS_TEST_TURN", "OPENCOVERS_TEST_TURN_LIMIT_MIN", "TEST_TURN_HOLDER"]) delete base[key];
     const child = spawn(command, args, {
       cwd: dir,
       detached: true,
-      env: { ...base, pnpm_config_verify_deps_before_run: "false", OPENCOVERS_TEST_TURN_PORT: String(port), LOG: log, NAME: name, ...env },
+      env: { ...base, pnpm_config_verify_deps_before_run: "false", OPENCOVERS_TEST_TURN_PORT: String(port), OPENCOVERS_TEST_TURN_CUTS: cuts, LOG: log, NAME: name, ...env },
     });
     const run = { name, child, stdout: "", stderr: "" };
     child.stdout.on("data", (chunk) => (run.stdout += chunk));
@@ -321,6 +331,57 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
       await s.passes(s.test(b, { name: "second" }));
     });
   }
+
+  it("cuts a run that goes over its limit, with all it started, as a failure, writes it down and lets the next one in", async (t) => {
+    const s = await twoRuns(t, { env: { DEEP: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.25" } });
+    await s.passes(s.second);
+    const { code } = await s.ended(s.first);
+    assert.ok(code > 0, `the run that was cut ended with ${code}`);
+    assert.equal(s.find("start", "first").pids.length, 4);
+    await s.stopped("first");
+    assert.deepEqual(s.find("start", "second").others, []);
+    const line = /cut after 0\.25 min with the turn, as a failure: pnpm -r .*copy-a, pid \d+\)/;
+    assert.match(s.first.stderr, line);
+    assert.match(readFileSync(cuts, "utf8"), line);
+  });
+
+  it("leaves a process of someone else alone when it cuts a run, however alike it looks", async (t) => {
+    const s = await stand(t);
+    // Named as the battery is, but started from here and not by the run.
+    const dir = join(work, "stranger");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "battery.mjs"), "setInterval(() => {}, 1000)");
+    const stranger = spawn(process.execPath, [join(dir, "battery.mjs")], { stdio: "ignore" });
+    t.after(() => stranger.kill("SIGKILL"));
+    const run = s.test(a, { name: "first", env: { HOLD: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.25" } });
+    await s.ended(run);
+    assert.match(run.stderr, /cut after 0\.25 min/);
+    await s.stopped("first");
+    assert.ok(alive(stranger.pid), "the cut killed a process the run did not start");
+  });
+
+  it("leaves a long run within its limit alone, and does not count the wait", async (t) => {
+    const s = await twoRuns(t, { env: { OPENCOVERS_TEST_TURN_LIMIT_MIN: "1" } }, { env: { OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.1" } });
+    await sleep(8000);
+    s.release("first");
+    await s.passes(s.first);
+    await s.passes(s.second);
+    s.oneAfterTheOther("first", "second");
+    assert.ok(!(s.first.stderr + s.second.stderr).includes("cut after"));
+  });
+
+  it("does not count the time the machine slept", async (t) => {
+    const s = await stand(t);
+    const run = s.test(a, { name: "first", env: { HOLD: "1", OPENCOVERS_TEST_TURN_LIMIT_MIN: "0.3" } });
+    await s.started("first");
+    const holder = tree(run.child.pid).find(holderOfTheTurn).pid;
+    process.kill(holder, "SIGSTOP");
+    await sleep(20_000);
+    process.kill(holder, "SIGCONT");
+    await sleep(2000);
+    s.release("first");
+    await s.passes(run);
+  });
 
   it("leaves nothing running when the runner and the holder die before the run's shell has started", async (t) => {
     const s = await stand(t);
