@@ -4,6 +4,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { db } from "../src/db/client";
+import { migrateDb } from "../src/db/migrate";
 import { demoSandboxes, services, tables, user, venues } from "../src/db/schema";
 import { purgeVenue, VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { createReadiness } from "../src/lib/readiness";
@@ -73,6 +74,7 @@ it("adds an empty table, and changes no other table and no row", async () => {
 
   expect(await everythingElse()).toEqual(before);
   expect(await outbox()).toEqual([]);
+  await migrateDb(); // The cases below run today's code, which needs today's schema.
 });
 
 it.each([
