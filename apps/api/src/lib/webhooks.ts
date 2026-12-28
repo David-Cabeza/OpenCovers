@@ -259,10 +259,10 @@ function remember(pool: LanePool | undefined, endpointId: string, slow: boolean)
 }
 
 // One statement both picks a due endpoint and pushes next_attempt_at out to
-// the lease end. The pick is compared with `=`, not `in`: PostgreSQL runs a
-// subquery that stands for one value once per statement, whatever the plan.
-// Under `in` some plans run it again for each row, and each run leases one
-// more endpoint that no lane visits until its lease ends. SKIP LOCKED lets a
+// the lease end. The pick is compared with `=`, not `in`: a subquery that
+// stands for one value and reads nothing of the outer row runs once per
+// statement. Under `in` some plans run it again for each row, and each run
+// leases one more endpoint that this pass never visits. SKIP LOCKED lets a
 // concurrent claimer pass over the row it is about to lease, and once
 // committed the row is no longer due, so no other process picks it up until
 // the lease ends. No transaction stays open across the HTTP calls.
