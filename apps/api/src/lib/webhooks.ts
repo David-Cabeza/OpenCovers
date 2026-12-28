@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
-import { and, asc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, lte, notInArray, sql } from "drizzle-orm";
 import { sandboxWebhooksBlocked } from "../demo/limits";
 import { venueSequences, venues, webhookEndpoints } from "../db/schema";
 import { getEvents, getEventsWatermark, type Db } from "./reservations";
@@ -259,10 +259,13 @@ function remember(pool: LanePool | undefined, endpointId: string, slow: boolean)
 }
 
 // One statement both picks a due endpoint and pushes next_attempt_at out to
-// the lease end. SKIP LOCKED lets a concurrent claimer pass over the row it
-// is about to lease, and once committed the row is no longer due, so no
-// other process picks it up until the lease ends. No transaction stays open
-// across the HTTP calls.
+// the lease end. The pick is compared with `=`, not `in`: a subquery that
+// stands for one value and reads nothing of the outer row runs once per
+// statement. Under `in` some plans run it again for each row, and each run
+// leases one more endpoint that this pass never visits. SKIP LOCKED lets a
+// concurrent claimer pass over the row it is about to lease, and once
+// committed the row is no longer due, so no other process picks it up until
+// the lease ends. No transaction stays open across the HTTP calls.
 async function claimEndpoint(db: Db, now: Date, visited: Set<string>): Promise<Claim | null> {
   const leaseUntil = new Date(now.getTime() + LEASE_MS);
   const due = db
@@ -281,7 +284,7 @@ async function claimEndpoint(db: Db, now: Date, visited: Set<string>): Promise<C
   const [endpoint] = await db
     .update(webhookEndpoints)
     .set({ nextAttemptAt: leaseUntil })
-    .where(inArray(webhookEndpoints.id, due))
+    .where(eq(webhookEndpoints.id, due))
     .returning();
   return endpoint ? { endpoint, leaseUntil } : null;
 }
