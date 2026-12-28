@@ -387,7 +387,8 @@ copia_de_cada_hora() {
 }
 
 # mirar REHEARSAL. Changes nothing, and what it writes to see whether the database takes it is undone. The exception is
-# the script's own note of the first install: once there is data it has nothing left to say, and in a rehearsal it stays.
+# the script's own files: the note of the first install, which has nothing left to say once there is data, and the
+# temporary key that a killed run left. In a rehearsal both stay.
 mirar() {
   local r p
   ID="" VERSION_ID=""
@@ -395,7 +396,13 @@ mirar() {
   say "so=$ID $VERSION_ID"
   say "ram=$(awk '/^MemTotal/ { print $2 }' "$R/proc/meminfo")"
   say "disco=$(libre_kb)"
-  if [ -e "$R/run/opencovers-instalar.lock" ] && ! flock -n "$R/run/opencovers-instalar.lock" true; then ocupado; fi
+  # Under the lock, no run is using the key. There is none without the lock: both are in /run.
+  if [ -e "$R/run/opencovers-instalar.lock" ]; then
+    exec 9> "$R/run/opencovers-instalar.lock"
+    flock -n 9 || ocupado
+    [ "$1" = 1 ] || rm -rf "$trabajo"
+    exec 9>&-
+  fi
   [ ! -f "$ultimo" ] || say "ultimo=$(head -n 1 "$ultimo")"
   if [ -d "$app_dir/.git" ]; then
     say "version=$(git_app rev-parse HEAD 2> /dev/null || true)"
@@ -1407,6 +1414,7 @@ main() {
   else
     codigo=$(pedir "$api/releases?per_page=100" application/vnd.github+json)
     [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
+    entera '[' || sin_github cortada "$no_se"
     numero=$(ultima_publicada < "$tmp/respuesta")
     [ -n "$numero" ] || parar "todavía no hay ninguna versión publicada de OpenCovers" "No es cosa tuya: hay que esperar a que se publique una, y entonces volver a lanzar la misma orden."
     ref=refs/tags/v$numero nombre="la versión $numero"
@@ -1415,7 +1423,7 @@ main() {
   codigo=$(pedir "$api/commits/${ref#refs/}" application/vnd.github.sha)
   [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
   sha=$(cat "$tmp/respuesta")
-  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || sin_github "$codigo" "$no_se"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || sin_github cortada "$no_se"
   puesta=$(valor_de publicada)
   if [ "$modo" = actualizar ] && [ "$version" != "$sha" ] && [ -n "$puesta" ] && [ -n "$numero" ] && anterior "$numero" "$puesta"; then
     [ -z "$cerrada" ] || parar "el servidor tiene la versión $puesta, más nueva que la última publicada ($numero), y $(valor_de fallo)" "No la cambio por una más antigua. Pide ayuda."
@@ -1445,6 +1453,7 @@ main() {
   runs=$(tr -d '[:space:]' < "$tmp/respuesta")
   total=$(printf '%s' "$runs" | grep -oE '"total_count":[0-9]+' | head -n 1 | cut -d: -f2 || true)
   resultados=$(printf '%s' "$runs" | grep -oE '"conclusion":("[a-z_]+"|null)' | sort -u | tr '\n' ' ' || true)
+  entera '{' && [ -n "$total" ] || sin_github cortada "no puedo saber si $nombre ha pasado sus pruebas"
   [ "$total" != 0 ] || parar "$nombre no tiene ninguna ejecución de sus pruebas en GitHub" "Si se acaba de publicar, espera 15 minutos y vuelve a lanzar la misma orden. Si se repite, no es cosa tuya: hay que esperar a que se publique la siguiente."
   case "$resultados" in
     '"conclusion":"success" ') [ "${total:-0}" -ge 1 ] || parar "$nombre todavía no se ha probado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
@@ -1611,20 +1620,32 @@ main() {
   if [ -n "$(valor_de reinicio)" ]; then printf 'El servidor se reiniciará solo de madrugada para acabar de ponerse al día. La aplicación vuelve sola.\n'; fi
 }
 
-# pedir URL ACCEPT: asks GitHub without an account. The body goes to $tmp/respuesta, and it prints the code, 000 when
-# nothing answers. With curl or with wget: a new Ubuntu may have only the second.
+# pedir URL ACCEPT: asks GitHub without an account. The body goes to $tmp/respuesta, and it prints the code: 000 when
+# nothing answers, and `cortada` when a 200 did not arrive whole. With curl or with wget: a new Ubuntu may have only the
+# second. Both fail on an answer that is cut, or that stops half way for 30 seconds, after they have read its code.
 pedir() {
+  local codigo r=0
   if command -v curl > /dev/null; then
-    curl -s --max-time 30 -o "$tmp/respuesta" -w '%{http_code}' -H "Accept: $2" "$1" 2> /dev/null || true
+    codigo=$(curl -s --max-time 30 -o "$tmp/respuesta" -w '%{http_code}' -H "Accept: $2" "$1" 2> /dev/null) || r=$?
   else
-    { wget -S -O "$tmp/respuesta" --timeout=30 --tries=1 --header="Accept: $2" "$1" 2>&1 || true; } \
-      | awk '$1 ~ /^HTTP\// { c = $2 } END { print c ? c : "000" }'
+    codigo=$(wget -S -O "$tmp/respuesta" --timeout=30 --tries=1 --header="Accept: $2" "$1" 2>&1 \
+      | awk '$1 ~ /^HTTP\// { c = $2 } END { print c ? c : "000" }') || r=$?
   fi
+  [ "$r" = 0 ] || [ "$codigo" != 200 ] || codigo=cortada
+  printf '%s' "$codigo"
+}
+# entera OPEN: the body of the last answer is a whole JSON list (`[`) or object (`{`): it starts with OPEN and closes,
+# outside its strings, every bracket it opens. An answer with no length that ends early looks whole to curl and wget.
+entera() {
+  awk -v abre="$1" 'NR == 1 && index($0, abre) != 1 { exit 1 }
+    { gsub(/\\./, ""); gsub(/"[^"]*"/, ""); a += gsub(/[[{]/, ""); c += gsub(/[]}]/, "") }
+    END { exit !(a && a == c) }' "$tmp/respuesta"
 }
 # sin_github CODE WHAT: stops, saying why GitHub did not give it.
 sin_github() {
   case "$1" in
     000) parar "$2: GitHub no contesta" "Comprueba que tienes internet. Si lo tienes, espera unos minutos y vuelve a lanzar la misma orden." ;;
+    cortada) parar "$2: la respuesta de GitHub no ha llegado bien" "Vuelve a lanzar la misma orden. Si se repite, pide ayuda." ;;
     403 | 429) parar "$2: GitHub no admite más consultas desde tu conexión a internet por ahora" "Espera una hora y vuelve a lanzar la misma orden. Sin una cuenta de GitHub hay un tope por hora, que compartes con quien use tu misma conexión." ;;
     *) parar "$2: GitHub ha contestado con un error ($1)" "Espera unos minutos y vuelve a lanzar la misma orden. Si se repite, pide ayuda." ;;
   esac

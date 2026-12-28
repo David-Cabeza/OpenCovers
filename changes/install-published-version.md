@@ -6,4 +6,4 @@
 - `scripts/instalar.sh` no longer says that a program that listens only inside the server is open to the internet, and it
   stops on SSH on port 80 or 443 before it changes anything.
 - The temporary key that an update of `scripts/instalar.sh` makes is kept in memory, so a server that loses power no
-  longer keeps it on disk.
+  longer keeps it on disk. Repeating the command removes one that a killed run left.
