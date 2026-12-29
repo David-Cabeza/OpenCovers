@@ -9,7 +9,8 @@ import { migrateDb } from "../src/db/migrate";
 import { demoSandboxes, user } from "../src/db/schema";
 import { cleanupExpiredSandboxes, deleteSandboxlessAccount } from "../src/demo/cleanup";
 import { assertDemoDatabase } from "../src/demo/guard";
-import { provisionSandbox } from "../src/demo/provision";
+import { createSandbox, inSlot, lockAccountSandbox, provisionSandbox } from "../src/demo/provision";
+import type { Db } from "../src/lib/venue";
 
 const DAY = 24 * 3_600_000;
 
@@ -59,6 +60,20 @@ async function holdBuilds() {
   };
 }
 
+/**
+ * The build of `provisionSandbox` without its first read, so it is in the queue when this returns. With that read,
+ * nothing orders two calls made one after the other: the one whose read ends first takes the queue place.
+ */
+function queueBuild(userId: string): ReturnType<typeof provisionSandbox> {
+  return inSlot(() =>
+    db.transaction(async (guard) => {
+      const tx = guard as unknown as Db;
+      await lockAccountSandbox(tx, userId);
+      return createSandbox(tx, userId, {});
+    }),
+  );
+}
+
 async function unmarkedVenues(): Promise<number> {
   const { rows } = await db.execute<{ n: number }>(
     sql`SELECT count(*)::int AS n FROM venues v WHERE NOT EXISTS (SELECT 1 FROM demo_sandbox s WHERE s.venue_id = v.id)`,
@@ -80,7 +95,7 @@ describe("deleting an account while its sandbox is being built", () => {
       first = provisionSandbox(db, a);
       await vi.waitFor(async () => expect(await waiters()).toBe(1), { timeout: 15000 });
       // Another visitor takes the only queue place, so a second session of `a` is refused before any lock.
-      queued = provisionSandbox(db, b);
+      queued = queueBuild(b);
       await expect(provisionSandbox(db, a)).rejects.toMatchObject({ reason: "busy" });
       // What the session hook does with that refusal (lib/auth.ts onSession).
       deleted = deleteSandboxlessAccount(db, a);
