@@ -1,7 +1,7 @@
 // The Service screen with the wifi gone: each mark says that it is not known whether it was saved, the other tables stay
 // usable, nothing is sent by itself when the network returns, and a table that is by then another party's is left alone.
 // Every result is read back from the server by another device. `node offline-marks.mjs [tablet|phone]-[es|en]`.
-import { run, WEB } from "../harness.mjs";
+import { clearOfTurn, run, WEB } from "../harness.mjs";
 import { need, ownVenue, PASSWORD, RUN, show } from "../own-venue.mjs";
 
 const mode = process.argv[2] ?? "tablet-es";
@@ -31,6 +31,8 @@ if (!viewport || !words) throw new Error(`unknown mode ${mode}`);
 const LOOKED_MS = 7_000;
 const [LEAVES, STAYS, COMES, MOVES, TAKES] = ["sale", "sigue", "llega", "cambia", "ocupa"].map((what) => `Prueba ${what} ${RUN}`);
 
+// Its parties are of tonight, and it follows them on the screen of tonight.
+await clearOfTurn(50);
 await run(`offline-marks-${mode}`, async ({ page, person, step, log, answer }) => {
   page.setDefaultTimeout(10_000);
   const other = await person();
