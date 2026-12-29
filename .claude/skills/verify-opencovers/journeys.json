@@ -1,10 +1,12 @@
 {
   "navigation": {
     "journey": "navigation.mjs",
+    "min": 35,
     "local": true
   },
   "service-screen": {
     "journey": "service.mjs",
+    "min": 24,
     "limits": [
       "the preview on mouse hover: hosts use tablets",
       "scrolling and long press on a real iPad"
@@ -12,6 +14,7 @@
   },
   "offline-marks": {
     "journey": "offline-marks.mjs",
+    "min": {"tablet-es": 16, "tablet-en": 16, "phone-es": 16, "phone-en": 16},
     "passes": [
       "tablet-es",
       "tablet-en",
@@ -29,6 +32,7 @@
   },
   "new-reservation": {
     "journey": "lost-answer.mjs",
+    "min": {"tablet": 35, "phone": 35},
     "passes": [
       "tablet",
       "phone"
@@ -43,6 +47,7 @@
   },
   "agenda": {
     "journey": "agenda.mjs",
+    "min": 46,
     "local": true,
     "limits": [
       "unclosed reservations of earlier nights (unclosed-reservations)",
@@ -61,12 +66,14 @@
   },
   "live-agenda": {
     "journey": "live-agenda.mjs",
+    "min": 10,
     "limits": [
       "the drag of the floor plan, which needs a mouse"
     ]
   },
   "waitlist": {
     "journey": "waitlist.mjs",
+    "min": 10,
     "local": true,
     "limits": [
       "entries for another night: only a guest makes one, in the widget (public-waitlist)",
@@ -87,6 +94,7 @@
   },
   "guests": {
     "journey": "guests.mjs",
+    "min": {"tablet": 13, "phone": 9, "keyboard": 8},
     "passes": [
       "tablet",
       "phone",
@@ -100,6 +108,7 @@
   },
   "removing-a-table": {
     "journey": "removal.mjs",
+    "min": {"tablet es": 14, "tablet en": 14, "phone es": 14, "phone en": 14},
     "passes": [
       "tablet es",
       "tablet en",
@@ -116,12 +125,14 @@
   },
   "venue-export": {
     "journey": "export.mjs",
+    "min": 4,
     "limits": [
       "the busy, limit and incomplete messages"
     ]
   },
   "room-setup": {
     "journey": "room-setup.mjs",
+    "min": {"tablet": 26, "phone": 7},
     "passes": [
       "tablet",
       "phone"
@@ -133,6 +144,7 @@
   },
   "venue-settings": {
     "journey": "venue-settings.mjs",
+    "min": {"general": 23, "online": 40},
     "passes": [
       "general",
       "online"
@@ -147,6 +159,7 @@
   },
   "developers": {
     "journey": "developers.mjs",
+    "min": 15,
     "local": true,
     "limits": [
       "the setup pasted in a real Claude Desktop or Claude Code: mcp drives the same server"
@@ -154,6 +167,7 @@
   },
   "team": {
     "journey": "team.mjs",
+    "min": 22,
     "local": true,
     "limits": [
       "handing over who can create venues: only an instance with SIGNUP=first-user offers it, and this one has open sign-up"
@@ -161,6 +175,7 @@
   },
   "accounts": {
     "journey": "accounts.mjs",
+    "min": 23,
     "local": true,
     "limits": [
       "an instance with sign-up closed or for the first person only: this one has open sign-up",
@@ -172,6 +187,7 @@
   },
   "widget-booking": {
     "journey": "widget.mjs",
+    "min": {"book": 7, "cut": 36},
     "passes": [
       "book",
       "cut"
@@ -188,6 +204,7 @@
   },
   "guest-link": {
     "journey": "guest-link.mjs",
+    "min": 8,
     "local": true,
     "limits": [
       "a change refused near the booking time",
@@ -208,6 +225,7 @@
   },
   "http-api": {
     "journey": "http-api.mjs",
+    "min": 7,
     "local": true,
     "limits": [
       "routes of app.ts other than availability and the life of one booking; other functions walk theirs"
@@ -215,6 +233,7 @@
   },
   "mcp": {
     "journey": "mcp.mjs",
+    "min": 13,
     "limits": [
       "the other 15 tools",
       "the built dist/ and the package on npm",
@@ -229,6 +248,7 @@
   },
   "blocklist": {
     "journey": "blocklist.mjs",
+    "min": 18,
     "local": true,
     "limits": [
       "blocking a guest from their record: the staff app has no button for it",
@@ -249,6 +269,7 @@
   },
   "site": {
     "journey": "site.mjs",
+    "min": 18,
     "local": true,
     "limits": [
       "whether the videos show what the product does today",

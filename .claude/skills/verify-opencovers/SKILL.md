@@ -15,7 +15,7 @@ Needs, on macOS or Linux: Node from `.nvmrc`, `pnpm install` done in this worktr
 .claude/skills/verify-opencovers/scripts/verify.sh run
 ```
 
-Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone, with all its passes. CI runs on Linux (`.github/workflows/verify-screens.yml`) the journeys that are not `"local": true` in `journeys.json`, and of those with `ci_passes` only the passes it names.
+Starts an instance, runs every journey, and takes the instance down, also when a journey fails or you stop it with Ctrl-C. Exit 0 means every journey passed. `verify.sh run export` runs that journey alone, with all its passes. CI runs on Linux (`.github/workflows/verify-screens.yml`) the journeys that are not `"local": true` in `journeys.json` and those local ones whose file the branch changes, and of those with `ci_passes` only the passes it names. It also runs the site's walk, by name, when a change touches the site or the package files it shares with the apps, and on every push to `main`.
 
 ## Launch
 
@@ -59,7 +59,18 @@ node .claude/skills/verify-opencovers/scripts/journeys/service.mjs
 
 A journey needs the worktree's `up` or `run` to be there and ready, and fails without one.
 
-For a new journey, copy one, name it in `journeys.json` under its function, and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `person()` (the page of someone else, with a session of their own; give it to a step with `{ on }`), `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` and `twice(point, gap)` (real touch events, the second a double tap), `reply(button)` (answers a question that asks to confirm, which takes no touch in its first half second), `undo()` (the "Deshacer" of the last message) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. A journey that changes the settings of a restaurant makes one of its own with `scripts/own-venue.mjs`. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
+For a new journey, copy one, name it in `journeys.json` under its function with its `min` (below), and use `scripts/harness.mjs`: `run(name, body, options)` signs in, gives `page`, `step(name, fn)`, `log`, `person()` (the page of someone else, with a session of their own; give it to a step with `{ on }`), `read(route)`, `answer(what, value)`, `finger(from, to, { hold })` and `twice(point, gap)` (real touch events, the second a double tap), `reply(button)` (answers a question that asks to confirm, which takes no touch in its first half second), `undo()` (the "Deshacer" of the last message) and `center(locator)`. The default is a 1180x820 touch tablet; pass `viewport`, `touch: false` or `signIn: false` to change it, and `builds` for a folder of built files that the journey serves itself. A journey that changes the settings of a restaurant makes one of its own with `scripts/own-venue.mjs`. Select by visible Spanish text, role and label, or by `data-object="table:<id>"` and `data-drag-reservation`, never by screen coordinates.
+
+## A journey does not check less
+
+`verify.sh run` is red when a walk is empty or checks less than on main (`scripts/kept.mjs`):
+
+- **Before it starts anything**, it compares every journey with main: in CI with the first parent of the commit that is checked out (the tip of main that a pull request is merged with, or main before a merge to it), so the checkout needs `fetch-depth: 2`; elsewhere with the commit the branch left `origin/main` at. Fewer `step(` calls, fewer checks (`throw`, `need(`, `expect(`, `waitFor…`, and calls to a function of the journey that does one of those), a journey that is no longer walked, a lower `min` on a pass, or a pass that CI walked and no longer does, is red. A pass may be replaced, split or joined when the passes there are now do at least as many steps in all, in CI too, and the new ones at least as many as those that went. A function under a new name with the same journey is compared as before.
+- **A computer with no main to compare with** is not red: `run` says at the start and at the end that the journeys were not compared, why, and the command that gets main, and holds each pass to its `min`. In CI it is red.
+- **After each pass**, its `recorrido.json` has to say `pasa` and hold at least the steps that `min` in `journeys.json` asks of it, a number or one for each pass, whatever the exit code. More steps pass, with a note that says to raise `min`. A minimum is what the pass does at any time of day.
+- **To check less on purpose**, write why in `"fewer"` on that function in `journeys.json`, in the same branch, and lower `min` if the walk now does fewer steps. For a function that is removed, whose entry goes, write why in `removed.json` beside `journeys.json`, as `{"<function>": "<why>"}`. A `fewer` that main already has allows nothing more.
+
+CI runs this in the `screens` job (`.github/workflows/verify-screens.yml`): today its red does not stop a merge, and it will once `screens` is a required check on GitHub.
 
 ## Evidence
 
