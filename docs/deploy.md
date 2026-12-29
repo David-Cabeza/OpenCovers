@@ -657,7 +657,9 @@ Each push to `main` runs `publish-site`, which builds the site and writes in the
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
-The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are filled in with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
+The build names some files after their content, as in `story-DkP3x9aB.js`. The list writes that part of the name as `[hash]`, also where a page or a script cites the file. A change in that part alone is the only difference it leaves out, because the file it names is compared too. In the path of a file `[hash]` is normal. In any other address or in a sentence it is not: reject the run and ask. Both versions are filled in with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
+
+The list is there to catch slips and to let the owner read the texts before they go out. It is not what stops code written to do harm: that is the work of the review of each pull request ([Who merges](collaboration-security.md#who-merges)).
 
 1. Start a run on the commit to publish. Actions, `publish-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run publish-site.yml -f commit=SHA`. Do it from the owner's account: a run that another account started is refused. This step publishes nothing.
 2. Open the run. When `list` ends, read the list in the summary of that job. No other job writes one: if another shows a list, reject the run.
