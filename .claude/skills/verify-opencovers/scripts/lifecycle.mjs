@@ -78,6 +78,40 @@ function shim(tool, script) {
   return { PATH: `${dir}${path.delimiter}${process.env.PATH}` };
 }
 
+/**
+ * An environment for two `up` that listen on the worktree's port at the same instant: both are refused, as Linux does
+ * now and then. Each says that it is there, or that it ended without listening, and listens when it knows of the other.
+ */
+function refusedTogether() {
+  const preload = path.join(scratch(), "listen.cjs");
+  const notes = scratch();
+  writeFileSync(
+    preload,
+    `const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { Server } = require("node:net");
+if (process.argv[1]?.endsWith("verify.mjs")) {
+  const notes = ${JSON.stringify(`${notes}/`)};
+  const note = (what) => writeFileSync(notes + process.pid, what);
+  const gone = () => note("gone");
+  process.on("exit", gone);
+  const { listen } = Server.prototype;
+  Server.prototype.listen = function (...args) {
+    process.off("exit", gone);
+    note("there");
+    const look = setInterval(() => {
+      const said = readdirSync(notes).map((pid) => readFileSync(notes + pid, "utf8"));
+      if (said.length < 2 || said.includes("")) return;
+      clearInterval(look);
+      if (said.includes("gone")) listen.apply(this, args);
+      else this.emit("error", Object.assign(new Error("listen EADDRINUSE"), { code: "EADDRINUSE" }));
+    }, 10);
+    return this;
+  };
+}`,
+  );
+  return { NODE_OPTIONS: `--require=${preload}` };
+}
+
 const freePort = () =>
   new Promise((resolve) => {
     const server = createServer().listen(0, () => {
@@ -529,8 +563,8 @@ await scenario("Ctrl-C, SIGTERM and down each stop an up that is ready", async (
   return "exit 130, 143 and 0, nothing left";
 });
 
-await scenario("two up at once in one folder", async (start) => {
-  const both = [start(here, "up"), start(here, "up")];
+const oneGoesOn = (env) => async (start) => {
+  const both = [start(here, "up", env), start(here, "up", env)];
   const loser = await Promise.race(both.map((up) => up.done.then(() => up)));
   const winner = both.find((up) => up !== loser);
   const said = loser.output.trim().split("\n");
@@ -541,7 +575,11 @@ await scenario("two up at once in one folder", async (start) => {
   await downStops(start, winner);
   for (const up of both) await leftNothing(up);
   return "one went on untouched, the other said so in one line";
-});
+};
+
+await scenario("two up at once in one folder", oneGoesOn({}));
+
+await scenario("two up at once, both refused the port", oneGoesOn(refusedTogether()));
 
 await scenario("an up killed with kill -9", async (start) => {
   const killed = await ready(start);
