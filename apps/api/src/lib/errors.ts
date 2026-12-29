@@ -43,6 +43,8 @@ export const ERRORS = {
   table_not_found: { status: 404, retryable: false },
   floor_item_not_found: { status: 404, retryable: false },
   key_conflict: { status: 409, retryable: false },
+  // A table or a service sent with `createOnly` under an id or name the venue already has (C79).
+  already_exists: { status: 409, retryable: false },
   webhook_not_found: { status: 404, retryable: false },
   webhook_url_rejected: { status: 400, retryable: false },
   webhook_limit_reached: { status: 409, retryable: false },

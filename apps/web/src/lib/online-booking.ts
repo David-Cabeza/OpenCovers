@@ -419,8 +419,13 @@ export function parseForm(
       form.services !== null &&
       serviceNames.length > 0 &&
       serviceNames.every((n) => form.services?.includes(n));
-    const services = everyService ? null : form.services;
-    if (!sameSet(services, stored.services)) update.services = services;
+    let services = everyService ? null : form.services;
+    if (!sameSet(services, stored.services)) {
+      // The stored list can name a deleted service. The API refuses that name in a list that is sent.
+      services = services?.filter((n) => serviceNames.includes(n)) ?? null;
+      if (services?.length === 0) errors.services = t("onlinebooking.error.services");
+      else if (!sameSet(services, stored.services)) update.services = services;
+    }
   }
 
   if (form.locale !== stored.locale) update.locale = form.locale;

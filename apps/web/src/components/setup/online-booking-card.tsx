@@ -303,6 +303,8 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
         setIncomplete(true);
         return;
       }
+      // One of the ticked services may have been deleted from somewhere else.
+      if (isApiError(err, "invalid_request")) void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
       toast.error(
         isApiError(err, "forbidden")
           ? t("onlinebooking.forbidden")

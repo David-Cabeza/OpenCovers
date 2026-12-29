@@ -21,12 +21,13 @@ const row = (text: string) =>
     .map((el) => el.closest("li"))
     .find(Boolean) as HTMLElement;
 
-function setup() {
+function setup(extra: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     "GET /v1/venues/v1/tables": { body: TABLES },
     "GET /v1/venues/v1/services": { body: SERVICES },
     "DELETE /v1/venues/v1/tables/t1": { body: { tables: [TABLES.tables[1]] } },
     "DELETE /v1/venues/v1/services/dinner": { body: { services: [] } },
+    ...extra,
   });
 }
 
@@ -156,7 +157,8 @@ describe("SetupView", () => {
   it("removes a table or a service from its row", async () => {
     const user = userEvent.setup();
     open("room");
-    const api = setup();
+    // Removing a service reads this first: none is named, so all are bookable online.
+    const api = setup({ "GET /v1/venues/v1/online-booking": { body: { services: null } } });
     renderWithApp(<SetupView venueId="v1" role="write" />);
     await user.click(await screen.findByRole("button", { name: "Remove Mesa 1" }));
     expect(api.calls("DELETE", "/v1/venues/v1/tables/t1")).toHaveLength(0);

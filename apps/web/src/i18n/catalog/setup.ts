@@ -68,6 +68,9 @@ export default defineMessages({
     "setup.services.loadWhat": "the services",
     "setup.services.empty": "No services yet.",
     "setup.services.removed": "Service removed",
+    "setup.services.online.title": "{name} cannot be removed",
+    "setup.services.online.description": "{name} is chosen for online booking, so it is not removed. First go to Online, under Online booking, untick it and save. At least one service has to stay ticked: if there is no other, add one first.",
+    "setup.services.online.go": "Go to online booking",
     "setup.services.confirmTitle": "Remove {name}?",
     "setup.services.confirmTitleFallback": "Remove service?",
     "setup.services.confirmDescription": "Its hours stop applying to availability and to new or moved bookings, and this cannot be undone.",
@@ -104,6 +107,7 @@ export default defineMessages({
     "setup.service.daysRequired": "Pick at least one day.",
     "setup.service.updated": "Service updated",
     "setup.service.added": "Service added",
+    "setup.service.nameTaken": "There is already a service with that name. Use another name, or edit that one.",
     "setup.service.saveFailed": "Could not save the service.",
 
     // Table dialog
@@ -130,6 +134,7 @@ export default defineMessages({
     "setup.table.zonePlaceholder": "Main / Terrace",
     "setup.table.updated": "Table updated",
     "setup.table.added": "Table added",
+    "setup.table.idTaken": "There is already a table with that ID. Use another ID, or edit that one.",
     "setup.table.saveFailed": "Could not save the table.",
 
     // Floor editor
@@ -402,6 +407,9 @@ export default defineMessages({
     "setup.services.loadWhat": "los servicios",
     "setup.services.empty": "Aún no hay servicios.",
     "setup.services.removed": "Servicio quitado",
+    "setup.services.online.title": "No se puede quitar {name}",
+    "setup.services.online.description": "{name} está elegido para la reserva en línea, así que no se quita. Antes ve a En línea > Reserva en línea, desmárcalo y guarda. Tiene que quedar al menos un servicio marcado: si no hay otro, añádelo primero.",
+    "setup.services.online.go": "Ir a la reserva en línea",
     "setup.services.confirmTitle": "¿Quitar {name}?",
     "setup.services.confirmTitleFallback": "¿Quitar el servicio?",
     "setup.services.confirmDescription": "Su horario deja de aplicarse a la disponibilidad y a las reservas nuevas o que cambies de hora, y no se puede deshacer.",
@@ -436,6 +444,7 @@ export default defineMessages({
     "setup.service.daysRequired": "Elige al menos un día.",
     "setup.service.updated": "Servicio actualizado",
     "setup.service.added": "Servicio añadido",
+    "setup.service.nameTaken": "Ya hay un servicio con ese nombre. Usa otro nombre o edita el que ya está.",
     "setup.service.saveFailed": "No se pudo guardar el servicio.",
 
     "setup.table.editTitle": "Editar mesa",
@@ -461,6 +470,7 @@ export default defineMessages({
     "setup.table.zonePlaceholder": "Sala / Terraza",
     "setup.table.updated": "Mesa actualizada",
     "setup.table.added": "Mesa añadida",
+    "setup.table.idTaken": "Ya hay una mesa con ese ID. Usa otro ID o edita la que ya está.",
     "setup.table.saveFailed": "No se pudo guardar la mesa.",
 
     "setup.floor.title": "Plano de sala",

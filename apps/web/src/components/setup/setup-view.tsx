@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/card";
 import { LoadError } from "@/components/load-error";
 import { Loading, Skeleton } from "@/components/ui/skeleton";
+import { useOnlineBooking } from "@/hooks/use-online-booking";
 import { useServices } from "@/hooks/use-services";
 import { useTables } from "@/hooks/use-tables";
 import { api, type Service, type Table as TableInfo } from "@/lib/api";
@@ -347,16 +348,33 @@ function ServicesSection({ venueId }: { venueId: string }) {
   const [editing, setEditing] = useState<Service | null>(null);
   const [removing, setRemoving] = useState<Service | null>(null);
   const services = data?.services ?? [];
+  // A service chosen for online booking is not removed: the guest page would be left with a service that is gone.
+  const online = useOnlineBooking(venueId);
+  const chosenOnline = removing !== null && online.data?.services?.includes(removing.name) === true;
 
   const remove = useMutation({
-    mutationFn: (name: string) => api.deleteService(venueId, name),
-    onSuccess: () => {
+    mutationFn: async (name: string) => {
+      // Read again: it may have been chosen while the question was open.
+      const settings = await queryClient.fetchQuery({
+        queryKey: ["online-booking", venueId],
+        queryFn: () => api.getOnlineBooking(venueId),
+        staleTime: 0,
+      });
+      if (settings.services?.includes(name)) return false;
+      await api.deleteService(venueId, name);
+      return true;
+    },
+    onSuccess: (removed) => {
+      if (!removed) return;
       void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
       void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
       toast.success(t("setup.services.removed"));
     },
     onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
-    onSettled: () => setRemoving(null),
+    // A refusal keeps the dialog open, which then says why.
+    onSettled: (removed) => {
+      if (removed !== false) setRemoving(null);
+    },
   });
 
   return (
@@ -401,7 +419,10 @@ function ServicesSection({ venueId }: { venueId: string }) {
                       setEditing(sv);
                       setOpen(true);
                     }}
-                    onRemove={() => setRemoving(sv)}
+                    onRemove={() => {
+                      setRemoving(sv);
+                      void online.refetch();
+                    }}
                   />
                 </div>
               </li>
@@ -411,13 +432,31 @@ function ServicesSection({ venueId }: { venueId: string }) {
       </CardContent>
       <ConfirmDialog
         open={removing !== null}
-        title={removing ? t("setup.services.confirmTitle", { name: removing.name }) : t("setup.services.confirmTitleFallback")}
-        description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "services", name: removing.name }} />}
+        title={
+          !removing
+            ? t("setup.services.confirmTitleFallback")
+            : t(chosenOnline ? "setup.services.online.title" : "setup.services.confirmTitle", { name: removing.name })
+        }
+        description={
+          removing &&
+          (chosenOnline ? (
+            <p>{t("setup.services.online.description", { name: removing.name })}</p>
+          ) : (
+            <RemovalImpact venueId={venueId} removal={{ kind: "services", name: removing.name }} />
+          ))
+        }
         steady
-        confirmLabel={t("setup.services.confirmLabel")}
+        confirmLabel={t(chosenOnline ? "setup.services.online.go" : "setup.services.confirmLabel")}
+        confirmVariant={chosenOnline ? "default" : "destructive"}
         keepLabel={t("setup.services.keepLabel")}
         pending={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.name)}
+        unready={online.isPending}
+        onConfirm={() => {
+          if (!removing) return;
+          if (!chosenOnline) return remove.mutate(removing.name);
+          setRemoving(null);
+          setSectionParam("online", "push");
+        }}
         onClose={() => setRemoving(null)}
       />
       <ServiceFormDialog

@@ -424,7 +424,7 @@ export const api = {
   floorAt: (venueId: string, at?: { date: string; time: string }) =>
     request<{ tables: FloorTable[] }>(`/v1/venues/${venueId}/floor${at ? `?date=${at.date}&time=${at.time}` : ""}`),
 
-  upsertTable: (venueId: string, body: { id: string; name: string; seats: number; zone?: string; shape?: string }) =>
+  upsertTable: (venueId: string, body: { id: string; name: string; seats: number; zone?: string; shape?: string; createOnly?: boolean }) =>
     request<{ tables: Table[] }>(`/v1/venues/${venueId}/tables`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -479,7 +479,7 @@ export const api = {
 
   upsertService: (
     venueId: string,
-    body: { name: string; openStart: string; openEnd: string; days?: number[] },
+    body: { name: string; openStart: string; openEnd: string; days?: number[]; createOnly?: boolean },
   ) =>
     request<{ services: Service[] }>(`/v1/venues/${venueId}/services`, {
       method: "POST",

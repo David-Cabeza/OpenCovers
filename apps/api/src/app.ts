@@ -1610,7 +1610,8 @@ app.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
     !isClockTime(body.openEnd) ||
     !isPartyLimit(body.minPartySize) ||
     !isPartyLimit(body.maxPartySize) ||
-    (body.days !== undefined && parseDays(body.days) === null)
+    (body.days !== undefined && parseDays(body.days) === null) ||
+    (body.createOnly !== undefined && typeof body.createOnly !== "boolean")
   ) {
     return error(c, "invalid_request");
   }
@@ -1621,6 +1622,7 @@ app.post("/v1/venues/:venueId/services", adminOnly, async (c) => {
     minPartySize: body.minPartySize,
     maxPartySize: body.maxPartySize,
     days: body.days === undefined ? undefined : (parseDays(body.days) as number[]),
+    createOnly: body.createOnly,
   });
   if (!upserted.ok) return error(c, upserted.code);
   const services = await listServices(db, venueId);

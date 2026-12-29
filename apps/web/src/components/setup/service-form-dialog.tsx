@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isApiError } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,6 +43,7 @@ export function ServiceFormDialog({
   const editing = Boolean(initial);
   const [days, setDays] = useState<number[]>(ALL_WEEKDAYS);
   const [daysError, setDaysError] = useState(false);
+  const [nameTaken, setNameTaken] = useState(false);
 
   const {
     register,
@@ -56,6 +57,7 @@ export function ServiceFormDialog({
     if (open) {
       setDays(initial?.days?.length ? initial.days : ALL_WEEKDAYS);
       setDaysError(false);
+      setNameTaken(false);
       reset({
         name: initial?.name ?? "",
         openStart: initial?.openStart ?? "12:00",
@@ -82,12 +84,19 @@ export function ServiceFormDialog({
         openStart: values.openStart,
         openEnd: values.openEnd,
         days,
+        ...(!editing && { createOnly: true }),
       });
       await queryClient.invalidateQueries({ queryKey: ["services", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
       toast.success(editing ? t("setup.service.updated") : t("setup.service.added"));
       onOpenChange(false);
     } catch (err) {
+      if (isApiError(err, "already_exists")) {
+        // The one that holds the name may not be in the list on screen yet.
+        void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
+        setNameTaken(true);
+        return;
+      }
       toast.error(errorMessage(err, t("setup.service.saveFailed")));
     }
   }
@@ -113,10 +122,16 @@ export function ServiceFormDialog({
               {...register("name", {
                 required: t("setup.form.nameRequired"),
                 validate: editing ? undefined : atMost(200, t("setup.service.nameMax", { max: 200 })),
+                onChange: () => setNameTaken(false),
               })}
             />
             {errors.name && (
               <p className="text-sm text-destructive">{errors.name.message}</p>
+            )}
+            {nameTaken && (
+              <p role="alert" className="text-sm text-destructive">
+                {t("setup.service.nameTaken")}
+              </p>
             )}
           </div>
 
