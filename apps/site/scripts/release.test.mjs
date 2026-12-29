@@ -16,7 +16,7 @@ case "$*" in
   *"--method POST"*) echo "ORDER $*" >&2; exit 0 ;;
   *graphql*) answer=$DEPLOYMENTS ;;
   */approvals*) answer=$APPROVALS ;;
-  *"deploy-site.yml/runs?status=waiting"*) answer=$WAITING ;;
+  *"publish-site.yml/runs?status=waiting"*) answer=$WAITING ;;
 esac
 while [ "$1" != --jq ]; do shift; done
 jq -r "$2" <<< "$answer"
@@ -30,7 +30,16 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const deployments = (...nodes) => JSON.stringify({ data: { repository: { deployments: { nodes } } } });
-const deployment = (state, commitOid, environmentUrl, minutes = 0) => ({ state, commitOid, updatedAt: new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+/, ""), latestStatus: { environmentUrl } });
+const [OWNER, OTHER] = ["David-Cabeza", "someone-else"];
+const status = (state, environmentUrl, login = OWNER) => ({ state, environmentUrl, creator: { login } });
+// GitHub calls a deployment ACTIVE when its newest status is SUCCESS, and gives the statuses newest first.
+const deployment = (state, commitOid, environmentUrl, { minutes = 0, by = OWNER, later = [] } = {}) => ({
+  state,
+  commitOid,
+  updatedAt: new Date(Date.now() - minutes * 60000).toISOString().replace(/\.\d+/, ""),
+  creator: { login: by },
+  statuses: { nodes: [...later, status(state === "ACTIVE" ? "SUCCESS" : state, environmentUrl, by)] },
+});
 const live = (sha) => deployments(deployment("ACTIVE", HEAD, `https://opencovers.dev/?commit=${sha}`));
 const approval = (state, name = "github-pages") => JSON.stringify([{ state, environments: [{ name }] }]);
 
@@ -38,7 +47,7 @@ function release(args, env = {}, cwd = dir) {
   const { status, stdout, stderr } = spawnSync("bash", [script, ...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GITHUB_RUN_ID: "7", DEPLOYMENTS: live(OLD), APPROVALS: "[]", ...env },
+    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "David-Cabeza/OpenCovers", GITHUB_RUN_ID: "7", GITHUB_ACTOR: OWNER, GITHUB_TRIGGERING_ACTOR: OWNER, DEPLOYMENTS: live(OLD), APPROVALS: "[]", ...env },
   });
   return { status, out: stdout.trim(), err: stderr };
 }
@@ -59,6 +68,27 @@ describe("release.sh published", () => {
 
   it("fails when nothing is published", () => {
     expect(release(["published"], { DEPLOYMENTS: deployments() }).status).toBe(1);
+  });
+
+  const address = (sha) => `https://opencovers.dev/?commit=${sha}`;
+  const real = (later) => deployment("ACTIVE", HEAD, address(OLD), { later });
+  const older = deployment("ACTIVE", HEAD, address(HEAD));
+
+  it("passes over a deployment that another account created", () => {
+    const DEPLOYMENTS = deployments(deployment("ACTIVE", NEW, address(NEW), { by: OTHER }), real(), older);
+    expect(release(["published"], { DEPLOYMENTS })).toMatchObject({ status: 0, out: OLD });
+  });
+
+  it.each([
+    ["a success with another address", status("SUCCESS", address(NEW), OTHER)],
+    ["an end", status("INACTIVE", null, OTHER)],
+  ])("passes over %s that another account added to the owner's deployment", (_, later) => {
+    expect(release(["published"], { DEPLOYMENTS: deployments(real([later]), older) })).toMatchObject({ status: 0, out: OLD });
+  });
+
+  it("fails, and does not go back to an older one, when it cannot see what the owner's account said of a deployment", () => {
+    const hidden = { ...real(), statuses: { nodes: Array(100).fill(status("INACTIVE", null, OTHER)) } };
+    expect(release(["published"], { DEPLOYMENTS: deployments(hidden, older) })).toMatchObject({ status: 1, out: "" });
   });
 });
 
@@ -84,6 +114,23 @@ describe("release.sh gate", () => {
   });
 });
 
+describe("a run that the owner's account did not start", () => {
+  it.each([
+    ["another account started", { GITHUB_ACTOR: OTHER, GITHUB_TRIGGERING_ACTOR: OTHER }],
+    ["another account ran again", { GITHUB_TRIGGERING_ACTOR: OTHER }],
+  ])("is refused before the list and after the approval when %s it", (_, env) => {
+    for (const args of [["starter"], ["gate", OLD]]) {
+      const { status, err } = release(args, { APPROVALS: approval("approved"), ...env });
+      expect(status).toBe(1);
+      expect(err).toContain("Only a run that David-Cabeza starts can publish");
+    }
+  });
+
+  it("does not stop the owner's", () => {
+    expect(release(["starter"]).status).toBe(0);
+  });
+});
+
 describe("two publications at once", () => {
   const during = (...others) => deployments(deployment("IN_PROGRESS", HEAD, null), ...others, deployment("ACTIVE", HEAD, `https://opencovers.dev/?commit=${OLD}`));
 
@@ -94,7 +141,7 @@ describe("two publications at once", () => {
   });
 
   it("is not held by one that waits for approval, nor by one that GitHub left half way", () => {
-    const DEPLOYMENTS = during(deployment("WAITING", HEAD, null), deployment("IN_PROGRESS", HEAD, null, 45));
+    const DEPLOYMENTS = during(deployment("WAITING", HEAD, null), deployment("IN_PROGRESS", HEAD, null, { minutes: 45 }));
     expect(release(["gate", OLD], { APPROVALS: approval("approved"), DEPLOYMENTS }).status).toBe(0);
   });
 
@@ -162,7 +209,7 @@ if (process.env.REQUIRE_LEGAL === "1") fs.writeFileSync(page, fs.readFileSync(pa
     git(repo, "commit", "-q", "-m", "fill");
     const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, LEGAL_TAX_ID: NIF, PUBLISHED: second, CANDIDATE: git(repo, "rev-parse", "HEAD"), RUNNER_TEMP: path.join(repo, "tmp"), GITHUB_STEP_SUMMARY: path.join(repo, "summary.md") };
     // The steps of the workflow itself, from the one that makes the list to the end of the job.
-    const workflow = readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/deploy-site.yml"), "utf8");
+    const workflow = readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/publish-site.yml"), "utf8");
     const steps = workflow.match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1].split(/^ {6}- /m);
     for (const step of steps.slice(steps.findIndex((s) => s.includes("release.sh prepare")))) {
       const run = step.match(/^ {8}run: (?:\|\n)?([\s\S]*)/m)?.[1].replaceAll("apps/site/scripts/release.sh", script);

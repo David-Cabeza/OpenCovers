@@ -517,7 +517,7 @@ The API migrates the database when it starts. Never point `.env.demo` at a datab
 | `DEMO_SSH_PORT` | Optional. Default 22. |
 | `DEMO_SSH_KNOWN_HOSTS` | Optional but recommended: the output of `ssh-keyscan -p PORT HOST`, taken from a network you trust. Without it the workflow trusts the host key it sees on first contact, and warns. |
 
-Optional repository variables: `DEMO_DIR` (the clone's path under the user's home, default `opencovers`) and `DEMO_URL` (default `https://demo.opencovers.dev`). A deploy first waits up to 20 minutes for the `test` check of the same commit and stops unless it succeeded (also for a manual run). It then fetches `main`, checks out the pushed commit, runs `docker compose ... build`, `up -d --no-build --wait api` and `up -d --no-build --wait --remove-orphans`, then `pnpm db:migrate`, then checks the staff app, `/health/ready` and `/api/demo/status` (it reports `enabled:true` only under `DEMO_MODE=1`) from the runner. Deploys never overlap. Run one by hand from Actions, `deploy-demo`, Run workflow. Add a required reviewer to the `demo` environment if you want a pause before each deploy.
+Optional repository variables: `DEMO_DIR` (the clone's path under the user's home, default `opencovers`) and `DEMO_URL` (default `https://demo.opencovers.dev`). A deploy first waits up to 20 minutes for the `test`, `screens` and `flows` checks of the same commit and stops unless the three succeeded (also for a manual run). It then fetches `main`, checks out the pushed commit, runs `docker compose ... build`, `up -d --no-build --wait api` and `up -d --no-build --wait --remove-orphans`, then `pnpm db:migrate`, then checks the staff app, `/health/ready` and `/api/demo/status` (it reports `enabled:true` only under `DEMO_MODE=1`) from the runner. Deploys never overlap. Run one by hand from Actions, `deploy-demo`, Run workflow. Add a required reviewer to the `demo` environment if you want a pause before each deploy.
 
 **7. Housekeeping.** The `cleanup` service runs `pnpm demo:cleanup` when the stack starts and every 24 hours after. To run it now: `$dc exec -T api pnpm demo:cleanup`. Its log is `$dc logs cleanup`.
 
@@ -648,18 +648,18 @@ Day to day, with `dc` as above:
 
 ## Public site
 
-The project's site is built by `.github/workflows/deploy-site.yml` and served by GitHub Pages at **opencovers.dev**. A merge does not publish it. The owner publishes one commit of `main` at a time ([ADR-0061](adr/0061-the-owner-publishes-the-site.md)). The `CNAME` file in `apps/site/public/` pins the custom domain. A fork has no need for this workflow. Build with `pnpm --filter @opencovers/site build` and serve `apps/site/dist` wherever you like.
+The project's site is built by `.github/workflows/publish-site.yml` and served by GitHub Pages at **opencovers.dev**. A merge does not publish it. The owner publishes one commit of `main` at a time ([ADR-0061](adr/0061-the-owner-publishes-the-site.md)). The `CNAME` file in `apps/site/public/` pins the custom domain. A fork has no need for this workflow. Build with `pnpm --filter @opencovers/site build` and serve `apps/site/dist` wherever you like.
 
 ### Publish the site
 
-Each push to `main` runs `deploy-site`, which builds the site and writes in the run's summary, in Spanish, everything that would change compared with what is published. It compares the two builds file by file:
+Each push to `main` runs `publish-site`, which builds the site and writes in the run's summary, in Spanish, everything that would change compared with what is published. It compares the two builds file by file:
 
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
 The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are built with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
 
-1. Start a run on the commit to publish. Actions, `deploy-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run deploy-site.yml -f commit=SHA`. Anyone with write access can do this step. It publishes nothing.
+1. Start a run on the commit to publish. Actions, `publish-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run publish-site.yml -f commit=SHA`. Do it from the owner's account: a run that another account started is refused. This step publishes nothing.
 2. Open the run. When `build` ends, read the list in its summary.
 3. **Review deployments**, tick `github-pages`, then **Approve and deploy**, or **Reject**. This is the act that publishes. A run nobody answers expires after 30 days.
 
@@ -671,6 +671,8 @@ The only difference it leaves out is the name that the build gives a file after 
 | An old run still waits, because the cancellation failed | It blocks nothing. Open it, **Review deployments**, `github-pages`, **Reject**. |
 | A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
 | Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
+| Another account starts the run, or runs it again | It is refused. Start a new one from the owner's account. |
+| Another account adds or changes a deployment record of the site | It does not count. The published commit is read only from what the owner's account recorded. If that cannot be read, the run fails and publishes nothing. |
 | The build fails | There is nothing to approve. The published site stays as it was. |
 | Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
 
@@ -705,13 +707,13 @@ Once, by the owner, in this order:
    - Leave **Deployment branches and tags** as it is, `main` only.
    - Press **Save protection rules**, reload the page and check that all of it is still there.
 2. **Then merge the pull request that brings this workflow.** A merge between the two steps leaves a run of the old workflow waiting. It publishes nothing.
-3. **Reject any run that waits from before.** In Actions, `deploy-site`, open each one that says "Waiting" and reject it. Those runs have no list.
+3. **Reject any run that waits from before.** In Actions, open the workflow that published the site until then and reject each run that says "Waiting". Those runs have no list.
 
 The setting goes first because of the runs that already exist. GitHub lets anyone with write access run one again for 30 days, with the workflow of its day, and the old workflow asks nobody. Without the setting, running one of those again publishes its commit without approval, even after the merge. With the setting it waits like the rest: reject it. The runs of the new workflow do not depend on the order, because they refuse to publish without an approval.
 
 ### What the approval stops
 
-With the setting on, it stops a merge, a started run, an old run started again, a run on another branch and an old list from reaching the site. If the reviewer rule is removed later, the new workflow stops publishing too.
+With the setting on, it stops a merge, a started run, a run that another account started, an old run started again, a run on another branch and an old list from reaching the site. If the reviewer rule is removed later, the new workflow stops publishing too.
 
 It does not stop an agent that sets out to publish. Agents use the owner's account, so GitHub cannot tell them apart. With that account's token an agent can approve a waiting run through the API, change the environment's rules, or push a workflow of its own that publishes under another environment name, which the [deploy action](https://github.com/actions/deploy-pages#security-considerations) allows (we have not tried it). For those three the only barrier is the rule in [Rules for AI agents](collaboration-security.md#hard-rules). A real barrier needs agents to work from their own GitHub account, without the administrator role and with no access to the owner's session or tokens. That closes the first two. The third would still depend on the review of changes to `.github/`.
 

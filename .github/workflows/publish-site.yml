@@ -1,4 +1,4 @@
-name: deploy-site
+name: publish-site
 
 # A push to main builds the site and lists how its public texts differ from the published ones. It publishes nothing.
 # Publishing is a run started by hand with a commit, which stops until the owner approves it (ADR-0061).
@@ -11,7 +11,7 @@ on:
   pull_request:
     paths:
       - apps/site/**
-      - .github/workflows/deploy-site.yml
+      - .github/workflows/publish-site.yml
   workflow_dispatch:
     inputs:
       commit:
@@ -44,11 +44,13 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter @opencovers/site
-      - name: Refuse a commit that is not on main
+      - name: Refuse a run that the owner did not start, and a commit that is not on main
         if: github.event_name == 'workflow_dispatch'
         env:
           COMMIT: ${{ inputs.commit }}
-        run: bash apps/site/scripts/release.sh check "$COMMIT"
+        run: |
+          bash apps/site/scripts/release.sh starter
+          bash apps/site/scripts/release.sh check "$COMMIT"
       - id: commits
         env:
           CANDIDATE: ${{ inputs.commit || github.sha }}
