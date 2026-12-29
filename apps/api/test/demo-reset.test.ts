@@ -15,6 +15,7 @@ import { appendEvents } from "../src/lib/events";
 import { solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime, nightOf, toTimestamp } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
+import { answerOf, counted } from "./counted-body";
 
 const sent: { to: string; text: string }[] = [];
 const demoAuth = createAuth(demoSettings({ DEMO_MODE: "1" }), {
@@ -335,10 +336,23 @@ describe("POST /api/demo/reset", () => {
     expect((await sandboxRow(v.userId))!.venueId).toBe(v.venueId);
   });
 
+  it("refuses whoever is not signed in with nothing read of their body", async () => {
+    const refused = async (headers: Record<string, string>) => {
+      const body = counted(1024, { hangs: true });
+      const init = { method: "POST", body: body.stream, headers: { "content-type": "application/json", ...headers }, duplex: "half" };
+      return [await answerOf(app.request("/api/demo/reset", init as RequestInit)), body.read()];
+    };
+    for (const size of [{}, { "content-length": "2048" }] as Record<string, string>[]) {
+      expect(await refused(size)).toEqual(["401 unauthorized", 0]);
+      expect(await refused({ ...size, apikey: "invented-0123456789abcdefghijklmnop" })).toEqual(["403 forbidden", 0]);
+    }
+  });
+
   it("does not exist outside demo mode", async () => {
     const v = await visitor();
     vi.stubEnv("DEMO_MODE", "0");
     expect((await reset(v)).status).toBe(404);
+    expect((await app.request("/api/demo/reset", { method: "POST", body: "{}" })).status).toBe(404);
     expect((await held(v.venueId)).venues).toBe(1);
   });
 

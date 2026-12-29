@@ -1,6 +1,6 @@
 // Someone new on a tablet: signs up, opens the first restaurant, and joins another one with an invitation link. Each
 // result is read back from the server.
-import { run, WEB } from "../harness.mjs";
+import { KEEPS_PAGES, launch, run, WEB } from "../harness.mjs";
 import { emailOf, need, ownVenue, PASSWORD, RUN, send } from "../own-venue.mjs";
 
 const email = emailOf("nueva");
@@ -147,4 +147,43 @@ await run("accounts", async ({ page, person, step, answer, read }) => {
     const team = body.members.map((m) => m.email).sort().join();
     need(team === [inviting.email, email, emailOf("invitada")].sort().join(), `the team is ${team}`);
   });
+
+  const tablet = await launch(KEEPS_PAGES);
+  const shared = await tablet.newPage({ viewport: page.viewportSize(), hasTouch: true, isMobile: true, locale: "es-ES" });
+  const enter = async (address) => {
+    await shared.fill("#signin-email", address);
+    await shared.fill("#signin-password", PASSWORD);
+    await shared.locator("button[type=submit]").tap();
+    await shared.locator("#signin-email").waitFor({ state: "detached" });
+  };
+  /** Leaves a marked page for another one. The mark lives in that page alone, so a page loaded again has none. */
+  const leaveMarked = async () => {
+    await shared.getByText(inviting.name).first().waitFor();
+    await shared.evaluate(() => { window.marked = true; });
+    await shared.goto(`${WEB}/?view=waitlist`);
+    await shared.getByText(inviting.name).first().waitFor();
+  };
+  // Not `goBack`, which waits for a load that a kept page never has. No step can end on one: its picture waits for it too.
+  const back = async () => {
+    await shared.evaluate(() => { setTimeout(() => history.back()); });
+    await shared.waitForURL(/view=agenda/, { waitUntil: "commit" });
+    return shared.evaluate(() => window.marked === true);
+  };
+  await step("on a shared tablet, Back gives whoever stays the page as they left it", async () => {
+    await shared.goto(`${WEB}/?view=agenda`);
+    await enter(inviting.email);
+    await leaveMarked();
+    need(await back(), "the page was loaded again");
+    await leaveMarked();
+  }, { on: shared });
+  await step("and not to who signs in after them", async () => {
+    await shared.locator("header button").last().tap();
+    await shared.getByRole("menuitem", { name: "Cerrar sesión" }).tap();
+    await shared.locator("#signin-email").waitFor();
+    await enter(emailOf("tarde"));
+    await shared.getByRole("heading", { name: "Aún no tienes locales" }).waitFor();
+    need(!(await back()), "the browser brought back the page of the one who signed out");
+    await shared.getByRole("heading", { name: "Aún no tienes locales" }).waitFor();
+  }, { on: shared });
+  await tablet.close();
 }, { signIn: false });

@@ -81,10 +81,10 @@ describe("contract route coverage", () => {
       "/v1/venues/:venueId/public.jsonld", // headers
       "/v1/venues/:venueId/reservations/:id/self-service-link", // headers
       "/*", // rate limits
-      "/v1/public/*", // body size
-      "/*", // body size
+      "/*", // declared body size
       "/v1/*", // origin
       "/v1/*", // query
+      "/*", // known caller, and the size of a body that declares none
       "/v1/*", // NUL
       "/v1/venues/:venueId/*", // credentials
     ]);
