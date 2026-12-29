@@ -80,6 +80,8 @@ function makeCopy(name) {
   writeFileSync(join(dir, "apps/api/battery.mjs"), BATTERY);
   mkdirSync(join(dir, "apps/api/sub"));
   for (const file of ["one", "two", "three", "four"]) writeFileSync(join(dir, `apps/api/${file}.test.ts`), "");
+  for (const file of ["web.test.tsx", "widget.spec.ts", "script.test.mjs"]) writeFileSync(join(dir, "apps/api", file), "");
+  writeFileSync(join(dir, "apps/api/tanda.sh"), "exec node battery.mjs\n");
   return dir;
 }
 
@@ -253,7 +255,7 @@ async function stand(t) {
   /** `pnpm test` (or another command) in a copy, as its own process group so that a signal to the group is what a terminal's Ctrl-C does. */
   function test(dir, { name, env = {}, command = "pnpm", args = ["test"] }) {
     const base = { ...process.env };
-    for (const key of ["CI", "OPENCOVERS_TEST_TURN", "OPENCOVERS_TEST_TURN_LIMIT_MIN", "TEST_TURN_HOLDER"]) delete base[key];
+    for (const key of ["CI", "GITHUB_ACTIONS", "OPENCOVERS_TEST_TURN", "OPENCOVERS_TEST_TURN_LIMIT_MIN", "TEST_TURN_HOLDER"]) delete base[key];
     const child = spawn(command, args, {
       cwd: dir,
       detached: true,
@@ -618,16 +620,17 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
     assert.match(results[0].stdout + results[0].stderr, /battery warning/);
   });
 
-  it("does not wait with CI, with the turn off, or when a few files that exist are named", async (t) => {
+  it("does not wait on GitHub, with the turn off, or when a few test files that exist are named", async (t) => {
     const s = await stand(t);
     s.test(a, { name: "first", env: { HOLD: "1" } });
     await s.started("first");
     const three = ["one.test.ts", "two.test.ts", "three.test.ts"];
     const free = {
-      "CI=true": { env: { CI: "true" } },
+      "on GitHub": { env: { CI: "true", GITHUB_ACTIONS: "true" } },
       "OPENCOVERS_TEST_TURN=off": { env: { OPENCOVERS_TEST_TURN: "off" } },
       "a file of one package": { args: ["--filter", "api", "test", "one.test.ts"] },
       "three files": { args: ["--filter", "api", "test", ...three] },
+      "test files by their other names": { args: ["--filter", "api", "test", "web.test.tsx", "widget.spec.ts", "script.test.mjs"] },
       "a file after an option with `=`": { args: ["--filter", "api", "test", "--reporter=dot", "one.test.ts"] },
       "a file after an option and its value": { args: ["--filter", "api", "test", "-t", "name", "one.test.ts"] },
     };
@@ -636,16 +639,45 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
         const run = s.test(b, { ...options, name });
         await s.passes(run);
         assert.ok(!run.stderr.includes("test turn:"), run.stderr);
-        const named = options.args?.filter((arg) => arg.endsWith(".test.ts")) ?? [];
-        assert.deepEqual(s.find("start", name).args.filter((arg) => arg.endsWith(".test.ts")), named, name);
+        const tests = (args = []) => args.filter((arg) => /\.(test|spec)\./.test(arg));
+        assert.deepEqual(tests(s.find("start", name).args), tests(options.args), name);
       }),
     );
   });
 
-  it("takes the turn in every doubtful case", async (t) => {
+  /** Each of these runs, from copy-b unless it names another folder, waits while copy-a has the turn. */
+  async function allWait(t, runs) {
     const s = await stand(t);
     s.test(a, { name: "first", env: { HOLD: "1" } });
     await s.started("first");
+    await Promise.all(Object.entries(runs).map(([name, { dir = b, ...options }]) => s.waiting(s.test(dir, { ...options, name }))));
+    assert.deepEqual(
+      s.events().map((e) => e.name),
+      ["first"],
+    );
+  }
+
+  it("takes the turn with `CI` set by hand", async (t) => {
+    await allWait(t, {
+      "CI=1": { env: { CI: "1" } },
+      "CI=true": { env: { CI: "true" } },
+      "env CI=1": { command: "env", args: ["CI=1", "pnpm", "test"] },
+    });
+  });
+
+  it("takes the turn for a script, which may hold the whole battery", async (t) => {
+    const dir = join(b, "apps/api");
+    const turn = (...args) => ({ dir, command: process.execPath, args: ["../../scripts/test-turn.mjs", ...args] });
+    await allWait(t, {
+      "bash and a file": turn("bash", "tanda.sh"),
+      "sh and a file": turn("sh", "./tanda.sh"),
+      "node and a file": turn("node", "battery.mjs"),
+      "env CI=1 bash and a file": { dir, command: "env", args: ["CI=1", process.execPath, "../../scripts/test-turn.mjs", "bash", "tanda.sh"] },
+      "a test file beside one that is not": { args: ["--filter", "api", "test", "one.test.ts", "tanda.sh"] },
+    });
+  });
+
+  it("takes the turn in every doubtful case", async (t) => {
     const gone = spawnSync("true").pid;
     const doubtful = {
       "CI=false": { env: { CI: "false" } },
@@ -667,11 +699,7 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
       "a holder long gone": { env: { TEST_TURN_HOLDER: String(gone) } },
       "a package's whole battery": { dir: join(b, "apps/api") },
     };
-    await Promise.all(Object.entries(doubtful).map(([name, { dir = b, ...options }]) => s.waiting(s.test(dir, { ...options, name }))));
-    assert.deepEqual(
-      s.events().map((e) => e.name),
-      ["first"],
-    );
+    await allWait(t, doubtful);
   });
 
   it("never waits for itself, even while whoever has the turn does not answer", async (t) => {
