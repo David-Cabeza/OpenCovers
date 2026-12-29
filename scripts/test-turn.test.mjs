@@ -282,7 +282,9 @@ async function stand(t) {
 
   t.after(() => {
     // The group takes what `pnpm test` left behind if it was killed; the holder then ends its own.
-    for (const run of runs) {
+    // Backwards, as the first run usually has the turn: ended earlier, it hands it to one still waiting, whose battery
+    // then starts in the middle of this cleanup.
+    for (const run of runs.toReversed()) {
       for (const p of tree(run.child.pid)) spawnSync("kill", ["-9", String(p.pid)]);
       spawnSync("kill", ["-9", "--", `-${run.child.pid}`]);
     }
