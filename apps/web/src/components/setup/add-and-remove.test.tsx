@@ -56,8 +56,8 @@ function setup({ names = ["cena", "comida"], online = null as string[] | null, a
     ...answers,
   });
   window.history.replaceState(null, "", "/?section=room");
-  renderWithApp(<SetupView venueId="v1" role="admin" />);
-  return { api, server };
+  const { queryClient } = renderWithApp(<SetupView venueId="v1" role="admin" />);
+  return { api, server, queryClient };
 }
 
 const dialog = () => screen.getByRole("dialog");
@@ -190,6 +190,111 @@ describe.each(["en", "es"] as const)("Add, when it does not come back as saved, 
       expect(dialog()).toBeInTheDocument();
     },
   );
+});
+
+describe.each(["service", "table"] as const)("Add a %s, when the answer is lost", (thing) => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    resetApiMocks();
+  });
+
+  const { add, list, fill, there, saved } = {
+    service: { add: "Add service", list: "services", fill: { Name: "brunch" }, there: "Edit cena", saved: "Edit brunch" },
+    table: { add: "Add table", list: "tables", fill: { ID: "z", Name: "Terraza" }, there: "Edit Mesa A", saved: "Edit Terraza" },
+  }[thing];
+  const save = (server: { services: Service[]; tables: Table[] }) => {
+    if (thing === "service") server.services.push(service("brunch"));
+    else server.tables.push({ ...MESA, id: "z", name: "Terraza" });
+  };
+
+  async function send(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByLabelText(there);
+    await user.click(screen.getByRole("button", { name: add }));
+    for (const [label, value] of Object.entries(fill)) await user.type(within(dialog()).getByLabelText(label), value);
+    await user.click(within(dialog()).getByRole("button", { name: add }));
+    expect(await screen.findByText(UNKNOWN.en)).toBeInTheDocument();
+  }
+  const typed = () => Object.keys(fill).map((label) => (within(dialog()).getByLabelText(label) as HTMLInputElement).value);
+
+  it("shows what was saved, without closing the dialog or clearing it", async () => {
+    const user = userEvent.setup();
+    const { server } = setup({
+      answers: {
+        [`POST /v1/venues/v1/${list}`]: () => {
+          save(server);
+          throw new TypeError("Failed to fetch");
+        },
+      },
+    });
+
+    await send(user);
+
+    expect(await screen.findByLabelText(saved)).toBeInTheDocument();
+    expect(typed()).toEqual(Object.values(fill));
+    await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(saved)).toBeInTheDocument();
+  });
+
+  it("keeps the notice, what was typed and the list on screen when reading the list fails too", async () => {
+    const user = userEvent.setup();
+    let lost = false;
+    let askedAgain = 0;
+    const { queryClient } = setup({
+      answers: {
+        [`POST /v1/venues/v1/${list}`]: () => {
+          lost = true;
+          throw new TypeError("Failed to fetch");
+        },
+        [`GET /v1/venues/v1/${list}`]: () => {
+          if (!lost) return { body: { [list]: thing === "service" ? [service("cena")] : [MESA] } };
+          askedAgain += 1;
+          throw new TypeError("Failed to fetch");
+        },
+      },
+    });
+
+    await send(user);
+    await waitFor(() => expect(askedAgain).toBeGreaterThan(0));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    expect(screen.getByText(UNKNOWN.en)).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+    expect(typed()).toEqual(Object.values(fill));
+    await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText(there)).toBeInTheDocument();
+  });
+});
+
+describe.each(["en", "es"] as const)("Edit, when the answer is lost, in %s", (locale) => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    useUiStore.setState({ locale: "en" });
+    resetApiMocks();
+  });
+
+  const EDIT = { en: { open: "Edit", save: "Save changes" }, es: { open: "Editar", save: "Guardar cambios" } };
+
+  it.each([
+    ["service", "cena", "services"],
+    ["table", "Mesa A", "tables"],
+  ] as const)("keeps the text it had for a %s", async (thing, name, list) => {
+    useUiStore.setState({ locale });
+    const user = userEvent.setup();
+    setup({
+      answers: {
+        [`POST /v1/venues/v1/${list}`]: () => {
+          throw new TypeError("Failed to fetch");
+        },
+      },
+    });
+
+    await user.click(await screen.findByRole("button", { name: `${EDIT[locale].open} ${name}` }));
+    await user.click(within(dialog()).getByRole("button", { name: EDIT[locale].save }));
+
+    expect(await screen.findByText(FAILED[thing][locale])).toBeInTheDocument();
+    expect(screen.queryByText(UNKNOWN[locale])).not.toBeInTheDocument();
+  });
 });
 
 describe("Remove a service that online booking names", () => {

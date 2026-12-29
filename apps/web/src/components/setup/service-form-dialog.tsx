@@ -1,4 +1,4 @@
-import { errorMessage, isApiError, writeErrorMessage } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -98,6 +98,7 @@ export function ServiceFormDialog({
         return;
       }
       // An edit can be sent again. An add that was saved is refused the second time, so it is not called a failure.
+      if (!editing && isUnknownOutcome(err)) void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
       const message = editing ? errorMessage : writeErrorMessage;
       toast.error(message(err, t("setup.service.saveFailed")));
     }

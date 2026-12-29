@@ -7,3 +7,5 @@
   no longer refused for a deleted name in the stored one, so a venue already in that state can turn online booking off, or
   choose another service, and save. `DELETE` of a
   service through the HTTP API is as before.
+- When the answer to adding a service or a table is lost, Settings no longer says it could not be saved: it says it could
+  not confirm it, and reads the list again, so what was saved is there.
