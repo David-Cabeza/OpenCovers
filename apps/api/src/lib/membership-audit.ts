@@ -15,7 +15,8 @@ export type MembershipAuditEntry =
   | { action: "email_identity_confirmed"; actorUserId: string };
 
 /**
- * The only writer of `membership_audit` and of the venue's `audit` counter in `venue_sequences` (ADR-0044). The
+ * The only writer of `membership_audit` and of the venue's `audit` counter in `venue_sequences` (ADR-0044), but for
+ * `scripts/restore.sh`, which closes the access of a restored copy with the API stopped (ADR-0070). The
  * entries are numbered by their venue alone, in the order given, with no gaps: the counter row moves forward by the
  * number of entries, and a rollback gives the numbers back.
  *

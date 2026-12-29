@@ -5739,6 +5739,9 @@ components:
             `venue_exported` is planned (ADR-0047, C138): an admin's export
             of the venue, with `actorUserId` and every other field null. No
             engine writes it yet.
+            `invited`, `invite_revoked` and `member_removed` with a null
+            `actorUserId` are the operator closing the access of a restored
+            backup (ADR-0070, C31).
         actorUserId: { type: string, nullable: true }
         targetUserId:
           type: string
