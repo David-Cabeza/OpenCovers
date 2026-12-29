@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# The steps of .github/workflows/deploy-site.yml that decide what may be published. Nothing here publishes.
+# The steps of .github/workflows/publish-site.yml that decide what may be published. Nothing here publishes.
 #   release.sh published                  prints the commit that opencovers.dev serves now
+#   release.sh starter                    fails unless the owner's account started this run
 #   release.sh check COMMIT               fails unless COMMIT is a full SHA that is already on main
 #   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes DIR/summary.md.
 #                                         FROM, the published commit, has to be on main. With REQUIRE_LEGAL=1 it
 #                                         builds nothing unless LEGAL_TAX_ID is a valid NIF
 #   release.sh replace                    cancels the earlier runs that still wait for approval
-#   release.sh gate FROM                  fails unless this run was approved, nothing else is being published and
-#                                         FROM is still what is published
-# All but `check` and `prepare` ask GitHub through `gh`. `prepare` runs on any machine:
+#   release.sh gate FROM                  fails unless the owner's account started this run, it was approved, nothing
+#                                         else is being published and FROM is still what is published
+# All but `starter`, `check` and `prepare` ask GitHub through `gh`. `prepare` runs on any machine:
 #   see "Publish the site" in docs/deploy.md.
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:-David-Cabeza/OpenCovers}
+owner=${repo%/*}
 here=$(cd "$(dirname "$0")" && pwd)
 
 fail() {
@@ -22,11 +24,14 @@ fail() {
 
 deployments() {
   # shellcheck disable=SC2016 # The dollars are GraphQL variables.
-  gh api graphql -f owner="${repo%/*}" -f name="${repo#*/}" -f query='
+  gh api graphql -f owner="$owner" -f name="${repo#*/}" -f query='
     query($owner: String!, $name: String!) {
       repository(owner: $owner, name: $name) {
         deployments(environments: ["github-pages"], first: 50, orderBy: {field: CREATED_AT, direction: DESC}) {
-          nodes { state commitOid updatedAt latestStatus { environmentUrl } }
+          nodes {
+            state commitOid updatedAt creator { login }
+            statuses(first: 100) { nodes { state environmentUrl creator { login } } }
+          }
         }
       }
     }' --jq "$1"
@@ -34,12 +39,23 @@ deployments() {
 
 # The run publishes a commit that its own ref does not name, so the publish job leaves it in the deployment's address.
 # The deployments made before that carry no `commit=`, and each one published the commit it ran on.
+# Only what the owner's account recorded counts: its deployments, each with the newest status (GitHub gives them newest
+# first) that the same account wrote. If none of the statuses read is the owner's, it fails: an older deployment would be
+# the wrong answer.
 published() {
   local commit
-  commit=$(deployments '[.data.repository.deployments.nodes[] | select(.state == "ACTIVE")][0] // empty
-      | ((.latestStatus.environmentUrl // "") | capture("commit=(?<sha>[0-9a-f]{40})").sha) // .commitOid')
+  commit=$(deployments '[.data.repository.deployments.nodes[] | select(.creator.login == "'"$owner"'")
+      | .own = [.statuses.nodes[] | select(.creator.login == "'"$owner"'")][0]
+      | select(.own == null or .own.state == "SUCCESS")][0] // empty | select(.own)
+      | ((.own.environmentUrl // "") | capture("commit=(?<sha>[0-9a-f]{40})").sha) // .commitOid')
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "GitHub does not say which commit is published."
   echo "$commit"
+}
+
+# A run that another account started would leave a deployment that `published` does not count.
+starter() {
+  [ "$GITHUB_ACTOR" = "$owner" ] && [ "$GITHUB_TRIGGERING_ACTOR" = "$owner" ] ||
+    fail "Only a run that $owner starts can publish. This one was started by $GITHUB_ACTOR, last by $GITHUB_TRIGGERING_ACTOR. Nothing was published."
 }
 
 check() {
@@ -88,7 +104,7 @@ prepare() {
 # before it deploys, so a cancellation that crosses with the approval arrives before anything is published.
 replace() {
   local run
-  for run in $(gh api "repos/$repo/actions/workflows/deploy-site.yml/runs?status=waiting&per_page=100" \
+  for run in $(gh api "repos/$repo/actions/workflows/publish-site.yml/runs?status=waiting&per_page=100" \
     --jq ".workflow_runs[] | select(.id < $GITHUB_RUN_ID) | .id"); do
     echo "Cancelling run $run, which this one replaces."
     gh api --method POST "repos/$repo/actions/runs/$run/cancel" > /dev/null
@@ -97,22 +113,23 @@ replace() {
 
 gate() {
   local approved now deploying
+  starter
   approved=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/approvals" \
     --jq 'any(.[]; .state == "approved" and any(.environments[]; .name == "github-pages"))')
   [ "$approved" = true ] || fail "Nobody approved this run. The github-pages environment needs a required reviewer (docs/deploy.md#public-site). Nothing was published."
   # This run is one of them. A deployment that GitHub left half way is not waited for: a deploy takes 10 minutes at most.
   deploying=$(deployments '[.data.repository.deployments.nodes[]
     | select((.state == "IN_PROGRESS" or .state == "QUEUED") and (.updatedAt | fromdateiso8601) > now - 1800)] | length')
-  [ "$deploying" -le 1 ] || fail "Another publication is under way. Nothing was published by this run. When the other ends, run deploy-site again."
+  [ "$deploying" -le 1 ] || fail "Another publication is under way. Nothing was published by this run. When the other ends, run publish-site again."
   now=$(published)
-  [ "$now" = "$1" ] || fail "The list of texts was made against $1 and the site now serves $now. Nothing was published. Run deploy-site again to see the right list."
+  [ "$now" = "$1" ] || fail "The list of texts was made against $1 and the site now serves $now. Nothing was published. Run publish-site again to see the right list."
 }
 
 command=${1:-}
 case "$command" in
-  published | check | prepare | replace | gate)
+  published | starter | check | prepare | replace | gate)
     shift
     "$command" "$@"
     ;;
-  *) fail "Unknown command '$command'. Use published, check, prepare, replace or gate." ;;
+  *) fail "Unknown command '$command'. Use published, starter, check, prepare, replace or gate." ;;
 esac
