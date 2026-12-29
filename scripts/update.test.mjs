@@ -150,7 +150,7 @@ test("update on success runs backup, checkout, up and the health probe in that o
   assert.match(r.stdout, /New ref:\s+v0\.2\.0/);
   assert.match(r.stdout, /Backup:\s+\S+opencovers-2026-12-09T0000\.dump\.age/);
   assert.match(r.stdout, /scripts\/update\.sh .* v0\.1\.0/);
-  assert.match(r.stdout, /NEW database/);
+  assert.match(r.stdout, /scripts\/restore\.sh -L\. First look which restore\.sh you have/);
   assert.ok(existsSync(join(t.backups, "opencovers-2026-12-09T0000.dump.age")));
 });
 
@@ -162,7 +162,7 @@ test("update exits non-zero and prints rollback instructions when the API never 
   assert.match(r.stderr, /was not ready after 3 tries/);
   assert.match(r.stderr, /Previous ref:\s+v0\.1\.0/);
   assert.match(r.stderr, new RegExp(`checkout --detach ${v1}`));
-  assert.match(r.stderr, /NEW database with scripts\/restore\.sh/);
+  assert.match(r.stderr, /scripts\/restore\.sh -L\. First look which restore\.sh you have/);
   assert.match(r.stderr, /never restores and never deletes/);
   assert.equal(t.lines().filter((l) => / exec -T api /.test(l)).length, 3);
 });
