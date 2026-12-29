@@ -97,6 +97,7 @@ Parts to know:
 - One task per pull request. Link it.
 - Keep the diff small. Move unrelated cleanups to their own task.
 - Add or update tests when behavior changes. Update the docs when the contract, a command or a workflow changes.
+- If you remove, rename or move a test file, or take one out of the `lock-order` job, say why in `scripts/removed-tests.json`, in the same branch: `{"<path>": "<why>"}`.
 - Include evidence: a command and its output, a test result, or a screenshot.
 - Use Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
 - For a translation review or a test report, the code boxes of the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) do not apply. Leave them unticked and say why.

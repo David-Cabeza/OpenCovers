@@ -1,0 +1,18 @@
+{
+  "pattern": "\\.(test|spec|exhaustive)\\.[cm]?[jt]sx?$",
+  "byName": [
+    ".claude/skills/verify-opencovers/scripts/lifecycle.mjs",
+    ".claude/skills/verify-opencovers/scripts/map.mjs",
+    ".claude/skills/verify-opencovers/scripts/verify.sh",
+    "apps/site/scripts/status.mjs",
+    "scripts/check-case-paths.mjs",
+    "scripts/check-docs.mjs",
+    "scripts/check-licences.mjs",
+    "scripts/check-migrations.mjs",
+    "scripts/check-publication.sh",
+    "scripts/check-tunnel-caddy.mjs",
+    "scripts/rehearse.sh",
+    "scripts/screens-scope.mjs",
+    "scripts/verify-flow.mjs"
+  ]
+}

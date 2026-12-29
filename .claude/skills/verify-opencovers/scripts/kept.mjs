@@ -73,7 +73,7 @@ export async function countChecks(code) {
 
 // In CI what is checked out is the union of a pull request with main, or a merge to main: its first parent is main.
 // Elsewhere it is where the branch left main, not the tip of main, which may hold what others added since.
-function baseCommit(root, env) {
+export function baseCommit(root, env) {
   if (env.CI) {
     if (env.GITHUB_EVENT_NAME === "pull_request") git(root, "rev-parse", "--verify", "HEAD^2");
     return git(root, "rev-parse", "--verify", "HEAD^1").trim();
@@ -121,7 +121,7 @@ function lostPasses(was, is) {
 }
 
 /** The command that gets main, also into a clone of one branch or a shallow one. */
-function fetchMain(root) {
+export function fetchMain(root) {
   let shallow = "";
   try {
     if (git(root, "rev-parse", "--is-shallow-repository").trim() === "true") shallow = " --unshallow";

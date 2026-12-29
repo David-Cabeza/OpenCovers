@@ -52,6 +52,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - The API tests also check the order of row locks: a transaction that locks rows out of the order in `apps/api/test/lock-order.ts` fails its test, even when no deadlock happens. A new lock goes into that table; an `ACCEPTED` or `UNWATCHED` entry needs a reason that says why no deadlock can close (`docs/lock-order-check.md`). CI runs the check in its own `lock-order` job; `LOCK_ORDER=off` skips it locally.
 - Application code imports no test file (`scripts/test-imports.mjs`).
 - A journey of the verify skill checks no less than on main unless the branch says why: `"fewer"` in `journeys.json`, or `removed.json` for a function that is gone.
+- A test file of main that is removed, renamed or moved, or that leaves the `lock-order` job, says why in `scripts/removed-tests.json`, in the same branch (`scripts/test-files.mjs`).
 - A change to the contract needs `docs/contract/openapi.yaml`, `docs/contract/conformance.md` and `conformance-status.md` updated together.
 - Decisions that change architecture, contract or security go in `docs/adr/` (start from `TEMPLATE.md`).
 - A feature that adds a screen or a setting also adds it to the demo template (`apps/api/src/demo/template.ts`), so the hosted demo shows it (ADR-0022).
