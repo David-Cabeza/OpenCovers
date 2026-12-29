@@ -63,6 +63,11 @@ else setTimeout(end, 500);
 
 const work = mkdtempSync(join(tmpdir(), "oc-test-turn-"));
 
+const writesItsName = (file) => `
+import { appendFileSync } from "node:fs";
+appendFileSync(process.env.LOG, JSON.stringify({ name: process.env.NAME, file: "${file}" }) + "\\n");
+`;
+
 function makeCopy(name) {
   const dir = join(work, name);
   mkdirSync(join(dir, "scripts"), { recursive: true });
@@ -70,9 +75,14 @@ function makeCopy(name) {
   copyFileSync(join(ROOT, "scripts/test-turn.mjs"), join(dir, "scripts/test-turn.mjs"));
   const { packageManager, scripts } = manifest("package.json");
   // `outer` is a pnpm that runs another, with a shell that stays between them.
-  // `bare` is the line of `test:scripts`, which names no limit, with the battery as its command.
-  const bare = scripts["test:scripts"].replace(/"node --test [^"]*"/, '"node apps/api/battery.mjs"');
-  const own = { test: scripts.test, outer: "pnpm test; exit $?", bare };
+  // `bare` is the line of `test:scripts`, which names no limit, with the battery as its command. `listed` is that line
+  // with two files of its own in the list.
+  const line = (command) => scripts["test:scripts"].replace(/"node --test [^"]*"/, `"${command}"`);
+  const bare = line("node apps/api/battery.mjs");
+  const listed = line("node --test listed/a.test.mjs listed/b.test.mjs");
+  const own = { test: scripts.test, outer: "pnpm test; exit $?", bare, listed };
+  mkdirSync(join(dir, "listed"));
+  for (const file of ["a", "b", "c"]) writeFileSync(join(dir, `listed/${file}.test.mjs`), writesItsName(file));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name, private: true, packageManager, scripts: own }));
   writeFileSync(join(dir, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\n');
   const api = manifest("apps/api/package.json").scripts.test.replace("vitest run", "node battery.mjs");
@@ -255,7 +265,8 @@ async function stand(t) {
   /** `pnpm test` (or another command) in a copy, as its own process group so that a signal to the group is what a terminal's Ctrl-C does. */
   function test(dir, { name, env = {}, command = "pnpm", args = ["test"] }) {
     const base = { ...process.env };
-    for (const key of ["CI", "GITHUB_ACTIONS", "OPENCOVERS_TEST_TURN", "OPENCOVERS_TEST_TURN_LIMIT_MIN", "TEST_TURN_HOLDER"]) delete base[key];
+    // With NODE_TEST_CONTEXT, which this file inherits from its runner, a `node --test` of a case runs no files.
+    for (const key of ["CI", "GITHUB_ACTIONS", "OPENCOVERS_TEST_TURN", "OPENCOVERS_TEST_TURN_LIMIT_MIN", "TEST_TURN_HOLDER", "NODE_TEST_CONTEXT"]) delete base[key];
     const child = spawn(command, args, {
       cwd: dir,
       detached: true,
@@ -271,7 +282,9 @@ async function stand(t) {
 
   t.after(() => {
     // The group takes what `pnpm test` left behind if it was killed; the holder then ends its own.
-    for (const run of runs) {
+    // Backwards, as the first run usually has the turn: ended earlier, it hands it to one still waiting, whose battery
+    // then starts in the middle of this cleanup.
+    for (const run of runs.toReversed()) {
       for (const p of tree(run.child.pid)) spawnSync("kill", ["-9", String(p.pid)]);
       spawnSync("kill", ["-9", "--", `-${run.child.pid}`]);
     }
@@ -701,6 +714,29 @@ describe("one test run at a time", { concurrency: 3, timeout: 300_000 }, () => {
     };
     await allWait(t, doubtful);
   });
+
+  // Such a line runs every file it names, whatever comes after: nothing added narrows it.
+  const onTop = {
+    "one of its own files": { added: ["listed/a.test.mjs"], files: ["a", "b"] },
+    "two files, one from outside the line": { added: ["listed/a.test.mjs", "listed/c.test.mjs"], files: ["a", "b", "c"] },
+    "an option with `=` and a file": { added: ["--test-reporter=dot", "listed/a.test.mjs"], files: ["a", "b"] },
+    "an option, its value and a file": { added: ["--test-name-pattern", "x", "listed/a.test.mjs"], files: ["a", "b"] },
+    "a file and then an option": { added: ["listed/a.test.mjs", "--test-only"], files: ["a", "b"] },
+  };
+  for (const [what, { added, files }] of Object.entries(onTop)) {
+    it(`takes the turn for a line that names its test files, with ${what} added`, async (t) => {
+      const s = await stand(t);
+      s.test(a, { name: "first", env: { HOLD: "1" } });
+      await s.started("first");
+      const run = s.test(b, { name: "second", args: ["listed", ...added] });
+      // Not `waiting`: a run that skips the queue fails here as soon as it ends, not by time.
+      await s.until("it to wait or end", () => run.result || run.stderr.includes("test turn: waiting for"));
+      assert.ok(!run.result, `it ran without a turn:\n${run.stdout}${run.stderr}`);
+      s.release("first");
+      await s.passes(run);
+      assert.deepEqual(s.events().flatMap((e) => e.file ?? []).sort(), files);
+    });
+  }
 
   it("never waits for itself, even while whoever has the turn does not answer", async (t) => {
     const s = await stand(t);
