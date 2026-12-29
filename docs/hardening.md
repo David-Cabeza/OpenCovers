@@ -72,7 +72,7 @@ The project has not yet verified automatic HTTPS on a real domain. Check it your
 
 ## Reverse proxy and client IP
 
-Caddy is the only proxy in front of the API. Its `reverse_proxy` directive replaces any client `X-Forwarded-For` with the address it sees (measured with Caddy 2.11 and `apps/web/Caddyfile`). The API reads that header for one decision, the rate limits, and only when `TRUST_PROXY=true`. `compose.prod.yaml` sets it. See [Rate limiting](deploy.md#rate-limiting) and [ADR-0007](adr/0007-rate-limiting.md).
+Caddy is the only proxy in front of the API. Its `reverse_proxy` directive replaces any client `X-Forwarded-For` with the address it sees (measured with Caddy 2.11 and `apps/web/Caddyfile`). The API reads that header for two things, the rate limits and the address it stores with each staff session, and only when `TRUST_PROXY=true`. `compose.prod.yaml` sets it. With it off, the limits use the socket address and sessions store no address. See [Rate limiting](deploy.md#rate-limiting) and [ADR-0007](adr/0007-rate-limiting.md).
 
 - Keep `TRUST_PROXY=true` with the stack as shipped. With it off, every client shares Caddy's address, so one abuser can refuse everyone's sign-in until the window ends. The API logs a warning when it sees the header in that state.
 - If the API is ever reachable without Caddy, `TRUST_PROXY=true` lets a client pick its own address. It can dodge its limit, or spend another address's budget. Do not publish the `api` port.

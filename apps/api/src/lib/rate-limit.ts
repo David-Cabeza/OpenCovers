@@ -157,6 +157,11 @@ function parseRule(name: string, value: string): Rule {
   return { max, windowMs };
 }
 
+/** Whether X-Forwarded-For names the client: only when a reverse proxy is the sole way to reach the API (ADR-0007). */
+export function trustProxyFromEnv(env: Env = process.env): boolean {
+  return choice(env, "TRUST_PROXY", ["true", "false"], "false") === "true";
+}
+
 export function rateLimitConfigFromEnv(env: Env = process.env): RateLimitConfig {
   const rules = { ...DEFAULT_RULES };
   for (const name of RULE_NAMES) {
@@ -166,7 +171,7 @@ export function rateLimitConfigFromEnv(env: Env = process.env): RateLimitConfig 
   const fallback = env.NODE_ENV === "production" ? "on" : "off";
   return {
     enabled: choice(env, "RATE_LIMIT", ["on", "off"], fallback) === "on",
-    trustProxy: choice(env, "TRUST_PROXY", ["true", "false"], "false") === "true",
+    trustProxy: trustProxyFromEnv(env),
     rules,
     oauth: mcpRemoteEnabled(env),
   };
