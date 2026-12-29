@@ -71,16 +71,18 @@ describe("deleting an account while its sandbox is being built", () => {
     vi.stubEnv("DEMO_PROVISION_CONCURRENCY", "1");
     vi.stubEnv("DEMO_PROVISION_QUEUE", "1");
     const a = await account();
-    const b = await account();
+    const others = [await account(), await account()];
     const gate = await holdBuilds();
     let first!: ReturnType<typeof provisionSandbox>;
-    let queued!: ReturnType<typeof provisionSandbox>;
+    let queued!: ReturnType<typeof provisionSandbox>[];
     let deleted!: Promise<boolean>;
     try {
       first = provisionSandbox(db, a);
       await vi.waitFor(async () => expect(await waiters()).toBe(1), { timeout: 15000 });
-      // Another visitor takes the only queue place, so a second session of `a` is refused before any lock.
-      queued = provisionSandbox(db, b);
+      // Two other visitors ask for the only queue place, and nothing orders them. Once one is refused, the other has it,
+      // so a second session of `a` is refused before any lock.
+      queued = others.map((id) => provisionSandbox(db, id));
+      await expect(Promise.race(queued)).rejects.toMatchObject({ reason: "busy" });
       await expect(provisionSandbox(db, a)).rejects.toMatchObject({ reason: "busy" });
       // What the session hook does with that refusal (lib/auth.ts onSession).
       deleted = deleteSandboxlessAccount(db, a);
@@ -91,7 +93,8 @@ describe("deleting an account while its sandbox is being built", () => {
     const built = await first;
     expect(built.created).toBe(true);
     expect(await deleted).toBe(false);
-    expect((await queued).created).toBe(true);
+    const admitted = (await Promise.allSettled(queued)).filter((r) => r.status === "fulfilled");
+    expect(admitted.map((r) => r.value.created)).toEqual([true]);
 
     const [row] = await db.select().from(demoSandboxes).where(eq(demoSandboxes.userId, a));
     expect(row?.venueId).toBe(built.venueId);

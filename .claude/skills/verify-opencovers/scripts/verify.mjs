@@ -9,7 +9,8 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { servedState, sha256 } from "./evidence.mjs";
 import { DB, DB_PORT, dbUrl, findOwner, FOLDER, listening, PORTS, query, readState, ROOT, STATE, STATE_FILE } from "./instance.mjs";
-import { readMap } from "./map.mjs";
+import { compare, recorrido, walked } from "./kept.mjs";
+import { minimums, readMap } from "./map.mjs";
 
 const scripts = import.meta.dirname;
 const DB_CONTAINER = process.env.VERIFY_DB_CONTAINER ?? "opencovers-db-1";
@@ -339,33 +340,47 @@ async function doctor() {
 }
 
 async function run() {
+  const kept = await compare(ROOT);
+  if (kept.problems.length) {
+    console.error(kept.problems.join("\n"));
+    return 1;
+  }
+  const warnings = kept.notCompared ? [`WARNING: ${kept.notCompared}`] : [];
+  for (const warning of warnings) console.log(warning);
   await up();
   const results = [];
+  const notes = [...warnings];
   let failed = true;
   // One new folder for this run, with the evidence of each function in a folder of its own inside.
   const evidence = path.join(ROOT, ".audit/verify", `${new Date().toISOString().replace(/[:.]/g, "-")}-run`);
   // CI runs the journeys and the passes it ran before the newer ones, which are walked on a contributor's machine: no
-  // minutes are added there.
-  const entries = Object.values(readMap().journeys);
+  // minutes are added there, but for a journey that the branch changes.
+  const entries = Object.entries(readMap().journeys);
   try {
     // `run NAME` runs that journey alone.
     const only = process.argv[3];
     const journeys = only ? [`${only}.mjs`] : readdirSync(path.join(scripts, "journeys")).filter((file) => file.endsWith(".mjs") && !file.startsWith("."));
     for (const file of journeys.sort()) {
       const name = file.replace(/\.mjs$/, "");
-      const { local, passes = [""], ci_passes: ciPasses = passes } = entries.find((entry) => entry.journey === file) ?? {};
-      if (!only && local && process.env.CI) {
+      const [funcion = name, entry = {}] = entries.find(([, found]) => found.journey === file) ?? [];
+      const { local, passes = [""], ci_passes: ciPasses = passes } = entry;
+      if (!only && local && process.env.CI && !kept.changed.has(funcion)) {
         results.push(`skip ${name} (walked locally, not in CI)`);
         continue;
       }
       for (const pass of process.env.CI ? ciPasses : passes) {
+        const folder = path.join(evidence, funcion);
+        const before = recorrido(folder);
         const code = await step([path.join(scripts, "journeys", file), ...pass.split(" ").filter(Boolean)], { env: { VERIFY_EVIDENCE: evidence } });
-        results.push(`${code === 0 ? "ok  " : "FAIL"} ${name}${pass ? ` ${pass}` : ""}`);
+        const { failed: short, note } = code === 0 ? walked(before, recorrido(folder), minimums(entry)[pass]) : {};
+        const walk = `${name}${pass ? ` ${pass}` : ""}`;
+        results.push(`${code === 0 && !short ? "ok  " : "FAIL"} ${walk}${short ? `: ${short}` : ""}`);
+        if (note) notes.push(`note ${walk}: ${note}`);
       }
     }
     failed = results.some((line) => line.startsWith("FAIL"));
   } finally {
-    console.log(results.join("\n"));
+    console.log([...results, ...notes].join("\n"));
     for (const line of recorridos(evidence)) console.log(line);
     await teardown({ keepLogs: failed });
     if (failed) console.log(`server logs stay in ${STATE}`);

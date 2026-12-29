@@ -1,7 +1,8 @@
 // What the `screens` job of verify-screens walks. The job runs on every pull request and on every push to main, because
 // a required check that does not run never reports. On main it runs every walk that CI runs, whatever the push changed,
-// because the demo is deployed on its word. The walks marked `local` in journeys.json run only on a contributor's
-// machine, except the one of the site. A pull request walks nothing only when every changed file is on the list below.
+// because the demo is deployed on its word. A walk marked `local` in journeys.json runs on a contributor's machine, and
+// in CI too when the branch changes its file; the one of the site also runs when the site changes. A pull request walks
+// nothing only when every changed file is on the list below.
 //   node scripts/screens-scope.mjs           reads the changed files and says what to walk: the app, the site, or neither
 //   node scripts/screens-scope.mjs verdict   the last step: fails unless everything that had to be walked passed
 import { execFileSync } from "node:child_process";
@@ -71,7 +72,7 @@ function main() {
       say(`Not green: ${why}.`);
       process.exitCode = 1;
     } else if (env.APP === "false" && env.SITE === "false") say("Green with nothing walked: this change has nothing to look at.");
-    else say(`Green: walked ${[env.APP === "true" && "the app", env.SITE === "true" && "the site"].filter(Boolean).join(" and ")}. A walk marked "skip" in the log runs only on a contributor's machine.`);
+    else say(`Green: walked ${[env.APP === "true" && "the app", env.SITE === "true" && "the site"].filter(Boolean).join(" and ")}. A walk marked "skip" in the log runs on a contributor's machine, and in CI only when the branch changes its file. The site's walk is the exception: a step of its own also runs it, even after a "skip", when a change touches the site or the package files it shares with the app, and on every push to main.`);
     return;
   }
   const files = env.EVENT === "pull_request" ? changedFiles() : [];
