@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { t, useT } from "@/i18n";
 import { isServerUnreachable } from "@/lib/server-status";
+import { dropKeptPages } from "@/lib/sign-out";
 
 interface SignInValues {
   email: string;
@@ -28,7 +29,9 @@ export function SignInForm() {
       const { error } = await authClient.signIn.email(values);
       if (error) {
         setServerError(authErrorMessage(error, t("auth.signIn.failed")));
+        return;
       }
+      dropKeptPages();
     } catch (err) {
       // The client throws when no answer comes back at all.
       setServerError(isServerUnreachable(err) ? t("errors.serverUnreachable") : t("auth.signIn.failed"));

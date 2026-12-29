@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { t, useT } from "@/i18n";
 import { isServerUnreachable } from "@/lib/server-status";
+import { dropKeptPages } from "@/lib/sign-out";
 
 interface SignUpValues {
   name: string;
@@ -49,6 +50,7 @@ export function SignUpForm({
       setServerError(authErrorMessage(error, t("auth.signUp.failed")));
       return;
     }
+    dropKeptPages();
     onSuccess?.();
   }
 

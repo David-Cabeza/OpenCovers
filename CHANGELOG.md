@@ -6,6 +6,28 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+## 0.3.3 - engine and apps
+
+Tag `v0.3.3`, 2026-12-29. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.2` of 2026-12-26, and carries only the fixes below. The MCP package is not part of this release.
+
+### What is new since 0.3.2
+
+- **The API reads less of a request whose caller it does not know.** A write that needs a key or a session is refused before its body is read, and a path or a method with no route is answered without reading one. `POST /v1/invitations/check` takes up to 1 KB, and the routes of `/api/auth` up to 4 KB from someone who is not signed in, or 8 KB in the OAuth forms. A larger body answers `400 invalid_request`. A request with no credentials and a body over 256 KB that does not declare its size answers `401` instead of `400`. The staff app and the widget send far less, so nothing changes for them.
+- **What a caller may do is decided once the body has arrived**, so a member removed while the body is still arriving is refused (C32, [ADR-0011](docs/adr/0011-member-removal-revocation.md), amendment of 2026-12-26).
+- **A safer Back button in the staff app, for a tablet that several people share.** Signing in or out tells the browser to drop the pages it kept in memory for Back. On an iPad or in Safari, still close the window when another person takes over. Back is as fast as before for whoever stays signed in.
+- **A booking made while a merge of guest records is being undone** goes to the record that holds its contact once the undo ends ([ADR-0003](docs/adr/0003-guest-identity.md), C19).
+- **The API starts when Docker reuses a cached install.** An image built from a new clone, on a machine that had built that release before, could restart without end with `EROFS` in its log.
+- The contract version stays `0.13.1`, with the same 134 conformance cases: 125 pass and 9 are partial.
+
+### Upgrading from 0.3.2
+
+No database migration and no new setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
+
+- The API is created again and does not answer for some seconds. Update outside service hours.
+- To go back, run `scripts/update.sh` with `v0.3.2`. There is no migration to undo.
+- From 0.3.1 or 0.3.0, read [Upgrading from 0.3.1](#upgrading-from-031) too: it has one change for scripts that sign in with a form.
+- If your checkout follows `main`, do not move it to 0.3.3: its database can be newer. Update `main` instead, which has the same fixes.
+
 ## 0.3.2 - engine and apps
 
 Tag `v0.3.2`, 2026-12-26. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the three fixes below. The MCP package is not part of this release.
