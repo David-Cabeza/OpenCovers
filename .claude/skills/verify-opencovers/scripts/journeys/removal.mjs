@@ -1,6 +1,6 @@
 // Settings > Dining room: what the dialog says about the bookings of a table or a service before removing it.
 // `node removal.mjs [tablet|phone] [es|en]`. It adds its own tables and bookings and removes two of the tables.
-import { run, WEB } from "../harness.mjs";
+import { clearOfTurn, run, WEB } from "../harness.mjs";
 
 const [mode = "tablet", locale = "es"] = process.argv.slice(2);
 const viewport = { tablet: { width: 1024, height: 768 }, phone: { width: 320, height: 568 } }[mode];
@@ -11,7 +11,7 @@ const say = {
     alone: (n) => (n === 1 ? "1 se queda sin mesa hasta que le asignes otra." : `${n} se quedan sin mesa hasta que les asignes otra.`),
     short: "1 conserva otra mesa, pero le faltan plazas.", keeps: "1 conserva otra mesa.", mark: "Faltan 4 plazas",
     counting: "Aún no sabemos cuántas son.", unknown: "No se han podido contar", again: "Volver a contar",
-    service: /^\d+ reservas activas son de este servicio\.$/,
+    service: /^\d+ reservas activas son de este servicio\.$/, range: (date) => `Comprobado desde hoy hasta el ${date}, no más allá.`,
   },
   en: {
     remove: (name) => `Remove ${name}`, removeTable: "Remove table", keepTable: "Keep table", keepService: "Keep service",
@@ -19,13 +19,15 @@ const say = {
     alone: (n) => (n === 1 ? "1 is left without a table until you assign another." : `${n} are left without a table until you assign another.`),
     short: "1 keeps another table, but is seats short.", keeps: "1 keeps another table.", mark: "4 seats short",
     counting: "We do not know yet how many there are.", unknown: "could not be counted", again: "Count again",
-    service: /^\d+ active bookings are for this service\.$/,
+    service: /^\d+ active bookings are for this service\.$/, range: (date) => `Checked from today to ${date}, not beyond.`,
   },
 }[locale];
 if (!viewport || !say) throw new Error(`unknown mode ${mode} ${locale}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const SEARCH = "**/reservations/search?**";
 
+// The dialog says which night the count ends on, counted from tonight.
+await clearOfTurn(55);
 await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) => {
   page.setDefaultTimeout(15_000);
   const api = (path, init) =>
@@ -76,6 +78,14 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) 
     await route.continue().catch(() => {});
   });
   const forget = async () => { await page.reload(); place = ""; };
+  // A thousand nights after the one running at the restaurant, whose day changes at 05:00. The browser writes it, so that
+  // the name of the month is the one the app gets.
+  const lastNight = () =>
+    page.evaluate((locale) => {
+      const [date, time] = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid", dateStyle: "short", timeStyle: "short" }).format(Date.now()).split(" ");
+      const [y, m, d] = date.split("-").map(Number);
+      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(y, m - 1, d + 1000 - (time < "05:00" ? 1 : 0)));
+    }, locale);
 
   await step("tables and bookings to look at", async () => {
     for (const [id, seats] of [["A", 4], ["B", 4], ["C", 4], ["D", 4], ["E", 8], ["F", 2]]) {
@@ -112,7 +122,9 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) 
     await still("known");
   });
   await step("its end can be scrolled to", async () => {
-    await dialog.getByText("2029").scrollIntoViewIfNeeded();
+    const range = say.range(await lastNight());
+    log(`     ${range}`);
+    await dialog.getByText(range, { exact: true }).scrollIntoViewIfNeeded();
     await still("scrolled");
   });
   await close();
@@ -127,7 +139,7 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) 
   await step("a read fails", async () => {
     await page.unroute(SEARCH);
     let reads = 0;
-    await page.route(SEARCH, (route) => (new URL(route.request().url()).searchParams.get("nightStart") > "2029" && ++reads === 1 ? route.fulfill({ status: 429, json: { code: "rate_limited" } }) : route.continue()));
+    await page.route(SEARCH, (route) => (new URL(route.request().url()).searchParams.get("nightStart") > day(730) && ++reads === 1 ? route.fulfill({ status: 429, json: { code: "rate_limited" } }) : route.continue()));
     await forget();
     await open(`Unión ${tag}A`);
     await dialog.getByText(say.unknown).waitFor();
