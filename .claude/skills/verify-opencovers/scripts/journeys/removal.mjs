@@ -39,7 +39,10 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) 
     return res.body;
   };
   const V = `/v1/venues/${(await api("/v1/venues")).body.venues[0].id}`;
-  const tag = Date.now().toString(36).slice(-4).toUpperCase();
+  const started = Date.now();
+  const tag = started.toString(36).slice(-4).toUpperCase();
+  // Counted from the start: the day can change between the booking and the reading.
+  const day = (n) => new Date(started + n * 86_400_000).toISOString().slice(0, 10);
   const dialog = page.getByRole("dialog");
   const open = async (name) => {
     await page.getByRole("button", { name: say.remove(name), exact: true }).tap();
@@ -79,7 +82,7 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) 
       await post(`${V}/tables`, { id: `${tag}${id}`, name: `Unión ${tag}${id}`, seats, zone: "Sala" });
     }
     const book = (days, tables, partySize) => post(`${V}/reservations`, {
-      date: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10), time: "16:00", partySize,
+      date: day(days), time: "16:00", partySize,
       tables: tables.map((id) => tag + id), guest: { name: "Cliente Inventado" },
     }, { "Idempotency-Key": crypto.randomUUID() });
     await book(10, ["A", "B"], 8);
@@ -164,7 +167,6 @@ await run(`removal-${mode}-${locale}`, async ({ page, step, log, read, reply }) 
   await step("and it is", async () => {
     await reply(dialog.getByRole("button", { name: say.removeTable }));
     await dialog.waitFor({ state: "detached" });
-    const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
     const { reservations } = await read(`${V}/reservations/search?dateStart=${day(10)}&dateEnd=${day(11)}`);
     need(reservations.some((r) => r.partySize === 8 && r.time === "16:00" && r.tables.length === 0), "the server still lists a table");
   });
