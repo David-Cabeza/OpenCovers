@@ -1,11 +1,13 @@
 // Service screen on a tablet, by finger: plan tap, zones, swipe a row, hold and drag a booking to another table, seat one, mark
 // one as not come, undo a wrong touch on each, and seat a walk-in at a free table. Each result is read back from the server.
-import { run, WEB } from "../harness.mjs";
+import { clearOfTurn, run, WEB } from "../harness.mjs";
 
 const RUN = Date.now().toString(36).slice(-4);
 const [COMES, ABSENT, WALK_IN] = ["llega", "falta", "sin reserva"].map((what) => `Prueba ${what} ${RUN}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
+// It books for tonight and follows those bookings on the screen of tonight.
+await clearOfTurn(40);
 await run("service", async ({ page, step, log, get, read, finger, center, reply, undo }) => {
   const list = page.getByRole("region", { name: "Reservas de esta noche" });
   const rows = list.locator("li[data-drag-reservation]");
