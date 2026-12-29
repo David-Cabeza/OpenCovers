@@ -26,7 +26,7 @@ For vulnerability reports, read [SECURITY.md](../SECURITY.md). For running a ven
 
 ### What we reject on sight
 
-Close these without review of the linked material. Do not install, run or visit what they point to.
+Close these without reviewing the linked material. Do not install, run or visit what they point to.
 
 - Unsolicited integrations: a gateway, proxy, plugin, hosted MCP server or SaaS that someone wants the project to adopt or recommend.
 - Promotional issues: product announcements, "partnership" offers, SEO or growth offers, listing services.
