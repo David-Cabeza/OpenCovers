@@ -86,6 +86,10 @@
       }
     },
     {
+      "includes": ["apps/api/src/**/*.ts"],
+      "plugins": ["./tools/lint/no-limit-under-in.grit"]
+    },
+    {
       "includes": ["apps/api/src/db/schema.ts"],
       "linter": {
         "rules": {

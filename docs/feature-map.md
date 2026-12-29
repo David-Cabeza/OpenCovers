@@ -35,7 +35,7 @@ The widget has browser tests of its own in Chromium, Firefox and WebKit ([widget
 ## Not in the map yet
 
 - Webhooks and confirmation emails. Their cases are in the conformance status.
-- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand, and so does `verify.sh run http-api`. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request that touches `apps/api`, the contract or the script, and keeps the output in the job summary.
+- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand, and so does `verify.sh run http-api`. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request, and keeps the output in the job summary.
 
 ## Keeping it true
 

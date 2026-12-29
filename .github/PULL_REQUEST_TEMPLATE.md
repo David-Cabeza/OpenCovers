@@ -23,4 +23,6 @@ Commands you ran and their output (typecheck, lint, tests), or a link to the ver
 - [ ] If it touches a sensitive path (docs/collaboration-security.md, section 5), the description names which ones.
 - [ ] Agent-authored: an AI agent wrote this pull request.
 - [ ] If this fixes a mistake that was corrected before, the same change adds a lint rule, a test or a redesign so it cannot happen again (or the description says why not).
-- [ ] If it touches erasure, guest data, venue isolation, auth or migrations, it waits for the owner's review and is not auto-merged.
+- [ ] If it touches a file of `.github/CODEOWNERS` or carries code written outside the project, the description says so and it waits for the owner's review.
+- [ ] If it changes allergies or other guest data, erasure, consent, access, double bookings or venue isolation, the description says so: it is reviewed again before the next release.
+- [ ] It has no auto-merge. The owner merges it, except as "Who merges" says (docs/collaboration-security.md, section 4).
