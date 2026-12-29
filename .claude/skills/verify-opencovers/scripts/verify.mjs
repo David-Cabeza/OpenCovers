@@ -1,6 +1,8 @@
 // up | doctor | down | run. One verification instance per worktree: its own database, ports and processes.
 // Node, not shell tools, so it behaves the same on macOS and Linux.
 import { execFileSync, spawn } from "node:child_process";
+import { createSocket } from "node:dgram";
+import { once } from "node:events";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -166,28 +168,45 @@ async function ensureDatabaseServer() {
   await serverAnswers(check);
 }
 
-// The one `up` or `run` of a folder is the one that listens on the folder's port: the system gives it to one process
-// and frees it when that process dies, however it dies. Only it stops what it started, and `down` asks it to.
+// The one `up` or `run` of a folder is the one that has the folder's port, first as UDP: the system gives that to one
+// process, in one step, and frees it when that process dies, however it dies. From that step on it also keeps what
+// others ask there. A TCP port takes two steps, and Linux can refuse it to both of two that arrive together.
+const greeting = `verify ${FOLDER} ${process.pid}\n`;
+const claim = createSocket("udp4", (_, asker) => claim.send(greeting, asker.port, asker.address)).unref();
+
+// Only the one that has the folder stops what it started, and `down` asks it to, over TCP.
 const askers = new Set();
 const owner = createServer((socket) => {
   askers.add(socket.unref());
   socket.on("error", () => {});
   socket.on("close", () => askers.delete(socket));
   socket.on("data", (data) => String(data) === "stop\n" && interrupt("down"));
-  socket.write(`verify ${FOLDER} ${process.pid}\n`);
+  socket.write(greeting);
 });
 // A `down` that waits is told "done" only when `clean`: this process knows that it leaves nothing running.
 let clean = false;
 let failure = "";
 const look = (...ports) => `lsof -nP ${ports.map((port) => `-iTCP:${port}`).join(" ")} -sTCP:LISTEN`;
 
+/** The pid of the `up` or `run` that has the claim, or undefined: whatever else has it gets 5 s, as in `findOwner`. */
+async function claimant() {
+  const asker = createSocket("udp4");
+  asker.send("who", PORTS.owner, "127.0.0.1");
+  const [said] = await Promise.race([once(asker, "message"), sleep(5000, [""], { ref: false })]);
+  asker.close();
+  return String(said).match(`^verify ${FOLDER} (\\d+)\n`)?.[1];
+}
+
 async function takeFolder() {
-  const refused = await new Promise((resolve) => owner.once("error", resolve).listen(PORTS.owner, "127.0.0.1", () => resolve()));
+  const refusal = (socket, take) => new Promise((resolve) => socket.on("error", resolve)[take](PORTS.owner, "127.0.0.1", () => resolve()));
+  const claimed = await refusal(claim, "bind");
+  const refused = claimed ?? (await refusal(owner, "listen"));
   if (!refused) return;
-  const other = await findOwner();
-  other?.socket.destroy();
-  if (other) throw new Failure(`another verify.sh is running in this worktree (pid ${other.pid}). Wait for it, or run: ${DOWN}`);
-  throw new Failure(`port ${PORTS.owner}, which this worktree needs, is taken (${refused.code}) and no verify.sh of it answers there: ${look(PORTS.owner)}`);
+  const other = claimed ? { pid: await claimant() } : await findOwner();
+  other?.socket?.destroy();
+  if (other?.pid) throw new Failure(`another verify.sh is running in this worktree (pid ${other.pid}). Wait for it, or run: ${DOWN}`);
+  const lsof = claimed ? `lsof -nP -iUDP:${PORTS.owner}` : look(PORTS.owner);
+  throw new Failure(`port ${PORTS.owner}, which this worktree needs, is taken (${refused.code}) and no verify.sh of it answers there: ${lsof}`);
 }
 
 async function teardown({ keepLogs = false } = {}) {
@@ -403,6 +422,7 @@ try {
 }
 if (owner.listening) {
   owner.close();
+  claim.close();
   for (const socket of askers) socket.end(clean ? "done" : failure);
 }
 // Whatever the interrupted step made of it, the exit code says which signal stopped us.
