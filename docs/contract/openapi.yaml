@@ -1555,7 +1555,7 @@ paths:
         24-hour service. Any other value fails with `invalid_request` and
         stores nothing (C8). With `createOnly` true the call only adds: a
         name the venue already has fails with `already_exists` and changes
-        nothing (C79). Admin only. Any other
+        nothing (C79, ADR-0071). Admin only. Any other
         role fails with `forbidden`. Not exposed through MCP.
       parameters:
         - $ref: "#/components/parameters/venueId"
@@ -1665,7 +1665,8 @@ paths:
         `posY`, `rotation`) is never touched by this call, so a replace keeps
         it. It answers `200`, new table or not, with the venue's tables. With
         `createOnly` true the call only adds: an `id` a table of this venue
-        already has fails with `already_exists` and changes nothing (C79).
+        already has fails with `already_exists` and changes nothing (C79,
+        ADR-0071).
 
         The body is a JSON object with only the fields of `TableUpsert`.
         A new `id`, one that no table of this venue has, is 1 to 64
@@ -3525,9 +3526,13 @@ paths:
         other than `auto` (`approval` is reserved until stage 14 of
         ADR-0017). `publicZones` is checked against the venue's tables when
         it is sent; a save that leaves it out does not check it again
-        (C66). `waitlistEnabled: true` fails with `invalid_request` and
-        changes nothing while the venue's `notificationsEnabled` is off,
-        because a public join sends an email (C68).
+        (C66). A `services` list is checked against the venue's services when
+        it is sent; a save that leaves it out does not check the stored names
+        again, so the name of a service deleted since does not make it
+        `invalid_request` (C39, ADR-0071). `waitlistEnabled: true` fails with
+        `invalid_request` and changes nothing while the venue's
+        `notificationsEnabled` is off, because a public join sends an email
+        (C68).
 
         Setting `enabled` to true needs a venue name and at least one
         service bookable online, a service named in `services` (any service
