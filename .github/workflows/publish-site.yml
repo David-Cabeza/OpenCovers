@@ -21,13 +21,11 @@ on:
 permissions:
   contents: read
 
+# `commits`, `list`, `replace` and `publish` run the scripts of this checkout. The two `build` jobs run the code of the
+# version they build: each has a machine to itself, no secret and no cache, and hands over nothing but its `dist`.
 jobs:
-  build:
+  commits:
     runs-on: ubuntu-latest
-    # The owner's legal details. The job records no deployment: the ones in the repository are of what was published.
-    environment:
-      name: site-legal
-      deployment: false
     permissions:
       contents: read
       deployments: read
@@ -38,12 +36,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter @opencovers/site
       - name: Refuse a run that the owner did not start, and a commit that is not on main
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -57,32 +49,125 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           published=$(bash apps/site/scripts/release.sh published)
+          bash apps/site/scripts/release.sh check "$published"
           echo "published=$published" >> "$GITHUB_OUTPUT"
           echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
-      # Both with the legal details in place, so the list is of the pages as they go out. A pull request leaves the tokens.
-      - name: Build both versions and list the texts that change
+
+  build-published:
+    needs: commits
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.dist.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.commits.outputs.published }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --filter @opencovers/site
+      - run: pnpm --filter @opencovers/site build
+      - id: dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: published
+          path: apps/site/dist
+          # /.well-known/security.txt lives in a dot directory, which the action leaves out by default.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  build-candidate:
+    needs: commits
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.dist.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.commits.outputs.candidate }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --filter @opencovers/site
+      - run: pnpm --filter @opencovers/site build
+      - id: dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: candidate
+          path: apps/site/dist
+          # /.well-known/security.txt lives in a dot directory, which the action leaves out by default.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # Builds nothing. What it lists is what it hands to `publish`.
+  list:
+    needs: [commits, build-published, build-candidate]
+    runs-on: ubuntu-latest
+    # The owner's legal details, which a pull request does without. The job records no deployment: the ones in the
+    # repository are of what was published.
+    environment:
+      name: ${{ github.event_name != 'pull_request' && 'site-legal' || '' }}
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # Only what this job runs: its scripts, and the files that say what to install. By file, because the other mode
+          # brings everything at the root.
+          sparse-checkout: |
+            /package.json
+            /pnpm-lock.yaml
+            /pnpm-workspace.yaml
+            /.pnpmfile.cjs
+            /apps/site/package.json
+            /apps/site/scripts/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @opencovers/site
+      # By number and not by name, and outside the checkout.
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-published.outputs.artifact }}
+          path: ${{ runner.temp }}/site/published
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-candidate.outputs.artifact }}
+          path: ${{ runner.temp }}/site/candidate
+      # Both and before the list, so it is of the pages as they go out.
+      - name: Fill in the legal details
+        if: github.event_name != 'pull_request'
         env:
-          REQUIRE_LEGAL: ${{ github.event_name != 'pull_request' && '1' || '' }}
-          LEGAL_NAME: ${{ github.event_name != 'pull_request' && secrets.SITE_LEGAL_NAME || '' }}
-          LEGAL_TAX_ID: ${{ github.event_name != 'pull_request' && secrets.SITE_LEGAL_TAX_ID || '' }}
-          LEGAL_ADDRESS: ${{ github.event_name != 'pull_request' && secrets.SITE_LEGAL_ADDRESS || '' }}
-          PUBLISHED: ${{ steps.commits.outputs.published }}
-          CANDIDATE: ${{ steps.commits.outputs.candidate }}
+          LEGAL_NAME: ${{ secrets.SITE_LEGAL_NAME }}
+          LEGAL_TAX_ID: ${{ secrets.SITE_LEGAL_TAX_ID }}
+          LEGAL_ADDRESS: ${{ secrets.SITE_LEGAL_ADDRESS }}
+        run: bash apps/site/scripts/release.sh legal "$RUNNER_TEMP/site/published" "$RUNNER_TEMP/site/candidate"
+      - name: List the texts that change
+        env:
+          PUBLISHED: ${{ needs.commits.outputs.published }}
+          CANDIDATE: ${{ needs.commits.outputs.candidate }}
         run: |
-          bash apps/site/scripts/release.sh prepare "$PUBLISHED" "$CANDIDATE" "$RUNNER_TEMP/site"
-          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/site/summary.md"
+          bash apps/site/scripts/release.sh list "$PUBLISHED" "$CANDIDATE" "$RUNNER_TEMP/site/published" "$RUNNER_TEMP/site/candidate" > "$RUNNER_TEMP/summary.md"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/summary.md"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
         with:
-          path: ${{ runner.temp }}/site/candidate/apps/site/dist
-          # /.well-known/security.txt lives in a dot directory, which the action leaves out by default.
+          path: ${{ runner.temp }}/site/candidate
           include-hidden-files: true
           # An approval can wait 30 days. The action keeps the build for one.
           retention-days: 30
 
   # The newest request takes the place of the ones nobody answered. If this fails, they wait and block nothing.
   replace:
-    needs: build
+    needs: list
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -95,7 +180,7 @@ jobs:
         run: bash apps/site/scripts/release.sh replace
 
   publish:
-    needs: build
+    needs: [commits, list]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -109,12 +194,12 @@ jobs:
     environment:
       name: github-pages
       # `release.sh published` reads the commit back from this address.
-      url: https://opencovers.dev/?commit=${{ needs.build.outputs.candidate }}
+      url: https://opencovers.dev/?commit=${{ needs.commits.outputs.candidate }}
     steps:
       - uses: actions/checkout@v7
       - name: Require the owner's approval of this same list
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISHED: ${{ needs.build.outputs.published }}
+          PUBLISHED: ${{ needs.commits.outputs.published }}
         run: bash apps/site/scripts/release.sh gate "$PUBLISHED"
       - uses: actions/deploy-pages@v5

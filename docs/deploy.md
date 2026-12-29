@@ -657,10 +657,10 @@ Each push to `main` runs `publish-site`, which builds the site and writes in the
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
-The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are built with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
+The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are filled in with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
 
 1. Start a run on the commit to publish. Actions, `publish-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run publish-site.yml -f commit=SHA`. Do it from the owner's account: a run that another account started is refused. This step publishes nothing.
-2. Open the run. When `build` ends, read the list in its summary.
+2. Open the run. When `list` ends, read the list in the summary of that job. No other job writes one: if another shows a list, reject the run.
 3. **Review deployments**, tick `github-pages`, then **Approve and deploy**, or **Reject**. This is the act that publishes. A run nobody answers expires after 30 days.
 
 | Case | What happens |
@@ -686,9 +686,9 @@ cat "$dir/summary.md"
 
 ### Legal details
 
-`build` fills the three tokens of the legal pages from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. Without one, a run on `main` fails and there is nothing to approve. The environment has no protection rules, because every run uses it. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
+`list` fills the three tokens of the legal pages, in both versions and before it compares them, from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. If any file is left with a token in it, the run fails and there is nothing to approve. Each version is built in a job of its own without these details, and so is a pull request, which lists its texts with the tokens in place. Only runs on `main` use the environment, so its deployment branch can be `main` alone. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
 
-Before it builds anything, `build` checks that `SITE_LEGAL_TAX_ID` is a NIF: eight digits and their control letter, in capitals, with no space, hyphen or line break. It accepts no other tax id, such as a NIE or a company's. The check runs from `main`, so it also covers an earlier commit. A pull request has no legal details and skips it.
+Before it fills anything in, `list` checks that `SITE_LEGAL_TAX_ID` is a NIF: eight digits and their control letter, in capitals, with no space, hyphen or line break. It accepts no other tax id, such as a NIE or a company's. The check runs from `main`, so it also covers an earlier commit. A pull request has no legal details and skips it.
 
 If a run stops with "SITE_LEGAL_TAX_ID is not a valid NIF", there is nothing to approve and the published site stays as it was. The message does not show the value or say what is wrong with it, because the logs are public. The owner types the NIF again in `site-legal`, reading it from the document itself, and starts a new run. Do not run again one from before this check: GitHub repeats it with the scripts of its day.
 

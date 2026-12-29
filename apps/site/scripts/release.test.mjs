@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -161,7 +161,7 @@ describe("release.sh prepare", () => {
     bin = mkdtempSync(path.join(dir, "bin-"));
     builds = path.join(bin, "builds");
     // Stands for the install and the build, and writes down where each one ran.
-    writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\necho "$PWD" >> "${builds}"\nmkdir -p apps/site/dist && cp page.html apps/site/dist/index.html\nfill=apps/site/scripts/inject-legal.mjs\n[ ! -f "$fill" ] || node "$fill"\n`);
+    writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\necho "$PWD" >> "${builds}"\nmkdir -p apps/site/dist && cp page.html apps/site/dist/index.html\n`);
     chmodSync(path.join(bin, "pnpm"), 0o755);
   });
   const site = () => {
@@ -196,33 +196,20 @@ describe("release.sh prepare", () => {
     expect(summary).toContain("Primera");
   });
 
-  it("lists what the script that fills in the legal details changes in the pages, whatever step runs it", () => {
-    const { repo, second } = site();
-    mkdirSync(path.join(repo, "apps/site/scripts"), { recursive: true });
-    writeFileSync(
-      path.join(repo, "apps/site/scripts/inject-legal.mjs"),
-      `import fs from "node:fs";
-const page = new URL("../dist/index.html", import.meta.url);
-if (process.env.REQUIRE_LEGAL === "1") fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("</body>", "<p>Frase nueva</p></body>"));`,
-    );
-    git(repo, "add", "-A");
-    git(repo, "commit", "-q", "-m", "fill");
-    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, LEGAL_TAX_ID: NIF, PUBLISHED: second, CANDIDATE: git(repo, "rev-parse", "HEAD"), RUNNER_TEMP: path.join(repo, "tmp"), GITHUB_STEP_SUMMARY: path.join(repo, "summary.md") };
-    // The steps of the workflow itself, from the one that makes the list to the end of the job.
-    const workflow = readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/publish-site.yml"), "utf8");
-    const steps = workflow.match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1].split(/^ {6}- /m);
-    for (const step of steps.slice(steps.findIndex((s) => s.includes("release.sh prepare")))) {
-      const run = step.match(/^ {8}run: (?:\|\n)?([\s\S]*)/m)?.[1].replaceAll("apps/site/scripts/release.sh", script);
-      if (run) execFileSync("bash", ["-e", "-c", run], { cwd: repo, stdio: "pipe", env: { ...process.env, ...env, ...(step.includes("REQUIRE_LEGAL:") && { REQUIRE_LEGAL: "1" }) } });
-    }
-    expect(readFileSync(path.join(repo, "tmp/site/candidate/apps/site/dist/index.html"), "utf8")).toContain("Frase nueva");
-    expect(readFileSync(env.GITHUB_STEP_SUMMARY, "utf8")).toContain("Frase nueva");
-  });
-
   it("takes a candidate that is not merged yet, as a pull request has", () => {
     const { prepare, second, unmerged } = site();
     expect(prepare(second, unmerged).status).toBe(0);
   });
+});
+
+describe("the legal details", () => {
+  const DETAILS = { LEGAL_NAME: "Persona Inventada", LEGAL_TAX_ID: NIF, LEGAL_ADDRESS: "Calle Falsa 1" };
+  const build = (files) => {
+    const dist = mkdtempSync(path.join(dir, "dist-"));
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dist, name), text);
+    return dist;
+  };
+  const page = (text) => `<!doctype html><html lang="es"><body><p>{{LEGAL_NAME}}</p><p>${text}</p></body></html>`;
 
   it.each([
     ["a digit too many", "123456789Z"],
@@ -236,24 +223,64 @@ if (process.env.REQUIRE_LEGAL === "1") fs.writeFileSync(page, fs.readFileSync(pa
     ["a space after", "12345678Z "],
     ["a line break after", "12345678Z\n"],
     ["nothing", ""],
-  ])("builds nothing, not even an earlier commit, when the NIF has %s, and does not show it", (_, LEGAL_TAX_ID) => {
-    const { prepare, repo, first, second } = site();
+  ])("are not filled in when the NIF has %s, and it is not shown", (_, LEGAL_TAX_ID) => {
+    const dist = build({ "index.html": page("Hola") });
     // SHELLOPTS turns on `set -x`, which prints every value that bash handles.
     for (const trace of [{}, { SHELLOPTS: "xtrace" }]) {
-      const { status, out, err } = prepare(second, first, { REQUIRE_LEGAL: "1", LEGAL_TAX_ID, ...trace });
+      const { status, out, err } = release(["legal", dist], { ...DETAILS, LEGAL_TAX_ID, ...trace });
       expect(status).toBe(1);
       expect(err).toContain("SITE_LEGAL_TAX_ID is not a valid NIF");
       const printed = `${out}${err}`.replaceAll(/[0-9a-f]{40}/g, "");
       for (let i = 0; i + 4 <= LEGAL_TAX_ID.length; i++) expect(printed).not.toContain(LEGAL_TAX_ID.slice(i, i + 4));
     }
-    expect(existsSync(builds)).toBe(false);
-    expect(existsSync(path.join(repo, "out"))).toBe(false);
+    expect(readFileSync(path.join(dist, "index.html"), "utf8")).toBe(page("Hola"));
   });
 
-  it("builds with a valid NIF, and without one in a pull request, which has no legal details", () => {
-    const { prepare, first, second } = site();
-    expect(prepare(first, second, { REQUIRE_LEGAL: "1", LEGAL_TAX_ID: NIF }).status).toBe(0);
-    expect(prepare(first, second, { REQUIRE_LEGAL: "", LEGAL_TAX_ID: "" }).status).toBe(0);
+  it("go in every build it is given, without printing them", () => {
+    const dists = [build({ "index.html": page("Antes") }), build({ "index.html": page("Ahora") })];
+    const { status, out, err } = release(["legal", ...dists], DETAILS);
+    expect({ status, out, err }).toEqual({ status: 0, out: "", err: "" });
+    for (const dist of dists) expect(readFileSync(path.join(dist, "index.html"), "utf8")).toContain("<p>Persona Inventada</p>");
+  });
+
+  it.each([
+    ["a detail has no value", { "index.html": page("Hola") }, { LEGAL_NAME: " " }, "index.html: {{LEGAL_NAME}}"],
+    ["a page asks for a detail that does not exist", { "index.html": "<p>{{LEGAL_PHONE}}</p>" }, {}, "index.html: {{LEGAL_PHONE}}"],
+    ["the place is not in a page", { "llms.txt": "{{LEGAL_NAME}}" }, {}, "llms.txt: {{LEGAL_NAME}}"],
+  ])("stop the publication when %s", (_, files, env, where) => {
+    const { status, err } = release(["legal", build({ "404.html": page("Hola"), ...files })], { ...DETAILS, ...env });
+    expect(status).toBe(1);
+    expect(err).toContain(where);
+    expect(err).not.toMatch(/Calle Falsa|12345678/);
+  });
+
+  // The steps of the workflow itself, on two builds that arrive with the places empty.
+  it("are in the pages that the list is made of, and a pull request makes its list without them", () => {
+    const repo = mkdtempSync(path.join(dir, "repo-"));
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "first");
+    const sha = git("rev-parse", "HEAD");
+    const workflow = readFileSync(path.resolve(import.meta.dirname, "../../../.github/workflows/publish-site.yml"), "utf8");
+    const steps = workflow.match(/^  list:\n([\s\S]*?)^  \w+:$/m)[1].split(/^ {6}- /m).filter((step) => step.includes("release.sh"));
+    const run = (event) => {
+      const temp = mkdtempSync(path.join(dir, "temp-"));
+      mkdirSync(path.join(temp, "site"));
+      for (const [version, files] of Object.entries({ published: { "index.html": page("Antes") }, candidate: { "index.html": page("Ahora"), "aviso.html": page("Nueva") } })) renameSync(build(files), path.join(temp, "site", version));
+      const summary = path.join(temp, "shown.md");
+      for (const step of steps) {
+        if (event === "pull_request" && step.includes("if: github.event_name != 'pull_request'")) continue;
+        const command = step.match(/^ {8}run: (?:\|\n)?([\s\S]*)/m)[1].replaceAll("apps/site/scripts/release.sh", script);
+        const env = { ...process.env, PUBLISHED: sha, CANDIDATE: sha, RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summary, ...(step.includes("secrets.") && DETAILS) };
+        execFileSync("bash", ["-e", "-c", command], { cwd: repo, stdio: "pipe", env });
+      }
+      return readFileSync(summary, "utf8");
+    };
+    const [push, pull] = [run("push"), run("pull_request")];
+    for (const list of [push, pull]) expect(list).toContain("Antes: Antes<br>Ahora: <b>Ahora</b>");
+    expect(push).toContain("Persona Inventada");
+    expect(push).not.toContain("{{LEGAL_");
+    expect(pull).toContain("{{LEGAL_NAME}}");
   });
 });
 

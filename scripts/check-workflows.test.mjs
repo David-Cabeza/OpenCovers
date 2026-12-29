@@ -80,6 +80,7 @@ test("only the publish job of publish-site can publish the site, and only by han
   // The name is part of the rule: this workflow does not go back to an earlier one.
   assert.deepEqual(able, ["publish-site.yml"]);
   const [before, publish] = read(".github/workflows/publish-site.yml").split(/^  publish:$/m);
+  assert.match(publish, /^    needs: \[commits, list\]$/m);
   assert.ok(publish, "no publish job");
   assert.doesNotMatch(before, /pages: write|deploy-pages@/);
   assert.doesNotMatch(publish, /^  [\w-]+:$/m, "publish must be the last job, so this test reads only that one");
@@ -96,11 +97,37 @@ test("release.sh cancels the waiting runs of the workflow that publishes, and th
   assert.match(read(".github/workflows/publish-site.yml"), /^      - \.github\/workflows\/publish-site\.yml$/m);
 });
 
+/** The jobs of publish-site by name, without their comments. */
+function siteJobs() {
+  const [, ...parts] = read(".github/workflows/publish-site.yml").split(/^jobs:$/m)[1].replace(/^ *#.*\n/gm, "").trimEnd().split(/^  ([\w-]+):\n/m);
+  return Object.fromEntries(parts.flatMap((name, i) => (i % 2 ? [] : [[name, parts[i + 1].trimEnd()]])));
+}
+
 test("the legal details come from the site-legal environment, never from the repository secrets", () => {
   const dir = resolve(import.meta.dirname, "../.github/workflows");
   const files = readdirSync(dir).filter((f) => /LEGAL_/.test(readFileSync(resolve(dir, f), "utf8")));
   assert.deepEqual(files, ["publish-site.yml"]);
-  const build = read(".github/workflows/publish-site.yml").match(/^  build:\n([\s\S]*?)^  \w+:$/m)[1];
-  assert.match(build, /^    environment:\n      name: site-legal\n      deployment: false$/m);
-  assert.deepEqual([...build.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
+  const { list, ...others } = siteJobs();
+  assert.match(list, /^    environment:\n      name: \$\{\{ github\.event_name != 'pull_request' && 'site-legal' \|\| '' \}\}\n      deployment: false$/m);
+  assert.deepEqual([...list.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["SITE_LEGAL_NAME", "SITE_LEGAL_TAX_ID", "SITE_LEGAL_ADDRESS"]);
+  assert.doesNotMatch(Object.values(others).join(""), /secrets\.|site-legal/);
+});
+
+// Each version builds on a machine of its own, and the job that lists and hands over the site builds nothing.
+test("publish-site builds each version apart, and lists and uploads the site from a job that builds nothing", () => {
+  const jobs = siteJobs();
+  const building = Object.keys(jobs).filter((name) => /pnpm .*\bbuild\b|release\.sh prepare/.test(jobs[name]));
+  assert.deepEqual(building, ["build-published", "build-candidate"]);
+  assert.equal(jobs["build-published"].replaceAll("published", "candidate"), jobs["build-candidate"]);
+  for (const name of building) assert.doesNotMatch(jobs[name], /^ *(environment|permissions|env):|github\.token/m);
+  assert.doesNotMatch(Object.values(jobs).join(""), /cache/, "a cache is shared with jobs that build");
+
+  const checkout = jobs.list.match(/sparse-checkout: \|\n((?: {12}.+\n)+) {10}sparse-checkout-cone-mode: false\n/)?.[1];
+  assert.ok(checkout, "list has to check out only the files it names");
+  assert.deepEqual(checkout.trim().split(/\s+/), ["/package.json", "/pnpm-lock.yaml", "/pnpm-workspace.yaml", "/.pnpmfile.cjs", "/apps/site/package.json", "/apps/site/scripts/"]);
+  assert.match(jobs.list, /pnpm install --frozen-lockfile --ignore-scripts /);
+  const downloads = [...jobs.list.matchAll(/download-artifact@v\d+\n        with:\n          (.+)\n          (.+)\n/g)].map(([, from, to]) => [from, to]);
+  assert.deepEqual(downloads, ["published", "candidate"].map((v) => [`artifact-ids: \${{ needs.build-${v}.outputs.artifact }}`, `path: \${{ runner.temp }}/site/${v}`]));
+  assert.deepEqual(Object.keys(jobs).filter((name) => /upload-pages-artifact@/.test(jobs[name])), ["list"]);
+  assert.deepEqual(Object.keys(jobs).filter((name) => /GITHUB_STEP_SUMMARY/.test(jobs[name])), ["list"]);
 });

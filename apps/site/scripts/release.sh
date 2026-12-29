@@ -3,14 +3,16 @@
 #   release.sh published                  prints the commit that opencovers.dev serves now
 #   release.sh starter                    fails unless the owner's account started this run
 #   release.sh check COMMIT               fails unless COMMIT is a full SHA that is already on main
-#   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes DIR/summary.md.
-#                                         FROM, the published commit, has to be on main. With REQUIRE_LEGAL=1 it
-#                                         builds nothing unless LEGAL_TAX_ID is a valid NIF
+#   release.sh legal DIST...              puts the owner's legal details in those builds. Fails if LEGAL_TAX_ID is not a
+#                                         valid NIF, or if a place for one of the details is left without filling
+#   release.sh list FROM TO DIST DIST     prints what changes between the builds of the published commit and of the new one
+#   release.sh prepare FROM TO DIR        builds the site at both commits in DIR and writes that list in DIR/summary.md.
+#                                         FROM, the published commit, has to be on main
 #   release.sh replace                    cancels the earlier runs that still wait for approval
 #   release.sh gate FROM                  fails unless the owner's account started this run, it was approved, nothing
 #                                         else is being published and FROM is still what is published
-# All but `starter`, `check` and `prepare` ask GitHub through `gh`. `prepare` runs on any machine:
-#   see "Publish the site" in docs/deploy.md.
+# `published`, `replace` and `gate` ask GitHub through `gh`. The workflow does not use `prepare`, which runs on any
+# machine: see "Publish the site" in docs/deploy.md.
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:-David-Cabeza/OpenCovers}
@@ -69,17 +71,14 @@ build() {
   (cd "$2" && pnpm install --frozen-lockfile --filter @opencovers/site && pnpm --filter @opencovers/site build)
 }
 
-prepare() {
-  local from=$1 to=$2 dir=$3 range="$1...$2" order old new
-  check "$from"
-  # Here and not in the build, which runs the files of the commit it builds: an earlier commit has no such check.
-  if [ "${REQUIRE_LEGAL:-}" = 1 ]; then
-    node "$here/check-nif.mjs" || fail "SITE_LEGAL_TAX_ID is not a valid NIF, so nothing was built. It has to be eight digits and their letter, in capitals, with nothing before, between or after. See docs/deploy.md#legal-details."
-  fi
-  build "$from" "$dir/published" >&2 & old=$!
-  build "$to" "$dir/candidate" >&2 & new=$!
-  wait "$old" || fail "The site does not build at $from, the published commit, so there is nothing to compare with."
-  wait "$new" || fail "The site does not build at $to."
+legal() {
+  local dist
+  node "$here/check-nif.mjs" || fail "SITE_LEGAL_TAX_ID is not a valid NIF, so there is nothing to publish. It has to be eight digits and their letter, in capitals, with nothing before, between or after. See docs/deploy.md#legal-details."
+  for dist in "$@"; do node "$here/inject-legal.mjs" "$dist"; done
+}
+
+list() {
+  local from=$1 to=$2 range="$1...$2" order
   if [ "$from" = "$to" ]; then
     order="Es el commit que ya está publicado."
   elif git merge-base --is-ancestor "$from" "$to"; then
@@ -90,14 +89,21 @@ prepare() {
   else
     order="No está en la misma línea de main que lo publicado."
   fi
-  {
-    echo "### Qué cambia en la web si se publica \`${to:0:8}\`"
-    echo
-    echo "Ahora está publicado [\`${from:0:8}\`](https://github.com/$repo/commit/$from). $order [Ver el código](https://github.com/$repo/compare/$range)."
-    echo
-    node "$here/texts.mjs" "$dir/published/apps/site/dist" "$dir/candidate/apps/site/dist" \
-      "https://github.com/$repo/raw/$from/apps/site/public/" "https://github.com/$repo/raw/$to/apps/site/public/"
-  } > "$dir/summary.md"
+  echo "### Qué cambia en la web si se publica \`${to:0:8}\`"
+  echo
+  echo "Ahora está publicado [\`${from:0:8}\`](https://github.com/$repo/commit/$from). $order [Ver el código](https://github.com/$repo/compare/$range)."
+  echo
+  node "$here/texts.mjs" "$3" "$4" "https://github.com/$repo/raw/$from/apps/site/public/" "https://github.com/$repo/raw/$to/apps/site/public/"
+}
+
+prepare() {
+  local from=$1 to=$2 dir=$3 old new
+  check "$from"
+  build "$from" "$dir/published" >&2 & old=$!
+  build "$to" "$dir/candidate" >&2 & new=$!
+  wait "$old" || fail "The site does not build at $from, the published commit, so there is nothing to compare with."
+  wait "$new" || fail "The site does not build at $to."
+  list "$from" "$to" "$dir/published/apps/site/dist" "$dir/candidate/apps/site/dist" > "$dir/summary.md"
 }
 
 # Only a run that waits is touched. One that was approved a moment ago still has to start its machine and pass the gate
@@ -127,9 +133,9 @@ gate() {
 
 command=${1:-}
 case "$command" in
-  published | starter | check | prepare | replace | gate)
+  published | starter | check | legal | list | prepare | replace | gate)
     shift
     "$command" "$@"
     ;;
-  *) fail "Unknown command '$command'. Use published, starter, check, prepare, replace or gate." ;;
+  *) fail "Unknown command '$command'. Use published, starter, check, legal, list, prepare, replace or gate." ;;
 esac
