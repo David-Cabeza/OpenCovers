@@ -180,6 +180,10 @@ await run("live-agenda", async ({ page, step, log, center }) => {
       };
       const says = page.locator("[data-sonner-toast]");
       const at = async () => (await api(`/reservations/${id}`)).body.tables.join();
+      // The row counts the minutes its guest is late as of when it was last drawn, and lifting it draws it again. So it is
+      // drawn now, with no minute about to turn before it is lifted.
+      await page.waitForFunction(() => new Date().getSeconds() < 55);
+      for (const filter of ["Por llegar", "Todas"]) await list.getByRole("button", { name: filter, exact: true }).tap();
       const before = await row.innerText();
       const from = await pick();
       // The other tablet moves it to another table with the booking in the air.
