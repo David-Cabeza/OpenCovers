@@ -32,7 +32,7 @@ const STORED = {
   theme: {},
 };
 /** Answers as the API does: a `createOnly` of what exists is refused, and anything else is written. */
-function setup({ names = ["cena", "comida"], online = null as string[] | null } = {}) {
+function setup({ names = ["cena", "comida"], online = null as string[] | null, answers = {} as Parameters<typeof mockApi>[0] } = {}) {
   const server = { services: names.map(service), tables: [MESA], online };
   const post =
     <T extends Record<string, unknown>>(list: () => T[], key: keyof T, answer: string, store: (next: T[]) => void) =>
@@ -53,6 +53,7 @@ function setup({ names = ["cena", "comida"], online = null as string[] | null } 
       server.services = server.services.filter((s) => s.name !== "cena");
       return { body: { services: server.services } };
     },
+    ...answers,
   });
   window.history.replaceState(null, "", "/?section=room");
   renderWithApp(<SetupView venueId="v1" role="admin" />);
@@ -136,6 +137,59 @@ describe("Add, when it exists already", () => {
 
     for (const write of api.writes()) expect(write.body).not.toHaveProperty("createOnly");
   });
+});
+
+const UNKNOWN = { en: "We could not confirm that this was saved. Check and try again.", es: "No pudimos confirmar que se haya guardado. Compruébalo e inténtalo de nuevo." };
+const FAILED = {
+  service: { en: "Could not save the service.", es: "No se pudo guardar el servicio." },
+  table: { en: "Could not save the table.", es: "No se pudo guardar la mesa." },
+};
+
+describe.each(["en", "es"] as const)("Add, when it does not come back as saved, in %s", (locale) => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    useUiStore.setState({ locale: "en" });
+    resetApiMocks();
+  });
+
+  const ADDING = {
+    service: {
+      path: "POST /v1/venues/v1/services",
+      add: { en: "Add service", es: "Añadir servicio" },
+      fill: { Name: "brunch" } as Record<string, string>,
+    },
+    table: {
+      path: "POST /v1/venues/v1/tables",
+      add: { en: "Add table", es: "Añadir mesa" },
+      fill: { ID: "z", Name: "Barra" } as Record<string, string>,
+    },
+  };
+  const ANSWERS = [
+    ["a cut connection", () => { throw new TypeError("Failed to fetch"); }, "unknown"],
+    ["a 502", () => ({ status: 502 }), "unknown"],
+    ["a refusal", () => ({ status: 400, body: { code: "refused_for_a_reason_of_its_own" } }), "failed"],
+  ] as const;
+
+  it.each((["service", "table"] as const).flatMap((thing) => ANSWERS.map((answer) => [thing, ...answer] as const)))(
+    "says what it knows when adding a %s ends in %s",
+    async (thing, _answer, handler, says) => {
+      useUiStore.setState({ locale });
+      const user = userEvent.setup();
+      const { path, add, fill } = ADDING[thing];
+      setup({ answers: { [path]: handler } });
+
+      await user.click(await screen.findByRole("button", { name: add[locale] }));
+      for (const [label, value] of Object.entries(fill)) {
+        await user.type(within(dialog()).getByLabelText(label === "Name" && locale === "es" ? "Nombre" : label), value);
+      }
+      await user.click(within(dialog()).getByRole("button", { name: add[locale] }));
+
+      const [shown, absent] = says === "unknown" ? [UNKNOWN[locale], FAILED[thing][locale]] : [FAILED[thing][locale], UNKNOWN[locale]];
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(screen.queryByText(absent)).not.toBeInTheDocument();
+      expect(dialog()).toBeInTheDocument();
+    },
+  );
 });
 
 describe("Remove a service that online booking names", () => {

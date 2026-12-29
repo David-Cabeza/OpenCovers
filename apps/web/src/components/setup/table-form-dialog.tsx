@@ -1,4 +1,4 @@
-import { errorMessage, isApiError } from "@/lib/error-message";
+import { errorMessage, isApiError, writeErrorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -103,7 +103,9 @@ export function TableFormDialog({
         setIdTaken(true);
         return;
       }
-      toast.error(errorMessage(err, t("setup.table.saveFailed")));
+      // An edit can be sent again. An add that was saved is refused the second time, so it is not called a failure.
+      const message = editing ? errorMessage : writeErrorMessage;
+      toast.error(message(err, t("setup.table.saveFailed")));
     }
   }
 
