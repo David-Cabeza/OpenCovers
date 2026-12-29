@@ -389,6 +389,8 @@ if (process.argv[2] === "--hold") {
   const added = process.argv.slice(3);
   // Not `CI`, which people and tools also set on a machine that others share. Only GitHub sets this one.
   const github = process.env.GITHUB_ACTIONS === "true";
-  const free = github || process.env.OPENCOVERS_TEST_TURN === "off" || namesAFewFiles(added) || insideTheTurn();
+  // A line that names its test files runs them all: a file added to it comes on top and narrows nothing.
+  const listed = fixed.some((arg) => /\.(test|spec)\./.test(arg));
+  const free = github || process.env.OPENCOVERS_TEST_TURN === "off" || (!listed && namesAFewFiles(added)) || insideTheTurn();
   (free ? runNow : runInTurn)(command, [...fixed, ...added]);
 }
