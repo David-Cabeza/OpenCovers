@@ -349,6 +349,69 @@ test("a restore cut half way leaves the live database, and running it again work
     assert.match(liveIs(), /\|r1 r2$/);
   }));
 
+/** A file of the process `pid` in /proc, or nothing once the process is gone. */
+const procOf = (pid, file) => {
+  try {
+    return readFileSync(`/proc/${pid}/${file}`, "utf8");
+  } catch {
+    return "";
+  }
+};
+/**
+ * Runs a restore with -L and sends SIGTERM to its group when `age` runs and the script has not started pg_restore yet.
+ * That lasts under a millisecond, so the script is stopped once its database is there and let go in steps, looking at its
+ * children between them. Gives nothing if the script went past that point in one step.
+ */
+async function cutBeforePgRestore(dump) {
+  const stops = dockerWith("stops", '*" CREATE DATABASE "*', `"${shim}" "$@"; read -ra stat < /proc/$$/stat; kill -STOP "\${stat[4]}"; exit 0`);
+  // The key is never typed, so `age` waits for it.
+  const child = spawn("bash", [restore, "-f", composeFile, "-e", envFile, "-k", "-", "-i", dump, "-L"], {
+    env: { ...baseEnv, OC_DOCKER: stops }, detached: true, stdio: ["pipe", "ignore", "pipe"],
+  });
+  let output = "";
+  child.stderr.on("data", (d) => (output += d));
+  const closed = new Promise((done) => child.on("close", done));
+  const { pid } = child;
+  for (;;) {
+    while (!/^State:\tT/m.test(procOf(pid, "status"))) {
+      if (child.exitCode !== null) assert.fail(`the script ended before the cut:\n${output}`);
+      await new Promise((done) => setTimeout(done, 1));
+    }
+    const children = procOf(pid, `task/${pid}/children`).split(" ").filter(Boolean).map((id) => procOf(id, "cmdline"));
+    const isAge = (command) => /\bage\0-d\0/.test(command);
+    if (children.length > 1) {
+      process.kill(-pid, "SIGKILL");
+      await closed;
+      return undefined;
+    }
+    if (children.some(isAge)) break;
+    // One that has not become its command yet does so while the script is stopped.
+    if (children.some(Boolean)) await new Promise((done) => setTimeout(done, 1));
+    else {
+      process.kill(pid, "SIGCONT");
+      for (const until = performance.now() + Math.random() * 0.05; performance.now() < until; );
+      process.kill(pid, "SIGSTOP");
+    }
+  }
+  process.kill(-pid, "SIGTERM");
+  process.kill(-pid, "SIGCONT");
+  await closed;
+  return output;
+}
+
+test("a restore cut before pg_restore starts leaves no copy behind", { skip: skipRoundTrip || (!existsSync("/proc/self/stat") && "it needs /proc") }, () =>
+  withLive("half-a-pipe", async (dump) => {
+    const before = liveIs();
+    let output;
+    for (let tries = 0; output === undefined; tries++) {
+      assert.ok(tries < 100, "the script was never seen between age and pg_restore");
+      output = await cutBeforePgRestore(dump);
+    }
+    assert.equal(liveIs(), before);
+    assert.equal(ours(), srcDb);
+    assert.match(output, /did not touch the live database/);
+  }));
+
 test("a good copy takes the place of a live database in use, or of none, and leaves nothing else", { skip: skipRoundTrip }, () =>
   withLive("good", async (dump) => {
     const before = liveIs();

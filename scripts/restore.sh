@@ -87,6 +87,9 @@ target=$newdb replaced="" making=0 finished=0 changed=no kept=""
 if [ "$live" = "1" ]; then target=${live_db}_restoring; fi
 
 on_exit() {
+  # A signal can arrive when bash has started a command, such as one side of a pipe, and does not wait for it yet. Then it
+  # waits here, and the first command of this function ends with the status of that one, not with its own.
+  : || true
   [ "$finished" = 0 ] || return 0
   trap '' INT TERM HUP
   if [ "$making" = 1 ] && ! drop "$target"; then
