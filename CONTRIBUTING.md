@@ -1,6 +1,6 @@
 # Contributing to OpenCovers
 
-OpenCovers is pre-alpha. One person maintains it. AI agents write most of the code, and the maintainer reviews every change before it merges. It is not ready for a real restaurant yet, and the legal texts of the demo have not been reviewed by a lawyer. You are welcome here whether you write code, translate, test on your phone, or have run a dining room.
+OpenCovers is pre-alpha. One person maintains it. AI agents write most of the code. The maintainer reviews every change before it merges. The [one exception](docs/collaboration-security.md#who-merges) is for what the project's own agents write, and it is off until the maintainer turns it on. OpenCovers is not ready for a real restaurant yet, and the legal texts of the demo have not been reviewed by a lawyer. You are welcome here whether you write code, translate, test on your phone, or have run a dining room.
 
 > [!IMPORTANT]
 > **We are not merging outside code for now.** The contributor licence agreement is not in force yet ([ADR-0062](docs/adr/0062-the-engine-and-the-staff-app-under-the-fsl.md)). Please hold code pull requests until it is. Issues and ideas are still welcome.
@@ -105,7 +105,7 @@ Parts to know:
 
 ## How review works
 
-- One maintainer reviews everything. Small pull requests come first. We do not promise a review time.
+- One maintainer reviews all code written outside the project, whoever opens the pull request. Small pull requests come first. We do not promise a review time.
 - A pull request that changes what data the hosted demo collects or stores is the owner's to decide. Say so in the first line of its description. It does not merge until the privacy page that explains the change is published at opencovers.dev ([ADR-0061](docs/adr/0061-the-owner-publishes-the-site.md#the-demo)).
 - The review checks the acceptance criteria, the evidence, and that nothing confidential came in.
 - You get one of three answers: merged, changes requested with a list, or closed with the reason.

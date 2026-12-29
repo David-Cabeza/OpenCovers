@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { demoSandboxes, services, tables, user, venues } from "../src/db/schema";
+import { services, tables, venues } from "../src/db/schema";
 import { purgeVenue, VENUE_TABLES_IN_DELETE_ORDER } from "../src/demo/purge";
 import { createReadiness } from "../src/lib/readiness";
 import { cancelReservation, createReservation } from "../src/lib/reservations";
@@ -15,7 +15,7 @@ import { migrateBefore, resetDatabase, runMigrationsBefore } from "./upgrade-hel
 const TAG = "0073_email_outbox";
 const NEXT = "0074_password_reset_audit";
 const V = "outbox-upgrade";
-const ids: string[] = [];
+const ids = ["r1", "r2", "r3"];
 let newestBefore: number;
 
 const appliedMigrations = async () =>
@@ -46,19 +46,32 @@ async function everythingElse() {
 beforeAll(async () => {
   await migrateBefore(TAG);
   newestBefore = (await appliedMigrations()).at(-1)!;
-  const now = new Date();
-  await db.insert(venues).values({ id: V, timezone: "Europe/Madrid", enabled: true });
-  await db.insert(services).values({ venueId: V, name: "all", openStart: "00:00", openEnd: "24:00" });
-  await db.insert(tables).values(["1", "2", "3"].map((id) => ({ id, venueId: V, name: id, seats: 4 })));
-  await db.insert(user).values({ id: "ou", name: "O", email: "o@example.com", emailVerified: false, createdAt: now, updatedAt: now });
-  await db.insert(demoSandboxes).values({ userId: "ou", venueId: V, normalizedEmail: "o@example.com" });
-  for (const table of ["1", "2", "3"]) {
-    const booking = { date: "2027-03-12", time: "20:00", durationMinutes: 60, partySize: 2, tableIds: [table], guestName: "G", guestContact: `g${table}@example.com` };
-    const made = await createReservation(db, V, booking, `ou-${table}`);
-    if (!made.ok) throw new Error(made.code);
-    ids.push(made.id);
+  // In SQL: this database is older than `schema.ts`, so today's code cannot write in it. The third booking is cancelled.
+  await db.execute(sql`insert into venues (id, timezone, enabled) values (${V}, 'Europe/Madrid', true)`);
+  await db.execute(sql`insert into services (venue_id, name, open_start, open_end) values (${V}, 'all', '00:00', '24:00')`);
+  await db.execute(sql`insert into "user" (id, name, email, email_verified, created_at, updated_at) values ('ou', 'O', 'o@example.com', false, now(), now())`);
+  await db.execute(sql`insert into demo_sandbox (user_id, venue_id, normalized_email) values ('ou', ${V}, 'o@example.com')`);
+  for (const [i, id] of ids.entries()) {
+    const [n, guest, contact] = [String(i + 1), `guest-${id}`, `g${i + 1}@example.com`];
+    const cancelled = i === 2;
+    await db.execute(sql`insert into tables (id, venue_id, name, seats) values (${n}, ${V}, ${n}, 4)`);
+    await db.execute(sql`insert into guests (id, venue_id, email, name, last_visit_at) values (${guest}, ${V}, ${contact}, 'G', now())`);
+    await db.execute(sql`
+      insert into reservations (id, venue_id, date, service, starts_at, ends_at, party_size, status, version, guest_name, guest_contact, contact_key, guest_id)
+      values (${id}, ${V}, '2027-03-12', 'all', '2027-03-12T19:00:00Z', '2027-03-12T20:00:00Z', 2, ${cancelled ? "cancelled" : "booked"}, ${cancelled ? 2 : 1}, 'G', ${contact}, ${contact}, ${guest})`);
+    await db.execute(sql`insert into guest_audit (venue_id, guest_id, action) values (${V}, ${guest}, 'created')`);
+    await db.execute(sql`insert into events (venue_id, type, reservation_id, version, seq) values (${V}, 'created', ${id}, 1, ${i + 1})`);
+    await db.execute(sql`insert into idempotency_keys (key, venue_id, reservation_id, kind, version) values (${`ou-${n}`}, ${V}, ${id}, 'create', 1)`);
+    if (!cancelled) {
+      await db.execute(sql`
+        insert into table_allocations (reservation_id, venue_id, table_id, starts_at, ends_at)
+        values (${id}, ${V}, ${n}, '2027-03-12T19:00:00Z', '2027-03-12T20:00:00Z')`);
+    }
   }
-  await cancelReservation(db, V, ids[2]!, "ou-cancel", null);
+  await db.execute(sql`insert into events (venue_id, type, reservation_id, version, seq) values (${V}, 'cancelled', ${ids[2]}, 2, 4)`);
+  await db.execute(sql`insert into idempotency_keys (key, venue_id, reservation_id, kind, version) values ('ou-cancel', ${V}, ${ids[2]}, 'cancel', 2)`);
+  await db.execute(sql`insert into tombstones (reservation_id, venue_id, hash) values (${ids[2]}, ${V}, ${"0".repeat(64)})`);
+  await db.execute(sql`insert into venue_sequences (venue_id, name, last_value) values (${V}, 'events', 4)`);
 }, 60_000);
 
 afterAll(async () => {
@@ -107,4 +120,19 @@ it("lets that release delete a booking or a whole venue that is owed mails", asy
   await purgeVenue(db, V);
   expect(await outbox()).toEqual([]);
   expect((await db.execute(sql`select 1 from venues where id = ${V}`)).rows).toEqual([]);
+});
+
+// 0073 adds this table and nothing else (the first case), so dropping it after every migration leaves a database that
+// lacks only 0073. Red here means that booking or cancelling now needs 0073. ADR-0060 plans that for the cancel, so the
+// change that builds it takes the cancel out of this case.
+it("books and cancels on a database without the table", async () => {
+  await db.execute(sql`drop table email_outbox cascade`);
+  const venueId = "without-outbox";
+  await db.insert(venues).values({ id: venueId, timezone: "Europe/Madrid", enabled: true });
+  await db.insert(services).values({ venueId, name: "all", openStart: "00:00", openEnd: "24:00" });
+  await db.insert(tables).values({ id: "1", venueId, name: "1", seats: 4 });
+  const booking = { date: "2027-03-12", time: "20:00", durationMinutes: 60, partySize: 2, tableIds: ["1"], guestName: "G", guestContact: "g@example.com" };
+  const made = await createReservation(db, venueId, booking, "without-outbox-create");
+  if (!made.ok) throw new Error(made.code);
+  expect(await cancelReservation(db, venueId, made.id, "without-outbox-cancel", null)).toMatchObject({ ok: true });
 });

@@ -22,6 +22,7 @@ A second rule is already true by habit and is not written down: the browser apps
 6. Added on 2026-12-27: `alert`, `confirm` and `prompt` are errors (`suspicious/noAlert`). Reason: a double tap must not answer a question nobody has read, and the app cannot hold back an answer to the browser's own box.
 7. Added on 2026-12-27: importing `DialogContent` from `ui/dialog`, or `Dialog` or `AlertDialog` from `radix-ui`, is an error. Reason: a double tap must not answer a question nobody has read, so a question goes through `ConfirmDialog`, which waits. `components/ui/`, `confirm-dialog.tsx` and the files that `biome.json` lists are exempt.
 8. Two rules on the API have records of their own: no import cycles in `apps/api/src` ([ADR-0051](0051-no-import-cycles-in-the-api.md)), and `db/schema.ts` imports nothing from `lib` or `demo` ([ADR-0052](0052-the-schema-imports-nothing-from-lib.md)).
+9. Added on 2026-12-28: in `apps/api/src`, an UPDATE or a DELETE that picks its rows with a limited subquery under `in` or `= any`, in SQL written by hand or through `inArray`, is an error (`tools/lint/no-limit-under-in.grit`). Reason: the mistake happened twice, and such a statement can write more rows than its limit.
 
 ## Consequences
 

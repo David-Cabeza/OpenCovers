@@ -8,6 +8,9 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client, Pool } from "pg";
 import { expect } from "vitest";
 
+/** For `toEqual`, after every migration: the same rows with the same values, plus whatever columns later ones added. */
+export const allowingNewColumns = (rows: object[]) => rows.map((row) => expect.objectContaining(row));
+
 /** Removes the engine's schema and the record of the applied migrations from the worker's database. */
 export async function resetDatabase() {
   const client = new Client({ connectionString: process.env.DATABASE_URL });

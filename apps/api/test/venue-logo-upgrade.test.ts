@@ -8,7 +8,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { auth } from "../src/lib/auth";
 import { addMembership } from "../src/lib/memberships";
-import { migrateBefore, resetDatabase } from "./upgrade-helpers";
+import { allowingNewColumns, migrateBefore, resetDatabase, runMigrationsBefore } from "./upgrade-helpers";
 import { png } from "./logo-files";
 
 beforeAll(async () => {
@@ -26,11 +26,14 @@ describe("a database with venues from before the logo upload (C117)", () => {
     await db.execute(
       sql`insert into venue_online_booking (venue_id, theme, locale) values ('old', ${JSON.stringify({ logoUrl: "https://old.example/logo.png" })}::jsonb, 'en')`,
     );
-    const before = (await db.execute(sql`select * from venue_online_booking`)).rows;
+    const settings = async () => (await db.execute(sql`select * from venue_online_booking`)).rows;
+    const before = await settings();
 
+    await runMigrationsBefore("0061_venue_event_seq");
+    expect(await settings()).toEqual(before);
     await migrateDb();
 
-    expect((await db.execute(sql`select * from venue_online_booking`)).rows).toEqual(before);
+    expect(await settings()).toEqual(allowingNewColumns(before));
     expect((await db.execute(sql`select count(*)::int as n from venue_logos`)).rows[0]).toEqual({ n: 0 });
 
     const res = await auth.api.signUpEmail({

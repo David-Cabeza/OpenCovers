@@ -130,3 +130,31 @@ The venue middleware now reads the whole body of every `POST`, `PUT`, `PATCH` an
 Chosen over re-reading the role under `lockMemberRole` in each destructive transaction: one change covers every route and any later one, where the lock needs a call in each transaction and a test to keep it there. The lock stays for invitations and key grants, where the check and the write must be one atomic step; here a window of a few milliseconds between the check and the handler remains, as it does for any request.
 
 **Accepted.** The body of an unauthenticated write to a venue path is now read, up to 256 KB, before the refusal. The logo upload (`PUT .../online-booking/logo`) is not covered: it has its own, larger limit, and a reversible image is low impact. A request made with an `admin` API key has no member to check, as before.
+
+## Amendment 2026-12-26: a stranger's body is not read
+
+The amendment of 2026-12-14 moved the whole authorisation of a venue write after its body, and accepted that the body of an unauthenticated write is read, up to 256 KB, before the refusal. One check was doing two jobs. Only one of them, whether the caller may still write, has to wait for the body. Whether anyone is calling at all does not.
+
+A write that needs credentials now goes through these steps, in this order. They are the writes under `/v1/venues/{venueId}`, `POST /v1/venues`, `POST` and `DELETE /v1/auth/keys`, `POST /v1/account/transfer-creator` and `POST /v1/invitations/redeem`:
+
+1. A declared size over 256 KB fails with `invalid_request`, unread.
+2. The origin of a cookie write (C22) and the query (C155) are checked.
+3. A caller without a registered key or a live session, whichever the route takes, gets the refusal of the route, unread.
+4. The body is read, and counted up to 256 KB when it declares no size.
+5. The authorisation of 2026-12-14 runs whole: key or session, membership, role.
+
+Step 3 decides nothing else. A key of another venue, a `read` role and a member removed while the body is in flight are all answered by step 5, as before, so the guarantee of 2026-12-14 stands: the check that lets a write through runs after the last wait the client controls. That the API waits for the body of a registered key and not for that of an invented one tells a stranger nothing new: a whole request already gets 404 with a key of another venue and 401 with an invented one.
+
+The rest reads as little as it can of a stranger's body:
+
+- A path or a method with no route, under `/api/auth` too, and the public cancel and leave, which take no body, read none.
+- `/api/auth/*` has to read one from people who are not signed in yet, and Better Auth reads it before it looks at the session. It reads 4 KB. The longest legitimate body, a sign-up with an address of 254 characters, a password of 128 and a name of 100, the last two in letters of 3 bytes, is about 1.1 KB. Someone signed in keeps 256 KB, because an OAuth consent carries a text the client chooses. Better Auth is called once the body has arrived. With `MCP_REMOTE=experimental`, the OAuth routes that take a form read one of up to 8 KB from anyone (C156).
+- `POST /v1/invitations/check` reads 1 KB. A token makes a body of 92 bytes.
+- The four public routes that take a guest's body keep 16 KB (C52). The three with a booking key read it once the key names a venue.
+- `POST /api/demo/reset` reads none from anyone who is not signed in, on an instance with the demo on.
+- The middleware that asks who is calling then reads the body, up to the limit of the route, for the readers after it.
+- A route that is added and not listed in `BODY_RULES` reads 4 KB, and `apps/api/test/unknown-caller-body.test.ts` asks every route of the program how much it reads.
+
+Rejected: a limit per client address on refused writes. The tablets of a restaurant and the phones of its guests often share one address, so a guest could stop the staff from booking or seating. A limit only for requests with no key does not help either, because a key can be invented.
+
+**Accepted.** A write by a known caller costs one more read of the key or the session. A route that takes a body from anyone still waits for it, up to its limit. A known caller's body is still read, up to 256 KB, before the venue refuses them. This replaces the first sentence of the "Accepted" of 2026-12-14. The logo upload is not affected: it is authorised first and reads its body after.

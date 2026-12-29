@@ -89,7 +89,8 @@ await run(`offline-marks-${mode}`, async ({ page, person, step, log, answer }) =
   await step("a restaurant with three parties at their tables and two to arrive", async () => {
     const venue = await ownVenue(page, `wifi-${mode}`, {
       tables: [1, 2, 3, 4, 5].map((n) => ({ id: `t${n}`, name: `M${n}`, seats: 2, x: 40 + n * 120, y: 80 })),
-      services: [{ name: "sala", openStart: "05:00", openEnd: "04:45" }],
+      // All day: it books and seats at the time of the walk.
+      services: [{ name: "sala", openStart: "05:00", openEnd: "05:00" }],
     });
     V = venue.V;
     const signIn = await other.context().request.post(`${WEB}/api/auth/sign-in/email`, {

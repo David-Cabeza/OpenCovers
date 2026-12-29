@@ -69,7 +69,8 @@ describe("request body size", () => {
   });
 
   it("limits the public create the same way", async () => {
-    const res = await post("/v1/public/pk_AAAAAAAAAAAAAAAAAAAAAA/reservations", padded({}, 16 * KB + 1));
+    const size = 16 * KB + 1;
+    const res = await post("/v1/public/pk_AAAAAAAAAAAAAAAAAAAAAA/reservations", padded({}, size), { "content-length": String(size) });
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
   });
@@ -78,20 +79,22 @@ describe("request body size", () => {
     const fits = await post("/v1/venues", padded({ name: "Casa" }, 256 * KB));
     expect(fits.status).toBe(401);
 
-    const over = await post("/v1/venues", padded({ name: "Casa" }, 256 * KB + 1));
+    const size = 256 * KB + 1;
+    const over = await post("/v1/venues", padded({ name: "Casa" }, size), { "content-length": String(size) });
     expect(over.status).toBe(400);
     expect((await over.json()).code).toBe("invalid_request");
 
     const body = endless(16 * KB, 300 * KB * KB);
     const streamed = await post("/v1/venues", body.stream);
-    expect(streamed.status).toBe(400);
-    expect(body.sent()).toBeLessThan(512 * KB);
+    expect(streamed.status).toBe(401);
+    expect(body.sent()).toBe(0);
   });
 
-  it("limits the sign-in body too", async () => {
-    const res = await post("/api/auth/sign-in/email", padded({ email: "a@example.com", password: "x" }, 256 * KB + 1), {
-      origin: "http://localhost:3000",
-    });
+  it("reads a sign-in body up to 4 KB and refuses a larger one", async () => {
+    const origin = { origin: "http://localhost:3000" };
+    const fits = await post("/api/auth/sign-in/email", padded({ email: "a@example.com", password: "x" }, 4 * KB), origin);
+    expect((await fits.json()).code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    const res = await post("/api/auth/sign-in/email", padded({ email: "a@example.com", password: "x" }, 4 * KB + 1), origin);
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
   });
