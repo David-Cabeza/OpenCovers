@@ -106,9 +106,10 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 
 - `expired_cursor`: the event cursor is older than the venue's retention period. Not retryable.
 
-## Tables
+## Services and tables
 
 - `table_not_found`: the table does not exist, or belongs to another venue. Indistinguishable from not found. `404`. Not retryable.
+- `already_exists`: `venue.upsertService` or `venue.upsertTable` with `createOnly` true named a service, or sent a table `id`, that the venue already has (C79). `409`. Nothing changed. A repeat of an add that was saved gets it too. Not retryable.
 
 ## Floor items
 
@@ -117,7 +118,6 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 ## Keys
 
 - `key_conflict`: the key is already registered with another `principal` or `role`, so nothing changed. A key value is registered once per instance. The answer does not say which field differs, who holds the key or which venues it reaches. Register a new random key instead. `POST /v1/venues/{venueId}/keys` and `POST /v1/auth/keys` only (C81). `409`. Not retryable.
-- `already_exists`: `venue.upsertService` or `venue.upsertTable` with `createOnly` true named a service, or sent a table `id`, that the venue already has (C79). `409`. Nothing changed. A repeat of an add that was saved gets it too. Not retryable.
 
 ## Webhooks
 

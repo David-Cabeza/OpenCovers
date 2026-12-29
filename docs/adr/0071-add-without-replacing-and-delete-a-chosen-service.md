@@ -26,7 +26,7 @@ Deleting a service that the online `services` list names:
 
 ## Consequences
 
-- A caller that does not send `createOnly` sees no change. No migration and no MCP tool.
+- A caller that does not send `createOnly` adds, replaces and deletes as before. The one other change it can see is on a save of the online booking settings that does not send `services`, while the stored list names a deleted service: it was refused with `invalid_request`, and it is now checked like any other save, so online booking that stays on with nothing bookable gets `online_booking_incomplete`. No migration and no MCP tool.
 - A repeat of an add that was saved gets `already_exists`, so a person whose first answer was lost is told that it exists.
 - The refusal to delete lives in the staff app. Through the API, or if the service is chosen between the second read and the delete, the list keeps a deleted name. It opens no hour, and online booking can still be turned off.
 - A service added later under that name is bookable online again while the list still holds it.
