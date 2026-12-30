@@ -154,6 +154,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("a booking cancelled on another device", () => {
+  it("turns off the fields of the window that has it open, within 5 seconds", async () => {
+    const { state } = server();
+    await open();
+    const typist = user();
+    await typist.click(screen.getByRole("button", { name: /^Actions for the 20:30 reservation, Ana/ }));
+    await typist.click(await screen.findByRole("menuitem", { name: "Edit details" }));
+    expect(screen.getByLabelText("Guest name")).toBeEnabled();
+
+    const cancelled = booking("r1", "Ana", "20:30", { status: "cancelled", version: 2 });
+    state.reservations = [cancelled];
+    state.events.v1 += 1;
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) =>
+      input === "/v1/venues/v1/reservations/r1" ? new Response(JSON.stringify(cancelled), { status: 200 }) : answered(input, init),
+    );
+    await wait(5_000);
+    expect(screen.getByRole("alert")).toHaveTextContent("Its status is now: Cancelled.");
+    expect(screen.getByLabelText("Guest name")).toBeDisabled();
+  });
+});
+
 describe("a booking made on another device", () => {
   it("is in the agenda within 5 seconds", async () => {
     const { book } = server();
