@@ -662,6 +662,18 @@ describe("a booking that somebody else closes while it is open here", () => {
       expect(sent()).toEqual([{ dietary: null, version: 3 }]);
     });
 
+    it("keeps the deletion that was chosen when only something else changes, and sends it on that read", async () => {
+      const { server, user, sent } = await shut();
+      await user.click(deletion());
+      server.change({ partySize: 3 });
+      await hear();
+      expect(deletion()).toHaveAttribute("aria-pressed", "true");
+      expect(now()).toHaveTextContent("Alérgenos: Cacahuetes");
+      await save(user);
+      await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+      expect(sent()).toEqual([{ dietary: null, version: 3 }]);
+    });
+
     it("does not carry over to others a deletion that was entered before the fields went off", async () => {
       const { server, user, sent } = await agenda({ dietary: PEANUTS });
       await edit(user);

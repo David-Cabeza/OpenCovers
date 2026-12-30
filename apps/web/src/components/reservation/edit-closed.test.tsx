@@ -496,7 +496,7 @@ describe("a booking that is opened again", () => {
   });
 
   it("keeps what was typed when the answer to a deletion finds the booking opened again", async () => {
-    const { server, user, elsewhere, net, letGo } = await setup();
+    const { server, user, elsewhere, net, letGo, sent } = await setup();
     await user.type(field("Note"), " please");
     await elsewhere({ status: "no_show" });
     net.hold = true;
@@ -506,9 +506,10 @@ describe("a booking that is opened again", () => {
     await letGo("now");
 
     await waitFor(() => expect(field("Note")).toBeEnabled());
-    expect(screen.getByRole("alert")).toHaveTextContent(/^The allergies and diets were deleted\. Your other changes were not saved/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Nothing was saved: this booking changed while you had it open\. You can save your other changes again/);
     expect(field("Note")).toHaveValue("Window seat please");
-    expect(server.stored.dietary).toBeUndefined();
+    expect(sent()).toEqual([{ dietary: null, version: 2 }]);
+    expect(server.stored.dietary).toEqual(BOOKING.dietary);
   });
 
   it("leaves the focus with whoever is typing once the fields are on, whatever is read next", async () => {
