@@ -1,13 +1,13 @@
 import { TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
 import { useT } from "@/i18n";
-import { isAllergyRisk, type Dietary } from "@/lib/dietary";
+import { isAllergyRisk, type DietaryValue } from "@/lib/dietary";
 
 /**
  * The recorded allergies and diets, in full: never cut short, and told apart by an icon, words and a border, not by
- * colour alone (a printed sheet drops backgrounds). Draws only a recorded value, so it never says there is none.
+ * colour alone (a printed sheet drops backgrounds). Draws only a value that says something, so it never says there is none.
  */
-export function DietarySummary({ dietary, className }: { dietary: Dietary; className?: string }) {
+export function DietarySummary({ dietary, className }: { dietary: DietaryValue; className?: string }) {
   const t = useT();
   const risk = isAllergyRisk(dietary);
   const Icon = risk ? TriangleAlertIcon : UtensilsIcon;

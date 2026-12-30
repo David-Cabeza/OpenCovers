@@ -161,37 +161,41 @@ describe("allergies and diets in a save that meets a change", () => {
   const dietary = { allergens: ["eggs" as const], diets: [], note: "", consented: true as const, recordedAt: "", consentVersion: null, recordedBy: null };
   const recorded = { ...BOOKING, dietary };
 
-  it("deletes them with no version, so that the deletion is never refused", async () => {
+  it("sends a deletion with the version that was opened, and deletes nothing if the booking has changed since", async () => {
     const { server, api, onOpenChange, user, save } = editDialog(recorded);
     server.change({ rating: 2 });
 
     await user.click(await screen.findByRole("button", { name: "Eggs" }));
     await save();
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(sent(api)).toEqual([{ dietary: null }]);
-    expect(server.stored.dietary).toBeUndefined();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^The allergies and diets were not deleted: this booking changed/);
+    expect(sent(api)).toEqual([{ dietary: null, version: 1 }]);
+    expect(server.stored).toMatchObject({ dietary, version: 2 });
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("deletes them even when the other changes of the same save are refused", async () => {
-    const { server, api, user, save, note, retype } = editDialog(recorded);
+  it("sends a deletion once when it goes with other changes that are refused, and saves the others without it", async () => {
+    const { server, api, onOpenChange, user, save, note, retype } = editDialog(recorded);
     server.change({ rating: 2 });
 
     await user.click(await screen.findByRole("button", { name: "Eggs" }));
     await retype("Birthday");
     await save();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("The allergies and diets were deleted.");
-    expect(sent(api)[1]).toEqual({ dietary: null });
-    expect(server.stored).toMatchObject({ commentary: "Window seat" });
-    expect(server.stored.dietary).toBeUndefined();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Nothing was saved: this booking changed while you had it open\./);
+    expect(sent(api)).toEqual([{ dietary: null, commentary: "Birthday", version: 1 }]);
+    expect(server.stored).toMatchObject({ commentary: "Window seat", dietary, version: 2 });
     expect(note()).toHaveValue("Birthday");
     await save();
-    await waitFor(() => expect(sent(api)[2]).toEqual({ commentary: "Birthday", version: 3 }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sent(api)).toHaveLength(2);
+    expect(sent(api)[1]).toEqual({ commentary: "Birthday", version: 2 });
+    expect(server.stored).toMatchObject({ commentary: "Birthday", dietary });
+    expect(await screen.findByText(/^Reservation updated, but without your change to allergies and diets\./)).toBeInTheDocument();
   });
 
   it("keeps the chosen ones and shows the ones another person recorded", async () => {
-    const { server, user, save } = editDialog(recorded);
+    const { server, api, user, save } = editDialog(recorded);
     server.change({ dietary: { ...dietary, allergens: ["milk"] } });
 
     await user.click(await screen.findByRole("button", { name: "Peanuts" }));
@@ -203,6 +207,10 @@ describe("allergies and diets in a save that meets a change", () => {
     expect(screen.getByRole("button", { name: "Peanuts" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Eggs" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("checkbox")).toBeChecked();
+
+    await save();
+    expect(sent(api)).toHaveLength(1);
+    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
   });
 
   it("follows what another person recorded when this one did not touch them", async () => {

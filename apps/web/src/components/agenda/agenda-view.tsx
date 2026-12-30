@@ -20,6 +20,7 @@ import { UnclosedReservations } from "./unclosed-reservations";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
+import { dietaryList } from "@/components/dietary/dietary-text";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import {
   DropdownMenu,
@@ -50,16 +51,21 @@ import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
 import { useUnclosedReservations } from "@/hooks/use-unclosed-reservations";
 import type { VenueClock } from "@/hooks/use-venue-clock";
+import { useVenueZone } from "@/hooks/use-venues";
 import { useT, type MessageKey } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
-import { longDate, minutesOf, shiftIso } from "@/lib/date";
+import { dateTime, longDate, minutesOf, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
-import { errorMessage, isApiError } from "@/lib/error-message";
+import type { Dietary } from "@/lib/dietary";
+import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
 import { dateInNight, isNextDay } from "@/lib/night";
-import { rememberReservation } from "@/lib/reservation-cache";
+import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
 import { canSit, hasStarted } from "@/lib/service";
 import { guestInitials } from "@/lib/format";
+
+/** How the server names a program that wrote with a key: by the key, which says nothing to the people who read it. */
+const KEY_LABEL = /^key_[0-9a-f]{12}$/;
 
 type RowAction =
   | { kind: "status"; labelKey: MessageKey; status: string }
@@ -145,6 +151,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   // Deleting a recorded value needs no config: the server sends one only while it takes them.
   const canWrite = canEditSetup(useNavigation()?.role);
   const queryClient = useQueryClient();
+  const zone = useVenueZone(venueId);
   const agenda = useAgenda(venueId, date, { live: true });
   const { data, isPending, isError, error, isRefetching, refetch } = agenda;
   const reservations = data?.reservations ?? [];
@@ -194,18 +201,44 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
 
   const { change, undo, savingId } = useStatusChange(venueId, setAssigning);
 
-  // A body of `dietary: null` alone, which the engine takes on every status, so a withdrawal always works.
+  // A body of `dietary: null` and the version of the row that the question named. The engine takes it on every status, and
+  // refuses it if the booking has changed (ADR-0027).
   const withdraw = useMutation({
-    mutationFn: (id: string) => api.modifyReservation(venueId, id, { dietary: null }),
-    onSuccess: (saved) => {
+    // Without this a deletion made with no network is held, says nothing and leaves by itself when the network returns.
+    networkMode: "always",
+    mutationFn: ({ id, version }: Reservation) => api.modifyReservation(venueId, id, { dietary: null, version }),
+    onSuccess: (saved, asked) => {
       toast.success(t("dietary.deleted"));
       rememberReservation(queryClient, venueId, saved);
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["reservation", venueId] });
-      setWithdrawing(null);
+      withdrawn(asked);
     },
-    onError: (err) => toast.error(errorMessage(err, t("dietary.deleteFailed"))),
+    onError: async (err, asked) => {
+      if (!isApiError(err, "reservation_changed")) {
+        // It may have been deleted, and then the row says so.
+        if (isUnknownOutcome(err)) refreshBookings(queryClient, venueId);
+        toast.error(errorMessage(err, t("dietary.deleteFailed")));
+        return;
+      }
+      const fresh = await rereadReservation(venueId, asked.id);
+      if (typeof fresh !== "string") rememberReservation(queryClient, venueId, fresh);
+      refreshBookings(queryClient, venueId);
+      if (typeof fresh !== "string" && !fresh.dietary) toast.success(t("dietary.deleted"));
+      else {
+        const text = fresh === "gone" ? t("reservation.conflict.gone") : t("dietary.deleteRefused");
+        toast.error(text, { id: `refused:${asked.id}`, description: [asked.guest.name, asked.time].filter(Boolean).join(" · ") });
+      }
+      withdrawn(asked);
+    },
   });
+  /** Closes the question that was answered, and not one opened since. */
+  const withdrawn = (asked: Reservation) => setWithdrawing((open) => (open === asked ? null : open));
+  const recordedText = ({ recordedBy, recordedAt }: Dietary) => {
+    const when = dateTime(recordedAt, { timeZone: zone(), dateStyle: "long", timeStyle: "short", hourCycle: "h23" });
+    if (!recordedBy) return t("dietary.recordedAt", { when });
+    return KEY_LABEL.test(recordedBy) ? t("dietary.recordedByProgram", { when }) : t("dietary.recordedBy", { name: recordedBy, when });
+  };
 
   const active = reservations.filter(countsInTotals);
   const needTable = active.filter(
@@ -403,13 +436,21 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       <ConfirmDialog
         open={withdrawing !== null}
         title={t("dietary.deleteTitle")}
-        description={t("dietary.deleteDescription", {
-          time: withdrawing?.time ?? "",
-          name: withdrawing?.guest.name || t("agenda.rowGuestless"),
-        })}
+        description={
+          <>
+            <p>
+              {t("dietary.deleteDescription", {
+                time: withdrawing?.time ?? "",
+                name: withdrawing?.guest.name || t("agenda.rowGuestless"),
+                item: withdrawing?.dietary ? dietaryList(t, withdrawing.dietary) : "",
+              })}
+            </p>
+            {withdrawing?.dietary && withdrawing.status === "cancelled" && <p className="mt-2">{recordedText(withdrawing.dietary)}</p>}
+          </>
+        }
         confirmLabel={t("dietary.delete")}
-        pending={withdraw.isPending}
-        onConfirm={() => withdrawing && withdraw.mutate(withdrawing.id)}
+        pending={withdraw.isPending && withdraw.variables === withdrawing}
+        onConfirm={() => withdrawing && withdraw.mutate(withdrawing)}
         onClose={() => setWithdrawing(null)}
       />
       <ReservationTraceDialog

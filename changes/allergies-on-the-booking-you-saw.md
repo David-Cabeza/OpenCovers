@@ -1,0 +1,12 @@
+- **Allergies and diets change only on the booking that the person saw.** In the staff app, if a booking
+  has changed in anything since it was opened, recording or deleting its allergies and diets is refused
+  and the app says so, with what was entered. That window cannot change them any more: close it, open the
+  booking again and repeat. The other fields can still be saved. The HTTP API is the same: `version` was
+  already optional, and an integration that sends none is not refused.
+- **“Delete allergies and diets” in the agenda names what it deletes.** For a cancelled booking it also
+  says who recorded it and when. If the booking has changed, nothing is deleted and it says so. With no
+  network it fails at once and is not sent later by itself.
+- **Edit reservation no longer says “Reservation updated” when the allergies it saved are not there.** If
+  a save whose answer was lost is repeated and somebody else has changed them since, it says that the
+  booking changed afterwards. After a refusal, a touch outside the window does not close it. Recorded
+  allergies can be deleted there also when the settings of the venue could not be read.

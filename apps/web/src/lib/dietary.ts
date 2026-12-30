@@ -11,7 +11,7 @@ export const CONSENT_VERSION = "2026-12-a";
 export type Allergen = (typeof ALLERGENS)[number];
 export type Diet = (typeof DIETS)[number];
 
-interface DietaryValue {
+export interface DietaryValue {
   allergens: Allergen[];
   diets: Diet[];
   note: string;
@@ -55,6 +55,10 @@ export const isEmptyDietary = (value: DietaryValue): boolean =>
 export const isAllergyRisk = (value: DietaryValue): boolean => value.allergens.length > 0 || value.note !== "";
 
 const sameCodes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((code) => b.includes(code));
+
+/** Whether what a write sent is what the booking has. `null` deletes. */
+export const isRecorded = (sent: DietaryValue | null, stored?: Dietary): boolean =>
+  sent === null ? !stored : dietaryChange({ ...sent, consented: false }, stored).kind === "unchanged";
 
 export function dietaryChange(draft: DietaryDraft, stored?: Dietary): DietaryChange {
   if (isEmptyDietary(draft)) return stored ? { kind: "clear" } : { kind: "unchanged" };

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { isTooLong, LimitedTextarea } from "@/components/limited-textarea";
 import { useT } from "@/i18n";
+import { dietaryList } from "@/components/dietary/dietary-text";
 import { useDemoStatus } from "@/lib/demo";
 import {
   ALLERGENS,
@@ -78,7 +79,16 @@ export function useDietaryForm(): DietaryForm {
   };
 }
 
-export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; startOpen?: boolean }) {
+export function DietaryFields({
+  form,
+  startOpen = false,
+  off = false,
+}: {
+  form: DietaryForm;
+  startOpen?: boolean;
+  /** Shows what was entered and takes no change: it can no longer be saved from here. */
+  off?: boolean;
+}) {
   const t = useT();
   const id = useId();
   const demo = useDemoStatus();
@@ -89,11 +99,7 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
   const tick = useRef<HTMLInputElement>(null);
   const needsTick = dietaryChange({ ...draft, consented: false }, stored).kind === "needsConsent";
   // The sentence staff read to the guest names what will be recorded, as it will be recorded (ADR-0046).
-  const item = [
-    ...ALLERGENS.filter((c) => draft.allergens.includes(c)).map((c) => t(`dietary.allergen.${c}`)),
-    ...DIETS.filter((c) => draft.diets.includes(c)).map((c) => t(`dietary.diet.${c}`)),
-    ...(draft.note.trim() ? [draft.note.trim()] : []),
-  ].join(", ");
+  const item = dietaryList(t, draft);
   const kinds = [
     isAllergyRisk(draft) ? t("dietary.readAloud.health") : "",
     draft.diets.some((c) => c === "halal" || c === "kosher") ? t("dietary.readAloud.belief") : "",
@@ -114,7 +120,7 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
 
   if (!open) {
     return (
-      <Button type="button" variant="outline" className="w-full" onClick={() => setAsked(true)}>
+      <Button type="button" variant="outline" className="w-full" disabled={off} onClick={() => setAsked(true)}>
         <PlusIcon aria-hidden="true" />
         {t("dietary.add")}
       </Button>
@@ -150,6 +156,7 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
 
   return (
     <fieldset
+      disabled={off}
       aria-describedby={demo?.enabled ? `${id}-demo` : undefined}
       className="min-w-0 space-y-3 rounded-lg border border-input p-3 [&>legend]:mb-0"
     >
@@ -215,7 +222,7 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
         </div>
       )}
 
-      {stored && isEmptyDietary(draft) && (
+      {!off && stored && isEmptyDietary(draft) && (
         <p role="status" className="text-sm font-medium text-destructive">
           {t("dietary.willDelete")}
         </p>

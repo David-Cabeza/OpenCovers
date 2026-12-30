@@ -86,13 +86,13 @@ type User = ReturnType<typeof userEvent.setup>;
 type Fate = "answered" | "lost" | "never";
 
 /** The agenda with one booking, on a server that knows the writes it has taken by their key, as the engine does. */
-async function agenda(over: Partial<Reservation> = {}, { locale = "es" as Locale, config = { body: { dietaryEnabled: true, dayChangeTime: "00:00" } } as MockResponse } = {}) {
+async function agenda(over: Partial<Reservation> = {}, { locale = "es" as Locale, config = { body: { dietaryEnabled: true, dayChangeTime: "00:00" } } as MockResponse, others = [] as Reservation[] } = {}) {
   useUiStore.setState({ locale });
   const server = fakeBooking({ ...BOOKING, ...over });
   const taken = new Set<string>();
   const api = mockApi({
     "GET /v1/venues/v1/config": config,
-    "GET /v1/venues/v1/agenda": () => ({ body: { reservations: [server.stored] } }),
+    "GET /v1/venues/v1/agenda": () => ({ body: { reservations: [server.stored, ...others] } }),
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
     ...server.routes,
     [`POST ${MODIFY_PATH}`]: (req: RecordedRequest) => {
@@ -681,17 +681,20 @@ describe("the question of the menu", () => {
     expect(asked).toHaveAccessibleDescription(/Se borra esto: Leche \(incluida la lactosa\), Vegana, sin cebolla\. Para cuando/);
   });
 
-  it("is not closed by the answer to the one before", async () => {
-    const { net, user } = await agenda({ dietary: PEANUTS });
+  it("of another booking is neither off nor closed by the answer to the one before", async () => {
+    const eva = { ...BOOKING, id: "r2", time: "21:30", guest: { ...BOOKING.guest, name: "Eva" }, dietary: recorded(["milk"]) };
+    const { net, user } = await agenda({ dietary: PEANUTS }, { others: [eva] });
     await choose(user, "dietary.delete");
     net.holding = true;
     await confirm(user);
     await user.keyboard("{Escape}");
     await closed();
-    await choose(user, "dietary.delete");
+    await user.click(document.querySelector('[data-row-actions="r2"]')!);
+    await user.click(await screen.findByRole("menuitem", { name: say("dietary.delete") }));
+    expect(dialog().getByRole("button", { name: say("dietary.delete") })).toBeEnabled();
     await act(async () => net.held.splice(0).forEach((go) => go()));
     await wait(50);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^21:30, Eva\./);
   });
 });
 
@@ -725,7 +728,8 @@ describe.each(["es", "en"] as const)("the approved words, in %s", (locale) => {
     expect((await alert()).textContent).toBe(words.bothRefused);
     await save(user);
     expect(await screen.findByText(words.savedWithout)).toBeInTheDocument();
-    expect(server.stored).toMatchObject({ dietary: undefined, guest: { contact: "6001" } });
+    expect(server.stored.guest.contact).toBe("6001");
+    expect(server.stored.dietary).toBeUndefined();
   });
 
   it("of a deletion that is refused in the window", async () => {
