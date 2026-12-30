@@ -1,8 +1,8 @@
 # ADR-0071: An add that never replaces, and a deleted service that no longer blocks online booking
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-29
-- Deciders: repository owner (review of the pull request)
+- Deciders: David Cabeza (owner), 2026-12-30
 
 ## Context
 
