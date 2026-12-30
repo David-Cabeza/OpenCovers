@@ -70,7 +70,7 @@ It prints the previous ref, the new ref, the backup file and the rollback steps,
 **Rollback of the code.** Run `scripts/update.sh ... <previous tag>`. It takes a new backup first, like any update. Migrations are forward-only: the repository has no down migrations. If the new release applied a migration, the previous code may not run on the new schema, and a health check that passes does not prove it does. Then:
 
 1. Do not force the old code onto the new schema. Restore the pre-update backup, which the script printed, into a NEW database with `scripts/restore.sh` (the default target is `opencovers_restore`, never the live database) and check it as [the restore drill](hardening.md#restore) says.
-2. Switch to it deliberately, as the manual steps in that section describe, and replay the erasures made since the backup.
+2. Look which `restore.sh` the server has now, as [that section](hardening.md#restore) says: going back brings the one of the previous release, which may be an old one that deletes the live database first and leaves the access of the copy open. Then put the backup in the place of the live one with `-L`, as the same section describes, and replay the erasures made since the backup. Everybody signs in again with a new link, which the script prints: [Access after a restore](hardening.md#access-after-a-restore).
 
 The script never restores by itself and never deletes a database, a volume or a backup.
 
@@ -228,7 +228,7 @@ Any other account gets `403` with the code `venue_creation_closed`, an invited `
   oc exec db psql -U opencovers opencovers -c "UPDATE \"user\" SET first_signup = true WHERE email = 'you@example.com'"
   ```
 
-  Only one account can hold the mark. If it fails, an account already holds it. Or set `SIGNUP=open` for as long as you need, which also lets anyone sign up, then set it back.
+  After a restore, do not go by the email: use the command in [Access after a restore](hardening.md#access-after-a-restore), which goes by the link you gave the owner. Only one account can hold the mark. If it fails, an account already holds it. Or set `SIGNUP=open` for as long as you need, which also lets anyone sign up, then set it back.
 - **Upgrading an instance that ran under `first-user`.** Its first account is already the owner. Nothing to do.
 - **Handing the owner to someone else.** The owner makes another account the creator with no SQL: `POST /v1/account/transfer-creator` with `{"userId": "..."}`, or the crown button next to a member on the Team screen. The target must be a member of a venue the owner administers. The owner loses the right to create venues and keeps every venue and role. Only the new owner can hand it back. The swap is one transaction, so there is always exactly one owner, and it is written to the audit log of the venues the two share. The SQL step above remains only for an instance that has no owner at all. See [ADR-0016](adr/0016-member-roles-and-creator-transfer.md).
 

@@ -6,6 +6,28 @@ All notable changes to OpenCovers are listed here. The format follows [Keep a Ch
 
 Feature PRs append their entries here. The release PR moves them under a version heading.
 
+## 0.3.4 - engine and apps
+
+Tag `v0.3.4`, 2026-12-30. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.3` of 2026-12-29, and carries only the fixes below. The MCP package is not part of this release.
+
+### What is new since 0.3.3
+
+- **After a restore, the team signs up again.** `scripts/restore.sh -L` closes the access that came with the backup before it goes in place, counts that nothing is left, and prints one link for the owner of each venue. The new option `-C` does the same to a database that is already in place. Guests keep their links ([ADR-0070](docs/adr/0070-a-restore-closes-the-access-in-the-copy.md), C31, [Access after a restore](docs/hardening.md#access-after-a-restore)).
+- **The live database stays until the copy is known to be good.** `scripts/restore.sh -L` restores the copy beside it, checks it, and changes the names of the two in one step. It needs disk for both, and says so before it starts when they do not fit. It refuses while something is connected to the live database, so stop the API first, as the guide does ([Restore](docs/hardening.md#restore)).
+- **The address stored with a staff session follows `TRUST_PROXY`,** as the rate limits do. With `TRUST_PROXY=true`, which the compose files set, nothing changes. With it off, no address is stored.
+- The contract version stays `0.13.1`, with the same 134 conformance cases: 125 pass and 9 are partial.
+
+### Upgrading from 0.3.3
+
+No database migration and no new setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
+
+- The API is created again and does not answer for some seconds. Update outside service hours.
+- **If you ever restored a backup on this instance**, stop the API and run `scripts/restore.sh` with `-C` once ([Access after a restore](docs/hardening.md#access-after-a-restore)). It puts everybody out, and each owner comes back with a new link. The update does not do it for you.
+- To go back, run `scripts/update.sh` with `v0.3.3`. There is no migration to undo. That also brings back the `restore.sh` of 0.3.3: before you restore a backup, take the one of 0.3.4, as [Restore](docs/hardening.md#restore) says. To put back the data of before the update as well, go back to `v0.3.3` first, then take the `restore.sh` of 0.3.4 and restore the backup with `-L`. The rollback text that this first run prints is the one of 0.3.3: do not follow what it says about restoring.
+- A script of yours that calls `scripts/restore.sh -L` finds three changes: everybody has to sign up again, the API has to be stopped before the call, and the script ends with an error when the copy holds something that OpenCovers did not put there.
+- From 0.3.0, 0.3.1 or 0.3.2, read [Upgrading from 0.3.2](#upgrading-from-032) and the ones below it too. 0.1.0 and 0.2.0 have no `scripts/update.sh`: follow [Upgrading from 0.2.0](#upgrading-from-020) or [Upgrading from 0.1.0](#upgrading-from-010).
+- If your checkout follows `main`, do not move it to 0.3.4: its database can be newer. Update `main` instead, which has the same fixes.
+
 ## 0.3.3 - engine and apps
 
 Tag `v0.3.3`, 2026-12-29. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.2` of 2026-12-26, and carries only the fixes below. The MCP package is not part of this release.
