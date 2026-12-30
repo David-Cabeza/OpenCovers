@@ -7,12 +7,19 @@ import { HELPER } from "@/lib/query-client";
 import { liveQuery, REFRESH_MS } from "@/lib/refresh";
 import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 
-/** Why the last save of a dialog was refused, once the booking has been asked for again. */
+/**
+ * What to say of the form when a booking that had been closed can be edited again: the details entered are `kept`, the
+ * change to the allergies and diets is gone, or both. Or the guest may be another, with something entered or nothing.
+ */
+export type Reopened = "kept" | "dietaryGone" | "keptDietaryGone" | "otherGuest" | "otherGuestEntered";
+
+/** Why the last save of a dialog was refused, once the booking has been asked for again, or what else changed under it. */
 export type Conflict =
   /** `base` is what is stored now. `withdrawn`: the deletion of allergies and diets went through all the same. */
   | { kind: "changed"; withdrawn: boolean }
   /** The allergies and diets of a booking that takes no other change were deleted, and nothing else was entered. */
   | { kind: "deleted" }
+  | { kind: "reopened"; says: Reopened }
   | { kind: "gone" }
   | { kind: "unread" };
 
@@ -20,17 +27,33 @@ export type Conflict =
 export const canEditDetails = (status: string) => ["booked", "seated", "attended"].includes(status);
 
 /**
+ * Whether a booking may now be somebody else's: any difference in the guest record, the name or the contact counts. One
+ * household shares a phone, so nothing here can tell a corrected name from another person.
+ */
+export function mayBeAnotherGuest({ guest: a }: Reservation, { guest: b }: Reservation) {
+  return a.guestId !== b.guestId || (a.name ?? "") !== (b.name ?? "") || (a.contact ?? "") !== (b.contact ?? "");
+}
+
+/** What a dialog does with its form when the booking changes under it. Each answers what to say. */
+interface Follow {
+  on: boolean;
+  /** It takes no more changes. The form goes on what is stored, and what was entered stays in sight. */
+  onClosed: (from: Reservation, to: Reservation, said: Conflict | null) => Conflict | null;
+  /** It takes changes again. With `startOver` the form is emptied into what is stored, as if it had just been opened. */
+  onReopened: (from: Reservation, to: Reservation, said: Conflict | null) => { startOver: boolean; conflict: Conflict | null };
+}
+
+/**
  * What a dialog that edits a booking compares its form with and takes its `version` from. It is the reservation the
  * dialog opened with, whatever the screen behind reads later, until a save is refused and it is read again.
  *
- * With `watch`, the booking is also read when the screens behind are, and followed only once it can no longer be edited:
- * `onClosed` puts the form on what is stored and answers what to say. A booking that can be edited again starts over, as
- * if it had just been opened.
+ * With `follow`, the booking is also read when the screens behind are, and followed from the moment it can no longer be
+ * edited.
  */
 export function useReservationConflict(
   venueId: string,
   reservation: Reservation | null,
-  watch?: { on: boolean; onClosed: (from: Reservation, to: Reservation, said: Conflict | null) => Conflict | null },
+  follow?: Follow,
 ) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<{ opened: Reservation | null; base: Reservation | null; conflict: Conflict | null }>({
@@ -54,7 +77,7 @@ export function useReservationConflict(
   const { data: read } = useQuery({
     queryKey: ["editing", venueId, reservation?.id],
     queryFn: () => api.getReservation(venueId, (reservation as Reservation).id),
-    enabled: watch?.on === true && reservation !== null,
+    enabled: follow?.on === true && reservation !== null,
     // The dialog opens on a read of a moment ago, so the first one of its own can wait.
     initialData: reservation ?? undefined,
     staleTime: REFRESH_MS,
@@ -66,14 +89,20 @@ export function useReservationConflict(
   const { base } = state;
   useLayoutEffect(() => {
     // A save on its way has the first word: its answer says whether it was in time.
-    if (!watch?.on || saving || !read || !base || read.id !== base.id || read.version <= base.version) return;
-    if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: watch.onClosed(base, read, state.conflict) });
-    else if (!canEditDetails(base.status)) setState({ opened: read, base: read, conflict: null });
+    if (!follow?.on || saving || !read || !base || read.id !== base.id || read.version <= base.version) return;
+    if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: follow.onClosed(base, read, state.conflict) });
+    else if (!canEditDetails(base.status)) reopen(base, read, state.conflict);
   }, [read, saving, base]);
 
-  /** The only change that a booking which takes no other one has taken. */
-  function deleted(saved: Reservation, conflict: Conflict) {
-    setState((prev) => ({ opened: canEditDetails(saved.status) ? saved : prev.opened, base: saved, conflict }));
+  function reopen(from: Reservation, to: Reservation, said: Conflict | null) {
+    const { startOver, conflict } = follow?.onReopened(from, to, said) ?? { startOver: true, conflict: said };
+    setState((prev) => ({ opened: startOver ? to : prev.opened, base: to, conflict }));
+  }
+
+  /** The only change that a booking which takes no other one has taken. It can have been opened again by then. */
+  function deleted(from: Reservation, saved: Reservation, said: Conflict) {
+    if (canEditDetails(saved.status)) reopen(from, saved, said);
+    else setState((prev) => ({ ...prev, base: saved, conflict: said }));
   }
 
   /**

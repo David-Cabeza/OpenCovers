@@ -57,21 +57,29 @@ export function useReadFirst() {
 
 /**
  * For a dialog whose controls go off while something is on its way. A press that began while they were `off` does
- * nothing, although it ends once they are on again: it was aimed at what the screen said before. `keys` goes on the
+ * nothing, although it ends once they are on again: it was aimed at what the screen said before. So does one that began
+ * at another `stage`, when Save meant something else. `keys` goes on the
  * dialog, `onPointerDownCapture` on what holds the controls, `onFieldCapture` on the fields and `onSaveCapture` on Save.
  */
-export function useWholePresses(off: boolean, onReaderTooSoon: () => void) {
-  const early = useRef(false);
+export function useWholePresses(off: boolean, stage: string, onReaderTooSoon: () => void) {
+  const pointer = useRef({ off, stage });
   const backAt = useRef(Number.NEGATIVE_INFINITY);
   // The key that is about to press a button, until it does or comes up somewhere else.
-  const key = useRef<{ name: string; on: EventTarget; early: boolean } | null>(null);
+  const key = useRef<{ name: string; on: EventTarget; off: boolean; stage: string } | null>(null);
+  const lastStage = useRef(stage);
   useLayoutEffect(() => {
     if (!off) return;
     return () => {
       backAt.current = eventNow();
     };
   }, [off]);
+  useLayoutEffect(() => {
+    if (lastStage.current === stage) return;
+    lastStage.current = stage;
+    backAt.current = eventNow();
+  }, [stage]);
 
+  const early = (press: { off: boolean; stage: string }) => press.off || press.stage !== stage;
   // A program that reads the screen sends a click alone, which does not say when it began: one that comes at once counts
   // as begun before.
   const tooSoon = (event: MouseEvent) => READ_MS > event.timeStamp - backAt.current;
@@ -86,26 +94,26 @@ export function useWholePresses(off: boolean, onReaderTooSoon: () => void) {
         if (name !== "Enter" && !(name === " " && target instanceof HTMLButtonElement)) return;
         // Held down. The space bar presses once, as it comes up, and what counts is where and when it went down.
         if (repeat && name === " " && key.current?.name === name && key.current.on === target) return;
-        key.current = { name, on: target, early: off || repeat };
+        key.current = { name, on: target, off: off || repeat, stage };
       },
       onKeyUpCapture: ({ key: name, target }: KeyboardEvent) => {
         if (name === "Enter" || key.current?.on !== target) key.current = null;
       },
     },
     onPointerDownCapture: () => {
-      early.current = off;
+      pointer.current = { off, stage };
     },
     onFieldCapture: (event: MouseEvent) => {
       key.current = null;
-      if (event.detail === 0 ? tooSoon(event) : early.current) drop(event);
+      if (event.detail === 0 ? tooSoon(event) : early(pointer.current)) drop(event);
     },
     onSaveCapture: (event: MouseEvent) => {
       const pressed = key.current;
       key.current = null;
       if (event.detail !== 0) {
-        if (early.current) drop(event);
+        if (early(pointer.current)) drop(event);
       } else if (pressed) {
-        if (pressed.early) drop(event);
+        if (early(pressed)) drop(event);
       } else if (tooSoon(event)) {
         drop(event);
         onReaderTooSoon();

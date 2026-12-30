@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
 import { statusLabel } from "@/components/agenda/status-badge";
-import type { Conflict } from "@/hooks/use-reservation-conflict";
+import type { Conflict, Reopened } from "@/hooks/use-reservation-conflict";
 import { useT } from "@/i18n";
+
+/** The sentences for a booking that can be edited again. Only what is kept can be saved again. */
+const REOPENED: Record<Reopened, ("changed" | "unsaved" | "dietaryGone" | "otherGuest" | "otherGuestEntered")[]> = {
+  kept: ["changed"],
+  dietaryGone: ["unsaved", "dietaryGone"],
+  keptDietaryGone: ["changed", "dietaryGone"],
+  otherGuest: ["otherGuest"],
+  otherGuestEntered: ["otherGuestEntered"],
+};
 
 /**
  * Why a dialog did not save, next to its buttons and read out when it appears. It never holds what was recorded about
@@ -50,7 +59,9 @@ export function ConflictNotice({
   }
   const now = { status: statusLabel(status ?? "") };
   let text: string;
-  if (conflict.kind !== "changed") {
+  if (conflict.kind === "reopened") {
+    text = REOPENED[conflict.says].map((part) => t(`reservation.conflict.${part}`)).join(" ");
+  } else if (conflict.kind !== "changed") {
     text = t(`reservation.conflict.${conflict.kind}`);
   } else if (closed) {
     text = t(conflict.withdrawn ? "reservation.conflict.withdrawnClosed" : "reservation.conflict.closed", now);
