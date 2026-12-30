@@ -80,7 +80,7 @@ The script never restores by itself and never deletes a database, a volume or a 
 
 **Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
 
-**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.4` has no `scripts/drill.sh` and no install scripts, so both paths of [instalar.md](instalar.md), step by step and one command, need a later release.
+**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.4` has no `scripts/drill.sh` and no install scripts, so both paths of [instalar.md](instalar.md), step by step and one command, need a later release. For the one command it has to hold `scripts/instalar.sh` and have a successful `test` check.
 
 ### Upgrading past migration 0069: allocations follow their reservation
 
