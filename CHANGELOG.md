@@ -8,7 +8,7 @@ Feature PRs append their entries here. The release PR moves them under a version
 
 ## 0.3.4 - engine and apps
 
-Tag `v0.3.4`, 2026-12-XX. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.3` of 2026-12-29, and carries only the fixes below. The MCP package is not part of this release.
+Tag `v0.3.4`, 2026-12-30. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.3` of 2026-12-29, and carries only the fixes below. The MCP package is not part of this release.
 
 ### What is new since 0.3.3
 
