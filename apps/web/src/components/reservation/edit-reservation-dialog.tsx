@@ -33,7 +33,14 @@ import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import type { FreshRead } from "@/hooks/use-dietary-shortcut";
 import { position } from "@/hooks/use-keyed-write";
 import { useReadFirst, useWholePresses } from "@/hooks/use-read-first";
-import { canEditDetails, type Conflict, type DietaryRefusal, useReservationConflict } from "@/hooks/use-reservation-conflict";
+import {
+  canEditDetails,
+  type Conflict,
+  type DietaryRefusal,
+  mayBeAnotherGuest,
+  type Reopened,
+  useReservationConflict,
+} from "@/hooks/use-reservation-conflict";
 import { useT } from "@/i18n";
 import { api, COMMENTARY_MAX, type Consent, type Reservation } from "@/lib/api";
 import { dietaryChange, type DietaryInput, draftFrom, isEmptyDietary, isRecorded } from "@/lib/dietary";
@@ -129,21 +136,23 @@ export function EditReservationDialog({
   const resetDietary = dietary.reset;
   const reading = fresh?.state === "reading";
   const failed = fresh?.state === "failed";
-  const { opened: openedAs, base, conflict, refused, dietaryOff, saving, startSave, reread, clear, gone, deleted } = useReservationConflict(
+  const { opened: openedAs, base, conflict, refused, dietaryOff, dietaryVersion, saving, startSave, reread, clear, gone, deleted } = useReservationConflict(
     venueId,
     reservation,
-    { on: !reading && !failed, onClosed },
+    { on: !reading && !failed, onClosed, onReopened },
   );
+  // What was said when the booking was opened again. It is said once more if that happens twice before a save.
+  const told = useRef<Reopened | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const off = saving || reading;
-  const presses = useWholePresses(off, readAgain);
+  const closed = base !== null && !canEditDetails(base.status);
+  const presses = useWholePresses(off, closed ? "closed" : "open", readAgain);
   // The second tap of a double tap on the button that opened this lands on it, or outside it.
   const { question, answers, tooSoon } = useReadFirst();
 
   const stored = toValues(base);
   const opened = toValues(openedAs);
-  const closed = base !== null && !canEditDetails(base.status);
   const reasonId = useId();
   const missing = failed && isApiError(fresh.error, "reservation_not_found");
   let notice = "";
@@ -192,40 +201,98 @@ export function EditReservationDialog({
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useLayoutEffect(() => {
+    if (openedAs === reservation) told.current = null;
     reset(toValues(openedAs));
     resetDietary(openedAs?.dietary);
   }, [openedAs, reset, resetDietary]);
 
-  /** Somebody else has closed the booking, or changed it since. What was typed stays in sight, and is not saved. */
-  function onClosed(from: Reservation, to: Reservation, said: Conflict | null): Conflict | null {
-    rebase(from, to);
-    // This read also settles a save whose answer was lost: a later one would be refused.
+  /** Whether the details in the form are not the ones of `now`. Allergies and diets apart. */
+  function detailsDiffer(now: EditValues) {
+    const typed = getValues();
+    return (
+      typed.name.trim() !== now.name.trim() ||
+      typed.contact.trim() !== now.contact.trim() ||
+      typed.consent !== now.consent ||
+      typed.rating !== now.rating ||
+      typed.commentary.trim() !== now.commentary.trim()
+    );
+  }
+
+  /** A read of the booking settles its saves whose answer was lost. `deletion`: one of them deleted what was recorded. */
+  function settleLost(to: Reservation) {
     const lost = [...writes.current].filter(([, write]) => write.lost && write.of === to.id);
     const deletion = lost.some(([, write]) => write.deletes) && !to.dietary;
     const settled = lost.filter(([, write]) => !write.deletes || deletion);
     for (const [sent] of settled) writes.current.delete(sent);
     if (settled.length > 0) toast.dismiss(`edit:${to.id}`);
+    return { settled: settled.length > 0, deletion };
+  }
+
+  /** Somebody else has closed the booking, or changed it since. What was entered stays in sight, and is not saved. */
+  function onClosed(from: Reservation, to: Reservation, said: Conflict | null): Conflict | null {
+    rebase(from, to);
+    // A save that has not arrived by now would be refused.
+    const { settled, deletion } = settleLost(to);
     if (!canEditDetails(from.status)) {
       if (!deletion) return said;
       return said?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" };
     }
-    const [typed, now] = [getValues(), toValues(to)];
-    const change = dietaryChange(dietary.draft, from.dietary).kind;
-    const others =
-      typed.name.trim() !== now.name.trim() ||
-      typed.contact.trim() !== now.contact.trim() ||
-      typed.consent !== now.consent ||
-      typed.rating !== now.rating ||
-      typed.commentary.trim() !== now.commentary.trim();
-    if (dietaryOff && dietaryDiffers(to)) return { kind: "changed", withdrawn: false, dietary: refusal(!others)(to) };
+    const now = toValues(to);
+    if (dietaryOff && dietaryDiffers(to)) return { kind: "changed", withdrawn: false, dietary: refusal(!detailsDiffer(now))(to) };
     const unsaved =
-      others ||
+      detailsDiffer(now) ||
+      // Taken out of the form when the booking was opened again before.
+      ["dietaryGone", "keptDietaryGone", "otherGuestEntered"].includes(told.current ?? "") ||
       // A deletion can still be saved.
-      (change !== "unchanged" && !isEmptyDietary(dietary.draft) && dietaryChange(dietary.draft, to.dietary).kind !== "unchanged");
+      (!isEmptyDietary(dietary.draft) &&
+        dietaryChange(dietary.draft, from.dietary).kind !== "unchanged" &&
+        dietaryChange(dietary.draft, to.dietary).kind !== "unchanged");
     if (unsaved) return { kind: "changed", withdrawn: deletion };
     if (deletion) return { kind: "deleted" };
-    if (settled.length > 0) toast.success(t("reservation.edit.done"), { description: [to.guest.name, to.time].filter(Boolean).join(" · ") });
+    if (settled) {
+      const description = [to.guest.name, to.time].filter(Boolean).join(" · ");
+      // What was entered here deletes what somebody else has recorded since.
+      if (dietaryDiffers(to)) toast.warning(t("reservation.edit.changedSince"), { description, duration: Infinity });
+      else toast.success(t("reservation.edit.done"), { description });
+    }
     return null;
+  }
+
+  /**
+   * The booking can be edited again. The details that were entered stay for the person to check. A change to the
+   * allergies and diets does not, nor does anything if the guest may be another.
+   */
+  function onReopened(from: Reservation, to: Reservation, said: Conflict | null) {
+    const { deletion } = settleLost(to);
+    const before = told.current;
+    const dietaryGone =
+      before === "dietaryGone" ||
+      before === "keptDietaryGone" ||
+      (dietaryChange(dietary.draft, from.dietary).kind !== "unchanged" &&
+        dietaryChange(dietary.draft, to.dietary).kind !== "unchanged");
+    const deleted = deletion || said?.kind === "deleted" || (said?.kind === "changed" && said.withdrawn);
+    if (openedAs && mayBeAnotherGuest(openedAs, to)) {
+      if (deleted) toast.success(t("dietary.deleted"), { description: [to.guest.name, to.time].filter(Boolean).join(" · ") });
+      const entered = detailsDiffer(toValues(from)) || dietaryGone || before === "otherGuestEntered" || said?.kind === "changed";
+      return tell(entered ? "otherGuestEntered" : "otherGuest", true);
+    }
+    rebase(from, to);
+    // It was refused in this window, which cannot take it again: it stays in sight, with the reason.
+    if (dietaryOff && dietaryDiffers(to)) {
+      return { startOver: false, conflict: { kind: "changed", withdrawn: false, dietary: refusal(!detailsDiffer(toValues(to)))(to) } as const };
+    }
+    resetDietary(to.dietary);
+    const kept = detailsDiffer(toValues(to));
+    if (deleted) return { startOver: !kept, conflict: kept ? ({ kind: "changed", withdrawn: true } as const) : ({ kind: "deleted" } as const) };
+    if (kept) return tell(dietaryGone ? "keptDietaryGone" : "kept", false);
+    if (dietaryGone) return tell("dietaryGone", true);
+    if (before === "otherGuest" || before === "otherGuestEntered") return tell(before, true);
+    return { startOver: true, conflict: null };
+  }
+
+  function tell(says: Reopened, startOver: boolean) {
+    told.current = says;
+    return { startOver, conflict: { kind: "reopened", says } as const };
   }
 
   /** The one thing that can be done to a closed booking: it is chosen here, and Save does it. */
@@ -265,10 +332,13 @@ export function EditReservationDialog({
     }
     const withdrawal = changes.dietary === null && Object.keys(changes).length === 1;
     // What it says of a closed booking stays true, whatever comes of a deletion.
-    if (!closed) clear();
+    if (!closed) {
+      clear();
+      told.current = null;
+    }
     // Allergies and diets go on the version that the person opened, whatever has been read since: the engine refuses them
     // if the booking has changed in anything (ADR-0027).
-    const { version } = changes.dietary === undefined || !openedAs ? base : openedAs;
+    const version = changes.dietary === undefined ? base.version : dietaryVersion;
     const body = closed && withdrawal ? changes : { ...changes, version };
     const sent = JSON.stringify([reservation.id, base.version, body]);
     const before = writes.current.get(sent);
@@ -302,7 +372,7 @@ export function EditReservationDialog({
       const changedSince = before !== undefined && changes.dietary !== undefined && !isRecorded(changes.dietary, saved.dietary);
       if (closed && still() && !changedSince) {
         dietary.rebase(saved.dietary);
-        deleted(saved, conflict?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" });
+        deleted(base, saved, conflict?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" });
         onSaved?.();
         return;
       }

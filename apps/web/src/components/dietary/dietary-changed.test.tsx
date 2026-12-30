@@ -553,6 +553,37 @@ describe("after a refusal, in the same window", () => {
   });
 });
 
+describe("after a refusal, a no-show that is marked and undone", () => {
+  const hear = async () => {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await wait(50);
+  };
+
+  it.each([false, true])("does not give the window its allergies back, and still says why (with the contact too: %s)", async (withContact) => {
+    const { server, user, about } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    if (withContact) await user.type(contact(), "1");
+    server.change({ dietary: BOTH });
+    await save(user);
+    await alert();
+    server.change({ status: "no_show" });
+    await hear();
+    expect(contact()).toBeDisabled();
+    server.change({ status: "booked" });
+    await hear();
+
+    expect(contact()).toBeEnabled();
+    expect((await alert()).textContent).toBe(withContact ? ES.bothRefused : ES.deletionRefused);
+    expect(chip("peanuts")).toBeDisabled();
+    await wait(550);
+    await save(user);
+    expect(about()).toHaveLength(1);
+    expect(server.stored).toMatchObject({ dietary: BOTH, guest: { contact: withContact ? "6001" : "600" } });
+  });
+});
+
 describe("a write that is cut", () => {
   const nothingSaid = () => {
     expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();
@@ -684,6 +715,24 @@ describe("a write that is cut", () => {
     await save(user);
     await closed();
     expect(await screen.findByText(ES.changedSince)).toBeInTheDocument();
+    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
+    nothingSaid();
+  });
+
+  it("does not say that it is updated when the booking is closed after somebody recorded others", async () => {
+    const { server, net, user } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    await user.type(contact(), "1");
+    net.next("lost");
+    await save(user);
+    await ready();
+    server.change({ dietary: recorded(["milk"]) });
+    server.change({ status: "cancelled" });
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    expect(await screen.findByText(ES.changedSince)).toBeInTheDocument();
+    expect(contact()).toBeDisabled();
     expect(server.stored.dietary?.allergens).toEqual(["milk"]);
     nothingSaid();
   });

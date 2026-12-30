@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
 import { statusLabel } from "@/components/agenda/status-badge";
-import type { Conflict } from "@/hooks/use-reservation-conflict";
+import type { Conflict, Reopened } from "@/hooks/use-reservation-conflict";
 import { type Translate, useT } from "@/i18n";
+
+/** The sentences for a booking that can be edited again. Only what is kept can be saved again. */
+const REOPENED: Record<Reopened, ("changed" | "unsaved" | "dietaryGone" | "otherGuest" | "otherGuestEntered")[]> = {
+  kept: ["changed"],
+  dietaryGone: ["unsaved", "dietaryGone"],
+  keptDietaryGone: ["changed", "dietaryGone"],
+  otherGuest: ["otherGuest"],
+  otherGuestEntered: ["otherGuestEntered"],
+};
 
 /** What a refused save says. `closed`: the status stored now no longer takes the changes of the dialog. */
 export function conflictText(
@@ -10,6 +19,7 @@ export function conflictText(
   { status, openedStatus, closed }: { status?: string; openedStatus?: string; closed: boolean },
 ): string {
   const now = { status: statusLabel(status ?? "") };
+  if (conflict.kind === "reopened") return REOPENED[conflict.says].map((part) => t(`reservation.conflict.${part}`)).join(" ");
   const refusal = conflict.kind === "gone" ? undefined : conflict.dietary;
   const changedStatus = status === openedStatus ? "" : ` ${t("reservation.conflict.status", now)}`;
   if (refusal?.met && refusal.asked === "deletion" && refusal.alone) return t("reservation.conflict.dietaryDeleted") + changedStatus;
