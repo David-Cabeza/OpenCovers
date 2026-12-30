@@ -511,6 +511,45 @@ describe("a booking that is opened again", () => {
     expect(server.stored.dietary).toBeUndefined();
   });
 
+  it("leaves the focus with whoever is typing once the fields are on, whatever is read next", async () => {
+    const dialog = await setup();
+    const { user, elsewhere } = dialog;
+    await user.type(field("Note"), " please");
+    await markAndUndo(dialog);
+    says(CHECK);
+
+    await user.click(field("Contact"));
+    await user.keyboard("12");
+    await elsewhere({ rating: 2 });
+    expect(field("Contact")).toHaveFocus();
+    await user.keyboard("34");
+    expect(field("Contact")).toHaveValue("jane@example.com1234");
+    expect(screen.getByRole("alert").textContent).toBe(CHECK);
+  });
+
+  it.each([
+    ["Enter", "{Enter>}", "{/Enter}"],
+    ["the space bar", "[Space>]", "[/Space]"],
+  ])("presses no button with %s when it is down as the focus moves to the message", async (_, down, up) => {
+    const { server, user, elsewhere, sent, onOpenChange } = await setup();
+    await user.type(field("Note"), " please");
+    await user.keyboard(down);
+    await elsewhere({ status: "no_show" });
+    expect(screen.getByRole("alert")).toHaveFocus();
+    await user.keyboard(up);
+    expect(button(DELETE)).toHaveAttribute("aria-pressed", "false");
+
+    act(() => button("Cancel").focus());
+    await user.keyboard("[ShiftLeft>]");
+    await elsewhere({ status: "booked" });
+    await waitFor(() => expect(field("Note")).toBeEnabled());
+    says(CHECK);
+    await user.keyboard("[/ShiftLeft]{Enter} ");
+    expect(sent()).toEqual([]);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(server.stored.commentary).toBe("Window seat");
+  });
+
   it("does not take a press on Save that began while the booking was closed", async () => {
     const { user, elsewhere, sent, onOpenChange } = await setup();
     await user.type(field("Note"), " please");
