@@ -404,7 +404,7 @@ describe("Online booking settings whose list names a deleted service", () => {
     expect(sent()).toEqual([{ services: ["comida"] }]);
   });
 
-  it("reads the services again when one that was ticked has just been deleted, and then saves", async () => {
+  it("sends nothing for a ticked service that has just been deleted, and takes it off the screen", async () => {
     const user = userEvent.setup();
     const { server, sent } = card(["cena", "comida", "brunch"], ["comida"]);
     await screen.findByLabelText("cena");
@@ -413,12 +413,10 @@ describe("Online booking settings whose list names a deleted service", () => {
     // Somebody else deletes it before the save.
     server.services = server.services.filter((s) => s.name !== "cena");
     await user.click(saveButton());
-    await waitFor(() => expect(screen.queryByLabelText("cena")).not.toBeInTheDocument());
-    await user.click(saveButton());
 
-    expect(await screen.findByText(/Nothing to save|Online booking saved/)).toBeInTheDocument();
-    expect(sent()[0]).toEqual({ services: ["comida", "cena"] });
-    expect(sent().slice(1)).not.toContainEqual(expect.objectContaining({ services: expect.arrayContaining(["cena"]) }));
+    expect(await screen.findByText("Nothing to save")).toBeInTheDocument();
+    expect(screen.queryByLabelText("cena")).not.toBeInTheDocument();
+    expect(sent()).toEqual([]);
     expect(server.stored.services).toEqual(["comida"]);
   });
 });

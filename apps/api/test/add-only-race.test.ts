@@ -1,4 +1,5 @@
-// C79: two adds of one service that cross, so that each has looked for the name and found nothing before either writes.
+// C79: two adds of one service, or of one table, that cross, so that each has looked for it and found nothing before
+// either writes.
 // `contract/add-only.test.ts` sends adds at once and leaves the crossing to chance; here a lock from outside holds both
 // at their insert, which only the database can do.
 import pg from "pg";
@@ -7,26 +8,43 @@ import { beforeAll, describe, expect, it } from "vitest";
 import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
-import { services, venues } from "../src/db/schema";
+import { services, tables, venues } from "../src/db/schema";
 import { addKey } from "../src/lib/api-keys";
 import { waitUntil } from "./event-park";
 
 const VENUE = "add-only-race";
 const APIKEY = `key-${VENUE}`;
 
-const add = (openStart: string) =>
-  app.request(`/v1/venues/${VENUE}/services`, {
+const post = (path: string, body: object) =>
+  app.request(`/v1/venues/${VENUE}/${path}`, {
     method: "POST",
     headers: { apikey: APIKEY, "content-type": "application/json" },
-    body: JSON.stringify({ name: "lunch", openStart, openEnd: "23:00", createOnly: true }),
+    body: JSON.stringify({ ...body, createOnly: true }),
   });
 
-/** Lets every session read `services` and none write it, until `release`. */
-async function holdServiceWrites() {
+const CASES = [
+  {
+    what: "service",
+    table: "services" as const,
+    sent: ["12:00", "13:00"],
+    add: (openStart: string) => post("services", { name: "lunch", openStart, openEnd: "23:00" }),
+    stored: async () => (await db.select().from(services).where(eq(services.venueId, VENUE))).map((s) => s.openStart),
+  },
+  {
+    what: "table",
+    table: "tables" as const,
+    sent: ["Window", "Terrace"],
+    add: (name: string) => post("tables", { id: "t1", name, seats: 4 }),
+    stored: async () => (await db.select().from(tables).where(eq(tables.venueId, VENUE))).map((t) => t.name),
+  },
+];
+
+/** Lets every session read the table and none write it, until `release`. */
+async function holdWrites(table: "services" | "tables") {
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   await client.query("begin");
-  await client.query("lock table services in share mode");
+  await client.query(`lock table ${table} in share mode`);
   return {
     release: async () => {
       await client.query("commit");
@@ -51,10 +69,9 @@ beforeAll(async () => {
   await addKey(db, APIKEY, `p-${VENUE}`, [VENUE], "admin");
 });
 
-describe("two adds of one service that both found no service of that name", () => {
+describe.each(CASES)("two adds of one $what that both found none", ({ table, sent, add, stored }) => {
   it("lets one in, refuses the other and keeps what the one that got in sent", async () => {
-    const sent = ["12:00", "13:00"];
-    const hold = await holdServiceWrites();
+    const hold = await holdWrites(table);
     const calls = sent.map(add);
     try {
       await waitUntil(async () => (await lockWaiters()) === sent.length, "both adds to wait at their insert");
@@ -66,7 +83,6 @@ describe("two adds of one service that both found no service of that name", () =
     );
 
     expect(answers.map((a) => `${a.status} ${a.code ?? ""}`).sort()).toEqual(["200 ", "409 already_exists"]);
-    const stored = await db.select().from(services).where(eq(services.venueId, VENUE));
-    expect(stored.map((s) => s.openStart)).toEqual([sent[answers.findIndex((a) => a.status === 200)]]);
+    expect(await stored()).toEqual([sent[answers.findIndex((a) => a.status === 200)]]);
   });
 });

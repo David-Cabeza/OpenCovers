@@ -294,7 +294,7 @@ const CONTROLLER_FIELDS = [
 /** Editable state as the form holds it: numbers as text, origins one per line. */
 export interface OnlineBookingForm {
   enabled: boolean;
-  /** Service names ticked. Null means every service. */
+  /** Service names ticked. Null means every service, also those added later. */
   services: string[] | null;
   weekdays: number[];
   minPartySize: string;
@@ -359,14 +359,98 @@ function sameSet<T>(a: readonly T[] | null, b: readonly T[] | null): boolean {
   return a.length === b.length && a.every((x) => b.includes(x));
 }
 
+/** What a person ticked (true) or unticked (false) in a list. The rest of the list is not theirs to change. */
+export type Ticks<T> = ReadonlyMap<T, boolean>;
+
+type ThemeEdits = Partial<Omit<ThemeForm, "colors" | "darkColors">> & {
+  colors?: Partial<ThemeForm["colors"]>;
+  darkColors?: Partial<ThemeForm["colors"]> | null;
+};
+
 /**
- * The fields that differ from the stored settings, as a partial PUT body.
- * `serviceNames` are all of the venue's services, so ticking every one sends null.
+ * What a person changed and has not saved. It is kept apart from what is stored, so a new read of the settings neither
+ * loses it nor passes off as theirs what somebody else saved.
  */
+export type OnlineBookingEdits = Partial<Omit<OnlineBookingForm, "services" | "weekdays" | "publicZones" | "theme">> & {
+  services?: Ticks<string>;
+  weekdays?: Ticks<number>;
+  publicZones?: Ticks<string>;
+  theme?: ThemeEdits;
+};
+
+/** `stored` null means every value. One put back as it is stored is no longer a change. */
+export function tick<T>(ticks: Ticks<T> | undefined, stored: readonly T[] | null, value: T, on: boolean): Ticks<T> {
+  const next = new Map(ticks);
+  if ((stored?.includes(value) ?? true) === on) next.delete(value);
+  else next.set(value, on);
+  return next;
+}
+
+function ticked<T>(list: readonly T[], ticks: Ticks<T> = new Map()): T[] {
+  const added = [...ticks].filter(([value, on]) => on && !list.includes(value)).map(([value]) => value);
+  return [...list.filter((value) => ticks.get(value) !== false), ...added];
+}
+
+function tickedServices(stored: string[] | null, ticks: Ticks<string> = new Map(), names: readonly string[]) {
+  const before = stored ?? names;
+  const changed = new Map([...ticks].filter(([name, on]) => names.includes(name) && before.includes(name) !== on));
+  if (changed.size === 0) return stored;
+  // The stored list can name a deleted service. The API refuses that name in a list that is sent.
+  return ticked(before, changed).filter((name) => names.includes(name));
+}
+
+/** The edits without the ones whose value is the same in `than`: what is stored, or the edits that were just saved. */
+export function editsOtherThan(than: object, edits: OnlineBookingEdits): OnlineBookingEdits {
+  const same = than as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(edits).filter(([key, value]) => value !== same[key]));
+}
+
+/** The form as the person sees it: what is stored with their changes over it. */
+export function withEdits(stored: OnlineBooking, edits: OnlineBookingEdits, serviceNames: readonly string[]): OnlineBookingForm {
+  const base = toForm(stored);
+  const { theme } = edits;
+  const darkColors =
+    theme?.darkColors === undefined
+      ? base.theme.darkColors
+      : theme.darkColors && { ...DEFAULT_DARK_COLORS, ...base.theme.darkColors, ...theme.darkColors };
+  return {
+    ...base,
+    ...edits,
+    services: tickedServices(base.services, edits.services, serviceNames),
+    weekdays: ticked(base.weekdays, edits.weekdays),
+    publicZones: ticked(base.publicZones, edits.publicZones),
+    theme: { ...base.theme, ...theme, colors: { ...base.theme.colors, ...theme?.colors }, darkColors },
+  };
+}
+
+/** One read of the settings and of the venue's services. */
+export interface OnlineBookingRead {
+  stored: OnlineBooking;
+  serviceNames: readonly string[];
+}
+
+const everyTicked = (services: readonly string[] | null, names: readonly string[]) =>
+  names.every((name) => services?.includes(name) ?? true);
+
+/** The body that saves `edits` over what is stored `now`. `seen` is the read that was on the screen. */
+export function parseEdits(edits: OnlineBookingEdits, seen: OnlineBookingRead, now: OnlineBookingRead) {
+  const form = withEdits(now.stored, edits, now.serviceNames);
+  // Null also opens the services added later, so it takes a person who had every service there is in front of them, all
+  // ticked. A list that they did not change stays as it is stored.
+  if (
+    form.services !== now.stored.services &&
+    everyTicked(form.services, now.serviceNames) &&
+    now.serviceNames.every((name) => seen.serviceNames.includes(name)) &&
+    everyTicked(withEdits(seen.stored, edits, seen.serviceNames).services, seen.serviceNames)
+  )
+    form.services = null;
+  return parseForm(form, now.stored);
+}
+
+/** The fields that differ from the stored settings, as a partial PUT body. */
 export function parseForm(
   form: OnlineBookingForm,
   stored: OnlineBooking,
-  serviceNames: readonly string[],
 ): { ok: true; update: OnlineBookingUpdate } | { ok: false; errors: FormErrors } {
   const errors: FormErrors = {};
   const update: OnlineBookingUpdate = {};
@@ -413,20 +497,8 @@ export function parseForm(
     if (!sameSet(days, stored.weekdays)) update.weekdays = days;
   }
 
-  if (form.services !== null && form.services.length === 0) errors.services = t("onlinebooking.error.services");
-  else {
-    const everyService =
-      form.services !== null &&
-      serviceNames.length > 0 &&
-      serviceNames.every((n) => form.services?.includes(n));
-    let services = everyService ? null : form.services;
-    if (!sameSet(services, stored.services)) {
-      // The stored list can name a deleted service. The API refuses that name in a list that is sent.
-      services = services?.filter((n) => serviceNames.includes(n)) ?? null;
-      if (services?.length === 0) errors.services = t("onlinebooking.error.services");
-      else if (!sameSet(services, stored.services)) update.services = services;
-    }
-  }
+  if (form.services?.length === 0) errors.services = t("onlinebooking.error.services");
+  else if (!sameSet(form.services, stored.services)) update.services = form.services;
 
   if (form.locale !== stored.locale) update.locale = form.locale;
 

@@ -46,7 +46,7 @@ describe("validation messages in Spanish", () => {
 
   it("online booking", () => {
     const form = { ...bookingForm(STORED), minPartySize: "0", weekdays: [], allowedOrigins: "http://x.com" };
-    const result = parseBooking(form, STORED, []);
+    const result = parseBooking(form, STORED);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors.minPartySize).toBe("Un número entero de 1 a 100.");
