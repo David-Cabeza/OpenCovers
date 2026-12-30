@@ -91,6 +91,8 @@ test("the time pressed is the time chosen when the days of a new party arrive du
   await arriveLate(page, { route: "days", nth: 2, event: "mousedown", on: "label" });
   await page.goto(`/w/${venue.bookingKey}`);
   await expect(page.getByRole("radio").first()).toBeVisible();
+  // Not tonight: its 14:15 is gone once the venue's clock passes it.
+  await page.getByLabel(t("field.date"), { exact: true }).fill(venue.day(5));
   await page.getByLabel(t("field.party"), { exact: true }).selectOption("3");
   await held(page);
   await press(time(page, "14:15"));
