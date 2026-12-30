@@ -889,7 +889,10 @@ describe("a write that is cut", () => {
     nothingSaid();
   });
 
-  it("does not say that it is updated when the booking is closed after somebody recorded others", async () => {
+  it.each<[string, Allergen]>([
+    ["others", "milk"],
+    ["the same again", "peanuts"],
+  ])("does not say that it is updated when the booking is closed after somebody recorded %s", async (_, code) => {
     const { server, net, user } = await agenda({ dietary: PEANUTS });
     await edit(user);
     await mark(user, "peanuts");
@@ -897,13 +900,13 @@ describe("a write that is cut", () => {
     net.next("lost");
     await save(user);
     await ready();
-    server.change({ dietary: recorded(["milk"]) });
+    server.change({ dietary: recorded([code]) });
     server.change({ status: "cancelled" });
     act(() => focusManager.setFocused(false));
     act(() => focusManager.setFocused(true));
     expect(await screen.findByText(ES.changedSince)).toBeInTheDocument();
     expect(contact()).toBeDisabled();
-    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
+    expect(server.stored.dietary?.allergens).toEqual([code]);
     nothingSaid();
   });
 
