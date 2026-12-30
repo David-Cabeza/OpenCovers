@@ -739,7 +739,7 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 
 **Debes ver:** `update: updated: ...`. Si falla, el propio mensaje dice cómo volver atrás. Haz después en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
 
-**Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia.
+**Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia. Al acabar nadie puede entrar con su contraseña de antes: la orden imprime un enlace para la persona dueña, que entra con él y vuelve a invitar al equipo desde **Equipo**. Las reservas y los clientes vuelven como estaban en la copia: lo que se reservó, cambió o canceló después no está, y la guía dice dónde buscarlo. Los pasos están en [Access after a restore](hardening.md#access-after-a-restore).
 
 ### Alguien del equipo ha olvidado su contraseña
 
