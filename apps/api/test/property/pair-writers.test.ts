@@ -40,6 +40,7 @@ import { GATES, dropGates, holdPoints, installGates, quiesce, type Point } from 
 import { lockOrderProblems } from "../lock-observer";
 
 const CLEAR = sql`TRUNCATE TABLE sent_emails, waitlist, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`;
+const END_STUCK = sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and state = 'idle in transaction'`;
 const OWNER = "staff:owner";
 const EVA = "eva@example.com";
 const ANA = "ana@example.com";
@@ -68,6 +69,7 @@ type World = {
 };
 
 let runs = 0;
+let unanswered = () => 0;
 
 /**
  * Eva booked table t1 (with a self-service link), Ana booked t2, Eva merged into Ana, Eva booked t3 after the merge, and
@@ -75,10 +77,13 @@ let runs = 0;
  * did not come for a fourth, at t4, which can be undone.
  */
 async function seed(): Promise<World> {
+  // Retention sweeps every venue: with the venues of earlier runs left in, it outlasts the lock wait of the other writer.
+  await db.execute(CLEAR);
   const n = ++runs;
   const venue = `prop-pair-${n}`;
   const key = `prop-pair-admin-${n}-${"x".repeat(32)}`;
   await db.insert(venues).values({ enabled: true, id: venue, timezone: "Europe/Madrid" });
+  expect(await db.select({ id: venues.id }).from(venues)).toEqual([{ id: venue }]);
   await db.insert(services).values({ venueId: venue, name: "dinner", openStart: "18:00", openEnd: "23:59" });
   await db.insert(tables).values(["t1", "t2", "t3", "t4"].map((id) => ({ id, venueId: venue, name: id, seats: 4 })));
   await addKey(db, key, "prop-pair", [venue], "admin");
@@ -284,7 +289,13 @@ const seen = new Set<string>();
 
 /** Holds the gates, starts the writers one after the other, lets the gates go in turn and checks what came out. */
 async function race(s: Schedule): Promise<true> {
-  return runPair(await seed(), s);
+  const w = await seed();
+  return runPair(w, s).catch(async (err) => {
+    // A writer that never answered can still hold a transaction open. The next run's CLEAR would wait for it and fail,
+    // and fast-check would report that failure instead of this one.
+    if (unanswered() > 0) await db.execute(END_STUCK).catch((e) => console.error("could not end the stuck session", e));
+    throw err;
+  });
 }
 
 async function runPair(w: World, s: Schedule): Promise<true> {
@@ -293,6 +304,7 @@ async function runPair(w: World, s: Schedule): Promise<true> {
   const results: (Outcome | undefined)[] = [undefined, undefined];
   const started = new Set<number>();
   const running = () => [...started].filter((i) => results[i] === undefined).length;
+  unanswered = running;
   const start = (i: 0 | 1) => {
     started.add(i);
     return run(w, i === 0 ? s.a : s.b, i === 0 ? "a" : "b").then((r) => {
