@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +73,37 @@ test("a wrong path is said before the API stops, and by the script with how to g
     const last = r.stderr.trim().split("\n").at(-1);
     assert.match(last, /NOT CHANGED: this run did not touch the live database/);
     assert.ok(last.endsWith(`docker compose -f ${composeFile} --env-file ${envFile} up -d`), last);
+  }
+});
+
+test("a private key with a letter missing is told apart from a bad dump, before the API stops", { skip: skipRoundTrip }, () => {
+  const dump = join(work, "any.dump.age");
+  const key = join(work, "short.key");
+  writeFileSync(dump, "x");
+  writeFileSync(key, readFileSync(priv, "utf8").trimEnd().slice(0, -1));
+  const guide = followGuide(dump, { key });
+  assert.notEqual(guide.status, 0);
+  assert.match(guide.stdout, /private key was not copied whole/);
+  assert.deepEqual(guide.ran, []);
+
+  const r = run(restore, ["-f", composeFile, "-e", envFile, "-k", key, "-i", dump, "-L"]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /ERROR: the private key in .*short\.key was not copied whole/);
+  assert.match(r.stderr, /NOT CHANGED/);
+});
+
+test("the guide takes only the private key from a pasted note, and leaves nothing for the shell", { skip: skipRoundTrip }, () => {
+  const command = /^```sh\n(\( umask 077; [\s\S]*?)^```$/m.exec(readFileSync(join(root, "docs/hardening.md"), "utf8"))?.[1];
+  const [publicLine, privateLine] = [/^# public key.*$/m, /^AGE-SECRET-KEY-1.*$/m].map((line) => line.exec(readFileSync(priv, "utf8"))[0]);
+  for (const note of [privateLine, `${publicLine}\n${privateLine}`, `${privateLine}\n${publicLine}`, `Clave: ${privateLine} \r`]) {
+    const taken = join(work, "taken.key");
+    const r = spawnSync("bash", ["-c", `${command.replace("/dev/shm/dump-private.key", taken)}\ncat`], { input: `${note}\n`, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(taken, "utf8"), `${privateLine}\n`);
+    assert.equal(statSync(taken).mode & 0o777, 0o600);
+    assert.equal(r.stdout, "", "what is left is what the shell would run and keep");
+    assert.doesNotMatch(r.stderr, /AGE-SECRET-KEY/);
+    rmSync(taken);
   }
 });
 
@@ -202,7 +233,7 @@ function followGuide(dump, { key = priv, env = {}, input } = {}) {
   const guide = readFileSync(join(root, "docs/hardening.md"), "utf8");
   const block = /^```sh\n(copy=[\s\S]*?)^```$/m.exec(guide)?.[1];
   assert.match(block ?? "", /^oc stop api web &&$/m, "docs/hardening.md has no block that sets `copy=` and stops the API");
-  const here = (key === "-" ? block.replace(" /dev/shm/dump-private.key >", " >") : block)
+  const here = (key === "-" ? block.replace(/^\{ age-keygen .*\n/m, "").replace(" /dev/shm/dump-private.key >", " >") : block)
     .replaceAll("scripts/restore.sh", restore)
     .replace("compose.prod.yaml", composeFile)
     .replace(".env.prod", envFile)
@@ -299,7 +330,7 @@ test("no bad copy touches the live database, and each one says what happened", {
     const before = liveIs();
     assert.match(before, /\|later r1 r2$/);
     for (const [name, bad, message, options] of [
-      ["cut", cut, /wrong key\. Otherwise the file is cut or damaged/],
+      ["cut", cut, /not copied whole\. Otherwise the file is cut or damaged/],
       ["damaged at the end", file("damaged", lastByte), /the file is cut or damaged/],
       ["the wrong key", dump, /no identity matched[\s\S]*it is the wrong key/, { key: otherKey }],
       ["the wrong key, typed", dump, /it is the wrong key/, { key: "-", input: readFileSync(otherKey) }],
@@ -412,17 +443,46 @@ test("a restore cut before pg_restore starts leaves no copy behind", { skip: ski
     assert.match(output, /did not touch the live database/);
   }));
 
-test("a good copy takes the place of a live database in use, or of none, and leaves nothing else", { skip: skipRoundTrip }, () =>
+test("a live database in use is not replaced, whoever uses it was there before or came while the copy was restored", { skip: skipRoundTrip }, () =>
+  withLive("in-use", (dump) => {
+    const before = liveIs();
+    const use = `"${shim}" compose -f x --env-file y exec -T db psql -U ${pgUser} -d ${srcDb} -qc "SELECT pg_sleep(600)" < /dev/null > /dev/null 2>&1 &`;
+    const connected = `SELECT count(*) FROM pg_stat_activity WHERE datname = '${srcDb}'`;
+    const seen = `until [ "$("${shim}" compose -f x --env-file y exec -T db psql -U ${pgUser} -d postgres -qAtc "${connected}" < /dev/null)" = 1 ]; do sleep 0.1; done`;
+    const leave = () => psql("postgres", `SELECT pg_terminate_backend(pid, 10000) FROM pg_stat_activity WHERE datname = '${srcDb}'`);
+
+    assert.equal(spawnSync("bash", ["-c", `${use}\n${seen}`], { stdio: "ignore" }).status, 0);
+    const there = followGuide(dump);
+    assert.equal(psql("postgres", connected), "1", "whoever uses it is not thrown out");
+    leave();
+    assert.notEqual(there.status, 0);
+    assert.match(there.stderr, /something is connected to \S+\. Stop the API first/);
+    assert.doesNotMatch(there.stdout, /restoring /);
+
+    const came = followGuide(dump, { env: { OC_DOCKER: dockerWith("came", '*" pg_restore "*', `${use}\n${seen}`) } });
+    assert.equal(psql("postgres", connected), "1", "whoever uses it is not thrown out");
+    leave();
+    assert.notEqual(came.status, 0);
+    assert.match(came.stderr, /did not take the place of \S+: .*something is still connected to it/);
+
+    for (const r of [there, came]) {
+      assert.match(r.stderr, /restore: NOT CHANGED: /);
+      assert.doesNotMatch(r.stdout, /ACCESS IS CLOSED/);
+      assert.deepEqual(r.ran, ["oc stop api web"]);
+    }
+    assert.equal(liveIs(), before);
+    assert.equal(ours(), srcDb);
+    assert.equal(followGuide(dump).status, 0);
+    assert.match(liveIs(), /\|r1 r2$/);
+  }));
+
+test("a good copy takes the place of a live database, or of none, and leaves nothing else", { skip: skipRoundTrip }, () =>
   withLive("good", async (dump) => {
     const before = liveIs();
-    const inUse = spawn("bash", [shim, "compose", "-f", "x", "--env-file", "y", "exec", "-T", "db", "psql", "-U", pgUser, "-d", srcDb, "-c", "SELECT pg_sleep(60)"], { stdio: "ignore" });
-    const closed = new Promise((done) => inUse.on("close", done));
-    while (psql("postgres", `SELECT count(*) FROM pg_stat_activity WHERE datname = '${srcDb}'`) === "0") await new Promise((done) => setTimeout(done, 50));
     const seen = join(work, "live-meanwhile");
     const look = `"${shim}" compose -f x --env-file y exec -T db psql -U ${pgUser} -d ${srcDb} -qAtc "SELECT string_agg(id, ' ' ORDER BY id) FROM reservations" < /dev/null > ${seen}`;
     const r = followGuide(dump, { env: { OC_DOCKER: dockerWith("look", '*" pg_restore "*', look) } });
     assert.equal(r.status, 0, r.stderr);
-    await closed;
     assert.equal(readFileSync(seen, "utf8"), "later r1 r2\n", "the live database answers while the copy is restored");
     assert.deepEqual(r.ran, ["oc stop api web", "oc up -d"]);
     assert.match(r.stdout, /reservations 2\n[\s\S]*restored in \d+s into/);
@@ -502,6 +562,8 @@ for (const [name, ending, pattern, does] of [
       if (name.includes("later")) await new Promise((done) => setTimeout(done, 2500));
       const { said, names } = endingOf(r.stdout + r.stderr);
       assert.equal(said, ending, r.stderr);
+      // Only of a database that is known to be the copy.
+      assert.equal(r.stdout.includes("ACCESS IS CLOSED"), ["RESTORED", "CHANGED"].includes(ending), r.stdout);
       assert.deepEqual(r.ran, ending === "RESTORED" ? ["oc stop api web", "oc up -d"] : ["oc stop api web"]);
       if (ending === "RESTORED" || ending === "NOT CHANGED") assert.deepEqual(names, [srcDb]);
       runAgain(dump, name);
