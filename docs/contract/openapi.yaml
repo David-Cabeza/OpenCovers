@@ -6097,6 +6097,9 @@ components:
             `password_reset` is a password the operator replaced with the
             command `password:reset` (ADR-0066, C31), from `0.21.0`:
             `actorUserId` is null and `targetUserId` is the person.
+            `invited`, `invite_revoked` and `member_removed` with a null
+            `actorUserId` are the operator closing the access of a restored
+            backup (ADR-0070, C31).
         actorUserId: { type: string, nullable: true }
         targetUserId:
           type: string

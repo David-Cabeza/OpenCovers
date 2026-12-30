@@ -172,6 +172,23 @@ describe("AuditLog", () => {
     expect(within(row).getByText("Bo")).toBeInTheDocument();
   });
 
+  it("says that the server operator took the team out after a restore, and leaves a redemption with no author", async () => {
+    setup({
+      body: {
+        entries: [
+          entry({ id: "a1", action: "member_removed", actorUserId: null, targetUserId: "gone", invitationId: null }),
+          entry({ id: "a2", action: "redeemed", actorUserId: null, targetUserId: "u2" }),
+        ],
+        nextCursor: null,
+      },
+    });
+    const card = await auditCard();
+    const removed = (await within(card).findByText("Member removed")).closest("tr") as HTMLElement;
+    expect(within(removed).getByText("Server operator")).toBeInTheDocument();
+    const redeemed = within(card).getByText("Invitation redeemed").closest("tr") as HTMLElement;
+    expect(within(redeemed).queryByText("Server operator")).not.toBeInTheDocument();
+  });
+
   it("shows an empty state", async () => {
     setup({ body: { entries: [], nextCursor: null } });
     expect(await screen.findByText("No changes recorded yet.")).toBeInTheDocument();

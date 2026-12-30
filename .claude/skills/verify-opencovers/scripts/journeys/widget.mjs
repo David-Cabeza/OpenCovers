@@ -2,7 +2,7 @@
 // `book`: the first screen in English, then in Spanish day, time, details, confirmation, then the booking as the staff see it.
 // `cut`: the answer to the booking is lost, cut, or replaced by a server in between, before or after the real API
 // gets the request. Every count is read back from the server.
-import { run, seedLog, WEB } from "../harness.mjs";
+import { clearOfTurn, run, seedLog, WEB } from "../harness.mjs";
 
 const key = seedLog().match(/Booking widget: \S+\/w\/(\S+)/)[1];
 const guest = `Verify ${Date.now() % 100000}`;
@@ -223,4 +223,6 @@ async function cut({ page, step, read, log, answer }) {
   });
 }
 
+// It books the first time offered, which stops being offered when its quarter of an hour comes.
+await clearOfTurn(10, { every: 15 });
 await run(`widget-${mode}`, mode === "book" ? book : cut, { viewport: { width: 390, height: 844 }, signIn: false });

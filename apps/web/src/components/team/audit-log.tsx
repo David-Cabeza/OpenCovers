@@ -133,7 +133,7 @@ export function AuditLog({ venueId }: { venueId: string }) {
                     )}
                   </TableCell>
                   <TableCell>
-                    {(e.action === "venue_exported" || e.action === "password_reset") && !e.actorUserId ? (
+                    {!e.actorUserId && e.action !== "redeemed" ? (
                       t("team.audit.operator")
                     ) : (
                       <Person id={e.actorUserId} members={members} />
