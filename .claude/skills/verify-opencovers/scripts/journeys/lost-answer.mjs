@@ -1,6 +1,6 @@
 // New reservation and walk-in on a tablet when the API saves and its answer never arrives. The request reaches the real
 // API; only the answer is cut or held. Every count is read back from the server. `node lost-answer.mjs [tablet|phone]`.
-import { run, WEB } from "../harness.mjs";
+import { clearOfTurn, run, WEB } from "../harness.mjs";
 
 const mode = process.argv[2] ?? "tablet";
 const viewport = { tablet: { width: 1180, height: 820 }, phone: { width: 390, height: 844 } }[mode];
@@ -11,6 +11,8 @@ const KINDS = [
   { what: "walk-in", open: "Cliente sin reserva", send: "Sentar cliente", path: "/reservations/walk-in" },
 ];
 
+// It looks for what it has just booked in the agenda of tonight.
+await clearOfTurn(105);
 await run(`lost-answer-${mode}`, async ({ page, step, log }) => {
   const dialog = page.getByRole("dialog");
   // A dialog that closes raises its message again under a new id, and the one it replaces is still fading out.

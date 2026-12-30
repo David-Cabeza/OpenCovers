@@ -2,6 +2,7 @@
 import { writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { openRecorrido } from "./evidence.mjs";
 import { findOwner, readState, ROOT, STATE } from "./instance.mjs";
 import { readMap } from "./map.mjs";
@@ -22,6 +23,20 @@ const { chromium } = createRequire(path.join(ROOT, "apps/site/package.json"))("p
 export const launch = (options) => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox"], ...options });
 /** Playwright turns off the pages a browser keeps in memory for Back. A person's browser has them. */
 export const KEEPS_PAGES = { ignoreDefaultArgs: ["--disable-back-forward-cache"] };
+
+/**
+ * Lets a turn of the clock go by when it is less than `seconds` away, so that it does not come in the middle of what
+ * follows. The turn is the day change of a restaurant, at 05:00 in Madrid, when the screens of tonight leave what was
+ * booked before it, or, with `every: 15`, each quarter of an hour. `seconds` is one and a half times the longest that
+ * what follows took in 54 runs on GitHub: measure it again when it grows.
+ */
+export async function clearOfTurn(seconds, { every = 24 * 60 } = {}) {
+  const [h, m, s] = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", timeStyle: "medium" }).format(Date.now()).split(":").map(Number);
+  const left = every * 60 - (((h + 19) * 3600 + m * 60 + s) % (every * 60));
+  if (left > seconds) return;
+  console.log(`     waiting ${left + 1} s for the clock to turn`);
+  await sleep((left + 1) * 1000);
+}
 
 /** The function the map gives this journey file, and how it is walked. */
 function walked() {
