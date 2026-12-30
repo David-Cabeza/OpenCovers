@@ -52,7 +52,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Updating a pinned instance
 
-An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. An instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)) runs a release too, and the same command updates it to the latest published one.
+An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. An instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)) runs a release too, or, if it was installed before the command took releases, a commit of `main` until a release contains it. The same command updates it to the latest published one.
 
 ```sh
 scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z

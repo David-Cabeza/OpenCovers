@@ -759,9 +759,11 @@ sudo git merge-base --is-ancestor HEAD vX.Y.Z && echo "La contiene"
 
 **Debes ver:** `La contiene`. **Si no**, no la pongas y pide ayuda. Si sale, ponla con las órdenes para actualizar de aquí arriba.
 
+Si no sale `update: updated`, no lances la orden de una sola línea para ver cómo ha quedado: puede decir «Nada que hacer» con la versión de antes todavía en marcha. Pide ayuda.
+
 Después, la orden de una sola línea no vuelve a actualizar ese servidor hasta que salga una versión que contenga ese arreglo, normalmente desde `main`: no basta con haber copiado el cambio, hay que traer su rama con un merge. Si antes sale una sin él, la orden lo dice, no cambia la aplicación y te manda pedir ayuda.
 
-Poner un arreglo a mano solo está ensayado sin servidor y sin construir las imágenes: esa parte queda pendiente de probar.
+Poner un arreglo a mano solo está ensayado sin servidor, sin construir las imágenes y con una copia de seguridad fingida: eso queda pendiente de probar.
 
 **Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia. Al acabar nadie puede entrar con su contraseña de antes: la orden imprime un enlace para la persona dueña, que entra con él y vuelve a invitar al equipo desde **Equipo**. Las reservas y los clientes vuelven como estaban en la copia: lo que se reservó, cambió o canceló después no está, y la guía dice dónde buscarlo. Los pasos están en [Access after a restore](hardening.md#access-after-a-restore).
 
