@@ -393,7 +393,7 @@ export function EditReservationDialog({
         })}
         // What was refused has to be read, and a second tap on Save can land beside the window.
         onInteractOutside={(event) => {
-          if (refused || conflict) event.preventDefault();
+          if (refused || (conflict && conflict.kind !== "deleted")) event.preventDefault();
         }}
         {...presses.keys}
         onCloseAutoFocus={onCloseAutoFocus}

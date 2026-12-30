@@ -3,6 +3,7 @@ import { act, configure, fireEvent, screen, waitFor, within } from "@testing-lib
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AgendaView } from "@/components/agenda/agenda-view";
+import { FloorView } from "@/components/floor/floor-view";
 import { NavigationProvider } from "@/components/layout/navigation";
 import { translateIn, type Locale, type MessageKey } from "@/i18n";
 import type { Reservation } from "@/lib/api";
@@ -286,6 +287,52 @@ describe("somebody else has changed the booking", () => {
     await waitFor(() => expect(server.stored.dietary).toBeUndefined());
   });
 
+  it.each<[string, Partial<Reservation>]>([
+    ["the table", { tables: ["t2"] }],
+    ["the time", { time: "21:00" }],
+    ["a no-show that was undone", { status: "booked" }],
+  ])("refuses to delete from the menu when it was only %s", async (_, change) => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    server.change(change);
+    await choose(user, "dietary.delete");
+    await confirm(user);
+    expect(await screen.findByText(ES.menuRefused)).toBeInTheDocument();
+    expect(server.stored.dietary).toEqual(PEANUTS);
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+  });
+
+  it("goes on the version that the window read when it was opened from the floor plan", async () => {
+    const server = fakeBooking({ ...BOOKING, status: "seated", version: 4 });
+    const table = { id: "t1", name: "Mesa 1", seats: 2, zone: "", shape: "round", posX: 0, posY: 0, rotation: 0, occupied: true, reservationId: "r1", guestName: "Ana", partySize: 2 };
+    useUiStore.setState({ locale: "es" });
+    const api = mockApi({
+      "GET /v1/venues/v1/config": { body: { dietaryEnabled: true, dayChangeTime: "00:00" } },
+      "GET /v1/venues/v1/floor": { body: { tables: [table] } },
+      "GET /v1/venues/v1/floor-items": { body: { items: [] } },
+      ...server.routes,
+    });
+    renderWithApp(
+      <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+        <FloorView venueId="v1" />
+      </NavigationProvider>,
+    );
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    act(() => screen.queryByRole("button", { name: /^Mesa 1/ })?.focus());
+    (await screen.findByRole("button", { name: /^Mesa 1/ })).focus();
+    await user.keyboard("{Enter}");
+    const record = await screen.findByRole("button", { name: say("dietary.shortcut.record") });
+    server.change({ partySize: 3 });
+    await user.click(record);
+    await waitFor(() => expect(chip("milk")).toBeEnabled());
+    await wait(550);
+    await mark(user, "milk");
+    server.change({ dietary: PEANUTS });
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.changeRefused);
+    expect(api.calls("POST", MODIFY_PATH).map((req) => (req.body as { version: number }).version)).toEqual([5]);
+    expect(server.stored.dietary).toEqual(PEANUTS);
+  });
+
   it("does not repeat by itself a deletion that went with another change", async () => {
     const { server, user, sent } = await agenda({ dietary: PEANUTS });
     await edit(user);
@@ -532,6 +579,32 @@ describe("a write that is cut", () => {
     nothingSaid();
   });
 
+  it("does not leave by itself later either when the server was out of reach", async () => {
+    const { server, net, user, sent } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    net.next("never");
+    await confirm(user);
+    expect(await screen.findByText("No se pudieron borrar las alergias y dietas.")).toBeInTheDocument();
+    server.change({ dietary: BOTH });
+    await wait(100);
+    expect(sent()).toEqual([]);
+    expect(server.stored.dietary).toEqual(BOTH);
+    nothingSaid();
+  });
+
+  it("does not delete what somebody recorded after a deletion whose answer was lost, when the contact goes with it", async () => {
+    const { server, net, user } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    net.next("lost");
+    await save(user);
+    await ready();
+    server.change({ dietary: recorded(["peanuts"], { recordedBy: "Eva" }) });
+    await user.type(contact(), "1");
+    for (let i = 0; i < 3 && screen.queryByRole("dialog"); i++) await save(user);
+    expect(server.stored).toMatchObject({ dietary: { allergens: ["peanuts"], recordedBy: "Eva" }, guest: { contact: "6001" } });
+  });
+
   it.each(["dietary.delete", "agenda.editDetails"] as const)("takes nothing away with no network and a reload, from %s", async (from) => {
     const { server, net, user, page, sent } = await agenda({ dietary: PEANUTS });
     if (from === "dietary.delete") await choose(user, from);
@@ -649,6 +722,60 @@ describe("a write that is cut", () => {
     expect(chip("milk")).toHaveAttribute("aria-pressed", "true");
     expect(chip("peanuts")).toHaveAttribute("aria-pressed", "false");
   });
+});
+
+describe("anything at all, in any order", () => {
+  /** The same numbers every time, so that a failure can be seen again by its seed. */
+  const random = (seed: number) => {
+    let state = seed * 7919;
+    return () => (state = (state * 48271) % 2147483647) / 2147483647;
+  };
+
+  it.each(Array.from({ length: 24 }, (_, i) => i + 1))("changes allergies only on the booking that was opened, and none after a refusal (%i)", async (seed) => {
+    const next = random(seed);
+    const one = <T,>(list: readonly T[]): T => list[Math.floor(next() * list.length)];
+    const { server, api, net, user } = await agenda({ dietary: next() < 0.6 ? PEANUTS : undefined });
+    const send = globalThis.fetch;
+    let refused = false;
+    const broken: string[] = [];
+    const opened = server.stored.version;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.method === "POST" ? JSON.parse(String(init.body)) : {};
+      const [before, had] = [server.stored, "dietary" in body];
+      if (had && refused) broken.push("sent after a refusal");
+      if (had && body.version !== opened) broken.push(`sent on version ${body.version}`);
+      try {
+        const answer = await send(input, init);
+        refused ||= had && answer.status === 409;
+        return answer;
+      } finally {
+        if (had && server.stored !== before && before.version !== opened) broken.push("written on a booking that had changed");
+      }
+    });
+    await edit(user);
+    await mark(user, one(["peanuts", "milk"]));
+    let last = server.stored.dietary;
+    const acts: Record<string, () => Promise<unknown> | void> = {
+      theirs: () => server.change({ dietary: (last = one([undefined, recorded(["milk"]), recorded(["fish", "peanuts"])])) }),
+      moved: () => server.change({ tables: [one(["t2", "t3"])] }),
+      cut: () => net.next(one(["lost", "never"])),
+      save: () => save(user),
+      enter: async () => { act(() => contact().focus()); await user.keyboard("{Enter}{Enter}"); },
+      sent: async () => void fireEvent.submit(screen.getByRole("dialog").querySelector("form")!),
+      phone: () => user.type(contact(), "1"),
+      allergy: () => mark(user, one(["eggs", "milk", "peanuts"])),
+      beside: () => (refused ? user.pointer({ keys: "[TouchA]", target: document.querySelector("[data-slot=dialog-overlay]")! }) : undefined),
+    };
+    for (let i = 0; i < 14 && screen.queryByRole("dialog"); i++) {
+      const what = one(["theirs", "moved", "cut", "save", "save", "save", "enter", "sent", "phone", "allergy", "beside"]);
+      const mine = api.calls("POST", MODIFY_PATH).length;
+      await acts[what]();
+      await wait(15);
+      if (refused) expect(server.stored.dietary, `${what}, ${api.calls("POST", MODIFY_PATH).length - mine} sent`).toEqual(last);
+      else last = server.stored.dietary;
+    }
+    expect(broken).toEqual([]);
+  }, 15_000);
 });
 
 describe("the question of the menu", () => {
