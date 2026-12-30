@@ -1,0 +1,774 @@
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { AgendaView } from "@/components/agenda/agenda-view";
+import { NavigationProvider } from "@/components/layout/navigation";
+import { translateIn, type Locale, type MessageKey } from "@/i18n";
+import type { Reservation } from "@/lib/api";
+import { todayIso } from "@/lib/date";
+import type { Allergen, Dietary } from "@/lib/dietary";
+import { useUiStore } from "@/stores/ui-store";
+import { fakeBooking } from "@/test/fake-booking";
+import { mockApi, renderWithApp, resetApiMocks, type MockResponse, type RecordedRequest } from "@/test/mock-api";
+
+const PATH = "/v1/venues/v1/reservations/r1";
+const MODIFY_PATH = `${PATH}/modify`;
+
+const recorded = (allergens: Allergen[], over: Partial<Dietary> = {}): Dietary => ({
+  allergens,
+  diets: [],
+  note: "",
+  consented: true,
+  consentVersion: null,
+  recordedAt: "2026-11-20T10:00:00Z",
+  recordedBy: "Luis",
+  ...over,
+});
+
+const BOOKING: Reservation = {
+  id: "r1",
+  venueId: "v1",
+  date: todayIso(),
+  time: "20:30",
+  service: "dinner",
+  partySize: 2,
+  status: "booked",
+  version: 1,
+  bookedVia: "staff",
+  guest: { name: "Ana", contact: "600", consent: "unknown" },
+  rating: null,
+  commentary: "",
+  tables: ["t1"],
+};
+
+/** The words that the owner approved, and their English. */
+const SAYS = {
+  es: {
+    deletionRefused: "No se han borrado las alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Cierra, vuelve a abrirla y repítelo.",
+    changeRefused: "No se ha guardado tu cambio de alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Cierra, vuelve a abrirla y repítelo.",
+    unsaved: "Alergias y dietas sin guardar:",
+    bothRefused: "No se ha guardado nada: la reserva ha cambiado mientras la tenías abierta. Puedes volver a guardar los demás cambios, pero no el de alergias y dietas. Para ese, cierra, vuelve a abrirla y repítelo.",
+    question: "20:30, Ana. Se borra esto: Cacahuetes, Leche (incluida la lactosa). Para cuando el cliente retira su permiso o se anotó por error. No se puede deshacer.",
+    menuRefused: "No se han borrado las alergias y dietas: la reserva ha cambiado. Mira lo que tiene ahora y, si sigue haciendo falta, bórralas otra vez.",
+    savedWithout: "Reserva actualizada, pero sin tu cambio de alergias y dietas. Vuelve a abrirla y repítelo.",
+    changedSince: "Tu cambio se guardó, pero la reserva ha cambiado después. Vuelve a abrirla y mira lo que tiene ahora.",
+    closedRefused: "No se han borrado las alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Su estado ahora es: Cancelada. Bórralas desde el menú de la reserva, en la agenda.",
+  },
+  en: {
+    deletionRefused: "The allergies and diets were not deleted: this booking changed while you had it open. Close this, open it again and repeat it.",
+    changeRefused: "Your change to allergies and diets was not saved: this booking changed while you had it open. Close this, open it again and repeat it.",
+    unsaved: "Allergies and diets not saved:",
+    bothRefused: "Nothing was saved: this booking changed while you had it open. You can save your other changes again, but not the one to allergies and diets. For that one, close this, open it again and repeat it.",
+    question: "20:30, Ana. This will be deleted: Peanuts, Milk (including lactose). For when the guest withdraws permission, or it was recorded by mistake. It cannot be undone.",
+    menuRefused: "The allergies and diets were not deleted: this booking changed. Check what it has now and, if it is still needed, delete them again.",
+    savedWithout: "Reservation updated, but without your change to allergies and diets. Open it again and repeat it.",
+    changedSince: "Your change was saved, but this booking changed afterwards. Open it again and check what it has now.",
+    closedRefused: "The allergies and diets were not deleted: this booking changed while you had it open. Its status is now: Cancelled. Delete them from the menu of the booking, in the agenda.",
+  },
+} as const;
+const ES = SAYS.es;
+
+// As main.tsx renders the app.
+beforeAll(() => configure({ reactStrictMode: true }));
+afterAll(() => configure({ reactStrictMode: false }));
+afterEach(() => {
+  resetApiMocks();
+  focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
+  useUiStore.setState({ locale: "en" });
+});
+
+const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const say = (key: MessageKey) => translateIn(useUiStore.getState().locale, key);
+type User = ReturnType<typeof userEvent.setup>;
+/** What happens to a write: it reaches the server and is answered, or its answer is lost, or it never arrives. */
+type Fate = "answered" | "lost" | "never";
+
+/** The agenda with one booking, on a server that knows the writes it has taken by their key, as the engine does. */
+async function agenda(over: Partial<Reservation> = {}, { locale = "es" as Locale, config = { body: { dietaryEnabled: true, dayChangeTime: "00:00" } } as MockResponse } = {}) {
+  useUiStore.setState({ locale });
+  const server = fakeBooking({ ...BOOKING, ...over });
+  const taken = new Set<string>();
+  const api = mockApi({
+    "GET /v1/venues/v1/config": config,
+    "GET /v1/venues/v1/agenda": () => ({ body: { reservations: [server.stored] } }),
+    "GET /v1/venues/v1/tables": { body: { tables: [] } },
+    ...server.routes,
+    [`POST ${MODIFY_PATH}`]: (req: RecordedRequest) => {
+      const key = req.headers["Idempotency-Key"];
+      if (taken.has(key)) return { body: server.stored };
+      const answer = server.routes[`POST ${MODIFY_PATH}`](req);
+      if (!answer.status) taken.add(key);
+      return answer;
+    },
+  });
+  const reach = globalThis.fetch;
+  const fates: Fate[] = [];
+  const net = { offline: false, held: [] as (() => void)[], holding: false, next: (...next: Fate[]) => void fates.push(...next) };
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (net.offline) throw new TypeError("Failed to fetch");
+    if (init?.method !== "POST") return reach(input, init);
+    const fate = fates.shift() ?? "answered";
+    if (fate === "never") throw new TypeError("Failed to fetch");
+    const answer = await reach(input, init);
+    if (net.holding) await new Promise<void>((resolve) => net.held.push(resolve));
+    if (fate === "lost") throw new TypeError("Failed to fetch");
+    return answer;
+  });
+  const page = renderWithApp(
+    <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
+      <AgendaView venueId="v1" />
+    </NavigationProvider>,
+  );
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  await waitFor(() => expect(rowMenu()).toBeInTheDocument());
+  const sent = () => api.calls("POST", MODIFY_PATH).map((r) => r.body as Record<string, any>);
+  return { server, api, net, user, page, sent, about: () => sent().filter((body) => "dietary" in body) };
+}
+
+const rowMenu = () => document.querySelector<HTMLElement>('[data-row-actions="r1"]')!;
+const row = () => within(rowMenu().closest("li")!);
+const dialog = () => within(screen.getByRole("dialog"));
+const alert = () => dialog().findByRole("alert");
+const saveButton = () => dialog().getByRole("button", { name: say("common.save") });
+const chip = (code: Allergen) => dialog().getByRole("button", { name: say(`dietary.allergen.${code}`) });
+const contact = () => dialog().getByLabelText(say("reservation.contact"));
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+const ready = () => waitFor(() => expect(saveButton()).not.toHaveAttribute("aria-disabled"));
+
+async function choose(user: User, item: MessageKey) {
+  await user.click(rowMenu());
+  await user.click(await screen.findByRole("menuitem", { name: say(item) }));
+  await screen.findByRole("dialog");
+}
+async function edit(user: User) {
+  await choose(user, "agenda.editDetails");
+  const add = dialog().queryByRole("button", { name: say("dietary.add") });
+  if (add) await user.click(add);
+  await waitFor(() => expect(chip("milk")).toBeInTheDocument());
+}
+/** Takes an allergy on or off, with the permission of the guest when it is asked for. */
+async function mark(user: User, ...codes: Allergen[]) {
+  for (const code of codes) await user.click(chip(code));
+  const tick = dialog().queryByRole("checkbox");
+  if (tick) await user.click(tick);
+}
+const save = async (user: User) => {
+  await user.click(saveButton());
+  await wait(20);
+};
+const confirm = (user: User) => user.click(dialog().getByRole("button", { name: say("dietary.delete") }));
+
+const PEANUTS = recorded(["peanuts"]);
+const BOTH = recorded(["peanuts", "milk"]);
+
+describe("nobody else has touched the booking", () => {
+  it("records at the first try, on the version that was opened", async () => {
+    const { server, user, sent } = await agenda();
+    await edit(user);
+    await mark(user, "milk");
+    await save(user);
+    await closed();
+    expect(sent()).toEqual([{ dietary: expect.objectContaining({ allergens: ["milk"], consented: true }), version: 1 }]);
+    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
+    expect(await screen.findByText("Reserva actualizada")).toBeInTheDocument();
+  });
+
+  it("deletes at the first try from the window, on the version that was opened", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    await save(user);
+    await closed();
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+    expect(server.stored.dietary).toBeUndefined();
+  });
+
+  it("deletes at the first try from the menu, on the version of the row", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    await confirm(user);
+    expect(await screen.findByText("Alergias y dietas borradas")).toBeInTheDocument();
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+    expect(server.stored.dietary).toBeUndefined();
+  });
+});
+
+describe("somebody else has changed the booking", () => {
+  it("keeps the whole of what they recorded, and tells the other person with what they entered", async () => {
+    const { server, user, sent } = await agenda();
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ dietary: recorded(["milk"]) });
+    await save(user);
+
+    expect((await alert()).textContent).toBe(ES.changeRefused);
+    expect(dialog().getByText(ES.unsaved).parentElement).toHaveTextContent("Alérgenos: Cacahuetes");
+    expect(server.stored.dietary).toEqual(recorded(["milk"]));
+    expect(sent()).toHaveLength(1);
+    expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<Reservation>]>([
+    ["the table", { tables: ["t2"] }],
+    ["the time", { time: "21:00" }],
+    ["the status", { status: "seated" }],
+  ])("refuses to record and to delete when it was only %s", async (_, change) => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change(change);
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.deletionRefused);
+    expect(server.stored).toMatchObject({ ...change, dietary: PEANUTS });
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+
+    await edit(user);
+    await mark(user, "milk");
+    server.change({ partySize: 3 });
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.changeRefused);
+    expect(server.stored.dietary).toEqual(PEANUTS);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it.each([false, true])("never puts the allergy of one guest on another, however often Save is pressed (with the note too: %s)", async (note) => {
+    const { server, user, about } = await agenda();
+    await edit(user);
+    await mark(user, "milk");
+    if (note) await user.type(dialog().getByLabelText(say("reservation.note")), "Terraza");
+    server.change({ guest: { name: "Luis", contact: "611", consent: "unknown" } });
+    for (let i = 0; i < 5 && screen.queryByRole("dialog"); i++) {
+      await save(user);
+      await wait(120);
+    }
+    expect(server.stored.guest.name).toBe("Luis");
+    expect(server.stored.dietary).toBeUndefined();
+    expect(about()).toHaveLength(1);
+  });
+
+  it("deletes nothing that they had just added, from the window", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ dietary: BOTH });
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.deletionRefused);
+    expect(dialog().getByText("Alérgenos: Cacahuetes, Leche (incluida la lactosa)")).toBeInTheDocument();
+    expect(dialog().queryByText(say("dietary.willDelete"))).not.toBeInTheDocument();
+    expect(server.stored.dietary).toEqual(BOTH);
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+  });
+
+  it.each([false, true])("deletes nothing that they had just added, from the menu (the list behind read again: %s)", async (readAgain) => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    server.change({ dietary: BOTH });
+    if (readAgain) {
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() => expect(rowMenu().closest("li")).toHaveTextContent("Leche"));
+    }
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/Se borra esto: Cacahuetes\. /);
+    await confirm(user);
+    expect(await screen.findByText(ES.menuRefused)).toBeInTheDocument();
+    await closed();
+    expect(server.stored.dietary).toEqual(BOTH);
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+
+    // What it has now is on the row, and the next question names it.
+    expect(row().getByText("Alérgenos: Cacahuetes, Leche (incluida la lactosa)")).toBeInTheDocument();
+    await choose(user, "dietary.delete");
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(ES.question);
+    await wait(550);
+    await confirm(user);
+    await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+  });
+
+  it("does not repeat by itself a deletion that went with another change", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    await user.type(contact(), "1");
+    server.change({ dietary: BOTH });
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.bothRefused);
+    expect(sent()).toHaveLength(1);
+    expect(server.stored).toMatchObject({ dietary: BOTH, guest: { contact: "600" } });
+
+    await save(user);
+    await closed();
+    expect(sent()[1]).toEqual({ guest: { contact: "6001" }, version: 2 });
+    expect(server.stored).toMatchObject({ dietary: BOTH, guest: { contact: "6001" } });
+    expect(await screen.findByText(ES.savedWithout)).toBeInTheDocument();
+    expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();
+  });
+
+  it("saves both when the person closes, opens it again and repeats", async () => {
+    const { server, user } = await agenda();
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ dietary: recorded(["milk"]) });
+    await save(user);
+    await alert();
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+    await closed();
+
+    await edit(user);
+    expect(chip("milk")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("peanuts")).toHaveAttribute("aria-pressed", "false");
+    await mark(user, "peanuts");
+    await save(user);
+    await closed();
+    expect(server.stored.dietary?.allergens).toEqual(["peanuts", "milk"]);
+  });
+
+  it("does not take for seen what the window reads again after the refusal of another change", async () => {
+    const { server, user, sent } = await agenda();
+    await edit(user);
+    await user.type(contact(), "1");
+    server.change({ commentary: "Terraza" });
+    await save(user);
+    expect(await alert()).toHaveTextContent(/^No se ha guardado: esta reserva ha cambiado/);
+
+    await mark(user, "milk");
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.bothRefused);
+    expect(sent()[1].version).toBe(1);
+    expect(server.stored.dietary).toBeUndefined();
+  });
+
+  it.each([
+    ["the deletion of what they have already deleted", PEANUTS, undefined, ["peanuts"], "Las alergias y dietas anotadas se han borrado mientras tenías esto abierto."],
+    ["what they have recorded too", undefined, recorded(["milk"]), ["milk"], "No se ha guardado: esta reserva ha cambiado mientras la tenías abierta. Revísala y vuelve a guardar."],
+  ] as const)("does not call unsaved %s", async (_, before, after, codes, text) => {
+    const { server, user } = await agenda({ dietary: before });
+    await edit(user);
+    await mark(user, ...codes);
+    server.change({ dietary: after });
+    await save(user);
+    expect((await alert()).textContent).toBe(text);
+    expect(dialog().queryByText(ES.unsaved)).not.toBeInTheDocument();
+    expect(server.stored.dietary).toEqual(after);
+  });
+
+  it("says from the menu that they are deleted when somebody else has already deleted them", async () => {
+    const { server, user } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    server.change({ dietary: undefined });
+    await confirm(user);
+    expect(await screen.findByText("Alergias y dietas borradas")).toBeInTheDocument();
+    expect(screen.queryByText(ES.menuRefused)).not.toBeInTheDocument();
+    await closed();
+  });
+
+  it("names the booking and the allergies when the window was closed before the refusal came", async () => {
+    const { server, net, user } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ dietary: BOTH });
+    net.holding = true;
+    await user.click(saveButton());
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+    await closed();
+    net.holding = false;
+    await act(async () => net.held.splice(0).forEach((go) => go()));
+    expect((await screen.findByText(ES.deletionRefused)).closest("[data-sonner-toast]")).toHaveTextContent("Ana · 20:30");
+    expect(server.stored.dietary).toEqual(BOTH);
+  });
+});
+
+describe("after a refusal, in the same window", () => {
+  const GESTURES: [string, (user: User) => Promise<unknown>][] = [
+    ["two taps", async (user) => {
+      await user.pointer({ keys: "[TouchA]", target: saveButton() });
+      await user.pointer({ keys: "[TouchA]", target: saveButton() });
+    }],
+    ["a tap after a while", async (user) => {
+      await wait(700);
+      await user.pointer({ keys: "[TouchA]", target: saveButton() });
+    }],
+    ["Enter on Save", async (user) => { act(() => saveButton().focus()); await user.keyboard("{Enter}{Enter}"); }],
+    ["the space bar on Save", async (user) => { act(() => saveButton().focus()); await user.keyboard("  "); }],
+    ["Enter in a field", async (user) => { act(() => contact().focus()); await user.keyboard("{Enter}"); }],
+    ["a screen reader", async () => {
+      await wait(600);
+      act(() => saveButton().click());
+    }],
+    ["the form sent directly", async () => fireEvent.submit(screen.getByRole("dialog").querySelector("form")!)],
+    ["a press on every allergy", async (user) => {
+      for (const code of ["peanuts", "milk", "eggs"] as const) await user.click(chip(code));
+      await user.click(saveButton());
+    }],
+  ];
+  const CHANGES: [string, Dietary | undefined, Allergen][] = [["a deletion", PEANUTS, "peanuts"], ["an allergy", undefined, "eggs"]];
+
+  it.each(CHANGES.flatMap(([change, before, code]) => GESTURES.map(([how, press]) => ({ change, how, before, code, press }))))(
+    "sends no allergy with $how, after $change",
+    async ({ before, code, press }) => {
+      const { server, user, about } = await agenda({ dietary: before });
+      await edit(user);
+      await mark(user, code);
+      server.change({ dietary: BOTH });
+      await save(user);
+      await alert();
+      await ready();
+      for (let i = 0; i < 2; i++) {
+        await press(user);
+        await wait(30);
+      }
+      expect(about()).toHaveLength(1);
+      expect(server.stored.dietary).toEqual(BOTH);
+      // It still says so: nothing else was left to save, and nothing has closed it.
+      expect(await alert()).toBeInTheDocument();
+
+      await user.type(contact(), "1");
+      await save(user);
+      await closed();
+      expect(about()).toHaveLength(1);
+      expect(server.stored).toMatchObject({ dietary: BOTH, guest: { contact: "6001" } });
+    },
+  );
+
+  async function refused() {
+    const page = await agenda({ dietary: PEANUTS });
+    await edit(page.user);
+    await mark(page.user, "peanuts");
+    page.server.change({ dietary: BOTH });
+    await save(page.user);
+    await alert();
+    return page;
+  }
+  const beside = (user: User) => user.pointer({ keys: "[TouchA]", target: document.querySelector("[data-slot=dialog-overlay]")! });
+
+  it("stays when the person touches outside it, before and after they save something else", async () => {
+    const { server, net, user } = await refused();
+    await beside(user);
+    await wait(50);
+    expect(await alert()).toBeInTheDocument();
+
+    await user.type(contact(), "1");
+    server.change({ partySize: 3 });
+    net.holding = true;
+    await user.click(saveButton());
+    await beside(user);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes when the person touches outside it and nothing was refused", async () => {
+    const { user } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await beside(user);
+    await closed();
+  });
+
+  it.each([
+    ["Cancel", (user: User) => user.click(dialog().getByRole("button", { name: say("common.cancel") }))],
+    ["the cross", (user: User) => user.click(dialog().getByRole("button", { name: say("common.close") }))],
+    ["Escape", (user: User) => user.keyboard("{Escape}")],
+  ])("closes with %s", async (_, close) => {
+    const { user } = await refused();
+    await close(user);
+    await closed();
+  });
+
+  it("still cannot change them when the booking cannot be read again, and says so", async () => {
+    const { server, net, user, about } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ dietary: BOTH });
+    const reach = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!init?.method && String(input).endsWith("/r1")) throw new TypeError("Failed to fetch");
+      return reach(input, init);
+    });
+    await save(user);
+    expect((await alert()).textContent).toBe(ES.deletionRefused);
+    await save(user);
+    expect(about()).toHaveLength(1);
+    expect(server.stored.dietary).toEqual(BOTH);
+    expect(net.held).toEqual([]);
+  });
+
+  it("offers no deletion once the booking is closed, whichever comes first", async () => {
+    const { server, user, about } = await refused();
+    server.change({ status: "cancelled" });
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(contact()).toBeDisabled());
+    expect((await alert()).textContent).toBe(ES.closedRefused);
+    expect(dialog().queryByRole("button", { name: say("dietary.delete") })).not.toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    await user.click(saveButton());
+    expect(about()).toHaveLength(1);
+    expect(server.stored.dietary).toEqual(BOTH);
+  });
+});
+
+describe("a write that is cut", () => {
+  const nothingSaid = () => {
+    expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alergias y dietas borradas")).not.toBeInTheDocument();
+  };
+  /** The network is back, and nobody touches anything. */
+  async function back(net: { offline: boolean }) {
+    net.offline = false;
+    act(() => onlineManager.setOnline(true));
+    await wait(100);
+  }
+
+  it("fails at once from the menu with no network, and does not leave by itself later", async () => {
+    const { server, net, user, sent } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    net.offline = true;
+    act(() => onlineManager.setOnline(false));
+    await confirm(user);
+    expect(await screen.findByText("No se pudieron borrar las alergias y dietas.")).toBeInTheDocument();
+    server.change({ dietary: BOTH });
+    await back(net);
+    expect(sent()).toEqual([]);
+    expect(server.stored.dietary).toEqual(BOTH);
+    nothingSaid();
+  });
+
+  it.each(["dietary.delete", "agenda.editDetails"] as const)("takes nothing away with no network and a reload, from %s", async (from) => {
+    const { server, net, user, page, sent } = await agenda({ dietary: PEANUTS });
+    if (from === "dietary.delete") await choose(user, from);
+    else {
+      await edit(user);
+      await mark(user, "peanuts");
+    }
+    net.offline = true;
+    act(() => onlineManager.setOnline(false));
+    if (from === "dietary.delete") await confirm(user);
+    else await save(user);
+    await wait(30);
+    nothingSaid();
+    page.unmount();
+    server.change({ dietary: BOTH });
+    await back(net);
+    expect(sent()).toEqual([]);
+    expect(server.stored.dietary).toEqual(BOTH);
+  });
+
+  it("does not delete from the menu, when it is repeated, what was recorded after a deletion whose answer was lost", async () => {
+    const { server, net, user } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    net.next("lost");
+    await confirm(user);
+    await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+    server.change({ dietary: recorded(["milk"]) });
+    await waitFor(() => expect(dialog().getByRole("button", { name: say("dietary.delete") })).toBeEnabled());
+    await confirm(user);
+    expect(await screen.findByText(ES.menuRefused)).toBeInTheDocument();
+    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
+    nothingSaid();
+  });
+
+  /** Milk is recorded here and saved, its answer is lost, and Luis deletes it: the guest has withdrawn permission. */
+  async function deletedSince() {
+    const page = await agenda();
+    await edit(page.user);
+    await mark(page.user, "milk");
+    page.net.next("lost");
+    await save(page.user);
+    await ready();
+    expect(page.server.stored.dietary?.allergens).toEqual(["milk"]);
+    page.server.change({ dietary: undefined });
+    return page;
+  }
+
+  it("does not bring back what somebody deleted since, nor say that it is updated, when the same is saved again", async () => {
+    const { server, user, api } = await deletedSince();
+    await save(user);
+    await closed();
+    expect(await screen.findByText(ES.changedSince)).toBeInTheDocument();
+    expect(server.stored.dietary).toBeUndefined();
+    nothingSaid();
+    expect(new Set(api.calls("POST", MODIFY_PATH).map((r) => r.headers["Idempotency-Key"])).size).toBe(1);
+  });
+
+  it.each<[string, (user: User) => Promise<unknown>]>([
+    ["the contact", (user) => user.type(contact(), "1")],
+    ["another allergy", (user) => user.click(chip("eggs"))],
+  ])("does not bring it back either when %s is entered before", async (_, enter) => {
+    const { server, user } = await deletedSince();
+    await enter(user);
+    for (let i = 0; i < 3 && screen.queryByRole("dialog"); i++) await save(user);
+    expect(server.stored.dietary).toBeUndefined();
+    nothingSaid();
+  });
+
+  it("does not delete again what somebody recorded since, when the same deletion is saved again", async () => {
+    const { server, net, user } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    net.next("lost");
+    await save(user);
+    await ready();
+    server.change({ dietary: recorded(["milk"]) });
+    await save(user);
+    await closed();
+    expect(await screen.findByText(ES.changedSince)).toBeInTheDocument();
+    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
+    nothingSaid();
+  });
+
+  it("says that it is updated when what was saved is still there", async () => {
+    const { server, net, user } = await agenda();
+    await edit(user);
+    await mark(user, "milk");
+    net.next("lost");
+    await save(user);
+    await ready();
+    server.change({ partySize: 3 });
+    await save(user);
+    await closed();
+    expect(await screen.findByText("Reserva actualizada")).toBeInTheDocument();
+    expect(server.stored.dietary?.allergens).toEqual(["milk"]);
+  });
+
+  it("does not put an old answer over a newer one", async () => {
+    const { server, net, user } = await agenda();
+    await edit(user);
+    await mark(user, "peanuts");
+    net.holding = true;
+    await user.click(saveButton());
+    await waitFor(() => expect(net.held).toHaveLength(1));
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+    await closed();
+    server.change({ dietary: recorded(["milk"]) });
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(row().getByText("Alérgenos: Leche (incluida la lactosa)")).toBeInTheDocument());
+    await edit(user);
+    await act(async () => net.held.splice(0).forEach((go) => go()));
+    await wait(50);
+    expect(row().getByText("Alérgenos: Leche (incluida la lactosa)")).toBeInTheDocument();
+    expect(chip("milk")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("peanuts")).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("the question of the menu", () => {
+  const described = async (over: Partial<Reservation>, locale: Locale = "es") => {
+    const { user } = await agenda(over, { locale });
+    await choose(user, "dietary.delete");
+    return screen.getByRole("dialog");
+  };
+
+  it.each([
+    ["es", "Luis", "Lo anotó Luis, 20 de noviembre de 2026"],
+    ["es", "key_ec9bb1937b67", "Lo anotó un programa conectado, 20 de noviembre de 2026"],
+    ["es", null, "Anotado: 20 de noviembre de 2026"],
+    ["en", "Luis", "Recorded by Luis, November 20, 2026"],
+    ["en", "key_ec9bb1937b67", "Recorded by a connected program, November 20, 2026"],
+    ["en", null, "Recorded: November 20, 2026"],
+  ] as const)("says who recorded them and when, for a cancelled booking (%s, %s)", async (locale, recordedBy, text) => {
+    const asked = await described({ status: "cancelled", dietary: recorded(["milk"], { recordedBy }) }, locale);
+    expect(asked).toHaveTextContent(text);
+    expect(asked).toHaveAccessibleDescription(expect.stringContaining(text));
+    expect(asked).not.toHaveTextContent("key_");
+  });
+
+  it.each(["booked", "seated", "attended", "no_show"])("names nobody for a %s one", async (status) => {
+    expect(await described({ status, dietary: PEANUTS })).not.toHaveTextContent("Luis");
+  });
+
+  it("names the diets and the detail too", async () => {
+    const asked = await described({ dietary: recorded(["milk"], { diets: ["vegan"], note: "sin cebolla" }) });
+    expect(asked).toHaveAccessibleDescription(/Se borra esto: Leche \(incluida la lactosa\), Vegana, sin cebolla\. Para cuando/);
+  });
+
+  it("is not closed by the answer to the one before", async () => {
+    const { net, user } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    net.holding = true;
+    await confirm(user);
+    await user.keyboard("{Escape}");
+    await closed();
+    await choose(user, "dietary.delete");
+    await act(async () => net.held.splice(0).forEach((go) => go()));
+    await wait(50);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("with the settings of the venue unread", () => {
+  it("deletes from the window what is recorded", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS }, { config: { status: 500 } });
+    await edit(user);
+    await mark(user, "peanuts");
+    expect(dialog().getByText(say("dietary.willDelete"))).toBeInTheDocument();
+    await save(user);
+    await closed();
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+    expect(server.stored.dietary).toBeUndefined();
+  }, 10_000);
+});
+
+describe.each(["es", "en"] as const)("the approved words, in %s", (locale) => {
+  const words = SAYS[locale];
+
+  it("of a change that is refused, and of one that is saved without the allergies", async () => {
+    const { server, user } = await agenda({}, { locale });
+    await edit(user);
+    await mark(user, "milk");
+    server.change({ partySize: 3 });
+    await save(user);
+    expect((await alert()).textContent).toBe(words.changeRefused);
+    expect(dialog().getByText(words.unsaved)).toBeInTheDocument();
+    await user.type(contact(), "1");
+    server.change({ partySize: 4 });
+    await save(user);
+    expect((await alert()).textContent).toBe(words.bothRefused);
+    await save(user);
+    expect(await screen.findByText(words.savedWithout)).toBeInTheDocument();
+    expect(server.stored).toMatchObject({ dietary: undefined, guest: { contact: "6001" } });
+  });
+
+  it("of a deletion that is refused in the window", async () => {
+    const { server, user } = await agenda({ dietary: PEANUTS }, { locale });
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ partySize: 3 });
+    await save(user);
+    expect((await alert()).textContent).toBe(words.deletionRefused);
+  });
+
+  it("of a deletion that finds the booking cancelled, with no other way to delete in the window", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS }, { locale });
+    await edit(user);
+    await mark(user, "peanuts");
+    server.change({ status: "cancelled" });
+    await save(user);
+    expect((await alert()).textContent).toBe(words.closedRefused);
+    expect(dialog().queryByRole("button", { name: say("dietary.delete") })).not.toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+    expect(server.stored.dietary).toEqual(PEANUTS);
+  });
+
+  it("of the menu, its question and its refusal", async () => {
+    const { server, user } = await agenda({ dietary: BOTH }, { locale });
+    await choose(user, "dietary.delete");
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(words.question);
+    server.change({ partySize: 3 });
+    await confirm(user);
+    expect(await screen.findByText(words.menuRefused)).toBeInTheDocument();
+    expect(server.stored.dietary).toEqual(BOTH);
+  });
+
+  it("of a save that was kept and changed afterwards", async () => {
+    const { server, net, user } = await agenda({}, { locale });
+    await edit(user);
+    await mark(user, "milk");
+    net.next("lost");
+    await save(user);
+    await ready();
+    server.change({ dietary: undefined });
+    await save(user);
+    expect(await screen.findByText(words.changedSince)).toBeInTheDocument();
+  });
+});
