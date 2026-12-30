@@ -27,12 +27,18 @@ function SelectTrigger({
   className,
   size = "default",
   children,
+  onPointerDown,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: "sm" | "default"
 }) {
   return (
     <SelectPrimitive.Trigger
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        // Radix opens the list here for a mouse, and does not see that a `<fieldset disabled>` turned the button off.
+        if (event.currentTarget.matches(":disabled")) event.preventDefault()
+      }}
       data-slot="select-trigger"
       data-size={size}
       className={cn(

@@ -1,5 +1,5 @@
 import { errorMessage, isApiError, isRefusal, isUnknownOutcome } from "@/lib/error-message";
-import { useEffect, useRef } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -21,14 +21,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { statusLabel } from "@/components/agenda/status-badge";
+import { guestsText } from "@/components/floor/guests-text";
+import { LoadError } from "@/components/load-error";
 import { CONSENT_OPTIONS, ConsentSelect } from "@/components/reservation/consent-select";
 import { isTooLong, LimitedTextarea } from "@/components/limited-textarea";
 import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fields";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { ConflictNotice, StoredNow } from "@/components/reservation/conflict-notice";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
+import type { FreshRead } from "@/hooks/use-dietary-shortcut";
 import { position } from "@/hooks/use-keyed-write";
-import { useReservationConflict } from "@/hooks/use-reservation-conflict";
+import { useReadFirst, useWholePresses } from "@/hooks/use-read-first";
+import { canEditDetails, type Conflict, useReservationConflict } from "@/hooks/use-reservation-conflict";
 import { useT } from "@/i18n";
 import { api, COMMENTARY_MAX, type Consent, type Reservation } from "@/lib/api";
 import { dietaryChange, draftFrom, isEmptyDietary } from "@/lib/dietary";
@@ -45,8 +50,6 @@ interface EditValues {
 const NO_RATING = "none";
 /** The longest contact the engine takes. */
 const CONTACT_MAX = 254;
-/** The statuses whose details the engine takes. A deletion of allergies and diets it takes on every status. */
-const EDITABLE = ["booked", "seated", "attended"];
 
 function toValues(reservation: Reservation | null): EditValues {
   return {
@@ -58,9 +61,38 @@ function toValues(reservation: Reservation | null): EditValues {
   };
 }
 
+/**
+ * Tab while the fields are off. Radix sends it from the last button to the first field, and does not see that a
+ * `<fieldset disabled>` turned that one off, so it would stay on the last button.
+ */
+function tabAmongButtons(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "Tab") return;
+  event.preventDefault();
+  // Radix would go on from the button that this one moves to.
+  event.stopPropagation();
+  const live = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+  const at = live.findIndex((button) => button === document.activeElement);
+  live.at(event.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % live.length)?.focus();
+}
+
+/** The fields have just come on. The focus goes to the first, unless the person has taken it from the dialog. */
+function focusFirstField(fields: HTMLFieldSetElement | null) {
+  if (fields?.closest("[role=dialog]") !== document.activeElement) return;
+  fields?.querySelector<HTMLElement>("button, input")?.focus();
+}
+
+/** Why the fields have gone off. It takes the focus that they lose, and the one that waited for them to come on. */
+function focusReason(reason: HTMLParagraphElement | null) {
+  const active = document.activeElement;
+  if (!reason || !active) return;
+  const lost = active === document.body || active.matches("[role=dialog]") || active.closest("fieldset");
+  if (lost) reason.focus();
+}
+
 export function EditReservationDialog({
   venueId,
   reservation,
+  fresh,
   onOpenChange,
   startOnDietary,
   onSaved,
@@ -68,6 +100,8 @@ export function EditReservationDialog({
 }: {
   venueId: string;
   reservation: Reservation | null;
+  /** For a dialog that opens before its booking is read. Until it is, `reservation` is the copy the screen had. */
+  fresh?: FreshRead;
   onOpenChange: (open: boolean) => void;
   /** Opens with the allergy and diet fields out and focused. */
   startOnDietary?: boolean;
@@ -89,15 +123,32 @@ export function EditReservationDialog({
 
   // One key for each write, kept until it is known to be saved: the same details after a lost answer repeat it. Several,
   // because the dialog can be on another booking while one is on its way.
-  const writes = useRef(new Map<string, { key: string; lost: boolean }>());
+  const writes = useRef(new Map<string, { key: string; lost: boolean; of: string; deletes: boolean }>());
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
   const resetDietary = dietary.reset;
-  const { base, conflict, saving, startSave, reread, clear, gone } = useReservationConflict(venueId, reservation);
+  const reading = fresh?.state === "reading";
+  const failed = fresh?.state === "failed";
+  const { opened: openedAs, base, conflict, saving, startSave, reread, clear, gone, deleted } = useReservationConflict(
+    venueId,
+    reservation,
+    { on: !reading && !failed, onClosed },
+  );
+  const dialog = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const off = saving || reading;
+  const presses = useWholePresses(off, readAgain);
+  // The second tap of a double tap on the button that opened this lands on it, or outside it.
+  const { question, answers, tooSoon } = useReadFirst();
 
   const stored = toValues(base);
-  const opened = toValues(reservation);
-  const closed = base !== null && !EDITABLE.includes(base.status);
+  const opened = toValues(openedAs);
+  const closed = base !== null && !canEditDetails(base.status);
+  const reasonId = useId();
+  const missing = failed && isApiError(fresh.error, "reservation_not_found");
+  let notice = "";
+  if (missing) notice = errorMessage(fresh.error, t("floor.card.loadFailed"));
+  else if (closed && (!conflict || conflict.kind === "deleted") && !reading && !failed) notice = t("reservation.edit.closed", { status: statusLabel(base.status) });
   const withdrawing = Boolean(dietary.stored) && isEmptyDietary(dietary.draft);
   // A field is marked when what is stored is no longer what the dialog opened with, and saving would replace it.
   const nameTaken = stored.name !== opened.name && watch("name").trim() !== stored.name.trim();
@@ -107,8 +158,15 @@ export function EditReservationDialog({
   const noteTaken =
     stored.commentary.trim() !== opened.commentary.trim() && watch("commentary").trim() !== stored.commentary.trim();
   const dietaryTaken =
-    dietaryChange(draftFrom(reservation?.dietary), base?.dietary).kind !== "unchanged" &&
+    dietaryChange(draftFrom(openedAs?.dietary), base?.dietary).kind !== "unchanged" &&
     dietaryChange(dietary.draft, base?.dietary).kind !== "unchanged";
+
+  /** Focuses why nothing was saved, for a screen reader to read it. Off it first: it may have the focus already. */
+  function readAgain() {
+    const why = dialog.current?.querySelector<HTMLElement>("[role=alert][tabindex]") ?? dialog.current;
+    why?.blur();
+    why?.focus();
+  }
 
   /** Fields nobody touched take what is stored now, and the others keep what was typed. */
   function rebase(from: Reservation, to: Reservation) {
@@ -124,13 +182,47 @@ export function EditReservationDialog({
   }
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
-  useEffect(() => {
-    reset(toValues(reservation));
-    resetDietary(reservation?.dietary);
-  }, [reservation, reset, resetDietary]);
+  useLayoutEffect(() => {
+    reset(toValues(openedAs));
+    resetDietary(openedAs?.dietary);
+  }, [openedAs, reset, resetDietary]);
+
+  /** Somebody else has closed the booking, or changed it since. What was typed stays in sight, and is not saved. */
+  function onClosed(from: Reservation, to: Reservation, said: Conflict | null): Conflict | null {
+    rebase(from, to);
+    // This read also settles a save whose answer was lost: a later one would be refused.
+    const lost = [...writes.current].filter(([, write]) => write.lost && write.of === to.id);
+    const deletion = lost.some(([, write]) => write.deletes) && !to.dietary;
+    const settled = lost.filter(([, write]) => !write.deletes || deletion);
+    for (const [sent] of settled) writes.current.delete(sent);
+    if (settled.length > 0) toast.dismiss(`edit:${to.id}`);
+    if (!canEditDetails(from.status)) {
+      if (!deletion) return said;
+      return said?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" };
+    }
+    const [typed, now] = [getValues(), toValues(to)];
+    const change = dietaryChange(dietary.draft, from.dietary).kind;
+    const unsaved =
+      typed.name.trim() !== now.name.trim() ||
+      typed.contact.trim() !== now.contact.trim() ||
+      typed.consent !== now.consent ||
+      typed.rating !== now.rating ||
+      typed.commentary.trim() !== now.commentary.trim() ||
+      // A deletion can still be saved.
+      (change !== "unchanged" && !isEmptyDietary(dietary.draft) && dietaryChange(dietary.draft, to.dietary).kind !== "unchanged");
+    if (unsaved) return { kind: "changed", withdrawn: deletion };
+    if (deletion) return { kind: "deleted" };
+    if (settled.length > 0) toast.success(t("reservation.edit.done"), { description: [to.guest.name, to.time].filter(Boolean).join(" · ") });
+    return null;
+  }
+
+  /** The one thing that can be done to a closed booking: it is chosen here, and Save does it. */
+  function chooseDeletion() {
+    dietary.edit(withdrawing ? draftFrom(dietary.stored) : draftFrom());
+  }
 
   async function onSubmit(values: EditValues) {
-    if (!reservation || !base) return;
+    if (!reservation || !base || off || failed || (closed && !withdrawing)) return;
     const recorded = canRecordDietary ? dietary.take() : {};
     if (!recorded) return;
     if (!closed && isTooLong(values.commentary, COMMENTARY_MAX)) {
@@ -160,10 +252,11 @@ export function EditReservationDialog({
     }
     // A deletion of health data carries no version: it must not be refused because the booking changed.
     const withdrawal = changes.dietary === null && Object.keys(changes).length === 1;
-    clear();
+    // What it says of a closed booking stays true, whatever comes of a deletion.
+    if (!closed) clear();
     const body = withdrawal ? changes : { ...changes, version: base.version };
     const sent = JSON.stringify([reservation.id, base.version, body]);
-    const write = writes.current.get(sent) ?? { key: crypto.randomUUID(), lost: false };
+    const write = writes.current.get(sent) ?? { key: crypto.randomUUID(), lost: false, of: reservation.id, deletes: withdrawal };
     writes.current.set(sent, write);
     // Not dismissed before sending: a message with the same id, raised while this one leaves, would leave with it.
     const unsureId = `edit:${reservation.id}`;
@@ -174,6 +267,8 @@ export function EditReservationDialog({
       if (known()) return;
       toast.error(t("unsure.edit", { what, where: t("unsure.agenda") }), { id: unsureId, position: position() });
     };
+    // The fields go off while it saves, and would drop the focus.
+    saveButton.current?.focus();
     const { still, answered, done } = startSave(unsure);
     try {
       const saved = await api.modifyReservation(venueId, reservation.id, body, write.key).finally(answered);
@@ -187,12 +282,20 @@ export function EditReservationDialog({
       void queryClient.invalidateQueries({ queryKey: ["reservation", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
       toast.dismiss(unsureId);
+      if (closed && still()) {
+        dietary.rebase(saved.dietary);
+        deleted(saved, conflict?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" });
+        onSaved?.();
+        return;
+      }
       // Named: by now the dialog can be of another booking, and this one must not read as saved.
-      toast.success(t("reservation.edit.done"), { description: [saved.guest.name, saved.time].filter(Boolean).join(" · ") });
+      toast.success(t(closed ? "dietary.deleted" : "reservation.edit.done"), { description: [saved.guest.name, saved.time].filter(Boolean).join(" · ") });
       if (!still()) return;
       onSaved?.();
       onOpenChange(false);
     } catch (err) {
+      // Off Save before it works again, for the person to read what happened first.
+      if (still()) dialog.current?.focus();
       if (known()) return;
       const notFound = isApiError(err, "reservation_not_found");
       if (isUnknownOutcome(err)) {
@@ -239,120 +342,199 @@ export function EditReservationDialog({
     }
   }
 
+  // Next to the reason why it is all that is left.
+  const deletion = closed && canRecordDietary && dietary.stored && (
+    <Button
+      type="button"
+      variant={withdrawing ? "destructive" : "outline"}
+      aria-pressed={withdrawing}
+      aria-describedby={reasonId}
+      className="w-full"
+      disabled={saving}
+      onClick={chooseDeletion}
+    >
+      {t("dietary.delete")}
+    </Button>
+  );
+
   return (
     <Dialog open={reservation !== null} onOpenChange={onOpenChange}>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        ref={dialog}
+        {...(fresh && {
+          ...answers,
+          // A mouse too: its second click must not close what the first one opened.
+          onPointerDownOutside: (event) => {
+            if (tooSoon(event.detail.originalEvent.timeStamp)) event.preventDefault();
+          },
+          // The first control that is on is Cancel, and nobody has chosen it.
+          onOpenAutoFocus: (event) => {
+            event.preventDefault();
+            dialog.current?.focus();
+          },
+        })}
+        {...presses.keys}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onKeyDownCapture={(event) => {
+          presses.keys.onKeyDownCapture(event);
+          if (off || closed) tabAmongButtons(event);
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t(canRecordDietary ? "reservation.edit.titleDietary" : "reservation.edit.title")}</DialogTitle>
-          <DialogDescription>
-            {reservation?.guest.name
-              ? t("reservation.edit.description", { name: reservation.guest.name })
+          <DialogDescription ref={question}>
+            {openedAs?.guest.name
+              ? t("reservation.edit.description", { name: openedAs.guest.name })
               : t("reservation.edit.descriptionUnnamed")}
+            {openedAs && fresh && (
+              <>
+                {" "}
+                <span className="mt-1 block font-medium text-foreground">
+                  {t("reservation.edit.summary", {
+                    guests: guestsText(openedAs.partySize),
+                    table: (openedAs.tables ?? []).map((id) => fresh.tableNames[id] ?? t("floor.card.table")).join(", ") || "—",
+                    time: openedAs.time,
+                  })}
+                </span>
+              </>
+            )}
           </DialogDescription>
+          {/* It keeps its line: the fields must not move under a finger as they come on. */}
+          {fresh && (
+            <p role="status" className="min-h-5 text-sm text-muted-foreground">
+              {reading && t("floor.card.loading")}
+            </p>
+          )}
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {canRecordDietary && <DietaryFields form={dietary} startOpen={startOnDietary} />}
-          <div className="space-y-2">
-            <Label htmlFor="edit-name">{t("reservation.guestName")}</Label>
-            <Input
-              id="edit-name"
-              autoComplete="off"
-              aria-describedby={nameTaken ? "edit-name-stored" : undefined}
-              {...register("name")}
-            />
-            {nameTaken && <StoredNow id="edit-name-stored" value={stored.name || "—"} />}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="edit-contact">{t("reservation.contact")}</Label>
-            <Input
-              id="edit-contact"
-              autoComplete="off"
-              maxLength={CONTACT_MAX}
-              aria-describedby={contactTaken ? "edit-contact-stored" : undefined}
-              {...register("contact")}
-            />
-            {contactTaken && <StoredNow id="edit-contact-stored" value={stored.contact || "—"} />}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="edit-consent">{t("reservation.contactConsent")}</Label>
-            <Controller
-              name="consent"
-              control={control}
-              render={({ field }) => (
-                <ConsentSelect
-                  id="edit-consent"
-                  value={field.value}
-                  onChange={field.onChange}
-                  describedBy={consentTaken ? "edit-consent-stored" : undefined}
+        <form onSubmit={handleSubmit(onSubmit)} onPointerDownCapture={presses.onPointerDownCapture} className="space-y-4">
+          {notice && (
+            <p
+              ref={focusReason}
+              id={reasonId}
+              role="alert"
+              tabIndex={-1}
+              className="rounded-lg border-2 border-destructive bg-danger-soft px-3 py-2 text-sm"
+            >
+              {notice}
+            </p>
+          )}
+          {notice && deletion}
+          {failed && !missing && <LoadError title={t("floor.card.loadFailed")} error={fresh.error} onRetry={fresh.retry} />}
+          {!failed && (
+            <fieldset
+              ref={fresh?.state === "read" ? focusFirstField : undefined}
+              disabled={off || closed}
+              aria-describedby={closed ? reasonId : undefined}
+              onClickCapture={presses.onFieldCapture}
+              className="min-w-0 space-y-4"
+            >
+              {canRecordDietary && <DietaryFields form={dietary} startOpen={startOnDietary} />}
+              <div className="space-y-2">
+                <Label htmlFor="edit-name">{t("reservation.guestName")}</Label>
+                <Input
+                  id="edit-name"
+                  autoComplete="off"
+                  aria-describedby={nameTaken ? "edit-name-stored" : undefined}
+                  {...register("name")}
                 />
-              )}
-            />
-            {consentTaken && (
-              <StoredNow
-                id="edit-consent-stored"
-                value={CONSENT_OPTIONS.find((o) => o.value === stored.consent)?.label ?? ""}
-              />
-            )}
-          </div>
+                {nameTaken && <StoredNow id="edit-name-stored" value={stored.name || "—"} />}
+              </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="edit-rating">{t("reservation.edit.rating")}</Label>
-            <Controller
-              name="rating"
-              control={control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger
-                    id="edit-rating"
-                    className="w-full"
-                    aria-describedby={ratingTaken ? "edit-rating-stored" : undefined}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_RATING}>{t("reservation.edit.noRating")}</SelectItem>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {ratingTaken && (
-              <StoredNow
-                id="edit-rating-stored"
-                value={stored.rating === NO_RATING ? t("reservation.edit.noRating") : stored.rating}
-              />
-            )}
-          </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-contact">{t("reservation.contact")}</Label>
+                <Input
+                  id="edit-contact"
+                  autoComplete="off"
+                  maxLength={CONTACT_MAX}
+                  aria-describedby={contactTaken ? "edit-contact-stored" : undefined}
+                  {...register("contact")}
+                />
+                {contactTaken && <StoredNow id="edit-contact-stored" value={stored.contact || "—"} />}
+              </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="edit-commentary">{t("reservation.note")}</Label>
-            <LimitedTextarea
-              id="edit-commentary"
-              text={watch("commentary")}
-              limit={COMMENTARY_MAX}
-              hint={t(canRecordDietary ? "reservation.noteHintDietary" : "reservation.noteHint", { max: COMMENTARY_MAX })}
-              placeholder={t("reservation.notePlaceholder")}
-              aria-describedby={noteTaken ? "edit-commentary-stored" : undefined}
-              {...register("commentary")}
-            />
-            {noteTaken && (
-              <StoredNow id="edit-commentary-stored" value={stored.commentary || t("reservation.conflict.noNote")} />
-            )}
-          </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-consent">{t("reservation.contactConsent")}</Label>
+                <Controller
+                  name="consent"
+                  control={control}
+                  render={({ field }) => (
+                    <ConsentSelect
+                      id="edit-consent"
+                      value={field.value}
+                      onChange={field.onChange}
+                      describedBy={consentTaken ? "edit-consent-stored" : undefined}
+                    />
+                  )}
+                />
+                {consentTaken && (
+                  <StoredNow
+                    id="edit-consent-stored"
+                    value={CONSENT_OPTIONS.find((o) => o.value === stored.consent)?.label ?? ""}
+                  />
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-rating">{t("reservation.edit.rating")}</Label>
+                <Controller
+                  name="rating"
+                  control={control}
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger
+                        id="edit-rating"
+                        className="w-full"
+                        aria-describedby={ratingTaken ? "edit-rating-stored" : undefined}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NO_RATING}>{t("reservation.edit.noRating")}</SelectItem>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {ratingTaken && (
+                  <StoredNow
+                    id="edit-rating-stored"
+                    value={stored.rating === NO_RATING ? t("reservation.edit.noRating") : stored.rating}
+                  />
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-commentary">{t("reservation.note")}</Label>
+                <LimitedTextarea
+                  id="edit-commentary"
+                  text={watch("commentary")}
+                  limit={COMMENTARY_MAX}
+                  hint={t(canRecordDietary ? "reservation.noteHintDietary" : "reservation.noteHint", { max: COMMENTARY_MAX })}
+                  placeholder={t("reservation.notePlaceholder")}
+                  aria-describedby={noteTaken ? "edit-commentary-stored" : undefined}
+                  {...register("commentary")}
+                />
+                {noteTaken && (
+                  <StoredNow id="edit-commentary-stored" value={stored.commentary || t("reservation.conflict.noNote")} />
+                )}
+              </div>
+            </fieldset>
+          )}
 
           <ConflictNotice
             conflict={conflict}
             status={base?.status}
-            openedStatus={reservation?.status}
+            openedStatus={openedAs?.status}
             closed={closed}
+            id={reasonId}
+            takesFocus
           />
+          {!notice && deletion}
 
           {/* Under the message, not by the fields: on a phone, Save must not be reached without passing it. */}
           {canRecordDietary &&
@@ -370,7 +552,15 @@ export function EditReservationDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={saving || conflict?.kind === "gone" || (closed && !withdrawing)}>
+            {/* `aria-disabled` while it saves and not `disabled`, which would drop the focus. */}
+            <Button
+              ref={saveButton}
+              type="submit"
+              className="aria-disabled:opacity-50"
+              aria-disabled={saving || undefined}
+              disabled={reading || failed || conflict?.kind === "gone" || (closed && !withdrawing)}
+              onClickCapture={presses.onSaveCapture}
+            >
               {saving ? t("common.saving") : t("common.save")}
             </Button>
           </DialogFooter>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { statusLabel } from "@/components/agenda/status-badge";
 import type { Conflict } from "@/hooks/use-reservation-conflict";
 import { useT } from "@/i18n";
@@ -12,6 +12,8 @@ export function ConflictNotice({
   status,
   openedStatus,
   closed,
+  id,
+  takesFocus = false,
 }: {
   conflict: Conflict | null;
   /** The status stored now. */
@@ -19,15 +21,33 @@ export function ConflictNotice({
   openedStatus?: string;
   /** The stored status no longer takes this dialog's changes. */
   closed: boolean;
+  id?: string;
+  /** For a dialog whose Save keeps the focus: the message is read before anything else is saved. */
+  takesFocus?: boolean;
 }) {
   const t = useT();
   const alert = useRef<HTMLParagraphElement>(null);
+  // As it is put on the page, which is also when Save works again, and not in an effect, which comes later.
+  const shown = useCallback(
+    (text: HTMLParagraphElement | null) => {
+      alert.current = text;
+      if (takesFocus) text?.focus({ preventScroll: true });
+    },
+    [takesFocus],
+  );
   // What the refusal adds above can push it off a short screen. Centred, the buttons under it show too.
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
     useEffect(() => {
     if (conflict) alert.current?.scrollIntoView?.({ block: "center" });
   }, [conflict]);
   if (!conflict) return null;
+  if (conflict.kind === "deleted") {
+    return (
+      <p ref={shown} role="status" tabIndex={-1} className="rounded-lg border px-3 py-2 text-sm font-medium">
+        {t("dietary.deleted")}
+      </p>
+    );
+  }
   const now = { status: statusLabel(status ?? "") };
   let text: string;
   if (conflict.kind !== "changed") {
@@ -39,7 +59,7 @@ export function ConflictNotice({
     if (status !== openedStatus) text = `${text} ${t("reservation.conflict.status", now)}`;
   }
   return (
-    <p ref={alert} role="alert" className="rounded-lg border-2 border-destructive bg-danger-soft px-3 py-2 text-sm">
+    <p key={text} ref={shown} id={id} role="alert" tabIndex={takesFocus ? -1 : undefined} className="rounded-lg border-2 border-destructive bg-danger-soft px-3 py-2 text-sm">
       {text}
     </p>
   );

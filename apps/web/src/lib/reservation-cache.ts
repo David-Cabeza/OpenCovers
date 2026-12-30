@@ -24,7 +24,7 @@ export function rememberReservation(queryClient: QueryClient, venueId: string, s
 
 /** Asks again for every screen that shows bookings. */
 export function refreshBookings(queryClient: QueryClient, venueId: string) {
-  for (const name of ["agenda", "availability", "floor", "pacing", "reservation"]) {
+  for (const name of ["agenda", "availability", "editing", "floor", "pacing", "reservation"]) {
     void queryClient.invalidateQueries({ queryKey: [name, venueId] });
   }
 }

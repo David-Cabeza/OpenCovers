@@ -16,14 +16,14 @@ import { EditReservationDialog } from "@/components/reservation/edit-reservation
 import { Loading, Skeleton } from "@/components/ui/skeleton";
 import { Stat } from "@/components/stat";
 import { savedElsewhere } from "@/hooks/use-keyed-write";
-import { useTablesText } from "@/hooks/use-tables";
+import { useTables, useTablesText } from "@/hooks/use-tables";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useDietaryShortcut } from "@/hooks/use-dietary-shortcut";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import type { VenueClock } from "@/hooks/use-venue-clock";
 import { useWaitlist } from "@/hooks/use-waitlist";
 import { useT } from "@/i18n";
-import { api, type WaitlistEntry } from "@/lib/api";
+import { api, type Reservation, type WaitlistEntry } from "@/lib/api";
 import { elapsed, longDate } from "@/lib/date";
 import { errorMessage, isApiError } from "@/lib/error-message";
 import { guestInitials } from "@/lib/format";
@@ -50,9 +50,10 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
   const [removing, setRemoving] = useState<WaitlistEntry | null>(null);
   // The last booking seated from here. A toast would be gone before a busy host gets to it, so the shortcut to its
   // allergies stays on the page until it is used or dismissed.
-  const [seated, setSeated] = useState<{ id: string; venueId: string; name: string } | null>(null);
+  const [seated, setSeated] = useState<{ reservation: Reservation; name: string } | null>(null);
   const canRecordDietary = useCanRecordDietary(venueId);
-  const shortcut = useDietaryShortcut(venueId);
+  const tables = useTables(venueId).data?.tables ?? [];
+  const shortcut = useDietaryShortcut(venueId, Object.fromEntries(tables.map((x) => [x.id, x.name])));
   const addButton = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
   // The notice's button that opened the allergy dialog.
@@ -127,7 +128,7 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
     mutationFn: ({ id }: WaitlistEntry) => api.seatWaitlist(venueId, id),
     onSuccess: (reservation, entry) => {
       takenHere.current.add(entry.id);
-      setSeated({ id: reservation.id, venueId: reservation.venueId, name: entry.guestName });
+      setSeated({ reservation, name: entry.guestName });
       toast.success(t("waitlist.seated"));
       savedElsewhere(
         { list: "bookings", venueId, size: entry.partySize, name: entry.guestName, contact: entry.guestContact },
@@ -180,14 +181,14 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
       />
 
       {/* The view is not remounted when the venue changes. */}
-      {canRecordDietary && seated?.venueId === venueId && (
+      {canRecordDietary && seated?.reservation.venueId === venueId && (
         <SeatedNotice
-          key={seated.id}
+          key={seated.reservation.id}
           name={seated.name}
           parked={parked}
           onRecord={(button) => {
             openedFrom.current = button;
-            void shortcut.open(seated.id);
+            void shortcut.open(seated.reservation);
           }}
           onDismiss={() => {
             setSeated(null);
@@ -286,6 +287,7 @@ function Waitlist({ venueId, clock: { tonight, readNow, assumed } }: { venueId: 
       <EditReservationDialog
         venueId={venueId}
         reservation={shortcut.reservation}
+        fresh={shortcut.fresh}
         startOnDietary
         onOpenChange={(open) => !open && shortcut.close()}
         onSaved={() => {

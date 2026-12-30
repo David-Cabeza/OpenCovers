@@ -1,0 +1,13 @@
+- **The allergy window opens on its guest at once.** In the staff app, “Record allergies or diets” in
+  the floor plan and the waitlist opens its window as it is pressed, with the guest, the table and the
+  time, and stays on that booking until it is closed. Its fields turn on when the booking has been
+  read. If it cannot be read, the window says so and can try again. In its first half second it takes
+  no tap, so a double tap opens it once.
+- **Edit reservation follows a booking that somebody else closes.** When it is cancelled or marked as a
+  no-show while the window is open, the fields turn off, the window says so and says whether anything
+  that was entered is unsaved. Deleting the recorded allergies and diets is all that is left. If the
+  booking is opened again, the fields come back with what is stored.
+- **Edit reservation takes no change while it saves.** The fields are disabled until an answer comes.
+  If the save fails, what was typed stays and can be changed again. A press on Save counts only if it
+  began when Save was on. The walk-in window also takes no change of the contact permission while the
+  guest is being seated.
