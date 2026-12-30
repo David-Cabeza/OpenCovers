@@ -112,7 +112,7 @@ Register an HTTPS endpoint and the engine pushes every reservation event to it: 
 
 ### 🧹 Erasure built in
 
-An admin erases a guest's data by guest record or by principal, and gets back counts. Tombstones keep the hashes, never the personal values. An hourly job erases guest data past the venue's retention period, 400 days unless an admin sets another from 30 to 1095.
+An admin erases a guest's data by guest record or by principal, and gets back counts. Tombstones keep the hashes, never the personal values. An hourly job erases guest data past the venue's retention period, 400 days unless an admin sets another from 30 to 1095. Allergies and diets go sooner, on a cancel and seven days after the visit.
 
 ## How it works
 

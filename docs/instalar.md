@@ -289,6 +289,8 @@ sudo bash /srv/opencovers/scripts/server-setup.sh --check
 
 **Debes ver:** `Todo bien.`
 
+Comprueba también la hora, porque el programa borra datos según el reloj del servidor: `timedatectl show -p NTPSynchronized --value` tiene que contestar `yes`.
+
 ### Qué queda abierto de verdad
 
 **Docker abre sus puertos por delante del cortafuegos.** Si un programa dentro de Docker publica un puerto, se ve desde internet aunque el cortafuegos diga que no. La aplicación solo publica el 80 y el 443; la base de datos y la API no se publican. No añadas líneas `ports:` a ningún fichero. Si cambias algo, ejecuta `sudo bash /srv/opencovers/scripts/server-setup.sh --check`: marca `MAL` si Docker publica algún puerto de más, y `AVISO` si el cortafuegos deja entrar por algún puerto que no sea SSH, 80 o 443.

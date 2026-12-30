@@ -17,7 +17,7 @@ What the engine does today, unchanged by this record:
 - Only staff, and keys with `write` or `admin`, write `dietary`. The public create and the self-service modify refuse a body that names it, whatever the switch says (C82). The widget has no such field.
 - Every write carries `consented: true`, the writer's attestation. The engine stores `recordedAt` and `recordedBy`. It does not store which text the guest was shown.
 - Every staff role and every key that reads the venue sees the value. There is no kitchen role.
-- The value lives as long as the reservation's guest data. Erasure, retention and a change or a clear seal the previous value under [ADR-0045](0045-erased-data-is-blocked-before-it-is-destroyed.md) (C131).
+- The value lived as long as the reservation's guest data when this was decided. Since [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md) it goes on a cancel and seven days after the visit. Erasure, retention and a change or a clear seal the previous value under [ADR-0045](0045-erased-data-is-blocked-before-it-is-destroyed.md) (C131).
 - Through MCP the value can reach the AI provider behind the MCP client.
 
 ## Decision
@@ -61,7 +61,7 @@ These are not decided here.
 
 1. **Impact assessment.** Whether an art. 35 data protection impact assessment is needed. To be checked against the supervisory authority's published lists.
 2. **Controller and processor.** The exact split between the restaurant and OpenCovers Cloud. Decision 5 is an assumption until then.
-3. **Retention of allergy values.** Whether allergy values get a retention period shorter than the reservation's guest data, for example a month after the booking, and how long.
+3. **Retention of allergy values.** Whether allergy values get a retention period shorter than the reservation's guest data, for example a month after the booking, and how long. *Decided on 2026-12-27 in [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md): it goes on a cancel and seven days after the visit.*
 
 ## Consequences
 

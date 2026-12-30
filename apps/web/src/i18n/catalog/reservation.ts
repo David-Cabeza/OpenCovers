@@ -38,6 +38,7 @@ export default defineMessages({
       "{time}, party of {count} for {name}. It frees the tables and cannot be reopened from the agenda.",
     "reservation.cancel.descriptionUnnamed":
       "{time}, party of {count} for the guest. It frees the tables and cannot be reopened from the agenda.",
+    "reservation.cancel.dietary": "Its allergies and diets are deleted too. If the guest books again, ask again.",
     "reservation.cancel.keep": "Keep reservation",
     "reservation.cancel.cancelling": "Cancelling…",
     "reservation.cancel.confirm": "Cancel reservation",
@@ -200,6 +201,7 @@ export default defineMessages({
       "{time}, grupo de {count} a nombre de {name}. Libera las mesas y no se puede reabrir desde la agenda.",
     "reservation.cancel.descriptionUnnamed":
       "{time}, grupo de {count} a nombre del cliente. Libera las mesas y no se puede reabrir desde la agenda.",
+    "reservation.cancel.dietary": "También se borran sus alergias y dietas. Si el cliente vuelve a reservar, pregúntaselas otra vez.",
     "reservation.cancel.keep": "Mantener reserva",
     "reservation.cancel.cancelling": "Cancelando…",
     "reservation.cancel.confirm": "Cancelar reserva",

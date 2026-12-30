@@ -2,7 +2,7 @@
 
 A webhook pushes each event of a venue's feed to an HTTPS endpoint, so a platform learns about a reservation change without polling. The event feed stays the source of truth. A webhook is a cursor over that feed that the engine advances for you.
 
-The payload is thin. It names the event and the reservation, never the guest. To get the reservation, including `guest.consent` and `rating`, the receiver calls `GET /v1/venues/{venueId}/reservations/{reservationId}` with its own key. That read also returns `dietary` ([ADR-0027](../adr/0027-allergies-and-dietary-needs.md), C82), the allergies and diets, when the instance switch `DIETARY` is on. The payload never carries it, and a `modified` event does not say that it changed.
+The payload is thin. It names the event and the reservation, never the guest. To get the reservation, including `guest.consent` and `rating`, the receiver calls `GET /v1/venues/{venueId}/reservations/{reservationId}` with its own key. That read also returns `dietary` ([ADR-0027](../adr/0027-allergies-and-dietary-needs.md), C82), the allergies and diets, when the instance switch `DIETARY` is on. The payload never carries it, and a `modified` event does not say that it changed. The engine deletes the value when the reservation is cancelled and seven days after the visit ([ADR-0067](../adr/0067-allergies-go-seven-days-after-the-visit.md)). The second deletion sends no event, so a receiver that keeps a copy deletes it on `cancelled` and seven days after the visit.
 
 ## Registering an endpoint
 

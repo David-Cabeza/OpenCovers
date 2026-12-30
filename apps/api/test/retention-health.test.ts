@@ -6,12 +6,11 @@ import app from "../src/app";
 import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import * as schema from "../src/db/schema";
-import { RETENTION_INTERVAL_MS, runScheduledRetention } from "../src/lib/retention-status";
+import { FIRST_OVERDUE_MS, RETENTION_INTERVAL_MS, runScheduledRetention } from "../src/lib/retention-status";
 import { drainRetentionFailures } from "./retention-failures";
 
 const HEALTHY = { status: 200, body: { ok: true } };
 const UNHEALTHY = { status: 503, body: { ok: false } };
-const OVERDUE_MS = 3 * RETENTION_INTERVAL_MS;
 
 async function health() {
   const res = await app.request("/health/retention");
@@ -39,12 +38,13 @@ afterEach(() => {
 describe("GET /health/retention before the first pass", () => {
   it("answers 200 while the first pass is not yet overdue", async () => {
     expect(await health()).toEqual(HEALTHY);
-    advance(2 * RETENTION_INTERVAL_MS);
+    advance(FIRST_OVERDUE_MS / 2);
     expect(await health()).toEqual(HEALTHY);
   });
 
-  it("answers 503 when no pass has finished three intervals after the start", async () => {
-    advance(OVERDUE_MS + 1);
+  it("answers 503 when no pass has finished 15 minutes after the start, before a restart every 20 can hide it", async () => {
+    expect(FIRST_OVERDUE_MS).toBe(15 * 60 * 1000);
+    advance(FIRST_OVERDUE_MS + 1);
     expect(await health()).toEqual(UNHEALTHY);
   });
 });

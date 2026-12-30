@@ -7,7 +7,7 @@ import { blocking, describeBlocking } from "./lib/blocking";
 import { blocklistKeys } from "./lib/blocklist";
 import { countStoredDietary, dietaryEnabled } from "./lib/dietary";
 import { loggable } from "./lib/loggable";
-import { RETENTION_INTERVAL_MS, runScheduledRetention } from "./lib/retention-status";
+import { scheduleRetention } from "./lib/retention-status";
 import { shutDown } from "./lib/shutdown";
 import { resendKeyring, sealStoredResendKeys } from "./lib/resend-key";
 import { challengeConfigFromEnv, describeChallenge } from "./lib/public-challenge";
@@ -53,7 +53,7 @@ const server = serve({ fetch: app.fetch, port }, (info) => {
 });
 
 const stopping = new AbortController();
-const retention = setInterval(() => void runScheduledRetention(db, stopping.signal), RETENTION_INTERVAL_MS);
+const stopRetention = scheduleRetention(db, stopping.signal);
 
 const WEBHOOK_INTERVAL_MS = 5_000;
 const webhookDeps = { ...webhookDepsFromEnv(), stopping: stopping.signal };
@@ -73,7 +73,7 @@ leave = () => {
     server: server as Server,
     stop: () => {
       stopping.abort();
-      clearInterval(retention);
+      stopRetention();
       clearInterval(webhooks);
     },
     close: () => db.$client.end(),

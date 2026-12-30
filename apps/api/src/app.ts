@@ -1731,7 +1731,7 @@ async function writeResponse(c: any, result: any, venueId: string) {
 
 /**
  * The answers that carry `dietary` (ADR-0027, decision 7): get, the agenda, and the reservation a create, walk-in,
- * modify, cancel or status returns. Every other answer is `toApi` alone, which never copies it.
+ * modify or status returns. A cancel clears it (ADR-0067). Every other answer is `toApi` alone, which never copies it.
  */
 async function withDietary(reservations: Reservation[], venueId: string) {
   const views = await dietaryViews(db, venueId, reservations.map((r) => r.dietary));

@@ -953,6 +953,10 @@ paths:
         `no_show` is over: it fails with `invalid_transition`, and nothing is
         written or sent (C9). One already cancelled fails with
         `already_cancelled`.
+
+        The cancel clears the reservation's `dietary` for good, so the
+        answer carries none (ADR-0067, C82). With blocking on, the engine
+        seals the value first (C130).
       parameters:
         - $ref: "#/components/parameters/venueId"
         - $ref: "#/components/parameters/reservationId"
@@ -2505,7 +2509,8 @@ paths:
         the reservation's consent to `unknown`, its rating to null, its
         commentary to an empty string, its reconfirmation to `none`, and its
         `guestLocale` to null (ADR-0024). Retention resets them the same way.
-        Both also remove its `dietary` (C82), and the
+        Both also remove its `dietary` (C82), if a cancel or the seven days
+        after the visit had not removed it before (ADR-0067), and the
         counts and the `erased` event stay as they are, with no value.
 
         `guestId` is the guest record id, as returned in `guest.guestId`.
@@ -5582,10 +5587,12 @@ components:
             The allergies and diets the guest declared (ADR-0027, C82),
             carried only by `reservation.get`,
             `reservation.agenda`, and the reservation returned by create,
-            walk-in, modify, cancel and status, over HTTP and MCP. Never in
+            walk-in, modify and status, over HTTP and MCP. Never in
             `reservation.list` or `reservation.search`. Absent when nothing was
             declared, when the instance switch `DIETARY` is off, and on every
-            other answer. The venue export is the exception: it holds the
+            other answer. A cancel clears it, and the retention job clears
+            it seven days after the visit, with no event and no new version
+            (ADR-0067). If you keep a copy, delete it at the same two moments. The venue export is the exception: it holds the
             stored value whatever the switch says. Absent never means "no allergies", and no client may
             show it as that.
         reconfirmation:
@@ -6811,7 +6818,9 @@ components:
             counts from when its record was made, ADR-0064),
             a reservation with no guest record that long after it ends,
             waitlist entries and events that long after they were written, and
-            a blocklist entry that long after it was added. The membership
+            a blocklist entry that long after it was added. Allergies and
+            diets do not wait for it: they go on a cancel and seven days
+            after the visit (ADR-0067). The membership
             audit log is kept for this period or 400 days, whichever is
             longer. Only a staff session of a venue admin changes it: a key
             that sends another value than the stored one gets `forbidden`. A

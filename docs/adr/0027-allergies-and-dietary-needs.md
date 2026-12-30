@@ -1,6 +1,6 @@
 # ADR-0027: Allergies and dietary needs on a reservation
 
-- Status: Accepted (engine, HTTP API, staff app and hosted demo built; MCP tools not built). Amended on 2026-12-09 by [ADR-0046](0046-allergies-on-for-real-guests.md): allergies and diets stay on for real guests.
+- Status: Accepted (engine, HTTP API, staff app and hosted demo built; MCP tools not built). Amended on 2026-12-09 by [ADR-0046](0046-allergies-on-for-real-guests.md): allergies and diets stay on for real guests. Decisions 7 and 10 amended on 2026-12-27 by [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md).
 - Date: 2026-11-24, accepted 2026-11-26
 - Deciders: David Cabeza (owner). The legal reviewer still answers the questions below before any use with real guests.
 
@@ -76,12 +76,12 @@ These are the owner's decisions, recorded on 2026-11-26.
 7. **Who reads.** Any key or role that can read the venue, in these answers only:
    - `GET /v1/venues/{venueId}/reservations/{reservationId}` (`reservation.get`).
    - `GET /v1/venues/{venueId}/agenda` (`reservation.agenda`). The staff app's pre-shift view and floor plan have no route of their own. The pre-shift view reads the agenda, and the floor card reads `reservation.get`.
-   - The reservation returned by create, walk-in, modify, cancel (`POST .../cancel`) and status (`POST .../status`).
+   - The reservation returned by create, walk-in, modify, cancel (`POST .../cancel`) and status (`POST .../status`). *Since [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md) a cancel clears the value, so its answer has none.*
 
    The agenda is its own route, not the list or the search. `GET /v1/venues/{venueId}/reservations` (`reservation.list`) and `GET /v1/venues/{venueId}/reservations/search` (`reservation.search`) never carry the field, so a range query over many days does not return health data. MCP follows the same routes.
 8. **Never carried.** Webhook payloads, the event feed, the trace, emails, logs, `guest.get` and the guest list, the erasure answer, every route under `/v1/public/` (the self-service view included), the widget, and the list and search answers. The API never logs a request body that holds it.
 9. **Idempotency.** The key stores ids and a version, not the value. A replay returns the reservation as it reads now, with its current value, and applies nothing of the replayed body, as for every other field. A modify that carries `dietary` and changes nothing keeps its key too (added while building step 2): without it, a late retry would restore a withdrawn value or clear a newer one. With the switch off, a body with a `dietary` object fails with `invalid_request` before the key is looked up, as any invalid body does.
-10. **Retention and erasure.** The value lives as long as the reservation's guest data does. Retention clears it when it blanks the reservation, as it clears `commentary`. A reservation with only a `dietary` value and no name, contact or note also expires once its end is older than the venue's retention period. Erasure by guest id and by principal clears it. The erasure answer keeps its counts and adds no value and no new count. The `erased` event carries only the tombstone hash.
+10. **Retention and erasure.** *Amended on 2026-12-27 by [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md): the value goes on a cancel and seven days after the visit, whatever the venue's retention period. It used to live as long as the reservation's guest data.* Erasure by guest id and by principal clears it. The erasure answer keeps its counts and adds no value and no new count. The `erased` event carries only the tombstone hash.
 11. **The switch off keeps stored values, hidden.** Turning `DIETARY` off does not delete stored values. They are not returned while it is off, and turning it back on shows them again. They are still cleared by `dietary: null`, by retention and by erasure. With the switch off, the API logs at startup the number of reservations that hold a value, never a value. The reason: a deploy that loses the variable must not wipe the next service's allergies. An operator who turns it off for good clears the values with `null` modifies or waits for retention.
 
     **The config says that values are hidden (added 2026-11-26).** With the values hidden the staff app has nothing to show, which reads as nobody having an allergy. `GET /v1/venues/{venueId}/config` therefore reads `dietaryValuesHidden`, read-only, and a `PUT` ignores it as it ignores `dietaryEnabled`.
@@ -100,7 +100,7 @@ Each can be answered yes or no, or by choosing an option. The owner's decisions 
 
 1. **Basis.** Is explicit consent (article 9(2)(a)) the basis, collected by the person who takes the booking, or is another basis available to the restaurant? Who is the controller, the restaurant or the product operator? Is the attestation of decision 7 enough evidence of that consent?
 2. **Visibility.** May every staff role and every key that reads the venue see the value? Is a separate kitchen role required before real use? The proposed wording says "sala y cocina".
-3. **Retention.** Is "as long as the reservation's guest data, then cleared" enough, or must the value go sooner, for example after the service day?
+3. **Retention.** Is "as long as the reservation's guest data, then cleared" enough, or must the value go sooner, for example after the service day? *Decided on 2026-12-27 in [ADR-0067](0067-allergies-go-seven-days-after-the-visit.md): it goes sooner.*
 4. **Encryption.** Is field-level encryption required, or are the database and disk protections enough?
 5. **Read logging.** Must the system record who read the value?
 6. **Public channel.** May the booking widget collect it, and with what consent wording?
