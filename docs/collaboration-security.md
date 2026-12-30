@@ -200,7 +200,7 @@ A change to any of these paths needs the extra review listed next to it. Those w
 ### A secret leaked
 
 1. Rotate it first. A secret that reached GitHub, a log or a chat is compromised, whatever happens to the history. The [hardening guide](hardening.md) has the steps for API keys, `BETTER_AUTH_SECRET` and the database password. For a GitHub token or a Resend key, revoke it in the provider's console and issue a new one.
-2. Check for use. Review the provider's logs and the API's access logs for the window the secret was exposed.
+2. Check for use. Review the provider's logs and the API's access logs for the window in which the secret was exposed.
 3. Then clean the history if needed. Removing a commit does not un-leak a secret, so this step comes after rotation. Ask GitHub support to purge cached views if the commit was public.
 4. Record what happened and what changed, in a short note in `docs/decisions/`.
 
