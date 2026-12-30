@@ -2,7 +2,11 @@
 
 ## La vía corta: una sola orden
 
-Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Necesitas:
+Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Pone siempre la **última versión publicada**, solo si ha pasado sus pruebas, y te dice cuál es antes de pedirte el sí. Nunca cambia la del servidor por una más antigua.
+
+**Todavía no hay ninguna versión publicada que esta orden pueda poner.** Hace falta una que traiga este instalador y haya pasado sus pruebas, y ninguna de las publicadas hasta hoy lo cumple. La orden lo dice y se para sin instalar nada.
+
+Necesitas:
 
 - Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otro Docker u otro programa abierto a internet, la orden se para antes de tocar nada.
 - Poder entrar en él con tu llave (paso 2).
@@ -29,6 +33,8 @@ Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un 
 - Una contraseña nueva, de 12 letras o más, para administrar el servidor. Te la pedirá cada vez que actualices.
 - La clave **pública** de las copias (`age1...`, paso 5) y la de datos borrados (`MCow...`, paso 6). Si aún no las tienes, créalas en un ordenador con Ubuntu.
 - La clave de Resend (paso 7), si quieres que tus clientes reciban correos.
+
+**Si dice que GitHub no contesta, que su respuesta no ha llegado bien o que no admite más consultas**, haz lo que diga y lanza la misma orden. GitHub limita cuántas veces por hora se le puede preguntar sin cuenta desde una misma conexión.
 
 **Si se para**, haz lo que dice «Qué hacer». Casi siempre es lanzar la misma orden, que sigue desde donde quedó, también si cerraste la ventana. Si nadie puede reservar, lo dice la primera línea.
 
@@ -729,7 +735,7 @@ sudo bash ~/opencovers-ensayo/scripts/drill-box.sh -u uXXXXXX
 
 Una copia que no se puede recuperar es como no tener copia: arréglalo ese día.
 
-**Actualizar a una versión nueva.** Si instalaste con [la orden de arriba](#la-vía-corta-una-sola-orden), usa siempre esa misma orden. Si lo hiciste paso a paso, usa esto, que hace antes una copia y se para si no puede:
+**Actualizar a una versión nueva.** Si instalaste con [la orden de arriba](#la-vía-corta-una-sola-orden), usa siempre esa misma orden; la única excepción es un arreglo urgente publicado aparte, que se explica justo debajo. Si lo hiciste paso a paso, usa esto, que hace antes una copia y se para si no puede:
 
 ```sh
 cd /srv/opencovers
@@ -738,6 +744,26 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 ```
 
 **Debes ver:** `update: updated: ...`. Si falla, el propio mensaje dice cómo volver atrás. Haz después en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
+
+**Un arreglo urgente publicado aparte.** Las versiones para la orden de una sola línea las publicamos normalmente desde `main`: es costumbre nuestra, la orden no lo comprueba. Ella mira solo la versión más alta y pide que traiga el instalador y haya pasado sus pruebas en GitHub. Un arreglo publicado desde otra rama no suele cumplirlo: entonces la orden no busca una anterior, en un servidor que no lo tenga se para sin actualizar, y tampoco instala servidores nuevos.
+
+**Lo normal es esperar.** El arreglo entra también en `main`, desde ahí se publica una versión con un número más alto y la pones con la misma orden.
+
+**Si no puede esperar, ponlo a mano.** Necesitas las copias de cada hora puestas ([parte 4](#parte-4-la-copia-de-cada-hora)) y que la versión del arreglo contenga la que tienes. Compruébalo en el servidor, con la versión del arreglo en lugar de `vX.Y.Z`:
+
+```sh
+cd /srv/opencovers
+sudo git fetch --tags
+sudo git merge-base --is-ancestor HEAD vX.Y.Z && echo "La contiene"
+```
+
+**Debes ver:** `La contiene`. **Si no**, no la pongas y pide ayuda. Si sale, ponla con las órdenes para actualizar de aquí arriba.
+
+Si no sale `update: updated`, no lances la orden de una sola línea para ver cómo ha quedado: puede decir «Nada que hacer» con la versión de antes todavía en marcha. Pide ayuda.
+
+Después, la orden de una sola línea no vuelve a actualizar ese servidor hasta que salga una versión que contenga ese arreglo, normalmente desde `main`: no basta con haber copiado el cambio, hay que traer su rama con un merge. Si antes sale una sin él, la orden lo dice, no cambia la aplicación y te manda pedir ayuda.
+
+Poner un arreglo a mano solo está ensayado sin servidor, sin construir las imágenes y con una copia de seguridad fingida: eso queda pendiente de probar.
 
 **Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia. Al acabar nadie puede entrar con su contraseña de antes: la orden imprime un enlace para la persona dueña, que entra con él y vuelve a invitar al equipo desde **Equipo**. Las reservas y los clientes vuelven como estaban en la copia: lo que se reservó, cambió o canceló después no está, y la guía dice dónde buscarlo. Los pasos están en [Access after a restore](hardening.md#access-after-a-restore).
 

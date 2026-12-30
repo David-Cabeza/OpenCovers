@@ -8,8 +8,12 @@
 # are the project's own scripts, from the version being installed. Keys are read without echo and travel on standard
 # input only, never as an argument. The messages are in Spanish, for somebody who does not know these tools.
 #
-# For a fork or a rehearsal of a branch: OPENCOVERS_REPO, OPENCOVERS_RAMA, OPENCOVERS_API.
+# What it installs is the latest published release, if its tests passed. For a fork: OPENCOVERS_REPO and OPENCOVERS_API. To rehearse a branch
+# that nobody has published: OPENCOVERS_RAMA.
 set -Eeuo pipefail
+
+# anterior A B: the release number A is lower than B.
+anterior() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]; }
 
 # The part that runs on the server, as root: `remoto.sh ACTION ...`. It prints only its own messages; the output of
 # apt, git and Docker goes to a log, so a normal warning never reads as an error. It ignores a dropped connection and
@@ -31,6 +35,9 @@ copias=$R/var/backups/opencovers-actualizaciones
 nota=$etc/copia-de-antes
 git_roto=$R/srv/opencovers-git-roto
 llaves=$etc/backup-recipients.txt
+# What an update makes and must not keep, its key among it. In /run, which is memory: a server without power keeps none
+# of it.
+trabajo=$R/run/opencovers-actualizando
 # How an update keeps the data safe (ADR-0059). The good database takes a name nobody else knows, `antes`, so nothing
 # can write to it. The new version runs on a restored copy, `prueba` until it takes the usual name, and that copy
 # refuses writes until it is opened. Before it opens, going back is a rename. After it opens, nothing goes back.
@@ -38,7 +45,7 @@ antes=opencovers_antes
 prueba=opencovers_nueva
 reserva=opencovers_ensayo
 marca="OpenCovers update copy"
-trabajo="" dicho=0 tocado=0 limpia=0 vigila=0 guardada=0
+dicho=0 tocado=0 limpia=0 vigila=0 guardada=0
 # No step counts as done because its program ended well: an empty program does too, and a power cut makes them. Each step
 # is followed by something that is only true if it happened: a last line of the program, or what PostgreSQL, Docker or git
 # answer when asked. An empty answer is never a yes.
@@ -78,7 +85,8 @@ queda() { say "@QUEDA|$1"; }
 # For an installed application it is asked, never remembered from the step the script was on.
 como_queda() {
   local puesta r=0
-  puesta=$(git_app rev-parse --short=7 HEAD 2> /dev/null || true)
+  puesta=$(publicada HEAD)
+  [ -n "$puesta" ] || puesta=$(git_app rev-parse --short=7 HEAD 2> /dev/null || true)
   se_puede_reservar || r=$?
   case "$r" in
     0) queda "La aplicación está abierta${puesta:+ con la versión $puesta} y se puede reservar."; return 0 ;;
@@ -94,7 +102,7 @@ como_queda() {
 }
 al_salir() {
   local status=$?
-  [ -z "$trabajo" ] || rm -rf "$trabajo"
+  rm -rf "$trabajo"
   [ "$status" != 0 ] || return 0
   [ "$limpia" = 0 ] || quitar_nueva
   [ "$vigila" = 0 ] || como_queda
@@ -122,6 +130,10 @@ otra_vez="Vuelve a lanzar la misma orden. Si se repite, pide ayuda."
 oc() { docker compose -f "$app_dir/compose.prod.yaml" --env-file "$app_dir/.env.prod" "$@"; }
 valor() { sed -n "s/^$1=//p" "$2" 2> /dev/null | head -n 1; }
 git_app() { git -C "$app_dir" "$@"; }
+# The number of the release that COMMIT is, or nothing. Never a failure: it is asked when the folder may be broken.
+publicada() {
+  { git_app tag --points-at "$1" 2> /dev/null || true; } | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
+}
 borrar() {
   rm -rf -- "$1" || true
   [ ! -e "$1" ] || motivo "No he podido borrar un archivo de trabajo del servidor ($1)" "$otra_vez"
@@ -135,6 +147,8 @@ solo_uno() {
   # The step ends on the server even if the connection drops, so the next run finds a known state.
   trap '' HUP PIPE INT
   trap al_salir EXIT
+  # A run that was killed leaves it behind. Under the lock, nobody else is using it.
+  rm -rf "$trabajo"
   desde=$(($(wc -l < "$log")))
 }
 ocupado() {
@@ -315,16 +329,36 @@ estorbo() {
     if dpkg-query -S "$(readlink -f "$v")" 2> /dev/null | grep -qE '^docker(\.io|-cli)[:,]'; then v=""; fi
   fi
   [ -z "$v" ] || { say "estorbo=el servidor ya tiene otro Docker instalado ($v), que no puede estar con el que pone OpenCovers|$solo Si al crearlo elegiste «Ubuntu con Docker», hace falta «Ubuntu 24.04» sin nada más."; return 0; }
-  # Open to the outside, besides SSH and what Ubuntu's own images may have: DHCP, mDNS and rpcbind. Avahi, which is mDNS,
-  # also opens a port at random. On 80 and 443 also from inside: the web would not start.
-  v=$(ss -tulnpH 2> /dev/null | awk '($5 ~ /:(80|443)$/ || $5 !~ /^(127\.|\[::1\]|\[::ffff:127\.)/) && $5 !~ /:(68|546|5353|111)$/ && !/"(sshd|docker-proxy|avahi-daemon)"/ {
-      p = $5; sub(/.*:/, "", p); if (!sub(/.*users:\(\("/, "")) $0 = "otro programa"; sub(/".*/, ""); print $0 ", puerto " p; exit }' || true)
+  # `KIND|PORT|NAME` of the first one. `fuera`: open to the outside, besides SSH and what Ubuntu's own images may have
+  # (DHCP, mDNS and rpcbind; avahi, which is mDNS, also opens a port at random). On 80 and 443 the web could not start
+  # beside anybody: `dentro` listens only inside the server, and `ssh` is SSH open to the outside.
+  v=$(ss -tulnpH 2> /dev/null | awk '$5 !~ /:(68|546|5353|111)$/ && !/"(docker-proxy|avahi-daemon)"/ {
+      p = $5; sub(/.*:/, "", p)
+      web = p == "80" || p == "443"
+      dentro = $5 ~ /^(127\.|\[::1\]|\[::ffff:127\.)/
+      ssh = /"sshd"/
+      if (!web && (dentro || ssh)) next
+      if (!sub(/.*users:\(\("/, "")) $0 = "otro programa"
+      sub(/".*/, "")
+      print (dentro ? "dentro" : ssh ? "ssh" : "fuera") "|" p "|" $0; exit }' || true)
   # Of another container, any port that is open to the outside: server-setup.sh does not accept it.
   [ -n "$v" ] || v=$(timeout 60 docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}' 2> /dev/null | awk -F '|' '$1 != "opencovers" {
       n = split($3, p, ", ")
-      for (i = 1; i <= n; i++) if (p[i] ~ /->/ && (p[i] !~ /^(127\.|\[::1\])/ || p[i] ~ /:(80|443)->/)) { print $2; exit }
+      for (i = 1; i <= n; i++) if (p[i] ~ /->/) {
+        if (p[i] !~ /^(127\.|\[::1\])/) { print "fuera||" $2; exit }
+        if (match(p[i], /:(80|443)->/)) { print "dentro|" substr(p[i], RSTART + 1, RLENGTH - 3) "|" $2; exit }
+      }
     }' || true)
-  [ -z "$v" ] || { say "estorbo=el servidor ya tiene otra página web u otro programa abierto a internet ($v)|$solo"; return 0; }
+  if [ -n "$v" ]; then
+    local clase puerto nombre
+    IFS='|' read -r clase puerto nombre <<< "$v"
+    case "$clase" in
+      dentro) say "estorbo=el puerto $puerto del servidor está ocupado por un programa ($nombre) que solo escucha dentro del servidor, no está abierto a internet|La página web de OpenCovers necesita ese puerto. $solo" ;;
+      ssh) say "estorbo=el acceso por SSH del servidor usa el puerto $puerto, que necesita la página web de OpenCovers|Quita ese puerto de SSH antes de instalar, pero comprueba primero que entras por el puerto 22, o te quedarías fuera. Si no sabes hacerlo, pide ayuda, o usa un servidor nuevo." ;;
+      *) say "estorbo=el servidor ya tiene otra página web u otro programa abierto a internet ($nombre${puerto:+, puerto $puerto})|$solo" ;;
+    esac
+    return 0
+  fi
   if ssh-keygen -l -f "$(llaves_de operador)" > /dev/null 2>&1; then
     say "operador=1"
   else
@@ -353,7 +387,8 @@ copia_de_cada_hora() {
 }
 
 # mirar REHEARSAL. Changes nothing, and what it writes to see whether the database takes it is undone. The exception is
-# the script's own note of the first install: once there is data it has nothing left to say, and in a rehearsal it stays.
+# the script's own files: the note of the first install, which has nothing left to say once there is data, and the
+# temporary key that a killed run left. In a rehearsal both stay.
 mirar() {
   local r p
   ID="" VERSION_ID=""
@@ -361,9 +396,18 @@ mirar() {
   say "so=$ID $VERSION_ID"
   say "ram=$(awk '/^MemTotal/ { print $2 }' "$R/proc/meminfo")"
   say "disco=$(libre_kb)"
-  if [ -e "$R/run/opencovers-instalar.lock" ] && ! flock -n "$R/run/opencovers-instalar.lock" true; then ocupado; fi
+  # Under the lock, no run is using the key. There is none without the lock: both are in /run.
+  if [ -e "$R/run/opencovers-instalar.lock" ]; then
+    exec 9> "$R/run/opencovers-instalar.lock"
+    flock -n 9 || ocupado
+    [ "$1" = 1 ] || rm -rf "$trabajo"
+    exec 9>&-
+  fi
   [ ! -f "$ultimo" ] || say "ultimo=$(head -n 1 "$ultimo")"
-  [ ! -d "$app_dir/.git" ] || say "version=$(git_app rev-parse HEAD 2> /dev/null || true)"
+  if [ -d "$app_dir/.git" ]; then
+    say "version=$(git_app rev-parse HEAD 2> /dev/null || true)"
+    say "publicada=$(publicada HEAD)"
+  fi
   ! clave_parece_valer || say "copias=1"
   [ ! -f "$etc/backup.env" ] || say "fuera=1"
   copia_de_cada_hora
@@ -464,8 +508,9 @@ igual_que() {
   rm -f "$2.index"
   [ -n "$arbol" ] && [ "$arbol" = "$(git_app rev-parse "$1^{tree}" 2>> "$log")" ]
 }
+# bajada SHA REF REPOSITORY. REF is the tag of a release, or the branch of a rehearsal.
 bajada() {
-  quiet git_app fetch --tags "$3" "+refs/heads/$2:refs/remotes/origin/$2" && quiet git_app fsck --connectivity-only --no-dangling "$1" HEAD
+  quiet git_app fetch --tags "$3" "+$2:refs/opencovers/elegida" && quiet git_app fsck --connectivity-only --no-dangling "$1" HEAD
 }
 # A new download in place of a damaged one. The files in use and the configuration are not touched.
 rehacer_git() {
@@ -486,22 +531,22 @@ sin_descarga() {
   motivo "El servidor llega a la página de OpenCovers (GitHub), pero la descarga no ha terminado bien" "$espera"
 }
 traer() {
-  local sha=$1 rama=$2 origen
+  local sha=$1 ref=$2 origen
   sanar_git
   origen=$(git_app config --get remote.origin.url 2> /dev/null || say "$3")
-  bajada "$sha" "$rama" "$origen" || { quiet git ls-remote "$origen" HEAD && rehacer_git "$origen" && bajada "$sha" "$rama" "$origen"; } || sin_descarga "$origen"
+  bajada "$sha" "$ref" "$origen" || { quiet git ls-remote "$origen" HEAD && rehacer_git "$origen" && bajada "$sha" "$ref" "$origen"; } || sin_descarga "$origen"
   sync
   [ -f "$app_dir/.git/index" ] || quiet git_app reset -q || true
   if [ ! -f "$instalando" ] && [ -n "$(git_app status --porcelain)" ]; then
     motivo "Alguien ha cambiado a mano archivos del programa en el servidor" "No los toco, porque no sé si hacen falta. Pide ayuda. Los cambios están en /srv/opencovers."
   fi
-  contiene "$sha" "refs/remotes/origin/$rama" \
-    || motivo "La versión elegida ya no es la última" "Vuelve a lanzar la misma orden."
+  contiene "$sha" refs/opencovers/elegida \
+    || motivo "La versión elegida ha cambiado mientras tanto" "Vuelve a lanzar la misma orden."
 }
 
 # stdin: the password of operador.
 preparar() {
-  local sha=$1 rama=$2 repo=$3 clave=""
+  local sha=$1 ref=$2 repo=$3 clave=""
   local apt="apt-get -yq -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold"
   solo_uno
   borrar "$ultimo"
@@ -540,7 +585,7 @@ preparar() {
     rmdir "$app_dir" 2> /dev/null || true
     mv "$nueva" "$app_dir"
   fi
-  traer "$sha" "$rama" "$repo"
+  traer "$sha" "$ref" "$repo"
   # Forced: a checkout cut short, on a full disk for one, leaves files half written, and nobody works in them yet.
   { quiet git_app checkout -f --detach "$sha" && puesta_en "$sha"; } || motivo "No he podido colocar OpenCovers en el servidor" "$otra_vez"
   sync
@@ -718,14 +763,14 @@ caducar_copias() {
 # Builds the new version beside the running one. Nothing that runs changes.
 # stdin: the backup key, when the server has none that works.
 construir() {
-  local sha=$1 rama=$2 repo=$3 copia=""
+  local sha=$1 ref=$2 repo=$3 copia=""
   solo_uno
   vigila=1 limpia=1
   IFS= read -r copia || true
   con_age
   guardar_llave "$copia"
   caducar_copias || motivo "No he podido dejar puesto el borrado de las copias de seguridad a los 30 días" "$otra_vez"
-  traer "$sha" "$rama" "$repo"
+  traer "$sha" "$ref" "$repo"
   solo_adelante "$sha"
   borrar "$nueva"
   mkdir -p "$nueva"
@@ -785,7 +830,7 @@ huella() {
 }
 preparar_llave() {
   poner_age || return 1
-  [ -n "$trabajo" ] || trabajo=$(mktemp -d) || return 1
+  [ -d "$trabajo" ] || mkdir -m 700 "$trabajo" || return 1
   [ -s "$trabajo/llave" ] || quiet age-keygen -o "$trabajo/llave" || return 1
   [ -s "$trabajo/llave" ]
 }
@@ -950,7 +995,7 @@ REMOTO
 # ---- From here on, this computer. ----
 
 repo=${OPENCOVERS_REPO:-https://github.com/David-Cabeza/OpenCovers.git}
-rama=${OPENCOVERS_RAMA:-main}
+rama=${OPENCOVERS_RAMA:-}
 api=${OPENCOVERS_API:-https://api.github.com/repos/David-Cabeza/OpenCovers}
 guia=https://github.com/David-Cabeza/OpenCovers/blob/main/docs/instalar.md
 
@@ -1361,16 +1406,34 @@ main() {
   else bien "OpenCovers ya está instalado: se actualiza"; fi
   copias_hora principio
 
-  paso "La última versión está lista"
-  local sha runs total resultados
-  [ "$rama" = main ] || printf '  AVISO: vas a usar la rama %s, no la versión publicada.\n' "$rama"
-  sha=$(bajar "$api/commits/$rama" application/vnd.github.sha) && [[ "$sha" =~ ^[0-9a-f]{40}$ ]] \
-    || parar "no puedo saber cuál es la última versión de OpenCovers" "Comprueba que tienes internet, espera una hora y vuelve a lanzar la misma orden."
+  paso "Qué versión se va a poner"
+  local sha ref numero="" nombre puesta codigo no_se="no puedo saber cuál es la última versión publicada de OpenCovers"
+  if [ -n "$rama" ]; then
+    ref=refs/heads/$rama nombre="la rama $rama"
+    printf '  AVISO: vas a usar la rama %s, no la versión publicada.\n' "$rama"
+  else
+    codigo=$(pedir "$api/releases?per_page=100" application/vnd.github+json)
+    [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
+    entera '[' || sin_github cortada "$no_se"
+    numero=$(ultima_publicada < "$tmp/respuesta")
+    [ -n "$numero" ] || parar "todavía no hay ninguna versión publicada de OpenCovers" "No es cosa tuya: hay que esperar a que se publique una, y entonces volver a lanzar la misma orden."
+    ref=refs/tags/v$numero nombre="la versión $numero"
+    printf '  La última versión publicada de OpenCovers es la %s.\n' "$numero"
+  fi
+  codigo=$(pedir "$api/commits/${ref#refs/}" application/vnd.github.sha)
+  [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
+  sha=$(cat "$tmp/respuesta")
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || sin_github cortada "$no_se"
+  puesta=$(valor_de publicada)
+  if [ "$modo" = actualizar ] && [ "$version" != "$sha" ] && [ -n "$puesta" ] && [ -n "$numero" ] && anterior "$numero" "$puesta"; then
+    [ -z "$cerrada" ] || parar "el servidor tiene la versión $puesta, más nueva que la última publicada ($numero), y $(valor_de fallo)" "No la cambio por una más antigua. Pide ayuda."
+    parar "el servidor tiene la versión $puesta, más nueva que la última publicada ($numero). No la cambio por una más antigua" "Ahora no hay nada que actualizar. Cuando se publique una posterior a la $puesta, esta misma orden la pondrá."
+  fi
   if [ "$modo" = actualizar ] && [ "$version" = "$sha" ]; then
     [ -z "$cerrada" ] || [ "$ensayo" = 0 ] || parar "$(nadie | tr '[:upper:]' '[:lower:]'): $(valor_de fallo)" "Lanza la misma orden sin la palabra «ensayo»: es lo que lo arregla."
     [ -z "$cerrada" ] || parar "el servidor ya tiene la última versión, pero $(valor_de fallo)" "Pide ayuda. Si es cosa de la versión, esta misma orden pondrá la arreglada cuando salga."
     terminado=1
-    printf '\nNada que hacer: ya tienes la última versión y se puede reservar.\n'
+    printf '\nNada que hacer: ya tienes la última versión%s y se puede reservar.\n' "${numero:+, la $numero,}"
     [ -n "$aviso$(valor_de copias)" ] || aviso="en el servidor no hay ninguna clave tuya que sirva para cerrar las copias de seguridad. $(poner_clave)"
     avisar
     return 0
@@ -1380,19 +1443,24 @@ main() {
     aviso=""
     parar "los datos de antes de la última actualización siguen guardados en el servidor, porque no he podido hacer una copia de seguridad buena de ellos" "No actualizo encima. Pide ayuda antes de volver a intentarlo."
   fi
-  runs=$(bajar "$api/commits/$sha/check-runs?check_name=test" application/vnd.github+json | tr -d '[:space:]') \
-    || parar "no puedo saber si la última versión ha pasado sus pruebas" "Comprueba que tienes internet, espera una hora y vuelve a lanzar la misma orden."
+  # A version from before this script lacks what it needs on the server, and would fail half way through.
+  codigo=$(pedir "$api/contents/scripts/instalar.sh?ref=$sha" application/vnd.github+json)
+  [ "$codigo" != 404 ] || parar "${numero:+la última versión publicada, la $numero,}${rama:+la rama $rama} es anterior a esta orden y no trae lo que necesita en el servidor" "No es cosa tuya: hay que esperar a que se publique la siguiente, y entonces volver a lanzar la misma orden."
+  [ "$codigo" = 200 ] || sin_github "$codigo" "$no_se"
+  local runs total resultados
+  codigo=$(pedir "$api/commits/$sha/check-runs?check_name=test" application/vnd.github+json)
+  [ "$codigo" = 200 ] || sin_github "$codigo" "no puedo saber si $nombre ha pasado sus pruebas"
+  runs=$(tr -d '[:space:]' < "$tmp/respuesta")
   total=$(printf '%s' "$runs" | grep -oE '"total_count":[0-9]+' | head -n 1 | cut -d: -f2 || true)
   resultados=$(printf '%s' "$runs" | grep -oE '"conclusion":("[a-z_]+"|null)' | sort -u | tr '\n' ' ' || true)
+  entera '{' && [ -n "$total" ] || sin_github cortada "no puedo saber si $nombre ha pasado sus pruebas"
+  [ "$total" != 0 ] || parar "$nombre no tiene ninguna ejecución de sus pruebas en GitHub" "Si se acaba de publicar, espera 15 minutos y vuelve a lanzar la misma orden. Si se repite, no es cosa tuya: hay que esperar a que se publique la siguiente."
   case "$resultados" in
-    '"conclusion":"success" ') [ "${total:-0}" -ge 1 ] || parar "la última versión todavía no se ha probado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
-    '' | *null*) parar "las pruebas de la última versión todavía no han terminado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
-    *) parar "la última versión no pasa sus pruebas" "No es cosa tuya: hay que esperar a que la arreglen. Repite la orden mañana." ;;
+    '"conclusion":"success" ') [ "${total:-0}" -ge 1 ] || parar "$nombre todavía no se ha probado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
+    '' | *null*) parar "las pruebas de $nombre todavía no han terminado" "Espera 15 minutos y vuelve a lanzar la misma orden." ;;
+    *) parar "$nombre no pasa sus pruebas" "No es cosa tuya: hay que esperar a que la arreglen. Repite la orden mañana." ;;
   esac
-  # A version from before this script lacks what it needs on the server, and would fail half way through.
-  bajar "$api/contents/scripts/instalar.sh?ref=$sha" application/vnd.github+json > /dev/null \
-    || parar "la última versión todavía no se puede poner con esta orden" "Espera a que se publique la siguiente y vuelve a lanzar la misma orden."
-  bien "la última versión de OpenCovers ha pasado sus pruebas"
+  bien "$nombre ha pasado sus pruebas: es la que se va a poner"
 
   paso "Las direcciones de internet llevan al servidor"
   if [ -z "$app" ]; then
@@ -1463,9 +1531,13 @@ main() {
     printf '  - Ya no se podrá entrar con root ni con contraseña. Tú entrarás con operador y tu llave.\n'
     case "$login" in root | operador) ;; *) printf '    El usuario «%s» no cambia: con su llave se seguirá entrando.\n' "$login" ;; esac
     printf '  - Se cierran todas las puertas del servidor menos la de administrarlo y las de la web.\n'
-    printf '  - Se instala OpenCovers en %s y %s.\n' "$app" "$book"
+    printf '  - Se instala OpenCovers %s en %s y %s.\n' "${numero:-(rama $rama)}" "$app" "$book"
     printf '  Si algo falla: te lo digo, con lo que hay que hacer.\n'
   else
+    local de="la versión que tiene"
+    [ -z "$version" ] || de="una versión sin publicar"
+    [ -z "$puesta" ] || de="la versión $puesta"
+    printf '  - Se pasa de %s a %s.\n' "$de" "${numero:+la $numero}${rama:+la rama $rama}"
     printf '  - Se prepara la versión nueva (unos 10 minutos)%s.\n' "$([ -n "$cerrada" ] || printf ', y mientras se puede reservar')"
     printf '  - Después, durante uno o dos minutos, nadie puede reservar ni usar la aplicación. En ese rato se hace una copia de\n'
     printf '    seguridad, se comprueba y se prueba la versión nueva, también con una reserva inventada en una copia aparte.\n'
@@ -1501,7 +1573,7 @@ main() {
   if [ "$modo" = instalar ]; then
     paso "Preparar el servidor"
     entrada="${clave_op:-$clave}"$'\n'
-    remoto preparar "$sha" "$rama" "$repo"
+    remoto preparar "$sha" "$ref" "$repo"
 
     paso "Cerrar la entrada con root"
     if [ "$login" != operador ]; then
@@ -1535,7 +1607,7 @@ main() {
   else
     paso "Construir la versión nueva"
     entrada="$copia"$'\n'
-    remoto construir "$sha" "$rama" "$repo"
+    remoto construir "$sha" "$ref" "$repo"
 
     paso "Copiar los datos, probar la versión nueva y abrirla"
     remoto actualizar "$sha" "$app" "$book"
@@ -1548,12 +1620,43 @@ main() {
   if [ -n "$(valor_de reinicio)" ]; then printf 'El servidor se reiniciará solo de madrugada para acabar de ponerse al día. La aplicación vuelve sola.\n'; fi
 }
 
-bajar() {
+# pedir URL ACCEPT: asks GitHub without an account. The body goes to $tmp/respuesta, and it prints the code: 000 when
+# nothing answers, and `cortada` when a 200 did not arrive whole. With curl or with wget: a new Ubuntu may have only the
+# second. Both fail on an answer that is cut, or that stops half way for 30 seconds, after they have read its code.
+pedir() {
+  local codigo r=0
   if command -v curl > /dev/null; then
-    curl -fsS --max-time 30 -H "Accept: $2" "$1" 2> /dev/null
+    codigo=$(curl -s --max-time 30 -o "$tmp/respuesta" -w '%{http_code}' -H "Accept: $2" "$1" 2> /dev/null) || r=$?
   else
-    wget -qO- --timeout=30 --header="Accept: $2" "$1" 2> /dev/null
+    codigo=$(wget -S -O "$tmp/respuesta" --timeout=30 --tries=1 --header="Accept: $2" "$1" 2>&1 \
+      | awk '$1 ~ /^HTTP\// { c = $2 } END { print c ? c : "000" }') || r=$?
   fi
+  [ "$r" = 0 ] || [ "$codigo" != 200 ] || codigo=cortada
+  printf '%s' "$codigo"
+}
+# entera OPEN: the body of the last answer is a whole JSON list (`[`) or object (`{`): it starts with OPEN and closes,
+# outside its strings, every bracket it opens. An answer with no length that ends early looks whole to curl and wget.
+entera() {
+  awk -v abre="$1" 'NR == 1 && index($0, abre) != 1 { exit 1 }
+    { gsub(/\\./, ""); gsub(/"[^"]*"/, ""); a += gsub(/[[{]/, ""); c += gsub(/[]}]/, "") }
+    END { exit !(a && a == c) }' "$tmp/respuesta"
+}
+# sin_github CODE WHAT: stops, saying why GitHub did not give it.
+sin_github() {
+  case "$1" in
+    000) parar "$2: GitHub no contesta" "Comprueba que tienes internet. Si lo tienes, espera unos minutos y vuelve a lanzar la misma orden." ;;
+    cortada) parar "$2: la respuesta de GitHub no ha llegado bien" "Vuelve a lanzar la misma orden. Si se repite, pide ayuda." ;;
+    403 | 429) parar "$2: GitHub no admite más consultas desde tu conexión a internet por ahora" "Espera una hora y vuelve a lanzar la misma orden. Sin una cuenta de GitHub hay un tope por hora, que compartes con quien use tu misma conexión." ;;
+    *) parar "$2: GitHub ha contestado con un error ($1)" "Espera unos minutos y vuelve a lanzar la misma orden. Si se repite, pide ayuda." ;;
+  esac
+}
+# stdin: the releases as GitHub lists them. The highest number of one that is published: not a draft, and tagged vX.Y.Z,
+# which leaves out trials (v1.0.0-rc.1) and the MCP server (mcp-v1.0.0). Every release of this project is marked as
+# "pre-release" while it is pre-alpha, so that mark says nothing here.
+ultima_publicada() {
+  { grep -oE '"(tag_name|draft)": *("[^"]*"|true|false)' || true; } \
+    | awk '/^"tag_name"/ { split($0, p, "\""); t = p[4]; next } t ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && /false$/ { print substr(t, 2) } { t = "" }' \
+    | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
 }
 
 trap limpiar EXIT
