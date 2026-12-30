@@ -584,6 +584,164 @@ describe("after a refusal, a no-show that is marked and undone", () => {
   });
 });
 
+describe("a booking that somebody else closes while it is open here", () => {
+  const hear = async () => {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await wait(50);
+  };
+  const deletion = () => dialog().getByRole("button", { name: say("dietary.delete") });
+  /** What the window says that the booking has, under its own heading. */
+  const now = () => dialog().getByText("Alergias y dietas guardadas ahora:").parentElement;
+  const PEANUTS_AND_MILK = "Alérgenos: Cacahuetes, Leche (incluida la lactosa)";
+  const LABEL: Record<string, string> = { cancelled: "Cancelada", no_show: "No se presentó" };
+
+  describe.each(["cancelled", "no_show"])("%s", (status) => {
+    async function shut(change: Partial<Reservation> = {}) {
+      const page = await agenda({ dietary: PEANUTS });
+      await edit(page.user);
+      page.server.change({ status, ...change });
+      await hear();
+      expect(contact()).toBeDisabled();
+      return page;
+    }
+
+    it("deletes what it shows when the allergies are the ones it opened with", async () => {
+      const { server, user, sent } = await shut();
+      await user.click(deletion());
+      expect(now()).toHaveTextContent("Alérgenos: Cacahuetes");
+      await save(user);
+      expect(await dialog().findByText("Alergias y dietas borradas")).toBeInTheDocument();
+      expect(sent()).toEqual([{ dietary: null, version: 2 }]);
+      expect(server.stored.dietary).toBeUndefined();
+    });
+
+    it("shows and deletes the new ones when they changed before the fields went off", async () => {
+      const { server, user, sent } = await shut({ dietary: BOTH });
+      expect(chip("milk")).toHaveAttribute("aria-pressed", "true");
+      await user.click(deletion());
+      expect(now()).toHaveTextContent(PEANUTS_AND_MILK);
+      await save(user);
+      expect(await dialog().findByText("Alergias y dietas borradas")).toBeInTheDocument();
+      expect(sent()).toEqual([{ dietary: null, version: 2 }]);
+      expect(server.stored.dietary).toBeUndefined();
+    });
+
+    it("deletes nothing when they changed just before Save, shows the new ones, and sends no other", async () => {
+      const { server, user, sent } = await shut();
+      await user.click(deletion());
+      server.change({ dietary: BOTH });
+      await save(user);
+      expect((await alert()).textContent).toBe(ES.closedRefused.replace("Cancelada", LABEL[status]));
+      expect(now()).toHaveTextContent(PEANUTS_AND_MILK);
+      expect(dialog().queryByRole("button", { name: say("dietary.delete") })).not.toBeInTheDocument();
+      expect(saveButton()).toBeDisabled();
+      await user.click(saveButton());
+      expect(sent()).toEqual([{ dietary: null, version: 2 }]);
+      expect(server.stored.dietary).toEqual(BOTH);
+    });
+
+    it("drops the deletion that was chosen when the window reads others, and takes it again for them", async () => {
+      const { server, user, sent } = await shut();
+      await user.click(deletion());
+      server.change({ dietary: BOTH });
+      await hear();
+      expect((await alert()).textContent).toBe(
+        `Esta reserva ya no se puede editar. Su estado ahora es: ${LABEL[status]}. Tu cambio en las alergias y dietas ya no está en la ventana. Si hace falta, ponlo otra vez.`,
+      );
+      expect(deletion()).toHaveAttribute("aria-pressed", "false");
+      expect(chip("milk")).toHaveAttribute("aria-pressed", "true");
+      expect(saveButton()).toBeDisabled();
+      await user.click(saveButton());
+      expect(sent()).toEqual([]);
+
+      await user.click(deletion());
+      expect(now()).toHaveTextContent(PEANUTS_AND_MILK);
+      await save(user);
+      await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+      expect(sent()).toEqual([{ dietary: null, version: 3 }]);
+    });
+
+    it("does not carry over to others a deletion that was entered before the fields went off", async () => {
+      const { server, user, sent } = await agenda({ dietary: PEANUTS });
+      await edit(user);
+      await mark(user, "peanuts");
+      await user.type(dialog().getByLabelText(say("reservation.note")), "Terraza");
+      server.change({ status, dietary: BOTH });
+      await hear();
+      expect(saveButton()).toBeDisabled();
+      expect(await alert()).toHaveTextContent(/^No se ha guardado: .* Esto ya no se puede guardar\. Tu cambio en las alergias y dietas ya no está/);
+      await user.click(deletion());
+      await save(user);
+      expect(await dialog().findByText(/^Se han borrado las alergias y dietas\. Los demás cambios no se han guardado\./)).toBeInTheDocument();
+      expect(sent()).toEqual([{ dietary: null, version: 2 }]);
+      expect(server.stored).toMatchObject({ commentary: "", version: 3 });
+    });
+
+    it("shows what the booking has beside an allergy that was entered and not saved", async () => {
+      const { server, user } = await agenda({ dietary: PEANUTS });
+      await edit(user);
+      await mark(user, "eggs");
+      server.change({ status });
+      await hear();
+      expect(chip("eggs")).toHaveAttribute("aria-pressed", "true");
+      expect(now()).toHaveTextContent("Alérgenos: Cacahuetes");
+    });
+
+    it("deletes on the version it read when it was Save that found the booking closed", async () => {
+      const { server, user, sent } = await agenda({ dietary: PEANUTS });
+      await edit(user);
+      await user.type(contact(), "1");
+      server.change({ status, dietary: BOTH });
+      await save(user);
+      await alert();
+      await user.click(deletion());
+      expect(now()).toHaveTextContent(PEANUTS_AND_MILK);
+      await save(user);
+      await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+      expect(sent()[1]).toEqual({ dietary: null, version: 2 });
+    });
+  });
+
+  describe("and a no-show that is undone", () => {
+    async function undone(change: Partial<Reservation> = {}) {
+      const page = await agenda({ dietary: PEANUTS });
+      await edit(page.user);
+      page.server.change({ status: "no_show" });
+      await hear();
+      page.server.change({ status: "booked", ...change });
+      await hear();
+      expect(contact()).toBeEnabled();
+      await wait(550);
+      return page;
+    }
+
+    it.each([
+      ["the ones it opened with", {}, ["peanuts"]],
+      ["others", { dietary: BOTH }, ["peanuts", "milk"]],
+    ] as const)("deletes %s, which it shows", async (_, change, codes) => {
+      const { server, user, sent } = await undone(change);
+      for (const code of codes) expect(chip(code)).toHaveAttribute("aria-pressed", "true");
+      await mark(user, ...codes);
+      await save(user);
+      await closed();
+      expect(sent()).toEqual([{ dietary: null, version: 3 }]);
+      expect(server.stored.dietary).toBeUndefined();
+    });
+
+    it("deletes nothing when they changed just before Save, and shows the new ones", async () => {
+      const { server, user, sent } = await undone();
+      await mark(user, "peanuts");
+      server.change({ dietary: BOTH });
+      await save(user);
+      expect((await alert()).textContent).toBe(ES.deletionRefused);
+      expect(now()).toHaveTextContent(PEANUTS_AND_MILK);
+      expect(sent()).toEqual([{ dietary: null, version: 3 }]);
+      expect(server.stored.dietary).toEqual(BOTH);
+    });
+  });
+});
+
 describe("a write that is cut", () => {
   const nothingSaid = () => {
     expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();

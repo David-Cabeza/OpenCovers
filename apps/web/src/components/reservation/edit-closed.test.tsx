@@ -115,7 +115,7 @@ describe("a booking that somebody else closes while it is open here", () => {
 
     expect(await screen.findByText(DELETED)).toHaveFocus();
     expect(server.stored.dietary).toBeUndefined();
-    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null }]);
+    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null, version: 2 }]);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.queryByText("Reservation updated")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: DELETE })).not.toBeInTheDocument();

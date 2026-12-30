@@ -19,6 +19,10 @@ export function conflictText(
   { status, openedStatus, closed }: { status?: string; openedStatus?: string; closed: boolean },
 ): string {
   const now = { status: statusLabel(status ?? "") };
+  if (conflict.kind === "reopened" && closed) {
+    const why = t(conflict.says === "dietaryGone" ? "reservation.edit.closed" : "reservation.conflict.closed", now);
+    return `${why} ${t("reservation.conflict.dietaryGone")}`;
+  }
   if (conflict.kind === "reopened") return REOPENED[conflict.says].map((part) => t(`reservation.conflict.${part}`)).join(" ");
   const refusal = conflict.kind === "gone" ? undefined : conflict.dietary;
   const changedStatus = status === openedStatus ? "" : ` ${t("reservation.conflict.status", now)}`;

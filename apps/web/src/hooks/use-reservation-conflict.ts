@@ -10,6 +10,7 @@ import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/r
 /**
  * What to say of the form when a booking that had been closed can be edited again: the details entered are `kept`, the
  * change to the allergies and diets is gone, or both. Or the guest may be another, with something entered or nothing.
+ * While it is closed, `dietaryGone` and `keptDietaryGone` say it of a deletion that was chosen before others were recorded.
  */
 export type Reopened = "kept" | "dietaryGone" | "keptDietaryGone" | "otherGuest" | "otherGuestEntered";
 
@@ -73,7 +74,10 @@ export function useReservationConflict(
     refused: boolean;
     /** That save had a change of allergies and diets, and this opening sends no other. */
     dietaryOff: boolean;
-    /** The version that a change of allergies and diets goes on: the booking as it was opened, or opened again. */
+    /**
+     * The version that a change of allergies and diets goes on: the booking as it was opened, or opened again. While it is
+     * closed, the last read, which is what the dialog shows.
+     */
     dietaryVersion?: number;
   }>({ opened: reservation, base: reservation, conflict: null, refused: false, dietaryOff: false, dietaryVersion: reservation?.version });
   const shown = useRef(reservation);
@@ -105,7 +109,7 @@ export function useReservationConflict(
   useLayoutEffect(() => {
     // A save on its way has the first word: its answer says whether it was in time.
     if (!follow?.on || saving || !read || !base || read.id !== base.id || read.version <= base.version) return;
-    if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: follow.onClosed(base, read, state.conflict) });
+    if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: follow.onClosed(base, read, state.conflict), dietaryVersion: read.version });
     else if (!canEditDetails(base.status)) reopen(base, read, state.conflict);
   }, [read, saving, base]);
 
@@ -132,7 +136,13 @@ export function useReservationConflict(
     refreshBookings(queryClient, venueId);
     const stillShown = shown.current === opened;
     const dietary = refusal?.(typeof fresh === "string" ? undefined : fresh);
-    const conflict: Conflict = fresh === "gone" ? { kind: fresh } : fresh === "unread" ? { kind: fresh, dietary } : { kind: "changed", withdrawn: false, dietary };
+    let conflict: Conflict;
+    if (fresh === "gone") conflict = { kind: fresh };
+    else if (fresh === "unread") conflict = { kind: fresh, dietary };
+    // They are deleted, and a closed booking takes nothing else.
+    else if (dietary?.met && dietary.asked === "deletion" && !canEditDetails(fresh.status)) {
+      conflict = dietary.alone ? { kind: "deleted" } : { kind: "changed", withdrawn: true };
+    } else conflict = { kind: "changed", withdrawn: false, dietary };
     if (stillShown) {
       setState((prev) => ({
         ...prev,
@@ -140,6 +150,7 @@ export function useReservationConflict(
         conflict,
         refused: true,
         dietaryOff: prev.dietaryOff || dietary !== undefined,
+        dietaryVersion: typeof fresh === "string" || canEditDetails(fresh.status) ? prev.dietaryVersion : fresh.version,
       }));
     }
     return { fresh, conflict, stillShown };

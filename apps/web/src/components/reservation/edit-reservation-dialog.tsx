@@ -169,8 +169,9 @@ export function EditReservationDialog({
   const ratingTaken = stored.rating !== opened.rating && watch("rating") !== stored.rating;
   const noteTaken =
     stored.commentary.trim() !== opened.commentary.trim() && watch("commentary").trim() !== stored.commentary.trim();
+  // Always with a closed booking: what can be deleted there is in sight, also once its deletion is chosen.
   const dietaryTaken =
-    dietaryChange(draftFrom(openedAs?.dietary), base?.dietary).kind !== "unchanged" && dietaryDiffers(base);
+    dietaryDiffers(base) && (closed || dietaryChange(draftFrom(openedAs?.dietary), base?.dietary).kind !== "unchanged");
 
   /** How the change of allergies and diets of a refused save stands with what is stored now. */
   const refusal = (alone: boolean) => (now?: Reservation): DietaryRefusal => ({
@@ -233,11 +234,18 @@ export function EditReservationDialog({
     rebase(from, to);
     // A save that has not arrived by now would be refused.
     const { settled, deletion } = settleLost(to);
+    const now = toValues(to);
+    const described = { description: [to.guest.name, to.time].filter(Boolean).join(" · ") };
+    // A deletion chosen for what was recorded before is not one of what somebody has recorded since.
+    if (withdrawing && to.dietary && !isRecorded(from.dietary ?? null, to.dietary)) {
+      resetDietary(to.dietary);
+      if (settled) toast.warning(t("reservation.edit.changedSince"), { ...described, duration: Infinity });
+      return { kind: "reopened", says: said?.kind === "changed" || detailsDiffer(now) ? "keptDietaryGone" : "dietaryGone" };
+    }
     if (!canEditDetails(from.status)) {
       if (!deletion) return said;
       return said?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" };
     }
-    const now = toValues(to);
     if (dietaryOff && dietaryDiffers(to)) return { kind: "changed", withdrawn: false, dietary: refusal(!detailsDiffer(now))(to) };
     const unsaved =
       detailsDiffer(now) ||
@@ -250,10 +258,9 @@ export function EditReservationDialog({
     if (unsaved) return { kind: "changed", withdrawn: deletion };
     if (deletion) return { kind: "deleted" };
     if (settled) {
-      const description = [to.guest.name, to.time].filter(Boolean).join(" · ");
-      // What was entered here deletes what somebody else has recorded since.
-      if (dietaryDiffers(to)) toast.warning(t("reservation.edit.changedSince"), { description, duration: Infinity });
-      else toast.success(t("reservation.edit.done"), { description });
+      // The deletion that was saved is not what the booking has: somebody has recorded them again.
+      if (dietaryDiffers(to)) toast.warning(t("reservation.edit.changedSince"), { ...described, duration: Infinity });
+      else toast.success(t("reservation.edit.done"), described);
     }
     return null;
   }
@@ -331,15 +338,17 @@ export function EditReservationDialog({
       return;
     }
     const withdrawal = changes.dietary === null && Object.keys(changes).length === 1;
+    // Also a closed booking can have others, that were entered before and are not sent.
+    const alone = changes.dietary !== undefined && Object.keys(changes).length === 1 && !detailsDiffer(stored);
     // What it says of a closed booking stays true, whatever comes of a deletion.
     if (!closed) {
       clear();
       told.current = null;
     }
-    // Allergies and diets go on the version that the person opened, whatever has been read since: the engine refuses them
-    // if the booking has changed in anything (ADR-0027).
+    // Allergies and diets go on the version that the person saw, whatever has been read since: the engine refuses them if
+    // the booking has changed in anything (ADR-0027).
     const version = changes.dietary === undefined ? base.version : dietaryVersion;
-    const body = closed && withdrawal ? changes : { ...changes, version };
+    const body = { ...changes, version };
     const sent = JSON.stringify([reservation.id, base.version, body]);
     const before = writes.current.get(sent);
     const write = before ?? { key: crypto.randomUUID(), lost: false, of: reservation.id, deletes: withdrawal };
@@ -372,7 +381,8 @@ export function EditReservationDialog({
       const changedSince = before !== undefined && changes.dietary !== undefined && !isRecorded(changes.dietary, saved.dietary);
       if (closed && still() && !changedSince) {
         dietary.rebase(saved.dietary);
-        deleted(base, saved, conflict?.kind === "changed" ? { kind: "changed", withdrawn: true } : { kind: "deleted" });
+        const others = conflict?.kind === "changed" || (conflict?.kind === "reopened" && conflict.says === "keptDietaryGone");
+        deleted(base, saved, others ? { kind: "changed", withdrawn: true } : { kind: "deleted" });
         onSaved?.();
         return;
       }
@@ -402,7 +412,7 @@ export function EditReservationDialog({
         return;
       }
       toast.dismiss(unsureId);
-      if (isApiError(err, "reservation_changed")) await onChanged(base, changes, what);
+      if (isApiError(err, "reservation_changed")) await onChanged(base, changes, alone, what);
       else if (notFound && still()) gone();
       // With the dialog on something else, a message that names the booking is all there is.
       else {
@@ -414,13 +424,12 @@ export function EditReservationDialog({
     }
   }
 
-  async function onChanged(from: Reservation, sent: { dietary?: DietaryInput | null }, what: string) {
-    const alone = Object.keys(sent).length === 1 && sent.dietary !== undefined;
+  async function onChanged(from: Reservation, sent: { dietary?: DietaryInput | null }, alone: boolean, what: string) {
     const { fresh, conflict, stillShown } = await reread(dietaryOff || sent.dietary !== undefined ? refusal(alone) : undefined);
     if (!stillShown) {
       const said = { id: `refused:${from.id}`, description: what };
       if (!alone || conflict.kind === "gone") toast.error(t("reservation.conflict.unsaved"), said);
-      else if (sent.dietary === null && conflict.dietary?.met) toast.success(t("dietary.deleted"), said);
+      else if (conflict.kind === "deleted" || (sent.dietary === null && conflict.dietary?.met)) toast.success(t("dietary.deleted"), said);
       else {
         const now = typeof fresh === "string" ? from : fresh;
         toast.error(conflictText(t, conflict, { status: now.status, openedStatus: from.status, closed: !canEditDetails(now.status) }), said);
