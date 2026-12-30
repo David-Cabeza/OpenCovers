@@ -8,7 +8,8 @@
   choose another service, and save. `DELETE` of a service through the HTTP API is as before.
 - When the answer to adding a service or a table is lost, Settings no longer says it could not be saved: it says it could
   not confirm it, and reads the list again, so what was saved is there.
-- Saving the online booking settings sends only what that person changed, over what is stored when they save. The services
-  bookable online change only by the ones they tick or untick, and "every service, also the ones added later" is saved
-  only when they change the list and see every service ticked. What is typed and not saved stays while the settings are
-  read again.
+- Saving the online booking settings sends only what that person changed, over what is read when they save. The services
+  bookable online change only if they tick or untick one, and "every service, also the ones added later" is saved only
+  when they change the list and see every service ticked. What is typed and not saved stays while the settings are read
+  again. If somebody else saves the same list between that read and the save, their change to it is lost, and a service
+  they just closed can stay open online.

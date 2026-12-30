@@ -379,14 +379,22 @@ export type OnlineBookingEdits = Partial<Omit<OnlineBookingForm, "services" | "w
 };
 
 /** `stored` null means every value. One put back as it is stored is no longer a change. */
-export function tick<T>(ticks: Ticks<T> | undefined, stored: readonly T[] | null, value: T, on: boolean): Ticks<T> {
+export function tick<T>(
+  ticks: Ticks<T> | undefined,
+  stored: readonly T[] | null,
+  value: T,
+  on: boolean,
+): Ticks<T> {
   const next = new Map(ticks);
   if ((stored?.includes(value) ?? true) === on) next.delete(value);
   else next.set(value, on);
   return next;
 }
 
-function ticked<T>(list: readonly T[], ticks: Ticks<T> = new Map()): T[] {
+function ticked<T>(
+  list: readonly T[],
+  ticks: Ticks<T> = new Map(),
+): T[] {
   const added = [...ticks].filter(([value, on]) => on && !list.includes(value)).map(([value]) => value);
   return [...list.filter((value) => ticks.get(value) !== false), ...added];
 }
