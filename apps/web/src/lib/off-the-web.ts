@@ -2,12 +2,9 @@ import type { FloorTable, Reservation, Service, VenueConfig } from "@/lib/api";
 import { minutesOf } from "@/lib/date";
 import type { OnlineBooking } from "@/lib/online-booking";
 import { blockedOn } from "@/lib/booking-policy";
-import { refusesOutsideBookings } from "@/lib/venue-config";
+import { refusesOutsideBookings, turnOf } from "@/lib/venue-config";
 
 const DAY = 24 * 60;
-
-/** What a booking holds its tables for when the venue sets no turn times (`turnTimes` in the contract). */
-const DEFAULT_TURN = 120;
 
 export interface WebSales {
   tables: FloorTable[];
@@ -20,11 +17,6 @@ export interface WebSales {
 }
 
 const isoWeekday = (iso: string, plusDays: number) => ((new Date(`${iso}T00:00:00Z`).getUTCDay() + plusDays + 6) % 7) + 1;
-
-function turnOf(config: VenueConfig, partySize: number): number {
-  const rows = config.turnTimes ?? [];
-  return (rows.find((row) => row.upTo >= partySize) ?? rows.at(-1))?.minutes ?? DEFAULT_TURN;
-}
 
 /**
  * The tables that the web leaves out for the rest of the night only because nobody has marked the party that ran over

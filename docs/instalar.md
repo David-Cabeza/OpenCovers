@@ -56,7 +56,7 @@ Para probar sin cambiar nada: `bash instalar.sh ensayo`. Al terminar de instalar
 
 El resto de la guía es el camino paso a paso. Con la vía corta te ahorras los pasos 9, 10, 13, 14 y 16.
 
-> **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a v0.3.2**. La v0.3.2 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
+> **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a la v0.3.4**. La v0.3.4 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
 
 Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
 
@@ -89,7 +89,7 @@ Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técni
 
 ```sh
 sudo apt update
-sudo apt install -y age openssl git rclone openssh-client netcat-openbsd bind9-dnsutils docker.io docker-compose-v2 docker-buildx
+sudo apt install -y age openssl git rclone curl openssh-client netcat-openbsd bind9-dnsutils docker.io docker-compose-v2 docker-buildx
 sudo docker run --rm hello-world
 ```
 
@@ -317,7 +317,7 @@ sudo git fetch --tags
 sudo git tag --list 'v[0-9]*' --sort=-v:refname | head -3
 ```
 
-Toma la primera de la lista, que tiene que ser **posterior a v0.3.2**, y ponla en lugar de `vX.Y.Z`:
+Toma la primera de la lista, que tiene que ser **posterior a la v0.3.4**, y ponla en lugar de `vX.Y.Z`:
 
 ```sh
 sudo git checkout --detach vX.Y.Z
@@ -483,13 +483,16 @@ Para volver a verde: `sudo systemctl start opencovers-backup`. Debe llegarte el 
 
 ### Paso 22. Provocar una copia que no llega
 
-**Dónde:** el navegador y el servidor. En Healthchecks.io, cambia un momento **Period** a 5 minutos y **Grace Time** a 5 minutos. En el servidor:
+**Dónde:** el navegador. En Healthchecks.io, cambia un momento **Period** a 5 minutos y **Grace Time** a 5 minutos. Puede ponerse en rojo al guardar, sin avisar.
+
+**Dónde:** el servidor. Ahora, después de cambiar el horario, para el reloj y haz una última copia:
 
 ```sh
 sudo systemctl stop opencovers-backup.timer
+sudo systemctl start opencovers-backup
 ```
 
-**Debes ver:** el aviso de que está caída, unos diez minutos después de la última copia. Después déjalo como estaba:
+**Debes ver:** unos diez minutos después, el aviso de que está caída. Después déjalo como estaba:
 
 ```sh
 sudo systemctl start opencovers-backup.timer
@@ -552,9 +555,22 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod start web
 
 ## Parte 6. Ensayo de restauración
 
-Una copia solo vale si se puede recuperar. Este ensayo se hace en **tu ordenador, nunca en el servidor**, porque necesita la clave privada. Hazlo ahora y después **una vez por semana**.
+Una copia solo vale si se puede recuperar. Este ensayo se hace en **tu ordenador, nunca en el servidor**, porque necesita la clave privada. Hazlo ahora y después **cada lunes**. Si un lunes falla o no lo haces, el vigilante te avisa ese mismo día. Hay una excepción: si la comprobación ya estaba en rojo, no hay un segundo aviso. Después de cada aviso, haz un ensayo bueno para ponerla en verde.
 
-### Paso 25. Preparar tu ordenador para el ensayo
+### Paso 25. El vigilante del ensayo
+
+**Dónde:** el navegador, en `healthchecks.io`, con la cuenta del paso 18.
+
+1. Crea otra comprobación (**Add Check**) llamada «Ensayo OpenCovers».
+2. En su horario (**Schedule**) elige **Cron**: en **Cron Expression** pon `0 0 * * 1`, en **Time Zone** tu zona horaria (por ejemplo `Europe/Madrid`) y en **Grace Time** 20 horas. Significa: si el lunes a las 20:00 no ha llegado un ensayo bueno, avisa.
+3. Deja activadas las mismas dos integraciones: el correo y Telegram.
+4. Copia su dirección de aviso (**ping URL**) y guárdala en tu gestor. Como en las copias, la de «falla» es la misma acabada en `/fail`.
+
+**El vigilante no vigila hasta que le llega el primer aviso.** Haz el paso 26 entero antes de darlo por puesto.
+
+### Paso 26. Preparar tu ordenador para el ensayo
+
+`drill-box.sh`, el guion de este ensayo, está en las versiones **posteriores a la v0.3.4**: la v0.3.4 no lo trae. Mientras no haya una publicada, los pasos 26 a 29 no se pueden seguir desde una versión.
 
 **Dónde:** el servidor, para saber qué versión tienes:
 
@@ -574,12 +590,55 @@ sudo bash scripts/drill-box.sh -u uXXXXXX
 
 La primera vez termina con `ERROR: no puedo leer las copias` y antes muestra una línea `sudo sh -c ...`. Ejecútala (pide la contraseña de la Storage Box) y repite la última orden.
 
-**Debes ver:** `Escribe` la clave privada de copias (la línea `AGE-SECRET-KEY-1...` del paso 5; no se ve al pegarla) y, al final, una línea con `"result":"pass"` y `drill: pass`.
+Después pide las dos direcciones del paso 25: la de «va bien» y la de «falla». No se ven al pegarlas, y solo las pide esta vez: quedan guardadas en tu ordenador. Si no las pide, la versión que has puesto es anterior a este aviso: actualiza el servidor y repite con la versión nueva.
+
+**Debes ver:** `Escribe` la clave privada de copias (la línea `AGE-SECRET-KEY-1...` del paso 5; no se ve al pegarla) y, al final, una línea con `"result":"pass"` y `drill: pass`. En Healthchecks.io, «Ensayo OpenCovers» se pone en verde.
 **Si no:** `"result":"fail"` trae el motivo en `"reason"`. «No hay ninguna copia de las últimas 3 horas» significa que las copias no están llegando: vuelve al paso 20. Si el fallo no se entiende, pide ayuda pegando **solo** esa línea (no lleva datos de clientes ni claves).
 
 El script borra al terminar la base de datos y las copias que ha bajado. La clave privada no se guarda en ningún fichero.
 
-### Paso 26. Abrir una vez los datos bloqueados
+### Paso 27. Provocar un ensayo que falla
+
+**Dónde:** tu ordenador.
+
+```sh
+sudo bash ~/opencovers-ensayo/scripts/drill-box.sh -u uXXXXXX
+```
+
+Cuando pida la clave privada de copias, pulsa **Intro** sin pegar nada.
+
+**Debes ver:** `ERROR: eso no es la mitad privada de la clave de copias` y, en uno o dos minutos, **el aviso en el correo y en Telegram**.
+**Si no llega el aviso:** lo más probable es que las direcciones estén mal. Bórralas y ejecuta otra vez la orden de arriba, que las vuelve a pedir:
+
+```sh
+sudo rm /etc/opencovers-drill/drill.env
+```
+
+Para volver a verde, ejecuta otra vez la orden de arriba y pega la clave. Debe llegarte el aviso de que vuelve a estar bien. No dejes la comprobación en rojo: mientras lo esté, Healthchecks.io no vuelve a avisar.
+
+### Paso 28. Provocar un ensayo que no llega
+
+**Dónde:** el navegador, en `healthchecks.io`. En «Ensayo OpenCovers», cambia un momento su horario a **Simple**, con **Period** 5 minutos y **Grace Time** 5 minutos. Puede ponerse en rojo al guardar, sin avisar.
+
+**Dónde:** tu ordenador. Ahora, después de cambiar el horario, haz un ensayo bueno:
+
+```sh
+sudo bash ~/opencovers-ensayo/scripts/drill-box.sh -u uXXXXXX
+```
+
+Cuando acabe en `drill: pass`, no hagas nada más y espera.
+
+**Debes ver:** unos diez minutos después, **el aviso de que está caída**, en el correo y en Telegram.
+
+**Dónde:** el navegador. Vuelve a poner el horario como en el paso 25: **Cron**, `0 0 * * 1`, tu zona horaria y **Grace Time** 20 horas. **No te saltes esto.**
+
+**Dónde:** tu ordenador. Haz otro ensayo bueno, para que vuelva a verde:
+
+```sh
+sudo bash ~/opencovers-ensayo/scripts/drill-box.sh -u uXXXXXX
+```
+
+### Paso 29. Abrir una vez los datos bloqueados
 
 Primero crea algo bloqueado. **Dónde:** el navegador, en **Agenda**. En una reserva de prueba, pulsa los tres puntos (**⋯**) → **Editar detalles**, escribe una **Nota** y pulsa **Guardar**. Entra otra vez, **cambia** la nota y vuelve a guardar: la nota antigua queda sellada.
 
@@ -624,8 +683,9 @@ alias oc='sudo docker compose -f compose.prod.yaml --env-file .env.prod'
 | La API ve la dirección de cada visitante | `oc exec api printenv TRUST_PROXY` | `true` |
 | Solo el dueño tiene cuenta | `oc exec api printenv SIGNUP` | `first-user` |
 | Avisos de fuentes no seguras apagados | `oc exec api printenv WEBHOOK_ALLOW_INSECURE` | nada |
-| Copias de cada hora, fuera del servidor, y una recuperación probada. Sin las dos cosas, un restaurante real no abre | pasos 20 y 25 | hechos |
-| Clave de bloqueo y apertura de prueba | pasos 6 y 26 | hechos |
+| Copias de cada hora, fuera del servidor, y una recuperación probada. Sin las dos cosas, un restaurante real no abre | pasos 20 y 26 | hechos |
+| Alguien se entera el mismo día si el ensayo del lunes falla o no se hace. Excepción: si la comprobación ya estaba en rojo, no hay segundo aviso; hay que ponerla en verde | pasos 27 y 28 | los dos avisos, en el correo y en Telegram |
+| Clave de bloqueo y apertura de prueba | pasos 6 y 29 | hechos |
 
 Y el límite de intentos de entrada, desde tu ordenador (después **no entres en la aplicación durante 15 minutos**):
 
@@ -667,6 +727,14 @@ sudo docker compose -f compose.prod.yaml --env-file .env.prod logs --tail 30 api
 
 **Si te llega un aviso de las copias** (Healthchecks.io): `sudo journalctl -u opencovers-backup -n 20 --no-pager`. Un fallo suelto hacia las 06:00 puede ser una actualización de Docker y arreglarse solo a la hora siguiente.
 
+**Si te llega un aviso del ensayo** (Healthchecks.io, «Ensayo OpenCovers»), haz el ensayo en tu ordenador. Si falla, la línea `"reason"` dice por qué.
+
+```sh
+sudo bash ~/opencovers-ensayo/scripts/drill-box.sh -u uXXXXXX
+```
+
+Una copia que no se puede recuperar es como no tener copia: arréglalo ese día.
+
 **Actualizar a una versión nueva.** Si instalaste con [la orden de arriba](#la-vía-corta-una-sola-orden), usa siempre esa misma orden. Si lo hiciste paso a paso, usa esto, que hace antes una copia y se para si no puede:
 
 ```sh
@@ -677,7 +745,7 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 
 **Debes ver:** `update: updated: ...`. Si falla, el propio mensaje dice cómo volver atrás. Haz después en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
 
-**Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia.
+**Si hay que recuperar de verdad** una copia, sigue [Restore](hardening.md#restore), incluido el paso de repetir los borrados de datos hechos después de la copia. Al acabar nadie puede entrar con su contraseña de antes: la orden imprime un enlace para la persona dueña, que entra con él y vuelve a invitar al equipo desde **Equipo**. Las reservas y los clientes vuelven como estaban en la copia: lo que se reservó, cambió o canceló después no está, y la guía dice dónde buscarlo. Los pasos están en [Access after a restore](hardening.md#access-after-a-restore).
 
 ### Alguien del equipo ha olvidado su contraseña
 

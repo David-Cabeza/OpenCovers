@@ -20,13 +20,13 @@
       "id": "tables",
       "es": {
         "area": "Mesas y sala",
-        "works": "Zonas, combinaciones, asignación automática sin repartir un grupo entre dos zonas, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador. Una mesa con gente sigue ocupada hasta que se marca o cambia el día del local, y el plano y las listas dicen cuánto se pasa de su hora.",
+        "works": "Zonas, combinaciones, asignación automática sin repartir un grupo entre dos zonas, plano y editor visual, vista previa al servicio y su impresión. Pantalla de servicio con las reservas de la noche junto al plano, para tablet u ordenador. Un botón cuenta las reservas que han pasado de su hora sin llegar y sin un aviso de retraso de una integración; al tocarlo, la lista enseña solo esas, con los minutos que llevan sin llegar. Una mesa con gente sigue ocupada hasta que se marca o cambia el día del local, y el plano y las listas dicen cuánto se pasa de su hora.",
         "preview": "",
         "missing": ""
       },
       "en": {
         "area": "Tables and floor",
-        "works": "Zones, combinations, automatic assignment that never splits a party between two zones, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer. A table with people at it stays taken until it is marked or the venue's day changes, and the plan and the lists say how long it has run over.",
+        "works": "Zones, combinations, automatic assignment that never splits a party between two zones, floor plan and visual editor, a service preview and its printout. A service screen with the night's bookings beside the floor plan, for a tablet or a computer. A button counts the bookings past their time that have not arrived and have no late notice from an integration; a tap lists only those, each with how many minutes ago it was due. A table with people at it stays taken until it is marked or the venue's day changes, and the plan and the lists say how long it has run over.",
         "preview": "",
         "missing": ""
       }

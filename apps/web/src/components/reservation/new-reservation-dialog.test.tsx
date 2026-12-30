@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeRoom, type HeldBooking } from "@/test/fake-room";
 import { mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { NewReservationDialog } from "./new-reservation-dialog";
 
@@ -168,13 +169,8 @@ describe("NewReservationDialog", () => {
   });
 
   it("marks tables held at the chosen time, refuses them, and follows the time", async () => {
-    const agenda = {
-      reservations: [
-        { id: "r9", date: "2026-11-20", time: "20:00", status: "booked", partySize: 2, tables: ["t1"], guest: { name: "Irene" } },
-        { id: "r8", date: "2026-11-20", time: "13:00", status: "cancelled", partySize: 2, tables: ["t2"], guest: { name: "Ana" } },
-      ],
-    };
-    const { user } = setup({ "GET /v1/venues/v1/agenda": { body: agenda } });
+    const room = fakeRoom(["t1", "t2"], [{ date: "2026-11-20", time: "20:00", minutes: 120, table: "t1", name: "Irene" }], "05:00");
+    const { user } = setup(room);
     await chooseManually(user);
     const busy = await screen.findByRole("button", { name: /Table 1 · 2/ });
     await waitFor(() => expect(busy).toHaveAttribute("aria-disabled", "true"));
@@ -278,4 +274,121 @@ describe("NewReservationDialog", () => {
       expect(screen.getByRole("button", { name: "Create reservation" })).toBeEnabled();
     },
   );
+});
+
+describe("Choose table, with the turn times of the venue", () => {
+  afterEach(() => {
+    resetApiMocks();
+  });
+
+  const TURNS = [
+    { upTo: 2, minutes: 60 },
+    { upTo: 4, minutes: 75 },
+    { upTo: 10, minutes: 120 },
+  ];
+
+  function open(bookings: HeldBooking[], at: { time: string; date?: string; partySize?: number; dayChangeTime?: string }, extra: Parameters<typeof mockApi>[0] = {}) {
+    const { time, date = "2026-11-20", partySize = 2, dayChangeTime = "05:00" } = at;
+    const api = mockApi({
+      "GET /v1/venues/v1/tables": { body: { tables: TABLES } },
+      "GET /v1/venues/v1/config": { body: { dayChangeTime, turnTimes: TURNS } },
+      ...fakeRoom(["t1", "t2"], bookings, dayChangeTime),
+      ...extra,
+    });
+    // As the app: an answer is good for half a minute, unless a read says otherwise.
+    renderWithApp(
+      <NewReservationDialog venueId="v1" dayChangeTime={dayChangeTime} night="2026-11-20" date={date} time={time} partySize={partySize} open onOpenChange={vi.fn()} />,
+      { staleTime: 30_000 },
+    );
+    return { api, user: userEvent.setup() };
+  }
+
+  const table1 = () => screen.getByRole("button", { name: /Table 1 · 2/ });
+  const table2 = () => screen.getByRole("button", { name: /Table 2 · 4/ });
+  /** Table 2 is never booked here, so it opening up says the reads are in. */
+  const read = () => waitFor(() => expect(table2()).not.toHaveAttribute("aria-disabled"));
+
+  const later: HeldBooking = { date: "2026-11-20", time: "22:15", minutes: 60, table: "t1", name: "Óscar" };
+
+  it.each([
+    [60, 2, false],
+    [75, 4, false],
+    [120, 6, true],
+  ])("holds a table %i minutes for %i guests before the booking of 22:15", async (_minutes, partySize, busy) => {
+    const { user } = open([later], { time: "21:00", partySize });
+    await chooseManually(user);
+    await read();
+    expect(table1().getAttribute("aria-disabled")).toBe(busy ? "true" : null);
+  });
+
+  it("follows the party size to its turn time", async () => {
+    const { user } = open([later], { time: "21:00" });
+    await chooseManually(user);
+    await read();
+    await user.clear(screen.getByLabelText("Party size"));
+    await user.type(screen.getByLabelText("Party size"), "6");
+    await waitFor(() => expect(table1()).toHaveAccessibleDescription("Busy · Óscar"));
+  });
+
+  it("reads the room again each time the host comes back to choosing", async () => {
+    const { api, user } = open([], { time: "21:00" });
+    await chooseManually(user);
+    await read();
+    await user.click(screen.getByRole("radio", { name: "Automatic" }));
+    await chooseManually(user);
+    await read();
+    expect(api.calls("GET", "/v1/venues/v1/floor")).toHaveLength(2);
+    expect(api.calls("GET", "/v1/venues/v1/agenda")).toHaveLength(2);
+  });
+
+  it("keeps a table busy for the minutes its booking was given, longer than the venue now sets", async () => {
+    const { user } = open([{ ...later, time: "20:00", minutes: 120 }], { time: "21:30" });
+    await chooseManually(user);
+    await read();
+    expect(table1()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("keeps a table busy while its party is still there, past its time", async () => {
+    const { user } = open([{ ...later, time: "18:00", status: "seated", overstayed: true }], { time: "21:00" });
+    await chooseManually(user);
+    await read();
+    expect(table1()).toHaveAccessibleDescription("Busy · Óscar");
+  });
+
+  it.each([
+    ["ends at 00:30, when the next one starts", "05:00", "2026-11-20", "23:30", { date: "2026-11-21", time: "00:30" }, false],
+    ["runs past midnight into the next one", "05:00", "2026-11-20", "23:45", { date: "2026-11-21", time: "00:30" }, true],
+    ["starts after midnight, inside the one before it", "05:00", "2026-11-21", "00:15", { date: "2026-11-20", time: "23:30" }, true],
+    ["starts after midnight, once the one before it is over", "05:00", "2026-11-21", "00:30", { date: "2026-11-20", time: "23:30" }, false],
+    ["crosses the day change into the next night", "00:00", "2026-11-20", "23:30", { date: "2026-11-21", time: "00:15" }, true],
+    ["starts after the day change, inside one of the night before", "00:00", "2026-11-21", "00:15", { date: "2026-11-20", time: "23:30" }, true],
+  ])("a booking that %s", async (_name, dayChangeTime, date, time, other, busy) => {
+    const { user } = open([{ ...later, ...other }], { dayChangeTime, date, time });
+    await chooseManually(user);
+    await read();
+    expect(table1().getAttribute("aria-disabled")).toBe(busy ? "true" : null);
+  });
+
+  it.each(["floor", "agenda", "config"])("offers no table while the %s is not read, and says so when it cannot be", async (name) => {
+    let fails = true;
+    const room = fakeRoom(["t1", "t2"], [], "05:00");
+    const answers = { ...room, "GET /v1/venues/v1/config": { body: { dayChangeTime: "05:00", turnTimes: TURNS } } };
+    const path = `GET /v1/venues/v1/${name}` as keyof typeof answers;
+    const answer = answers[path];
+    const { user } = open([], { time: "21:00" }, {
+      [path]: (req) => (fails ? { status: 500, body: { code: "error" } } : typeof answer === "function" ? answer(req) : answer),
+    });
+    await chooseManually(user);
+
+    expect(await screen.findByText("Could not check which tables are free.")).toBeInTheDocument();
+    expect(table1()).toHaveAttribute("aria-disabled", "true");
+    expect(table2()).toHaveAttribute("aria-disabled", "true");
+    await user.click(table2());
+    expect(table2()).toHaveAttribute("aria-pressed", "false");
+
+    fails = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await read();
+    expect(screen.queryByText("Could not check which tables are free.")).not.toBeInTheDocument();
+  });
 });

@@ -2,29 +2,14 @@ name: verify-screens
 
 # Runs the screen journeys of the verify-opencovers skill on Linux, and then proves that verify.sh leaves nothing behind
 # when it fails, is interrupted, or runs from two folders at once. Contributors run the same on macOS.
+# It has no `paths`: a required check that does not run never reports, and deploy-demo waits for this one. On main it
+# runs every walk that CI runs. A walk marked `local` in journeys.json runs on a contributor's machine, and in CI too
+# when the branch changes its file; the site's also runs when the site changes. When a pull request has nothing to look
+# at, it says so and ends green (scripts/screens-scope.mjs).
 on:
   pull_request:
-    paths:
-      - "apps/api/**"
-      - "apps/web/**"
-      - "apps/widget/**"
-      - "apps/mcp/**"
-      - "apps/site/package.json"
-      - "pnpm-lock.yaml"
-      - ".claude/skills/verify-opencovers/**"
-      - "scripts/ci-postgres.sh"
-      - ".github/workflows/verify-screens.yml"
   push:
     branches: [main]
-    paths:
-      - "apps/api/**"
-      - "apps/web/**"
-      - "apps/widget/**"
-      - "apps/mcp/**"
-      - "apps/site/package.json"
-      - "pnpm-lock.yaml"
-      - ".claude/skills/verify-opencovers/**"
-      - "scripts/ci-postgres.sh"
 
 permissions:
   contents: read
@@ -40,21 +25,50 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      # Two commits: a pull request is tested as a merge, and its first parent is main.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
+      - name: What to walk
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: node scripts/screens-scope.mjs
       - run: pnpm install
+        if: steps.scope.outputs.app == 'true' || steps.scope.outputs.site == 'true'
       # The runner's own PostgreSQL 16, on the port verify.sh looks for. Google Chrome is preinstalled.
       - run: scripts/ci-postgres.sh opencovers
+        if: steps.scope.outputs.app == 'true' || steps.scope.outputs.site == 'true'
       - run: .claude/skills/verify-opencovers/scripts/verify.sh run
+        id: walks
+        if: steps.scope.outputs.app == 'true'
       - name: A second checkout, to verify two folders at once
+        if: steps.scope.outputs.app == 'true'
         run: |
           git worktree add "$RUNNER_TEMP/a second folder, año" HEAD
           pnpm --dir "$RUNNER_TEMP/a second folder, año" install
       - run: node .claude/skills/verify-opencovers/scripts/lifecycle.mjs "$RUNNER_TEMP/a second folder, año"
+        id: lifecycle
+        if: steps.scope.outputs.app == 'true'
+      # `run` leaves the site's walk out in CI unless the branch changes its file, so a change to the site asks for it by name.
+      - run: .claude/skills/verify-opencovers/scripts/verify.sh run site
+        id: site
+        if: steps.scope.outputs.site == 'true'
+      # A step that was skipped does not fail the job, so this one does.
+      - name: Not green unless what had to be walked was walked
+        if: always()
+        env:
+          APP: ${{ steps.scope.outputs.app }}
+          SITE: ${{ steps.scope.outputs.site }}
+          WALKS: ${{ steps.walks.outcome }}
+          LIFECYCLE: ${{ steps.lifecycle.outcome }}
+          SITE_WALK: ${{ steps.site.outcome }}
+        run: node scripts/screens-scope.mjs verdict
       # Screenshots of invented data. The export journey's file is left out.
       - uses: actions/upload-artifact@v7
         if: failure()

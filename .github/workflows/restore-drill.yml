@@ -17,6 +17,7 @@ on:
       - "scripts/backup.sh"
       - "scripts/restore.sh"
       - "scripts/drill.sh"
+      - "scripts/lib-ping.sh"
       - "scripts/invariants/**"
       - "apps/api/scripts/drill-seed.ts"
       - "apps/api/migrations/**"

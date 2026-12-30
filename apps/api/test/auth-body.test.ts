@@ -68,6 +68,13 @@ describe("the routes that take a form", () => {
     expect((await send("/api/auth/oauth2/end-session", declared("application/json"), "{}")).read).toBe(true);
   });
 
+  it("read 8 KB from anyone, where a JSON route reads 4 KB", async () => {
+    const answer = async (path: string, type: string, size: number) =>
+      (await send(path, declared(type, size), "b".repeat(size))).body?.code ?? "taken";
+    for (const path of OAUTH_FORM_PATHS) expect(await answer(path, FORM, 8 * 1024), path).not.toBe("invalid_request");
+    expect(await send("/api/auth/oauth2/consent", declared("application/json", 4 * 1024 + 1))).toEqual({ status: 400, body: TOO_LARGE, read: false });
+  });
+
   it("counts a form that does not declare its length", async () => {
     const chunked = { "content-type": FORM, "transfer-encoding": "chunked" };
     const res = await send("/api/auth/oauth2/token", chunked, `a=${"b".repeat(8 * 1024)}`);

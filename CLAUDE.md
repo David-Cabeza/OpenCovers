@@ -50,6 +50,9 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 - A test of what the HTTP API answers goes in `apps/api/test/contract` and uses only its `kit.ts`, so it can judge any server at a URL (ADR-0054).
 - After every API test, `apps/api/test/invariants.ts` checks the database for state the engine forbids and fails the test if it finds any. A test that seeds such a state on purpose (SQL writes) goes in its `EXCEPTIONS` with the reason. A test file that truncates `venues` also truncates `idempotency_keys`.
 - The API tests also check the order of row locks: a transaction that locks rows out of the order in `apps/api/test/lock-order.ts` fails its test, even when no deadlock happens. A new lock goes into that table; an `ACCEPTED` or `UNWATCHED` entry needs a reason that says why no deadlock can close (`docs/lock-order-check.md`). CI runs the check in its own `lock-order` job; `LOCK_ORDER=off` skips it locally.
+- Application code imports no test file (`scripts/test-imports.mjs`).
+- A journey of the verify skill checks no less than on main unless the branch says why: `"fewer"` in `journeys.json`, or `removed.json` for a function that is gone.
+- A test file of main that is removed, renamed or moved, or that leaves the `lock-order` job, says why in `scripts/removed-tests.json`, in the same branch (`scripts/test-files.mjs`).
 - A change to the contract needs `docs/contract/openapi.yaml`, `docs/contract/conformance.md` and `conformance-status.md` updated together.
 - Decisions that change architecture, contract or security go in `docs/adr/` (start from `TEMPLATE.md`).
 - A feature that adds a screen or a setting also adds it to the demo template (`apps/api/src/demo/template.ts`), so the hosted demo shows it (ADR-0022).
@@ -72,18 +75,19 @@ Trust comes from the environment, not from this file: a rule that a check can en
 - Each worktree gets its own test databases by default. Two runs in the same checkout, or with the same `TEST_DATABASE_URL`, wipe each other's data.
 - `pnpm test` waits while another copy of the repository on the machine runs it (`CONTRIBUTING.md`). Let it wait; `OPENCOVERS_TEST_TURN=off` is for a person who decides to load the machine twice.
 - Do not touch files or branches that are not yours; tell the owner.
-- Never self-merge or enable auto-merge. Changes to erasure, guest data, venue isolation, auth or migrations always need the owner's review.
+- Never merge or enable auto-merge: the owner merges. The one exception is off until the owner turns it on, and the owner turns it off before the first real restaurant: the agent in charge of merging merges a pull request with every check green and a "yes" on that exact commit from two different agents that did not write it, one that tested it and one that tried to break it. No folder gets by with one. A pull request that touches a file of `.github/CODEOWNERS`, or that carries code written outside the project, always waits for the owner. A change to allergies, erasure, access, double bookings or venue isolation waits only if it does one of those two things. The rule and whether it is on: `docs/collaboration-security.md`, "Who merges".
+- No release ships without the owner. Before each one, every sensitive change merged since the previous one is reviewed again, in full.
 
 ## External services
 - GitHub: source of truth, CI (`.github/workflows/ci.yml`: typecheck + tests against the runner's PostgreSQL 16, `scripts/ci-postgres.sh`) and the site deploy.
-- GitHub Pages serves `apps/site` at opencovers.dev (`.github/workflows/deploy-site.yml`). A push to `main` builds the site and lists the texts that would change; publishing is a separate run on one commit that waits for the owner's approval (ADR-0061, `docs/deploy.md#public-site`). Agents never approve it. `apps/site/public/CNAME` must stay `opencovers.dev`. The privacy page and the terms carry `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens that the deploy fills from the secrets of the `site-legal` environment (`docs/deploy.md#legal-details`); never write the real values in the repository.
+- GitHub Pages serves `apps/site` at opencovers.dev (`.github/workflows/publish-site.yml`). A push to `main` builds the site and lists the texts that would change; publishing is a separate run on one commit, started from the owner's account, that waits for the owner's approval (ADR-0061, `docs/deploy.md#public-site`). Agents never approve it. `apps/site/public/CNAME` must stay `opencovers.dev`. The privacy page and the terms carry `{{LEGAL_NAME}}`, `{{LEGAL_TAX_ID}}` and `{{LEGAL_ADDRESS}}` tokens that the deploy fills from the secrets of the `site-legal` environment (`docs/deploy.md#legal-details`); never write the real values in the repository.
 - Resend sends confirmation emails (optional; off until `RESEND_API_KEY` is set).
 
 ## Do not touch / be careful
 - Never commit `.env*` (only `*.example`), keys, tokens or guest data.
 - `apps/api/migrations/` is generated by Drizzle (`pnpm db:generate`). Do not hand-edit applied migrations.
 - `docs/contract/` is the source of truth; change it deliberately, not as a side effect.
-- `apps/site/public/CNAME` and `.github/workflows/deploy-site.yml` control the live site.
+- `apps/site/public/CNAME` and `.github/workflows/publish-site.yml` control the live site.
 - `pnpm test` wipes its test databases. Never point `TEST_DATABASE_URL` at data you care about.
 - Local-only, git-ignored tooling lives in `.opencode/`, `opencode.json`, `.audit/` and `.taste-skill/`. Do not commit them.
 

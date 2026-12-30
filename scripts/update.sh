@@ -96,7 +96,8 @@ To go back to the code:
   $docker_bin compose -f $compose --env-file $envfile up -d --no-build
   (for a previous release tag, scripts/update.sh ... $prev_ref does the same and takes a new backup first)
 Migrations only go forward. If $tag applied a migration, the previous code may not run on the new schema. Then do not
-force it: restore the backup above into a NEW database with scripts/restore.sh, check it, and switch deliberately.
+force it: put the backup above in place with scripts/restore.sh -L. First look which restore.sh you have after going
+back, as docs/hardening.md#restore says: an old one deletes the live database first and leaves old access open.
 This script never restores and never deletes anything.
 HELP
 }
@@ -137,6 +138,7 @@ To roll the code back, for a previous release tag:
   scripts/update.sh -f $compose -e $envfile -r $recipients -d $target $prev_ref
 Otherwise: git checkout --detach $prev_sha, then, with \`$docker_bin compose -f $compose --env-file $envfile\`, run
 \`build\`, \`up -d --no-build --wait api\` and \`up -d --no-build\`.
-If $tag applied a migration the old code may not run on the new schema. Then restore the backup into a NEW database
-with scripts/restore.sh, check it, and switch deliberately. See docs/deploy.md#updating-a-pinned-instance.
+If $tag applied a migration the old code may not run on the new schema. Then put the backup in place with
+scripts/restore.sh -L. First look which restore.sh you have after going back, as docs/hardening.md#restore says: an old one
+deletes the live database first and leaves old access open. See docs/deploy.md#updating-a-pinned-instance.
 DONE

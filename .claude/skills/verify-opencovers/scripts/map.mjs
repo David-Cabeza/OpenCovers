@@ -54,6 +54,15 @@ export function classify(mapa, files) {
   });
 }
 
+/** The steps each pass of a function does at least: `min` is a number, or one for each of its passes. */
+export const minimums = ({ min }) => (typeof min === "number" ? { "": min } : (min ?? {}));
+
+const hasMinimums = (entry) => {
+  const passes = entry.passes ?? [""];
+  const least = minimums(entry);
+  return Object.keys(least).length === passes.length && passes.every((pass) => Number.isInteger(least[pass]) && least[pass] > 0);
+};
+
 /** What is wrong with the map, in the words that say what to add. */
 export function problems({ mapa, journeys, journeyFiles }, files) {
   const found = [];
@@ -71,6 +80,10 @@ export function problems({ mapa, journeys, journeyFiles }, files) {
     if (!entry) found.push(`function "${name}" has no entry in journeys.json: give it {"journey": "<file>.mjs"} or {"without": "<why nobody walks it>"}`);
     else if (Boolean(entry.journey) === Boolean(entry.without)) found.push(`function "${name}": journeys.json needs exactly one of "journey" and "without"`);
     else if (entry.journey && !journeyFiles.includes(entry.journey)) found.push(`function "${name}": scripts/journeys/${entry.journey} does not exist`);
+    else if (entry.journey && !hasMinimums(entry)) {
+      const shape = entry.passes ? `{${entry.passes.map((pass) => `"${pass}": <steps>`).join(", ")}}` : "<steps>";
+      found.push(`function "${name}": journeys.json needs "min": ${shape}, the steps the journey does at least`);
+    }
   }
   for (const name of Object.keys(journeys)) if (!mapa.funciones[name]) found.push(`journeys.json names "${name}", which ${MAP} does not have`);
   for (const file of journeyFiles) {

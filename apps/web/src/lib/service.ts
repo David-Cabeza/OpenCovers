@@ -5,7 +5,7 @@ import { nightOfReservation } from "@/lib/night";
 
 export const SOON_MINUTES = 30;
 
-export type ServiceFilter = "upcoming" | "seated" | "all" | "late" | "soon" | "allergy" | "overdue";
+export type ServiceFilter = "upcoming" | "seated" | "all" | "late" | "soon" | "allergy" | "overdue" | "unannounced";
 
 /** Minutes from the venue's `date` and `time` to the reservation's start. Negative once it has passed. */
 export function minutesUntil(r: Reservation, now: { date: string; time: string }): number {
@@ -23,6 +23,16 @@ export function hasStarted(r: Reservation, now: { date: string; time: string }):
   return minutesUntil(r, now) <= 0;
 }
 
+/**
+ * How long the room has been waiting for a guest who has not said they are late, or null if it is not. There is no
+ * grace period (ADR-0043 leaves the table to the room), so it counts from the first minute past their time.
+ */
+export function unannouncedMinutes(r: Reservation, now: { date: string; time: string }): number | null {
+  if (r.status !== "booked" || r.lateMinutes) return null;
+  const past = -minutesUntil(r, now);
+  return past > 0 ? past : null;
+}
+
 export function matches(r: Reservation, filter: ServiceFilter, now: { date: string; time: string }): boolean {
   switch (filter) {
     case "upcoming":
@@ -36,6 +46,8 @@ export function matches(r: Reservation, filter: ServiceFilter, now: { date: stri
       const until = minutesUntil(r, now) + (r.lateMinutes ?? 0);
       return r.status === "booked" && until <= SOON_MINUTES && until >= -SOON_MINUTES;
     }
+    case "unannounced":
+      return unannouncedMinutes(r, now) !== null;
     case "overdue":
       return r.overdueMinutes != null;
     case "allergy":

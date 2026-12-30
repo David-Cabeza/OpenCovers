@@ -73,7 +73,7 @@ The project has not yet verified automatic HTTPS on a real domain. Check it your
 
 ## Reverse proxy and client IP
 
-Caddy is the only proxy in front of the API. Its `reverse_proxy` directive replaces any client `X-Forwarded-For` with the address it sees (measured with Caddy 2.11 and `apps/web/Caddyfile`). The API reads that header for one decision, the rate limits, and only when `TRUST_PROXY=true`. `compose.prod.yaml` sets it. See [Rate limiting](deploy.md#rate-limiting) and [ADR-0007](adr/0007-rate-limiting.md).
+Caddy is the only proxy in front of the API. Its `reverse_proxy` directive replaces any client `X-Forwarded-For` with the address it sees (measured with Caddy 2.11 and `apps/web/Caddyfile`). The API reads that header for two things, the rate limits and the address it stores with each staff session, and only when `TRUST_PROXY=true`. `compose.prod.yaml` sets it. With it off, the limits use the socket address and sessions store no address. See [Rate limiting](deploy.md#rate-limiting) and [ADR-0007](adr/0007-rate-limiting.md).
 
 - Keep `TRUST_PROXY=true` with the stack as shipped. With it off, every client shares Caddy's address, so one abuser can refuse everyone's sign-in until the window ends. The API logs a warning when it sees the header in that state.
 - If the API is ever reachable without Caddy, `TRUST_PROXY=true` lets a client pick its own address. It can dodge its limit, or spend another address's budget. Do not publish the `api` port.
@@ -199,34 +199,145 @@ The `caddy_data` volume holds certificates. Caddy can issue new ones, so backing
 
 ### Restore
 
-Do this on a spare machine with the stack running (`oc up -d db` is enough), before you need it. `scripts/restore.sh` decrypts into a pipe, creates a new empty database and restores into it with `pg_restore`. The private key is read from a file, or from standard input with `-k -`, and is never copied.
+Rehearse this on a spare machine with the database running (`oc up -d --wait db` is enough), before you need it. `scripts/restore.sh` decrypts into a pipe and restores with `pg_restore`. The private key is read from a file, or from standard input with `-k -`, and is never copied.
+
+**On a server set up with [instalar.md](instalar.md)**, become root before anything else: only root reads `.env.prod` and the copies there. Without it, the list of copies says `No such file or directory` even when there are some, and the block below stops with `Permission denied`, with nothing touched or stopped.
 
 ```sh
-scripts/restore.sh -f compose.prod.yaml -e .env.prod -k dump-private.key -i opencovers-2026-12-09T0800.dump.age
+sudo -i
 ```
 
-The default target is the new database `opencovers_restore`; `-n NAME` picks another. The script refuses a database that already exists, and refuses the live database (`opencovers`) unless you pass `-L`. It prints the time taken and the row count of each table, then the checklist below. To make the restored data the live one on the spare machine, stop the API (`oc stop api web`), restore with `-L`, and start it again (`oc up -d`) only after the script prints `restored in`. If the script ends or is cut before that line, do not start the API: the database can look complete and still hold mails that were waiting, and nothing else warns of it. Run the script again. The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
+Then, in the shell that opens, go to the checkout. `oc` is a short name for this instance's `docker compose`, used by every command below. It lasts until you close the shell. Anywhere else, run the second line from your checkout.
 
-Manual fallback:
+```sh
+cd /srv/opencovers
+alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
+```
+
+**Look first which `restore.sh` the server has.** This page can be newer than the server. An old script can delete the live database before it reads the copy, so with a cut file you lose both, and none of them closes [the access that the copy brings back](#access-after-a-restore). Look also after you go back to an earlier release, which brings its own script.
+
+```sh
+grep -q 'ACCESS IS CLOSED' scripts/restore.sh && echo 'NEW: go on' || echo 'OLD: do not use -L yet'
+```
+
+If it says `OLD`, do one of these and look again:
+
+- **Bring only the new script**, the quick way when the service is down. It works on a server that is not updated.
+
+  ```sh
+  git fetch https://github.com/David-Cabeza/OpenCovers.git main &&
+  git show FETCH_HEAD:scripts/restore.sh > scripts/restore.sh
+  ```
+
+  When the restore is over, put back the one of your release with `git checkout -- scripts/restore.sh`. An update refuses a checkout with changes.
+- **Update the instance**, when it still works: [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
+
+**Choose the copy.** The hourly ones are in `/var/backups/opencovers`, and the one made before each update in `/var/backups/opencovers-actualizaciones`, or in the directory you gave `update.sh`. The name says when it was made, in UTC. Take the newest one from before the problem. If the problem is that somebody got into the server, read [A copy you cannot trust](#a-copy-you-cannot-trust) first:
+
+```sh
+ls -l /var/backups/opencovers*/*.dump.age
+```
+
+If the server has none, bring those of the last 3 hours from the Storage Box. For an older one, write more time, as in `--max-age 2d`. `RCLONE_CONFIG` is where [instalar.md](instalar.md) leaves the access to the Storage Box. If you set up `rclone` yourself, leave that word out:
+
+```sh
+RCLONE_CONFIG=/etc/opencovers/rclone.conf rclone copy storagebox:opencovers /var/backups/opencovers --max-age 3h
+```
+
+**Bring the private key**, the `AGE-SECRET-KEY-1...` line in your password manager. This is the only time it goes to the server. Paste this command and press Enter, then paste that line, which is not shown, and press Enter. If you paste the whole note, with the public key too, it takes only the private one, and nothing of it reaches the history of the shell. It is kept in memory, not on the disk:
+
+```sh
+( umask 077; line=
+  until [[ $line =~ AGE-SECRET-KEY-1[0-9A-Z]+ ]]; do read -rsp 'Private key: ' line || exit; done
+  while read -rst 1; do :; done
+  echo "${BASH_REMATCH[0]}" > /dev/shm/dump-private.key )
+```
+
+**When you finish, whatever the result, delete it:** `rm /dev/shm/dump-private.key`.
+
+Leave neither the key nor a copy in `/srv/opencovers`: an update refuses a checkout with extra files.
+
+**If the database still works, make one more backup first.** `-L` deletes that database, and with it every booking that came in after the last backup:
 
 ```sh
 oc stop api web &&
-oc exec db psql -U opencovers -d postgres -c "DROP DATABASE IF EXISTS opencovers WITH (FORCE)" &&
-oc exec db psql -U opencovers -d postgres -c "CREATE DATABASE opencovers OWNER opencovers" &&
-age -d -i dump-private.key opencovers-2026-12-09T0800.dump.age | oc exec -T db pg_restore -U opencovers -d opencovers --no-owner &&
-oc exec -T db psql -U opencovers -d opencovers -v ON_ERROR_STOP=1 <<'SQL' &&
-DO $$ BEGIN
-  IF to_regclass('public.email_outbox') IS NOT NULL THEN
-    UPDATE public.email_outbox SET state = 'uncertain', last_error = 'restored', finished_at = now() WHERE state = 'pending';
-  END IF;
-END $$;
-SQL
+scripts/backup.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers
+```
+
+It is to look for what is missing afterwards, not the copy to put in place.
+
+**To put a copy in the place of the live database**, with the new script, write the path of your copy in the first line and paste this block whole:
+
+```sh
+copy=/var/backups/opencovers/opencovers-2026-12-09T0800.dump.age
+ls "$copy" /dev/shm/dump-private.key > /dev/null &&
+{ age-keygen -y /dev/shm/dump-private.key > /dev/null || { echo 'The private key was not copied whole: paste it again. Nothing was touched'; false; }; } &&
+{ grep -q 'ACCESS IS CLOSED' scripts/restore.sh || { echo 'OLD restore.sh: nothing was touched'; false; }; } &&
+oc stop api web &&
+scripts/restore.sh -f compose.prod.yaml -e .env.prod -k /dev/shm/dump-private.key -i "$copy" -L &&
 oc up -d
 ```
 
-Paste the block whole. It is one command, joined by `&&`: at the first step that fails it stops with that step's error, and `oc up -d` does not run. Then do not start the API yourself. Correct the cause and run the block again from the top.
+If it says `No such file or directory`, that path is wrong and nothing was touched or stopped: correct it and paste the block again. If it says that the private key was not copied whole, nothing was touched or stopped either: paste the key again, as above, and then the block.
 
-The statement before `oc up -d` stops the mails that were waiting when the dump was made. One may have left since, or be for a guest erased since. `scripts/restore.sh` runs the same statement. A dump from before the `email_outbox` table has nothing to stop, and the statement does nothing ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
+At the end it prints one link for the owner of each venue and what has to be set again. Keep the terminal open and go on with [Access after a restore](#access-after-a-restore).
+
+With the new script, and only with it, the live database stays as it is until the copy is known to be good. The script restores the copy beside it, reads it to the end, checks that it is of this instance, and only then changes the names of the two databases, in one step, and deletes the old one. If something fails, `oc up -d` does not run and the last line says which of three things happened and the command to go on:
+
+- `NOT CHANGED`: this run left `opencovers` as it was. A bad copy always ends here.
+- `CHANGED`: `opencovers` is the restored copy, whole and checked, but the server stopped answering before the old one was deleted.
+- `NOT KNOWN`: the server stopped answering during the change. `opencovers` is whole, and the line says how to see which of the two it is. Start the database before you do anything else, also before you paste the block again: `oc up -d --wait db`. With it stopped, a second run only says `NOT CHANGED`, and not where the database from before is.
+
+With the database running, pasting the block again is safe after any of them. The database from before is `opencovers_replaced_` with the date, the time and a number, and it is not deleted until a new copy has taken its place. This lists what there is:
+
+```sh
+oc exec db psql -U opencovers -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'opencovers%'"
+```
+
+**To go back to the database from before**, paste its whole name from that list in the second line, in place of `NAME_FROM_THE_LIST`. The third line opens it and counts its bookings. Only if it opens do the names change, both or neither:
+
+```sh
+oc stop api web &&
+before=NAME_FROM_THE_LIST &&
+oc exec db psql -U opencovers -d "$before" -c "SELECT count(*) FROM reservations" &&
+oc exec db psql -U opencovers -d postgres -1 -v ON_ERROR_STOP=1 \
+  -c "ALTER DATABASE opencovers RENAME TO opencovers_restoring" \
+  -c "ALTER DATABASE $before RENAME TO opencovers" &&
+oc up -d
+```
+
+If it stops with an error, no name has changed:
+
+- `does not exist`: the name in the second line is not one of the list. Correct it and paste the block again.
+- `cannot connect to invalid database`: the server went down while it was being deleted, and it cannot be recovered. Stay with `opencovers`, the restored copy: `oc up -d`. Then delete the broken one: `oc exec db dropdb --force -U opencovers NAME`.
+- `already exists`: an earlier run or going back left an `opencovers_restoring`, which is not the database from before. Delete it and paste the block again: `oc exec db dropdb --force -U opencovers opencovers_restoring`.
+
+The database from before keeps the access it had, so the links of the restored copy do not work in it. If you took access away from somebody while the restored copy was in use, take it away again, or close everything with [`-C`](#access-after-a-restore) before the last line, the one that starts the service.
+
+After going back, the restored copy is `opencovers_restoring`, with any booking made on it, and the next restore deletes it. If a run was killed with no last line, look for these names in the list: they hold guest data.
+
+- **The API is stopped first**, also when no booking is expected: the script has to be the only one that uses the database. `-L` and `-C` refuse while something else is connected to it. If the API is stopped and they still refuse, a backup may be running: wait until it ends and paste the block again. If they still refuse after that, `oc restart db` ends every connection; then paste the block again.
+- **Disk for both databases.** The script works out how much it needs and refuses before it starts when it does not fit. Free some disk, enlarge it or restore on another machine.
+- **A copy of another instance is refused** when it has none of the venues of the live database. If you do mean to replace that database, as on a spare machine that held a test, delete it first: `oc exec db dropdb --force -U opencovers opencovers`. A copy with no venue is always refused.
+- **Mails that were waiting** when the dump was made are stopped: one may have left since, or be for a guest erased since ([ADR-0060](adr/0060-a-mail-that-fails-is-sent-later.md)).
+- The API applies any missing migrations on boot, so a dump taken on an older version restores onto a newer image.
+
+**To look at a copy without replacing anything**, with the key in its place as above, paste this block. The API does not stop:
+
+```sh
+copy=/var/backups/opencovers/opencovers-2026-12-09T0800.dump.age
+scripts/restore.sh -f compose.prod.yaml -e .env.prod -k /dev/shm/dump-private.key -i "$copy"
+```
+
+The copy goes into the new database `opencovers_restore`, or the one that `-n NAME` says, which must not exist. The script prints the time taken, the row count of each table and the checklist below. This copy is only to look at. It still opens to everyone who had access the day it was made, so do not put it in place by renaming it: paste the block with `-L`.
+
+**When you have looked, delete it.** It holds guest data, and while it is there the same block refuses to run again. With `-n`, write your name in place of `opencovers_restore`:
+
+```sh
+oc exec db dropdb --if-exists --force -U opencovers opencovers_restore
+```
+
+A dump made by hand with no encryption (`pg_dump -Fc`, above) goes through the same script once it is encrypted: `age -e -i dump-private.key -o NAME.dump.age NAME.dump`. With no key yet, `age-keygen -o dump-private.key` makes one.
 
 A restore brings back every guest value that was erased after the dump was taken, in clear. Before the venue uses the restored instance:
 
@@ -236,6 +347,77 @@ A restore brings back every guest value that was erased after the dump was taken
 4. Write down in the venue's register that the restore happened and which erasures you replayed. Exports run with `blocked:export` since the dump lost their access rows with the database.
 
 Sealed copies made after the dump are gone with it. The values they held come back in clear and are sealed again by step 2.
+
+### Access after a restore
+
+A copy holds the accounts, passwords, invitations and keys of the day it was made. Since then somebody may have left the team or changed a password. So `-L` closes all of it in the copy before the copy takes its place ([ADR-0070](adr/0070-a-restore-closes-the-access-in-the-copy.md)). It does the same after a broken disk, a rollback of an update or a theft, because the script cannot know what was taken away since.
+
+**What is as it was the day of the copy:** bookings, guests, tables, hours, and the booking page. The links in the mails of those bookings work.
+
+**What is missing: everything between the copy and the restore.** A booking made in that time is not there, its link does not open, and the guest comes with a confirmation and has no table. One that was changed or cancelled in that time is as before. With a copy of every hour that is up to an hour. After going back from an update it is everything since the update. Nobody tells those guests, so before the next service look for what is missing and write it in again:
+
+- In the mailbox of the notice address, if the venue had its mails on: each new booking sent a mail there, and each one that a guest cancelled with their link. Changes, and what the team cancelled, send none, so an empty mailbox does not mean that nothing is missing. **That mail has the day, the time, the party, the name and the service. It has no phone or email of the guest, no allergies and no comments.** Ask whoever took the booking, and ask the guest about allergies before you serve them.
+- After going back from an update, in the backup that `update.sh` made just before it went back, which has everything up to that moment, and in the one you made with the API stopped ([Restore](#restore)), which also has what came after it. Restore it [only to look at](#restore) and compare its bookings with the agenda. The query in [A copy you cannot trust](#a-copy-you-cannot-trust) lists them.
+- With the team and in the messages of the restaurant, for what was booked by phone or changed.
+
+**What is closed:** every account and password, invitations, API keys, connected agents, webhooks, the address that gets the notices of new bookings, and the venue's own mail account if it had one.
+
+**How long it takes.** The owner can take bookings as soon as they sign up. For the team, the limit on new accounts counts: **from one network, 5 people sign up in an hour, the owner among them**, and the sixth waits for up to an hour. If more than 5 have to come back in the same place, raise the limit: add these lines to `.env.prod` and run `oc up -d`, also when the service has already started. With them, ten people sign up one after the other. Each one is four taps and a new password.
+
+```sh
+RATE_LIMIT_SIGNUP=30/1h
+RATE_LIMIT_INVITATION=60/15m
+```
+
+When they are all in, take the two lines out and run `oc up -d` again: the limit is there to stop whoever tries links or makes accounts without end. The other way is that each person signs up with their own mobile data and not with the Wi-Fi of the restaurant: the limit counts each network apart, and a phone usually has its own.
+
+**What you do**, with the service started:
+
+1. Send each owner the link of their venue, by a private way and to nobody else. Whoever opens it is an admin of the venue. It works once and for 72 hours. The owner opens it and signs up, with their usual email if they like, and a new password. If it says that the email is already in use, sign up with another and look on the Team screen at who is there.
+2. The owner opens **Team** and invites each person who works there today, with the permission they have today. The script prints who was there. **Read that list before you copy it:** it is the team of the day of the copy, so it can hold somebody who has left since, or who had less permission. Each person opens their link and signs up with a new password.
+3. In **Settings**, **General**, the owner sets the notice address again, and the venue's own mail account if there was one. Until then bookings come in and show in the agenda as always, but nobody gets the notice. Guests get no mail, or get it from the server's own account when it has one.
+4. Make again the API keys that the script names, where they are still used, in **Settings**. Webhooks have no screen: with a new key that can write, delete the old one (`DELETE /v1/venues/{venueId}/webhooks/{webhookId}`, with the id that the script prints) and make it again (`POST /v1/venues/{venueId}/webhooks`), which gives a new secret for whoever receives it ([Webhooks](contract/webhooks.md)).
+5. To create another venue or connect an agent, mark the new account of the owner as the owner of the instance. Go by the link you gave them and not by their email, because somebody else may have signed up with it first. In place of `LINK_ID` write the part of that link between `token=` and the dot. It has to answer `UPDATE 1`:
+
+   ```sh
+   oc exec db psql -U opencovers opencovers -c "UPDATE \"user\" SET first_signup = true WHERE id = (SELECT redeemed_by FROM invitations WHERE id = 'LINK_ID')"
+   ```
+
+Each person comes back as a new account, also with the same email. In the history of a booking, what they did before the restore reads as "Staff member", with no name, as for anybody who left the team. The audit log on the Team screen shows the day everybody was taken out.
+
+**If you lost the links, or the copy came some other way**, by hand with `pg_restore` or with a snapshot of the whole server, close the database that is in place, with [the new script](#restore). It restores nothing. It puts out everybody who had come back, who have to be invited again, so it says how many accounts there are and does nothing until you write `yes`. Then it prints the list and new links, and the earlier links stop working:
+
+```sh
+oc stop api web &&
+scripts/restore.sh -f compose.prod.yaml -e .env.prod -C &&
+oc up -d
+```
+
+If you ever restored a copy with an earlier `restore.sh`, run `-C` once: updating does not close what that copy brought back. It puts everybody out, and the team signs up again.
+
+If the copy came some other way, repeat also the erasures made since it was made, as [after any restore](#restore). The script prints the steps. It stops the mails that were waiting in it.
+
+**What stays open, and you may want to close by hand:**
+
+- A link to a booking that you had replaced since the copy works again, until 48 hours after that booking. It shows and changes that one booking. Issue the link again to stop it (`POST /v1/venues/{venueId}/reservations/{reservationId}/self-service-link`).
+- A link to the waitlist works as it did the day of the copy, until the end of the night it was for. It shows that one entry and lets whoever holds it leave the list. Cancel the entry to stop it.
+- The public address of the booking page is the one of the copy, and the page is on if it was on that day. If you had turned it off since, turn it off again in **Settings**, **Online**. If you had changed its address, the page on your website stops working: put the address of the copy on it, or change it again there. It shows no guest.
+- What is not in the database is not touched: `.env.prod`, the SSH keys of the server and the token of a tunnel. If you put back an old `.env.prod`, change again every secret you had changed since. After a break-in, change them all.
+
+### A copy you cannot trust
+
+A copy made **after somebody got into the server** is not safe, and no script can make it safe. Whoever could write in the database can have left code in it, which runs while the copy is restored or later, with a booking. `restore.sh` closes the access it knows, counts it, turns off what it finds that OpenCovers did not put there, and names it. That finds a careless intruder, not a careful one.
+
+- **Use a copy from before they got in**, on a new server. If you do not know the day, take the oldest one that you can work with. The hourly ones are kept for 30 days. Change every secret: `.env.prod`, the SSH keys, the token of the tunnel, and the access to the storage of the copies.
+- **If there is none from before, put none in place.** Install OpenCovers again on a new server, with nothing in it, and set up the venue by hand. Take the copy to a spare machine with nothing else on it, disconnect it from the network, restore the copy there [only to look at](#restore), read the bookings to come, and write them in again. **Copy the allergies and the comments too:**
+
+  ```sh
+  oc exec db psql -U opencovers opencovers_restore -c "SELECT v.name AS venue, r.starts_at AT TIME ZONE v.timezone AS local_time, r.party_size, r.guest_name, r.guest_contact, r.dietary AS allergies_and_diets, r.commentary AS comments FROM reservations r JOIN venues v ON v.id = r.venue_id WHERE r.status = 'booked' AND r.starts_at > now() - interval '1 day' ORDER BY 1, 2"
+  ```
+
+  `local_time` is the time at the restaurant. Read them as a list that somebody may have changed: ask the guest when something looks odd. Then wipe that machine.
+
+**When `restore.sh` says `THIS DATABASE HOLDS THINGS THAT OPENCOVERS DID NOT PUT THERE`**, the block does not start the service. If you or your provider made all that it names, such as a PostgreSQL user or a schema for a report, start it with `oc up -d` and make again what you need: triggers are off, and such a user has to be given its permission again. If there is one thing you do not know, take it as a copy you cannot trust.
 
 ### Restore drill
 
@@ -264,6 +446,7 @@ A weekly timer on the drill machine, never on the production server, `/etc/syste
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/opencovers
+EnvironmentFile=-/etc/opencovers/drill.env
 ExecStart=/srv/opencovers/scripts/drill.sh -f compose.prod.yaml -e .env.prod -k /etc/opencovers/dump-private.key -d /var/backups/opencovers -o /var/log/opencovers-drill.jsonl
 ```
 
@@ -278,9 +461,13 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-Then `systemctl enable --now opencovers-drill.timer`. Nothing alerts you when a drill fails: read `journalctl -u opencovers-drill` or the report file. A database named `opencovers_drill_*` that is still there after the machine lost power holds a copy of the guest data: drop it.
+Then `systemctl enable --now opencovers-drill.timer`, and read the outcome with `journalctl -u opencovers-drill` or in the report file.
 
-**In CI, on invented data only.** Every week the workflow [`restore-drill`](../.github/workflows/restore-drill.yml) runs [`scripts/rehearse.sh`](../scripts/rehearse.sh), also on pull requests that change the scripts, the migrations or `compose.yaml`. It starts a PostgreSQL of its own, loads invented data, backs it up, drills the dump, restores it again, compares the row counts of every table and starts the API on the restored copy. A failed scheduled run emails the repository owner. It proves the scripts and the schema, not any real backup: no real dump is rehearsed by it. You can run it on your own machine (Docker, `age`, `pnpm install`).
+**Being told.** Set `DRILL_PING_OK_URL` and `DRILL_PING_FAIL_URL` in that environment file, readable by root only. `drill.sh` calls the first when the drill passes and the second when it does not, as `backup.sh` does: a plain `GET`, no data, the address never logged. A drill that never runs calls neither, so the monitor must expect the success address. With a cron schedule of `0 0 * * 1` and 20 hours of grace, it tells you on Monday evening that no drill has passed that day. A check that is already red sends no second alert, so run a drill that passes after each alert. `scripts/drill-box.sh` asks for the two addresses the first time, keeps them in its own directory and calls one when its whole run ends; [instalar.md](instalar.md#parte-6-ensayo-de-restauración) (in Spanish) sets up the monitor and provokes both alerts. Without the addresses, nothing alerts you.
+
+A database named `opencovers_drill_*` that is still there after the machine lost power holds a copy of the guest data: drop it.
+
+**In CI, on invented data only.** Every week the workflow [`restore-drill`](../.github/workflows/restore-drill.yml) runs [`scripts/rehearse.sh`](../scripts/rehearse.sh). It also runs on a pull request that changes any of these, and no other: the workflow file, `compose.yaml`, `db/init/`, `scripts/rehearse.sh`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/drill.sh`, `scripts/invariants/`, `apps/api/scripts/drill-seed.ts` and `apps/api/migrations/`. So a pull request that changes only `scripts/lib-ping.sh`, which `drill.sh` reads, does not run it. It starts a PostgreSQL of its own, loads invented data, backs it up, drills the dump, restores it again, compares the row counts of every table and starts the API on the restored copy. A failed scheduled run emails the repository owner. It proves the scripts and the schema, not any real backup: no real dump is rehearsed by it. You can run it on your own machine (Docker, `age`, `pnpm install`).
 
 ## Blocked data
 
@@ -333,7 +520,7 @@ oc up -d --no-build
 oc logs api --tail 50
 ```
 
-The API image runs `pnpm db:migrate` before it starts. The repository has forward migrations only and no down migrations. To roll back, restore the pre-update dump and check out the previous version.
+The API image runs `pnpm db:migrate` before it starts. The repository has forward migrations only and no down migrations. To roll back, check out the previous version and put the pre-update dump in place with `-L`, as [Restore](#restore) says. A dump made by hand has to be encrypted first, which that section explains too. Do not put it back with `pg_restore` alone: that also brings back access that was taken away since.
 
 Read the commit log or release notes before you update. A pre-alpha release can change the schema.
 
@@ -346,7 +533,7 @@ The API code adds none of the following. See known gaps.
 
 What the code does provide:
 
-- Request body limits. The API refuses a body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget. The routes under `/api/auth` take JSON, and the OAuth routes of `MCP_REMOTE=experimental` that take a form take one of up to 8 KB. Another type gets `415`, decided by the headers.
+- Request body limits. The API refuses a body over 16 KB under `/v1/public`, over 1 KB on `/v1/invitations/check`, over 4 KB under `/api/auth` from someone who is not signed in, and over 256 KB elsewhere with `400 invalid_request`. A write that needs credentials and has none is refused with its body unread. The shipped Caddyfile caps bodies at 64 KiB on the widget host and 1 MiB on the staff host, and answers `413` beyond. A body over the limit still spends the sender's rate budget. The routes under `/api/auth` take JSON, and the OAuth routes of `MCP_REMOTE=experimental` that take a form take one of up to 8 KB from anyone. Another type gets `415`, decided by the headers.
 - Rate limits per client address on sign-in and other writes under `/api/auth`, on sign-up, on invitation redemption, on venue creation, and on the guest routes under `/v1/public`, kept in memory. They are on when `NODE_ENV=production` or `RATE_LIMIT=on`, and the compose stack sets both. Outside Docker the operator must set one of them. See known gap 2.
 - Security headers, set by `apps/web/Caddyfile` on every response from the `web` service. See Security headers below.
 - No guest data in Caddy's log: the same file removes the query and the request headers from what it logs. See [Guest searches and proxy logs](deploy.md#guest-searches-and-proxy-logs).

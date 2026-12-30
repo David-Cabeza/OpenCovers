@@ -1,0 +1,1 @@
+- With `TRUST_PROXY=false`, a staff session stores no client address. With `TRUST_PROXY=true`, which the shipped stacks set, nothing changes.

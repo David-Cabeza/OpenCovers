@@ -358,19 +358,20 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       />
       <CancelReservationDialog
         reservation={askedToCancel}
-        pending={cancel.isPending || change.isPending}
+        pending={cancel.isPending}
         onConfirm={() => askedToCancel && cancel.mutate(askedToCancel.id)}
-        onAttended={() =>
-          askedToCancel && change.mutate({ reservation: askedToCancel, status: "attended" }, { onSettled: () => setCancelling(null) })
-        }
+        onAttended={() => {
+          setCancelling(null);
+          if (askedToCancel) change.mutate({ reservation: askedToCancel, status: "attended" });
+        }}
         onClose={() => setCancelling(null)}
       />
       <NoShowDialog
         reservation={absent}
-        pending={change.isPending}
-        onConfirm={() =>
-          absent && change.mutate({ reservation: absent, status: "no_show" }, { onSettled: () => setAbsent(null) })
-        }
+        onConfirm={() => {
+          setAbsent(null);
+          if (absent) change.mutate({ reservation: absent, status: "no_show" });
+        }}
         onClose={() => setAbsent(null)}
       />
       <EditReservationDialog

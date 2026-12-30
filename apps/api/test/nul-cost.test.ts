@@ -1,12 +1,19 @@
-// The search for a NUL reads the body once, as text (C61). On a route that asks for no credentials anyone can make it run,
-// so it neither parses the body nor writes any part of it again, whatever its shape.
-import { afterEach, expect, it, vi } from "vitest";
+// The search for a NUL reads the body once, as text (C61). Some routes take a body from anyone, so it neither parses the
+// body nor writes any part of it again, whatever its shape. A key sends these, because it may send the largest.
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import app from "../src/app";
+import { db } from "../src/db/client";
+import { migrateDb } from "../src/db/migrate";
+import { addKey } from "../src/lib/api-keys";
 
 const NUL = JSON.stringify("\u0000");
 const nested = (depth: number) => `${"[".repeat(depth)}${"]".repeat(depth)}`;
 const fields = (n: number, value: string) => Array.from({ length: n }, (_, i) => `"k${i}":${value},`).join("");
 
+beforeAll(async () => {
+  await migrateDb();
+  await addKey(db, "nul-cost-0123456789abcdefghijklmnop", "nul-cost", ["*"], "admin");
+});
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
@@ -18,9 +25,9 @@ it.each([
   expect(body.length).toBeLessThan(256 * 1024);
   const parse = vi.spyOn(JSON, "parse");
   const stringify = vi.spyOn(JSON, "stringify");
-  const reply = await app.request("/v1/invitations/check", {
+  const reply = await app.request("/v1/auth/keys", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", apikey: "nul-cost-0123456789abcdefghijklmnop" },
     body,
   });
   const read = parse.mock.calls.reduce((sum, [text]) => sum + String(text).length, 0);

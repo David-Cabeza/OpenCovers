@@ -2,22 +2,12 @@ name: verify-flow
 
 # Runs the flows of docs/feature-map.md that name `scripts/verify-flow.mjs` against a real API and a real PostgreSQL,
 # and keeps the output in the job summary, so a reviewer reads what ran instead of what the author says ran.
-# It runs only when something the flows depend on changes, to spare runner minutes.
+# It runs the flows on every pull request and every push to main, with nothing to decide: they take under a minute, a
+# required check that does not run never reports, and deploy-demo waits for this one.
 on:
   pull_request:
-    paths:
-      - "apps/api/**"
-      - "docs/contract/**"
-      - "scripts/verify-flow.mjs"
-      - "scripts/ci-postgres.sh"
-      - ".github/workflows/verify-flow.yml"
   push:
     branches: [main]
-    paths:
-      - "apps/api/**"
-      - "docs/contract/**"
-      - "scripts/verify-flow.mjs"
-      - "scripts/ci-postgres.sh"
 
 permissions:
   contents: read

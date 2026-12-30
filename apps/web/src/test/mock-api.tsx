@@ -1,3 +1,4 @@
+import { leaveBookingWrites } from "@/hooks/use-booking-write";
 import { leaveWrites } from "@/hooks/use-keyed-write";
 import { ThemeProvider } from "@/lib/theme";
 import { QueryClient, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ proto.scrollIntoView ??= () => {};
 export function resetApiMocks() {
   vi.unstubAllGlobals();
   leaveWrites();
+  leaveBookingWrites();
   toast.dismiss();
 }
 
@@ -33,7 +35,12 @@ export interface RecordedRequest {
 type Handler = MockResponse | ((req: RecordedRequest) => MockResponse);
 
 // Every venue has a config, and the screens that show a day wait for it. At `00:00` a night is its calendar date.
-const DEFAULT_ROUTES: Record<string, Handler> = { "GET /v1/venues/v1/config": { body: { dayChangeTime: "00:00" } } };
+// Choosing a table waits for the floor and the agenda, so they are read too: an empty room.
+const DEFAULT_ROUTES: Record<string, Handler> = {
+  "GET /v1/venues/v1/config": { body: { dayChangeTime: "00:00" } },
+  "GET /v1/venues/v1/floor": { body: { tables: [] } },
+  "GET /v1/venues/v1/agenda": { body: { reservations: [] } },
+};
 
 export function mockApi(given: Record<string, Handler>) {
   const routes = { ...DEFAULT_ROUTES, ...given };

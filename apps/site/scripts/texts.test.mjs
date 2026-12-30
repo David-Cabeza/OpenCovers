@@ -54,7 +54,7 @@ describe("the list of what changes", () => {
       { "assets/story-BBBBBBBB.js": 'const a=[`pago`,"Detener",49,"PAGO",`${x} mesas`];' },
     );
     expect(result.changes.map(({ before, after }) => [before, after])).toEqual([["gratis", "pago"], ["Parar", "Detener"], ["9", "49"], ["GRATIS", "PAGO"], ["casos", "mesas"]]);
-    expect(result.files).toEqual([{ file: "assets/story.js", state: "changed", texts: 5, unknown: 0, binary: false }]);
+    expect(result.files).toEqual([{ file: "assets/story-[hash].js", state: "changed", texts: 5, unknown: 0, binary: false }]);
   });
 
   it("shows an image swapped for another and a canonical address, next to a text that also changes", () => {
@@ -91,10 +91,37 @@ describe("the list of what changes", () => {
 
   it("leaves out only the names that the build derives from the content of a file", () => {
     const files = (hash, y) => ({ "same.html": page(`<script src="/assets/x-${hash}.js"></script>`), [`assets/x-${hash}.js`]: `import"./y-${hash}.js"`, [`assets/y-${hash}.js`]: y });
-    expect(compare(files("AAAAAAAA", "a()"), files("BBBBBBBB", "b()")).files.map(({ file }) => file)).toEqual(["assets/y.js"]);
+    expect(compare(files("AAAAAAAA", "a()"), files("BBBBBBBB", "b()")).files.map(({ file }) => file)).toEqual(["assets/y-[hash].js"]);
     // Two files with one plain name: neither may hide the other.
     const twins = (last) => ({ "assets/x-AAAAAAAA.js": "a()", "assets/x-BBBBBBBB.js": last });
     expect(compare(twins("b()"), twins("c()")).files.map(({ file }) => file)).toEqual(["assets/x-BBBBBBBB.js"]);
+  });
+
+  describe("writes a mark where a file name has its hash", () => {
+    const names = (text, files = {}) => ({ "index.html": page(`<p>Abre ${text}</p>`), ...files });
+    const photo = { "assets/foto-AAAAAAAA.webp": "a" };
+    const changed = (before, after) => [{ kind: "changed", before: `Abre ${before}`, after: `Abre ${after}`, where: ["index.html 1"] }];
+
+    it("in a text that starts to name a new file", () => {
+      const result = compare(names("foto.webp"), names("foto-AAAAAAAA.webp", photo));
+      expect(brief(result)).toEqual(expect.arrayContaining(changed("foto.webp", "foto-[hash].webp")));
+      expect(result.files.map(({ file }) => file)).toEqual(["assets/foto-[hash].webp", "index.html"]);
+    });
+
+    it("in a text that starts to name a file that was there", () => {
+      expect(brief(compare(names("foto.webp", photo), names("foto-AAAAAAAA.webp", photo)))).toEqual(changed("foto.webp", "foto-[hash].webp"));
+    });
+
+    it("in a text that no longer names a file that stays", () => {
+      expect(brief(compare(names("foto-AAAAAAAA.webp", photo), names("foto.webp", photo)))).toEqual(changed("foto-[hash].webp", "foto.webp"));
+    });
+
+    it("and lists every file, also one named like another with its hash", () => {
+      const twins = { "assets/x-AAAAAAAA.js": 'a("uno")', "assets/x-BBBBBBBB.js": 'a("dos")' };
+      const result = compare(twins, { ...twins, "assets/x-AAAAAAAA-CCCCCCCC.js": 'a("tres")' });
+      expect(brief(result)).toEqual([{ kind: "added", before: undefined, after: "tres", where: ["assets/x-AAAAAAAA-[hash].js 1"] }]);
+      expect(result.files.map(({ file }) => file)).toEqual(["assets/x-AAAAAAAA-[hash].js"]);
+    });
   });
 
   it("shows a text as it is typed, so it cannot hide itself or others in the list", () => {
@@ -167,7 +194,7 @@ describe("no change is left out", () => {
         else writeFileSync(file, Buffer.concat([bytes.subarray(0, at), noise, bytes.subarray(at + length)]));
       }
       const read = (from, name) => (listOf(from).includes(name) ? readFileSync(path.join(from, name)).toString("latin1") : null);
-      const differ = [...new Set([...listOf(old), ...listOf(dir)])].filter((name) => read(old, name) !== read(dir, name)).map((name) => name.replace("-AAAAAAAA", ""));
+      const differ = [...new Set([...listOf(old), ...listOf(dir)])].filter((name) => read(old, name) !== read(dir, name)).map((name) => name.replace("-AAAAAAAA", "-[hash]"));
       const candidate = readSite(dir);
       const result = compareSites(published, candidate);
       expect(result.files.map(({ file }) => file).sort(), `seed ${seed}`).toEqual(differ.sort());

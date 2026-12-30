@@ -12,13 +12,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { sendBookingWrite, useBookingWriteKit } from "@/hooks/use-booking-write";
 import { useTables } from "@/hooks/use-tables";
 import { api, type Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
-import { errorMessage, isApiError } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
 import { ConflictNotice, StoredNow } from "@/components/reservation/conflict-notice";
 import { useReservationConflict } from "@/hooks/use-reservation-conflict";
-import { rememberReservation, sameTables } from "@/lib/reservation-cache";
+import { refreshBookings, rememberReservation, sameTables } from "@/lib/reservation-cache";
 import { seatsMissing, seatsOf } from "@/lib/seats";
 
 /** The statuses whose tables the engine changes. */
@@ -38,9 +39,8 @@ export function AssignTablesDialog({
   const { data } = useTables(venueId);
   const tables = data?.tables ?? [];
   const [selected, setSelected] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
 
-  const { base, conflict, reread, clear, gone } = useReservationConflict(venueId, reservation);
+  const { base, conflict, saving, startSave, reread, clear, gone } = useReservationConflict(venueId, reservation);
   const closed = base !== null && !ASSIGNABLE.includes(base.status);
   const tablesTaken = !sameTables(base?.tables, reservation?.tables) && !sameTables(selected, base?.tables);
 
@@ -59,6 +59,42 @@ export function AssignTablesDialog({
     );
   }
 
+  const { name, tablesText, onRead } = useBookingWriteKit(venueId);
+
+  const send = (from: Reservation, chosen: string[]): Promise<Reservation> =>
+    sendBookingWrite({
+      booking: from,
+      part: "tables",
+      request: [...chosen].sort().join(),
+      action: tablesText(chosen) || t("reservation.assign.save"),
+      what: name(from, chosen),
+      claims: { tables: chosen, now: from.status === "seated" },
+      send: (key) => api.modifyReservation(from.venueId, from.id, { tables: chosen, version: from.version }, key),
+      done: (stored) => sameTables(stored.tables, chosen),
+      again: () => void send(from, chosen).then((saved) => assigned(saved, chosen), (err) => notSaved(err, from, chosen)),
+      onRead,
+    });
+
+  // Both name the booking: by now the dialog can be of another one.
+  async function assigned(saved: Reservation, chosen: string[]) {
+    rememberReservation(queryClient, venueId, saved);
+    await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+    await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
+    toast.success(t("reservation.assign.done"), { description: name(saved, chosen) });
+  }
+
+  /** Of a send whose dialog is gone. One without an answer has its own message. */
+  function notSaved(err: unknown, from: Reservation, chosen: string[]) {
+    if (isUnknownOutcome(err)) return;
+    refreshBookings(queryClient, venueId);
+    const text = isApiError(err, "reservation_changed")
+      ? t("reservation.conflict.unsaved")
+      : isApiError(err, "reservation_not_found")
+        ? t("reservation.conflict.gone")
+        : errorMessage(err, t("reservation.assign.failed"));
+    toast.error(text, { description: name(from, chosen) });
+  }
+
   async function onSave() {
     if (!reservation || !base) return;
     if (selected.length === 0 || tooSmall) return;
@@ -67,17 +103,16 @@ export function AssignTablesDialog({
       onOpenChange(false);
       return;
     }
-    setSaving(true);
+    const { still, done } = startSave();
     clear();
     try {
-      const saved = await api.modifyReservation(venueId, reservation.id, { tables: selected, version: base.version });
-      rememberReservation(queryClient, venueId, saved);
-      await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("reservation.assign.done"));
-      onOpenChange(false);
+      await assigned(await send(base, selected), selected);
+      if (still()) onOpenChange(false);
     } catch (err) {
-      if (isApiError(err, "reservation_changed")) {
+      if (!still()) return notSaved(err, base, selected);
+      // The message of the write in doubt takes over, with its own way to send it again.
+      if (isUnknownOutcome(err)) onOpenChange(false);
+      else if (isApiError(err, "reservation_changed")) {
         const { fresh, stillShown } = await reread();
         if (!stillShown) toast.error(t("reservation.conflict.unsaved"));
         // A selection nobody touched follows what is stored now.
@@ -91,7 +126,7 @@ export function AssignTablesDialog({
         toast.error(t("reservation.assign.refusedSeats"), { duration: 10_000 });
       } else toast.error(errorMessage(err, t("reservation.assign.failed")));
     } finally {
-      setSaving(false);
+      done();
     }
   }
 

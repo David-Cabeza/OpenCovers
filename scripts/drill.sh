@@ -21,6 +21,9 @@
 # The drill must run from the release the dump's instance runs: a query for a newer schema fails the drill.
 #
 # Environment: DB_USER, DB_NAME, OC_DOCKER, as in restore.sh.
+#   DRILL_PING_OK_URL    Optional address to call (GET, no data) when the drill passes.
+#   DRILL_PING_FAIL_URL  Optional address to call when it fails. A monitor that also expects the success call once a week
+#                        notices a drill that never ran. The addresses are secrets: they are never printed.
 set -euo pipefail
 
 usage() {
@@ -58,6 +61,8 @@ fi
 docker_bin=${OC_DOCKER:-docker}
 db_user=${DB_USER:-opencovers}
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=lib-ping.sh
+. "$here/lib-ping.sh"
 
 start=$(date +%s)
 reason="" file="" bytes=null age_minutes=null restore_seconds=null migrations=null venues=null checks_run=0
@@ -97,13 +102,19 @@ finish() {
   if [ "$result" = fail ] && [ -z "$reason" ]; then
     if [ "${#failed[@]}" -gt 0 ]; then reason="checks failed"; else reason="stopped with status $status"; fi
   fi
-  for item in "${failed[@]}"; do quoted+=("\"$item\""); done
+  # bash 3.2 (macOS) takes an empty list for an unset one under set -u: every list that can be empty needs the `+` form.
+  for item in ${failed[@]+"${failed[@]}"}; do quoted+=("\"$item\""); done
   line=$(printf '{"at":"%s","result":"%s","reason":"%s","file":"%s","bytes":%s,"age_minutes":%s,"restore_seconds":%s,"total_seconds":%s,"migrations":%s,"venues":%s,"checks_run":%s,"failed":[%s],"warnings":{%s}}' \
     "$(date -u +%FT%TZ)" "$result" "$reason" "$file" "$bytes" "$age_minutes" "$restore_seconds" "$(( $(date +%s) - start ))" \
-    "$migrations" "$venues" "$checks_run" "$(json_list "${quoted[@]}")" "$(json_list "${warnings[@]}")")
+    "$migrations" "$venues" "$checks_run" "$(json_list ${quoted[@]+"${quoted[@]}"})" "$(json_list ${warnings[@]+"${warnings[@]}"})")
   printf '%s\n' "$line"
   if [ -n "$report" ] && ! printf '%s\n' "$line" >> "$report"; then result=fail; fi
-  [ "$result" = pass ] && exit 0
+  # Standard error: the report stays the last line of standard output.
+  if [ "$result" = pass ]; then
+    notify "${DRILL_PING_OK_URL:-}" success >&2
+    exit 0
+  fi
+  notify "${DRILL_PING_FAIL_URL:-}" failure >&2
   exit 1
 }
 trap finish EXIT
@@ -210,7 +221,7 @@ shopt -s nullglob
 checks=("$here"/invariants/*.sql)
 shopt -u nullglob
 [ "${#checks[@]}" -gt 0 ] || failed+=("no_invariant_queries")
-for check in "${checks[@]}"; do
+for check in ${checks[@]+"${checks[@]}"}; do
   name=$(basename "$check" .sql)
   checks_run=$(( checks_run + 1 ))
   if ! rows=$(printf 'SELECT count(*) FROM (\n%s\n) q;\n' "$(cat "$check")" | query) || [[ ! $rows =~ ^[0-9]+$ ]]; then

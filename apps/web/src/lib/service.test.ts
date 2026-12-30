@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation } from "@/lib/api";
-import { canSit, matches, minutesUntil } from "./service";
+import { canSit, matches, minutesUntil, unannouncedMinutes } from "./service";
 
 const now = { date: "2026-12-10", time: "23:50" };
 const booking = (over: Partial<Reservation> = {}) =>
@@ -37,5 +37,32 @@ describe("the service screen's filters", () => {
   it("goes by the announced arrival of a late guest", () => {
     expect(matches(booking({ time: "23:10", lateMinutes: 30 }), "soon", now)).toBe(true);
     expect(matches(booking({ lateMinutes: 15 }), "late", now)).toBe(true);
+  });
+});
+
+describe("the guests past their time who said nothing", () => {
+  const at2100 = { date: "2026-12-10", time: "21:00" };
+  const at2101 = { date: "2026-12-10", time: "21:01" };
+  const justAfterMidnight = { date: "2026-12-11", time: "00:05" };
+  it.each([
+    { says: "at its time", over: { time: "21:00" }, now: at2100, minutes: null },
+    { says: "one minute past", over: { time: "21:00" }, now: at2101, minutes: 1 },
+    { says: "of before midnight, seen after it", over: { time: "23:50" }, now: justAfterMidnight, minutes: 15 },
+    { says: "of after midnight, not yet due", over: { date: "2026-12-11", time: "01:00" }, now: at2101, minutes: null },
+    { says: "not yet due", over: { time: "22:00" }, now: at2101, minutes: null },
+    { says: "seated", over: { time: "20:00", status: "seated" }, now: at2101, minutes: null },
+    { says: "attended", over: { time: "20:00", status: "attended" }, now: at2101, minutes: null },
+    { says: "cancelled", over: { time: "20:00", status: "cancelled" }, now: at2101, minutes: null },
+    { says: "marked as a no-show", over: { time: "20:00", status: "no_show" }, now: at2101, minutes: null },
+  ])("$says: $minutes", ({ over, now: clock, minutes }) => {
+    expect(unannouncedMinutes(booking(over), clock)).toBe(minutes);
+    expect(matches(booking(over), "unannounced", clock)).toBe(minutes !== null);
+  });
+
+  it("counts a guest who said they are late once, with those who did", () => {
+    const late = booking({ time: "20:00", lateMinutes: 15 });
+    expect(matches(late, "late", at2101)).toBe(true);
+    expect(matches(late, "unannounced", at2101)).toBe(false);
+    expect(unannouncedMinutes(late, at2101)).toBeNull();
   });
 });

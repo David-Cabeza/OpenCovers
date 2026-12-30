@@ -3,10 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCheckIcon, ClockAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { sendBookingWrite, useBookingWriteKit } from "@/hooks/use-booking-write";
 import { useT } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
 import { minutesOf } from "@/lib/date";
-import { isApiError, errorMessage } from "@/lib/error-message";
+import { isApiError, isUnknownOutcome, errorMessage } from "@/lib/error-message";
 import { refreshBookings, rememberReservation } from "@/lib/reservation-cache";
 
 /** The reserved start plus the minutes late, on the clock. `nextDay` when that passes midnight. */
@@ -39,8 +40,24 @@ export function LateNotice({
   const box = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
 
+  const { name, onRead } = useBookingWriteKit(venueId);
+
   const acknowledge = useMutation({
-    mutationFn: () => api.acknowledgeLate(venueId, reservation.id, reservation.version),
+    networkMode: "always",
+    mutationFn: (seen: Reservation): Promise<Reservation> => {
+      const action = t("agenda.late.markSeen");
+      return sendBookingWrite({
+        booking: seen,
+        part: "late",
+        request: "seen",
+        action,
+        what: name(seen, seen.tables, action),
+        send: (key) => api.acknowledgeLate(seen.venueId, seen.id, seen.version, key),
+        done: (stored) => Boolean(stored.lateAcknowledgedAt),
+        again: () => acknowledge.mutate(seen),
+        onRead,
+      });
+    },
     onSuccess: (saved) => {
       rememberReservation(queryClient, venueId, saved);
       refreshBookings(queryClient, venueId);
@@ -49,6 +66,7 @@ export function LateNotice({
       box.current?.focus();
     },
     onError: (err) => {
+      if (isUnknownOutcome(err)) return;
       if (isApiError(err, "reservation_changed") || isApiError(err, "invalid_transition")) {
         refreshBookings(queryClient, venueId);
         setMessage(t("agenda.late.changed"));
@@ -81,7 +99,7 @@ export function LateNotice({
         </span>
       </span>
       {canAcknowledge && !seen && (
-        <Button variant="outline" disabled={acknowledge.isPending} onClick={() => acknowledge.mutate()}>
+        <Button variant="outline" disabled={acknowledge.isPending} onClick={() => acknowledge.mutate(reservation)}>
           {t("agenda.late.markSeen")}
         </Button>
       )}

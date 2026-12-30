@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -56,4 +57,24 @@ export function pgHarness(prefix) {
   }
 
   return { skip, work, url, user, shim, composeFile, envFile, pub, priv, psql };
+}
+
+/**
+ * Stands in for the monitor, which answers 200 unless `reply` says otherwise. The script under test has to run without
+ * blocking this process, or nobody answers it.
+ */
+export async function monitor(reply = {}) {
+  const calls = [];
+  const server = createServer((req, res) => {
+    let bytes = 0;
+    req.on("data", (d) => (bytes += d.length));
+    req.on("end", () => {
+      calls.push({ method: req.method, url: req.url, bytes });
+      res.writeHead(reply.status ?? 200, reply.headers);
+      res.end();
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const at = `http://127.0.0.1:${server.address().port}`;
+  return { calls, ok: `${at}/secret-ok`, fail: `${at}/secret-fail`, close: () => server.close() };
 }

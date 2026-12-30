@@ -17,24 +17,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isTooLong, LimitedTextarea } from "@/components/limited-textarea";
 import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fields";
-import { useAgenda } from "@/hooks/use-agenda";
+import { useBusyTables } from "@/hooks/use-busy-tables";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
 import { useKeyedWrite } from "@/hooks/use-keyed-write";
 import { useTables, useTablesText } from "@/hooks/use-tables";
 import { useT } from "@/i18n";
 import { ApiError, api, COMMENTARY_MAX, type CreateReservationBody, type Reservation } from "@/lib/api";
-import { longDate, minutesOf, shiftIso } from "@/lib/date";
-import { dateInNight, nightOfDateTime } from "@/lib/night";
+import { longDate } from "@/lib/date";
+import { dateInNight } from "@/lib/night";
 import { hasZones } from "@/lib/seats";
 import { cn } from "cn";
-
-/** The API holds a table this long when the venue sets no turn time; it does not expose the venue's own. */
-const HELD_MINUTES = 120;
-const DAY_MINUTES = 24 * 60;
-
-/** Minutes from the start of `from` to that time of `date`. */
-const minutesFrom = (from: string, date: string, time: string) =>
-  ((Date.parse(date) - Date.parse(from)) / 86_400_000) * DAY_MINUTES + minutesOf(time);
 
 interface FormValues {
   partySize: number;
@@ -88,18 +80,6 @@ export function NewReservationDialog({
   const [time, setTime] = useState(initialTime);
   // A typed time takes the calendar date it has in the night: with the day change at 05:00, 00:30 is on the next day.
   const date = slotDate ?? (time ? dateInNight(night, time, dayChangeTime) : night);
-  // A table held from before the day change, or taken just after it, is in the agenda of the neighbouring night.
-  const timeNight = time ? nightOfDateTime(date, time, dayChangeTime) : night;
-  const intoNight = (minutesOf(time || dayChangeTime) - minutesOf(dayChangeTime) + DAY_MINUTES) % DAY_MINUTES;
-  const neighbour =
-    intoNight < HELD_MINUTES
-      ? shiftIso(timeNight, -1)
-      : intoNight > DAY_MINUTES - HELD_MINUTES
-        ? shiftIso(timeNight, 1)
-        : null;
-  // Closed, the dialog reads nothing.
-  const agenda = useAgenda(open ? venueId : null, timeNight).data;
-  const beside = useAgenda(open && neighbour ? venueId : null, neighbour ?? timeNight).data;
   const [tableError, setTableError] = useState<string | null>(null);
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
@@ -129,22 +109,19 @@ export function NewReservationDialog({
     [tables, selected],
   );
 
-  // Tables held by a booked or seated reservation whose hold overlaps the chosen time, with the guest's name.
-  const busy = useMemo(() => {
-    const map = new Map<string, string>();
-    const at = minutesOf(time);
-    const around = [...(agenda?.reservations ?? []), ...(neighbour ? (beside?.reservations ?? []) : [])];
-    for (const r of around) {
-      if (r.status !== "booked" && r.status !== "seated") continue;
-      if (Math.abs(minutesFrom(date, r.date, r.time) - at) >= HELD_MINUTES) continue;
-      for (const id of r.tables ?? []) map.set(id, r.guest.name ?? "");
-    }
-    return map;
-  }, [agenda, beside, neighbour, date, time]);
+  // Read only while the host is choosing: the server assigns the tables otherwise.
+  const { busy, failed, retry } = useBusyTables(open && selected ? venueId : null, {
+    date,
+    time,
+    partySize: watchedPartySize,
+    dayChangeTime,
+  });
+  /** Not known to be free, so it cannot be chosen. A chosen table can always be let go. */
+  const heldBack = (id: string) => !selected?.includes(id) && (!busy || busy.has(id));
 
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
-    if (sent) return;
+    if (sent || !busy) return;
     setSelected((prev) => (prev?.some((id) => busy.has(id)) ? prev.filter((id) => !busy.has(id)) : prev));
   }, [busy, sent]);
 
@@ -173,7 +150,7 @@ export function NewReservationDialog({
   }
 
   function toggleTable(id: string) {
-    if (busy.has(id) && !selected?.includes(id)) return;
+    if (heldBack(id)) return;
     setTableError(null);
     setSelected((prev) =>
       prev?.includes(id) ? prev.filter((x) => x !== id) : [...(prev ?? []), id],
@@ -184,6 +161,7 @@ export function NewReservationDialog({
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
     void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
+    void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
   };
 
   const tablesText = useTablesText(venueId);
@@ -221,6 +199,7 @@ export function NewReservationDialog({
         );
         setSent(false);
         void queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
+        void queryClient.invalidateQueries({ queryKey: ["floor", venueId] });
         return;
       }
       toast.error(errorMessage(err, t("reservation.new.failed")));
@@ -343,9 +322,10 @@ export function NewReservationDialog({
                   className="flex flex-wrap gap-2"
                 >
                   {tables.map((tbl) => {
-                    const isBusy = busy.has(tbl.id);
+                    const isBusy = busy?.has(tbl.id) ?? false;
                     const isChosen = selected.includes(tbl.id);
-                    const why = [t("reservation.tableBusy"), busy.get(tbl.id)].filter(Boolean).join(" · ");
+                    const unchoosable = heldBack(tbl.id);
+                    const why = [t("reservation.tableBusy"), busy?.get(tbl.id)].filter(Boolean).join(" · ");
                     return (
                       <Button
                         key={tbl.id}
@@ -353,11 +333,11 @@ export function NewReservationDialog({
                         variant={isChosen ? "default" : "outline"}
                         size="sm"
                         aria-pressed={isChosen}
-                        aria-disabled={(isBusy && !isChosen) || undefined}
+                        aria-disabled={unchoosable || undefined}
                         aria-describedby={isBusy ? `new-reservation-busy-${tbl.id}` : undefined}
                         className={cn(
                           isBusy && "h-auto sm:h-auto coarse:h-auto flex-col gap-0 py-1",
-                          isBusy && !isChosen && "cursor-not-allowed border-dashed bg-muted text-muted-foreground",
+                          unchoosable && "cursor-not-allowed border-dashed bg-muted text-muted-foreground",
                         )}
                         onClick={() => toggleTable(tbl.id)}
                       >
@@ -371,6 +351,18 @@ export function NewReservationDialog({
                     );
                   })}
                 </div>
+              )}
+              {selected && tables.length > 0 && time && !busy && (
+                failed ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                    <p>{t("reservation.new.tablesUnread")}</p>
+                    <Button type="button" variant="outline" size="sm" onClick={retry}>
+                      {t("common.tryAgain")}
+                    </Button>
+                  </div>
+                ) : (
+                  <p role="status" className="text-sm text-muted-foreground">{t("reservation.new.tablesReading")}</p>
+                )
               )}
               {tableError && (
                 <p id="new-reservation-tables-error" role="alert" className="text-sm text-destructive">

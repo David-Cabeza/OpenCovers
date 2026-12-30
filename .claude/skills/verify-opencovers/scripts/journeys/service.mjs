@@ -1,11 +1,13 @@
 // Service screen on a tablet, by finger: plan tap, zones, swipe a row, hold and drag a booking to another table, seat one, mark
 // one as not come, undo a wrong touch on each, and seat a walk-in at a free table. Each result is read back from the server.
-import { run, WEB } from "../harness.mjs";
+import { clearOfTurn, run, WEB } from "../harness.mjs";
 
 const RUN = Date.now().toString(36).slice(-4);
 const [COMES, ABSENT, WALK_IN] = ["llega", "falta", "sin reserva"].map((what) => `Prueba ${what} ${RUN}`);
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 
+// It books for tonight and follows those bookings on the screen of tonight.
+await clearOfTurn(40);
 await run("service", async ({ page, step, log, get, read, finger, center, reply, undo }) => {
   const list = page.getByRole("region", { name: "Reservas de esta noche" });
   const rows = list.locator("li[data-drag-reservation]");
@@ -100,6 +102,17 @@ await run("service", async ({ page, step, log, get, read, finger, center, reply,
       await page.getByRole("button", { name: "Nueva reserva", exact: true }).tap();
       await dialog.getByLabel("Nombre del cliente").fill(name);
       if (name === ABSENT) await dialog.getByLabel("Hora").fill(lastQuarter());
+      if (name === COMES) {
+        // It is seated ahead of its hour. A table given automatically can have a party still seated whose turn ends by
+        // then, and seating there is refused: this one takes a table that is free now and not busy at its hour.
+        const [venue] = (await get("/v1/venues")).venues;
+        const free = (await get(`/v1/venues/${venue.id}/floor`)).tables.filter((table) => !table.occupied && table.seats >= 2);
+        need(free.length > 0, "no table is free now");
+        await dialog.getByRole("radio", { name: "Elegir mesa" }).tap();
+        // Until the server says which tables are free, every button is disabled and has its plain name, busy ones too.
+        const choosable = free.map((table) => dialog.getByRole("button", { name: `${table.name} · ${table.seats}`, exact: true, disabled: false }));
+        await choosable.reduce((any, one) => any.or(one)).first().tap();
+      }
       await dialog.getByRole("button", { name: "Crear reserva" }).tap();
       await dialog.waitFor({ state: "detached" });
     }
