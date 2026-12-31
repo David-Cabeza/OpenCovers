@@ -1,1 +1,1 @@
-- **A safer Back button in the staff app, for a tablet that several people share.** Signing in or out tells the browser to drop the pages it kept in memory for Back. On an iPad or in Safari, still close the window when another person takes over. Back is as fast as before for whoever stays signed in. The privacy page says that `better-auth.message` is now also written on signing in. The API does not change.
+- The privacy page of the site says that `better-auth.message` is also written on signing in.
