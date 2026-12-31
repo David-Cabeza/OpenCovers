@@ -376,7 +376,7 @@ export function EditReservationDialog({
         // Named: by now the dialog can be of another booking, and this one must not read as saved.
         const description = [saved.guest.name, saved.time].filter(Boolean).join(" · ");
         if (changedSince || without) {
-          toast.warning(t(changedSince ? "dietary.changedSince" : "dietary.savedWithout"), { description, duration: Infinity });
+          toast.warning(t(changedSince ? "dietary.changedSince" : "dietary.savedWithout"), { description, duration: Infinity, position: position() });
         } else toast.success(t("reservation.edit.done"), { description });
       }
       if (!still()) return;
@@ -415,7 +415,7 @@ export function EditReservationDialog({
   function sayDeleted(now: Reservation, others: boolean) {
     const description = [now.guest.name, now.time].filter(Boolean).join(" · ");
     // With an id of its own: the same words about another booking must not take its place.
-    if (others) toast.error(t("reservation.conflict.withdrawnClosed", { status: statusLabel(now.status) }), { id: `others:${now.id}`, description });
+    if (others) toast.error(t("reservation.conflict.withdrawnClosed", { status: statusLabel(now.status) }), { id: `others:${now.id}`, description, position: position() });
     else toast.success(t("dietary.deleted"), { description });
   }
 
@@ -428,7 +428,7 @@ export function EditReservationDialog({
       onSaved?.();
       onOpenChange(false);
     } else if (!stillShown) {
-      const said = { id: `refused:${from.id}`, description: what };
+      const said = { id: `refused:${from.id}`, description: what, position: position() };
       if (!alone || conflict.kind === "gone") toast.error(t("reservation.conflict.unsaved"), said);
       else if (sent.dietary === null && conflict.kind !== "reopened" && conflict.dietary?.met) toast.success(t("dietary.deleted"), said);
       else {

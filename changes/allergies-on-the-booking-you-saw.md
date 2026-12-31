@@ -13,3 +13,7 @@
   since, it says that the booking changed afterwards. After a refusal, a touch outside the window does not
   close it. Recorded allergies can be changed or deleted there also when the settings of the venue could
   not be read.
+- **On a tablet, the messages about allergies that stay no longer cover the buttons of a window.** They show at the
+  left, as the ones of a save in doubt.
+- **Still to fix: on a phone, an open window moves when a message comes or goes,** so a tap at that moment can land
+  on another button. Close the message, or wait until it goes, before you open a window.
