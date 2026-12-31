@@ -1,6 +1,6 @@
 # Legal templates for OpenCovers Cloud
 
-Status: draft 2026-12. No lawyer has reviewed these files, and none of them is legal advice. Nobody signs the processor agreement until a lawyer has seen it. On 2026-12-31 the owner approved replacing the template with another agreement, which a lawyer will see first. They are templates built by the project from public sources (the GDPR, Spain's LOPDGDD, AEPD guidance) and from what the code in this repository does today. They do not claim that anyone who uses them complies with any law.
+Status: draft 2026-12. No lawyer has reviewed these files, and none of them is legal advice. Nobody signs the processor agreement until a lawyer has seen it. On 2026-12-31 the owner approved replacing the template with another agreement, which a lawyer will see first. These files are templates built by the project from public sources (the GDPR, Spain's LOPDGDD, AEPD guidance) and from what the code in this repository does today. They do not claim that anyone who uses them complies with any law.
 
 OpenCovers Cloud is the paid service that runs one OpenCovers instance per restaurant. The restaurant is assumed to be the controller of its guests' data and the provider of OpenCovers Cloud its processor. That split is an assumption of the owner, not verified ([ADR-0046](../adr/0046-allergies-on-for-real-guests.md), open point 2).
 
