@@ -79,7 +79,8 @@ function tabAmongButtons(event: KeyboardEvent<HTMLDivElement>) {
 /** The fields have just come on. The focus goes to the first, unless the person has taken it from the dialog. */
 function focusFirstField(fields: HTMLFieldSetElement | null) {
   if (fields?.closest("[role=dialog]") !== document.activeElement) return;
-  fields?.querySelector<HTMLElement>("button, input")?.focus();
+  // Without moving the window, which the person may have scrolled: a tap on its way would land on something else.
+  fields?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
 }
 
 /** Why the fields have gone off. It takes the focus that they lose, and the one that waited for them to come on. */
@@ -131,7 +132,7 @@ export function EditReservationDialog({
   const resetDietary = dietary.reset;
   const reading = fresh?.state === "reading";
   const failed = fresh?.state === "failed";
-  const { opened: openedAs, base, conflict, saving, startSave, reread, clear, gone } = useReservationConflict(
+  const { opened: openedAs, base, conflict, saving, startSave, reread, outdated, clear, gone } = useReservationConflict(
     venueId,
     reservation,
     { on: !reading && !failed, onClosed, onReopened },
@@ -140,11 +141,13 @@ export function EditReservationDialog({
   const told = useRef<Reopened | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const off = saving || reading;
   const closed = base !== null && !canEditDetails(base.status);
   const presses = useWholePresses(off || closed, readAgain);
-  // The second tap of a double tap on the button that opened this lands on it, or outside it.
-  const { question, answers, tooSoon } = useReadFirst();
+  // The second tap of a double tap on the button that opened this lands on it, or outside it. So does the one on the button
+  // that closed the question over it.
+  const { question, answers, tooSoon, again } = useReadFirst();
 
   const stored = toValues(base);
   const opened = toValues(openedAs);
@@ -153,10 +156,21 @@ export function EditReservationDialog({
   let notice = "";
   if (missing) notice = errorMessage(fresh.error, t("floor.card.loadFailed"));
   else if (closed && !conflict && !reading && !failed) notice = t("reservation.edit.closed", { status: statusLabel(base.status) });
-  // The booking whose allergies and diets are about to be deleted, as it was when that was asked. If it is read with
-  // anything else, the question was about something that is no longer there, and goes.
-  const [askedOf, setAskedOf] = useState<Reservation | null>(null);
-  const asking = askedOf !== null && askedOf === base;
+  // The question about deleting, asked `of` the booking as it was then. Read with anything else, there is nothing left to
+  // confirm and it is `over`, but it stays until the person closes it: gone by itself it would look answered, and leave
+  // fields that have just come on under the finger. The engine takes no other change to a closed booking that keeps its
+  // allergies, so a no-show was undone, also if it is closed again by the time it is read. Closed, it fades as it was.
+  const [asked, setAsked] = useState<{ of: Reservation; open: boolean; over: boolean } | null>(null);
+  if (asked?.open && !asked.over && asked.of !== base) {
+    // Deleted by somebody else with the booking still closed: it goes, and the fields under it are off.
+    const deleted = !base || (closed && !base.dietary);
+    setAsked({ ...asked, open: !deleted, over: !deleted });
+  }
+  const asking = asked !== null && asked.open && !asked.over && canRecordDietary;
+  const stopAsking = () => {
+    again();
+    setAsked((now) => now && { ...now, open: false });
+  };
   // A field is marked when what is stored is no longer what the dialog opened with, and saving would replace it.
   const nameTaken = stored.name !== opened.name && watch("name").trim() !== stored.name.trim();
   const contactTaken = stored.contact !== opened.contact && watch("contact").trim() !== stored.contact.trim();
@@ -395,13 +409,14 @@ export function EditReservationDialog({
   // Next to the reason why it is all that is left.
   const deletion = closed && canRecordDietary && dietary.stored && (
     <Button
+      ref={deleteButton}
       type="button"
       variant="outline"
       aria-describedby={reasonId}
       className="w-full aria-disabled:opacity-50"
       // Not `disabled`, which would drop the focus that comes back from the question.
       aria-disabled={saving || undefined}
-      onClick={saving ? undefined : () => setAskedOf(base)}
+      onClick={saving || !base ? undefined : () => setAsked({ of: base, open: true, over: false })}
     >
       {t("dietary.delete")}
     </Button>
@@ -411,8 +426,8 @@ export function EditReservationDialog({
     <Dialog open={reservation !== null} onOpenChange={onOpenChange}>
       <DialogContent
         ref={dialog}
+        {...answers}
         {...(fresh && {
-          ...answers,
           // A mouse too: its second click must not close what the first one opened.
           onPointerDownOutside: (event) => {
             if (tooSoon(event.detail.originalEvent.timeStamp)) event.preventDefault();
@@ -424,6 +439,10 @@ export function EditReservationDialog({
           },
         })}
         {...presses.keys}
+        onInteractOutside={(event) => {
+          // The second tap on "Keep" or the cross of the question, which is still fading over this.
+          if (event.target instanceof Element && event.target.closest("[data-slot^=dialog-][data-state=closed]")) event.preventDefault();
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
         onKeyDownCapture={(event) => {
           presses.keys.onKeyDownCapture(event);
@@ -432,7 +451,7 @@ export function EditReservationDialog({
       >
         <DialogHeader>
           {/* Not the lines under it, which can change as the booking is read: a tap counts by then. */}
-          <DialogTitle ref={question}>{t(canRecordDietary ? "reservation.edit.titleDietary" : "reservation.edit.title")}</DialogTitle>
+          <DialogTitle ref={fresh ? question : undefined}>{t(canRecordDietary ? "reservation.edit.titleDietary" : "reservation.edit.title")}</DialogTitle>
           <DialogDescription>
             {openedAs?.guest.name
               ? t("reservation.edit.description", { name: openedAs.guest.name })
@@ -619,18 +638,32 @@ export function EditReservationDialog({
       </DialogContent>
       {/* The question of the menu of the agenda. */}
       <ConfirmDialog
-        open={asking && Boolean(deletion)}
-        title={t("dietary.deleteTitle")}
-        description={t("dietary.deleteDescription", {
-          time: base?.time ?? "",
-          name: base?.guest.name || t("agenda.rowGuestless"),
-        })}
+        open={asked !== null && asked.open && canRecordDietary}
+        over={asked?.over}
+        steady
+        title={asked?.over ? t("reservation.conflict.undone", { status: statusLabel(asked.of.status) }) : t("dietary.deleteTitle")}
+        description={
+          asked?.over
+            ? t(base?.dietary ? "reservation.conflict.nothingDeleted" : "reservation.conflict.dietaryDeleted")
+            : t("dietary.deleteDescription", {
+                time: asked?.of.time ?? "",
+                name: asked?.of.guest.name || t("agenda.rowGuestless"),
+              })
+        }
         confirmLabel={t("dietary.delete")}
         onConfirm={() => {
-          setAskedOf(null);
+          // Its button is still there while the question fades, and until the screen is drawn with what was read.
+          if (!asking || outdated()) return;
+          stopAsking();
           if (reservation && base) void send(reservation, base, { dietary: null });
         }}
-        onClose={() => setAskedOf(null)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // Gone if the booking was opened again.
+          if (deleteButton.current) deleteButton.current.focus();
+          else readAgain();
+        }}
+        onClose={stopAsking}
       />
     </Dialog>
   );

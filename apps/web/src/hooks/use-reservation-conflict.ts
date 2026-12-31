@@ -136,7 +136,13 @@ export function useReservationConflict(
     };
   }
 
+  /** Whether a read has answered something newer than `base`, although the screen may not be drawn with it yet. */
+  const outdated = () => {
+    const last = queryClient.getQueryData<Reservation>(["editing", venueId, base?.id]);
+    return last !== undefined && base !== null && last.version > base.version;
+  };
+
   const say = (conflict: Conflict | null) => setState((prev) => ({ ...prev, conflict }));
   // `clear` runs before each save, so that a second refusal that reads the same is a new alert and is read out again.
-  return { ...state, saving, startSave, reread, clear: () => say(null), gone: () => say({ kind: "gone" }) };
+  return { ...state, saving, startSave, reread, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };
 }

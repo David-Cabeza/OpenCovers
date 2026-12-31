@@ -27,10 +27,15 @@ export function useReadFirst() {
   }, []);
 
   const tooSoon = (at: number) => READ_MS > at - asked.current.at;
+  /** For what comes out from under a dialog that closes: the second tap on its button lands there. */
+  const again = () => {
+    asked.current = { ...asked.current, at: eventNow() };
+  };
 
   return {
     question,
     tooSoon,
+    again,
     answers: {
       onPointerDownCapture: (event: PointerEvent) => {
         press.current = { at: event.timeStamp, pointerType: event.pointerType };

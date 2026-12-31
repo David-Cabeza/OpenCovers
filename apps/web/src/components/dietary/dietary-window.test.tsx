@@ -213,8 +213,14 @@ describe.each(SCREENS)("the allergy window of %s", (where) => {
 
     it("moves the focus to the first allergy when it comes, unless the person has moved it", async () => {
       const { user, press } = setup(where);
-      await (await press("Ana")).answer();
+      const read = await press("Ana");
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+      await read.answer();
       await waitFor(() => expect(chip("Cereals containing gluten")).toHaveFocus());
+      // The person may have scrolled down to Cancel, and the window must not move under the finger.
+      const to = focus.mock.contexts.indexOf(chip("Cereals containing gluten"));
+      expect(focus.mock.calls[to]).toEqual([{ preventScroll: true }]);
+      focus.mockRestore();
       await closeWith(user, "Escape");
 
       const again = await press("Ana");

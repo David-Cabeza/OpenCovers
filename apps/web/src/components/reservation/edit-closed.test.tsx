@@ -1,5 +1,5 @@
 import { focusManager } from "@tanstack/react-query";
-import { act, configure, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import type { Reservation } from "@/lib/api";
 import type { Dietary } from "@/lib/dietary";
 import { fakeBooking } from "@/test/fake-booking";
 import { type MockResponse, type RecordedRequest, mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
+import { useUiStore } from "@/stores/ui-store";
 import { EditReservationDialog } from "./edit-reservation-dialog";
 
 const MODIFY_PATH = "/v1/venues/v1/reservations/r1/modify";
@@ -71,7 +72,7 @@ async function setup(over: Partial<Reservation> = {}) {
     };
     return <EditReservationDialog venueId="v1" reservation={editing} onOpenChange={change} onSaved={onSaved} />;
   }
-  renderWithApp(
+  const { queryClient } = renderWithApp(
     <NavigationProvider value={{ goTo: () => {}, role: "write" }}>
       <Screen />
     </NavigationProvider>,
@@ -88,7 +89,12 @@ async function setup(over: Partial<Reservation> = {}) {
     await waitFor(() => expect(held.length).toBeGreaterThan(0));
     await act(async () => held.shift()!(how));
   };
-  return { server, api, user, onOpenChange, onSaved, elsewhere, net, letGo, sent: () => api.calls("POST", MODIFY_PATH).map((r) => r.body) };
+  /** The answer of a read has come, and the screen has not been drawn with it yet. */
+  const arrives = (changes: Partial<Reservation>) => {
+    server.change(changes);
+    queryClient.setQueryData(["editing", "v1", "r1"], server.stored);
+  };
+  return { server, api, user, onOpenChange, onSaved, elsewhere, arrives, net, letGo, sent: () => api.calls("POST", MODIFY_PATH).map((r) => r.body) };
 }
 
 const hear = () =>
@@ -459,21 +465,29 @@ describe("a booking that is opened again", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
-  it("takes away the question when it is open, deletes nothing, and does not ask again by itself", async () => {
+  /** The question is still there, says that the no-show was undone, and has nothing to delete with. */
+  const undone = () => screen.findByRole("dialog", { name: "“No-show” was undone." });
+  async function saysNothingWasDeleted() {
+    const box = await undone();
+    expect(box).toHaveAccessibleDescription("Nothing was deleted.");
+    expect(within(box).queryByRole("button", { name: DELETE })).not.toBeInTheDocument();
+    return within(box).getByRole("button", { name: "Keep" });
+  }
+
+  it("keeps the question when it is open, without its button, deletes nothing, and does not ask again by itself", async () => {
     const { server, user, elsewhere, sent } = await setup();
     await elsewhere({ status: "no_show" });
     await user.click(button(DELETE));
     await screen.findByRole("dialog", QUESTION);
     await elsewhere({ status: "booked" });
+    await saysNothingWasDeleted();
+    await elsewhere({ status: "no_show" });
+    await user.click(await saysNothingWasDeleted());
 
-    await waitFor(() => expect(question()).not.toBeInTheDocument());
-    await waitFor(() => expect(field("Note")).toBeEnabled());
-    silent();
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toEqual([theWindow()]));
+    allOff();
     expect(button("Peanuts")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(/^Saving deletes/)).not.toBeInTheDocument();
-    await elsewhere({ status: "no_show" });
-    allOff();
-    expect(question()).not.toBeInTheDocument();
     expect(sent()).toEqual([]);
     expect(server.stored.dietary?.allergens).toEqual(["peanuts"]);
   });
@@ -486,8 +500,9 @@ describe("a booking that is opened again", () => {
     server.change({ status: "booked" });
     server.change({ dietary: recorded("milk") });
     await elsewhere({ status: "no_show" });
+    await user.click(await saysNothingWasDeleted());
 
-    await waitFor(() => expect(question()).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toEqual([theWindow()]));
     expect(button("Milk (including lactose)")).toHaveAttribute("aria-pressed", "true");
     expect(button(DELETE)).toBeEnabled();
     expect(sent()).toEqual([]);
@@ -703,6 +718,286 @@ describe("a booking that is opened again", () => {
     expect(sent()).toEqual([]);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(field("Note")).toHaveValue("Window seat please");
+  });
+});
+
+describe("the question about deleting, once it is no longer to be answered", () => {
+  const UNDONE = "“No-show” was undone.";
+  const NOTHING = "Nothing was deleted.";
+  const undone = () => screen.queryByRole("dialog", { name: UNDONE });
+  const yesOf = (asked: HTMLElement) => within(asked).getByRole("button", { name: DELETE });
+  /** With the question over it, the window is hidden from a screen reader. */
+  const theWindowBehind = () => screen.queryByText(/rating and note/);
+  type Dialog = Awaited<ReturnType<typeof setup>>;
+
+  async function asked(status = "no_show", over: Partial<Reservation> = {}) {
+    const dialog = await setup(over);
+    await dialog.elsewhere({ status });
+    await dialog.user.click(button(DELETE));
+    const box = await screen.findByRole("dialog", QUESTION);
+    return { ...dialog, box, yes: yesOf(box) };
+  }
+  const untouched = ({ server, sent }: Dialog) => {
+    expect(sent()).toEqual([]);
+    expect(server.stored.dietary?.allergens).toEqual(["peanuts"]);
+  };
+
+  /** Dialogs fade as in a browser: one that closes stays on the page, with its buttons, until `faded`. */
+  function fading() {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+      const styles = real(node, pseudo);
+      if (node.matches("[data-slot=dialog-content], [data-slot=dialog-overlay]"))
+        Object.defineProperty(styles, "animationName", { get: () => `fade-${node.getAttribute("data-state")}` });
+      return styles;
+    });
+  }
+  const faded = () =>
+    act(async () => {
+      for (const node of document.querySelectorAll("[data-state=closed][data-slot^=dialog-]"))
+        node.dispatchEvent(Object.assign(new Event("animationend", { bubbles: true }), { animationName: "fade-closed" }));
+    });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const NO: [string, (user: Dialog["user"], box: HTMLElement) => Promise<unknown>][] = [
+    ["Keep", (user, box) => user.click(within(box).getByText("Keep"))],
+    ["the cross", (user, box) => user.click(within(box).getByText("Close").closest("button")!)],
+    ["Escape", (user) => user.keyboard("{Escape}")],
+    ["a press outside", (user) => user.click([...document.querySelectorAll("[data-slot=dialog-overlay]")].at(-1)!)],
+  ];
+
+  it.each(["cancelled", "no_show"].flatMap((status) => NO.map(([what, no]) => [what, status, no] as const)))(
+    "deletes nothing with a press on its button while it leaves, after %s on a booking that is %s",
+    async (_, status, no) => {
+      fading();
+      const dialog = await asked(status);
+      await no(dialog.user, dialog.box);
+      expect(dialog.yes).toBeInTheDocument();
+      expect(dialog.box).toHaveAttribute("data-state", "closed");
+      fireEvent.click(dialog.yes);
+      await faded();
+      expect(question()).not.toBeInTheDocument();
+      expect(theWindow()).toBeInTheDocument();
+      expect(messages()).toEqual([]);
+      untouched(dialog);
+    },
+  );
+
+  it("deletes once, with one press or with two", async () => {
+    fading();
+    const { api, yes, server } = await asked("cancelled");
+    fireEvent.click(yes);
+    expect(yes).toBeInTheDocument();
+    fireEvent.click(yes);
+    await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+    await faded();
+    await waitFor(() => expect(messages()).toEqual([["success", DELETED, "Jane Doe · 20:30"]]));
+    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null }]);
+  });
+
+  it("deletes nothing with a press that comes as the no-show is undone", async () => {
+    const dialog = await asked();
+    await act(async () => {
+      dialog.arrives({ status: "booked" });
+      // The question is still drawn with its button.
+      expect(dialog.yes).toBeEnabled();
+      dialog.yes.click();
+    });
+    await hear();
+    untouched(dialog);
+    expect(messages()).toEqual([]);
+    expect(undone()).toBeInTheDocument();
+    expect(theWindowBehind()).toBeInTheDocument();
+    dialog.yes.click();
+    await hear();
+    untouched(dialog);
+  });
+
+  it("deletes nothing with a press that began before the no-show was undone and ends after", async () => {
+    const dialog = await asked();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 550)));
+    await dialog.user.pointer({ keys: "[TouchA>]", target: dialog.yes });
+    await dialog.elsewhere({ status: "booked" });
+    const box = await screen.findByRole("dialog", { name: UNDONE });
+    await dialog.user.pointer({ keys: "[/TouchA]", target: within(box).getByText(DELETE) });
+    await hear();
+    untouched(dialog);
+    expect(undone()).toBeInTheDocument();
+  });
+
+  it("does not take an allergy that was recorded between two reads, with a press as the second one comes", async () => {
+    const { server, yes, arrives, sent } = await asked();
+    server.change({ status: "booked" });
+    server.change({ dietary: recorded("peanuts", "milk") });
+    await act(async () => {
+      arrives({ status: "no_show" });
+      yes.click();
+    });
+    await hear();
+    expect(undone()).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+    expect(server.stored.dietary?.allergens).toEqual(["peanuts", "milk"]);
+  });
+
+  it.each(NO.slice(0, 2))("keeps the window with a second tap on %s while the question fades", async (_, no) => {
+    fading();
+    const dialog = await asked();
+    await dialog.elsewhere({ status: "booked" });
+    const box = await screen.findByRole("dialog", { name: UNDONE });
+    await no(dialog.user, box);
+    expect(box).toHaveAttribute("data-state", "closed");
+    await no(userEvent.setup({ pointerEventsCheck: 0 }), box);
+    await faded();
+    expect(box).not.toBeInTheDocument();
+    expect(theWindow()).toBeInTheDocument();
+    expect(dialog.onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("takes a tap as soon as the window is open when nothing was asked over it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { user } = await setup();
+    await user.pointer({ keys: "[TouchA]", target: button("Eggs") });
+    expect(button("Eggs")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("marks no allergy with the second tap of a double tap that closed it, and takes a tap that is meant", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const from = Date.now();
+    const at = (ms: number) => vi.setSystemTime(from + ms);
+    const dialog = await asked();
+    await dialog.elsewhere({ status: "booked" });
+    const box = await screen.findByRole("dialog", { name: UNDONE });
+    const tap = (target: Element) => dialog.user.pointer({ keys: "[TouchA]", target });
+    at(5_000);
+    await tap(within(box).getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(box).not.toBeInTheDocument());
+    expect(theWindow()).toHaveFocus();
+    for (const ms of [5_250, 5_350]) {
+      at(ms);
+      await tap(button("Eggs"));
+      expect(button("Eggs")).toHaveAttribute("aria-pressed", "false");
+      await tap(document.querySelector("[data-slot=dialog-overlay]")!);
+      expect(theWindow()).toBeInTheDocument();
+    }
+
+    // A keyboard does not wait.
+    act(() => button("Vegan").focus());
+    await dialog.user.keyboard("{Enter}");
+    expect(button("Vegan")).toHaveAttribute("aria-pressed", "true");
+    at(5_600);
+    await tap(button("Eggs"));
+    expect(button("Eggs")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it.each<[string, (user: Dialog["user"], box: HTMLElement) => Promise<unknown>]>(NO)(
+    "stays, without its button, when a no-show is undone, until it is closed with %s",
+    async (_, close) => {
+      const dialog = await asked();
+      await dialog.elsewhere({ status: "booked" });
+
+      const box = await screen.findByRole("dialog", { name: UNDONE });
+      expect(box).toHaveAccessibleDescription(NOTHING);
+      expect(within(box).getByRole("alert")).toHaveTextContent(`${UNDONE}${NOTHING}`);
+      expect(within(box).getAllByRole("button").map((one) => one.textContent)).toEqual(["Keep", "Close"]);
+      expect(theWindowBehind()).toBeInTheDocument();
+
+      await close(dialog.user, box);
+      await waitFor(() => expect(undone()).not.toBeInTheDocument());
+      expect(theWindow()).toBeInTheDocument();
+      expect(dialog.onOpenChange).not.toHaveBeenCalled();
+      expect(theWindow()).toHaveFocus();
+      expect(button("Peanuts")).toHaveAttribute("aria-pressed", "true");
+      expect(field("Note")).toBeEnabled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      untouched(dialog);
+    },
+  );
+
+  it("does not show its button again while it fades", async () => {
+    fading();
+    const dialog = await asked();
+    await dialog.elsewhere({ status: "booked" });
+    const box = await screen.findByRole("dialog", { name: UNDONE });
+    await dialog.user.click(within(box).getByRole("button", { name: "Keep" }));
+    expect(box).toHaveAttribute("data-state", "closed");
+    expect(box).toHaveTextContent(`${UNDONE}${NOTHING}`);
+    expect(within(box).queryByRole("button", { name: DELETE, hidden: true })).not.toBeInTheDocument();
+    await faded();
+    expect(box).not.toBeInTheDocument();
+    untouched(dialog);
+  });
+
+  it("does not say that nothing was deleted while it fades after a yes", async () => {
+    fading();
+    const { user, box, yes, server } = await asked();
+    await user.click(yes);
+    await waitFor(() => expect(server.stored.dietary).toBeUndefined());
+    await hear();
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveAccessibleName(QUESTION.name);
+    expect(box).toHaveTextContent("20:30, Jane Doe.");
+  });
+
+  it("says it in Spanish with the name that the status has there", async () => {
+    const dialog = await asked();
+    act(() => useUiStore.setState({ locale: "es" }));
+    await dialog.elsewhere({ status: "booked" });
+    const box = await screen.findByRole("dialog", { name: "Se ha deshecho «No se presentó»." });
+    expect(box).toHaveAccessibleDescription("No se ha borrado nada.");
+    expect(within(box).getAllByRole("button").map((one) => one.textContent)).toEqual(["Conservar", "Cerrar"]);
+    act(() => useUiStore.setState({ locale: "en" }));
+  });
+
+  it("does not give the button back when the booking is closed again, and can be asked again after", async () => {
+    const dialog = await asked();
+    await dialog.elsewhere({ status: "booked" });
+    await screen.findByRole("dialog", { name: UNDONE });
+    await dialog.elsewhere({ status: "no_show" });
+    expect(within(undone()!).getAllByRole("button").map((one) => one.textContent)).toEqual(["Keep", "Close"]);
+
+    await dialog.user.click(within(undone()!).getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(undone()).not.toBeInTheDocument());
+    untouched(dialog);
+    expect(button(DELETE)).toHaveFocus();
+    await answer(dialog.user, "yes");
+    await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
+    expect(dialog.sent()).toEqual([{ dietary: null }]);
+  });
+
+  it("leaves the message about another guest to the window, which has it in focus when the question is closed", async () => {
+    const dialog = await asked();
+    await dialog.elsewhere({ status: "booked", guest: { ...BOOKING.guest, name: "Luis" } });
+    const box = await screen.findByRole("dialog", { name: UNDONE });
+    expect(box).toHaveAccessibleDescription(NOTHING);
+    await dialog.user.click(within(box).getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(undone()).not.toBeInTheDocument());
+    expect(screen.getByRole("alert")).toHaveTextContent(/^The guest details of this booking changed while you had it open/);
+    expect(screen.getByRole("alert")).toHaveFocus();
+    untouched(dialog);
+  });
+
+  it("does not say that nothing was deleted when whoever undid it deleted them too", async () => {
+    const { server, elsewhere, sent } = await asked();
+    server.change({ status: "booked" });
+    await elsewhere({ dietary: undefined });
+    const box = await screen.findByRole("dialog", { name: UNDONE });
+    expect(box).toHaveAccessibleDescription("The recorded allergies and diets were deleted while you had this open.");
+    expect(sent()).toEqual([]);
+  });
+
+  it("goes when somebody else deletes them and the booking is still closed: there is nothing left to ask", async () => {
+    const { elsewhere, sent } = await asked();
+    await elsewhere({ dietary: undefined });
+    await waitFor(() => expect(question()).not.toBeInTheDocument());
+    expect(undone()).not.toBeInTheDocument();
+    expect(field("Note")).toBeDisabled();
+    await elsewhere({ status: "booked" });
+    await waitFor(() => expect(field("Note")).toBeEnabled());
+    expect(undone()).not.toBeInTheDocument();
+    expect(sent()).toEqual([]);
   });
 });
 
