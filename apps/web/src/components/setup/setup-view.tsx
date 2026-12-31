@@ -190,7 +190,7 @@ export function SetupView({ venueId, role }: { venueId: string; role?: Role }) {
         return (
           <>
             <PublicProfileCard venueId={venueId} />
-            <OnlineBookingCard key={venueId} venueId={venueId} />
+            <OnlineBookingCard venueId={venueId} />
           </>
         );
       case "room":

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -37,21 +37,17 @@ import {
   LOCALE_NAMES,
   DEFAULT_DARK_COLORS,
   defaultThemeForm,
-  editsOtherThan,
   embedSnippet,
   guestContact,
   isLogoUrl,
-  parseEdits,
+  parseForm,
   scriptSnippet,
-  tick,
-  toForm,
   widgetOrigin,
-  withEdits,
+  toForm,
   type ColorKey,
   type Font,
   type FormErrors,
-  type OnlineBookingEdits,
-  type OnlineBookingRead,
+  type OnlineBookingForm,
   type ThemeForm,
 } from "@/lib/online-booking";
 import { setSectionParam } from "@/lib/settings-section";
@@ -254,8 +250,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const serviceNames = services.map((s) => s.name);
   const venue = venueData?.venues.find((v) => v.id === venueId);
   const venueName = venue?.name;
-  const [edits, setEdits] = useState<OnlineBookingEdits>({});
-  const form = data ? withEdits(data, edits, serviceNames) : null;
+  const [form, setForm] = useState<OnlineBookingForm | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [incomplete, setIncomplete] = useState(false);
   const [typedHost, setHost] = useState<string | null>(null);
@@ -264,33 +259,28 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   const [lowContrast, setLowContrast] = useState<number | null>(null);
   const [lowContrastDark, setLowContrastDark] = useState<number | null>(null);
 
+  // Reset the form only when the saved server value changes, so a refetch that returns the same
+  // settings does not wipe edits that are not saved yet. The logo is not part of the form, so its upload does not either.
+  const savedKey = useRef<string | null>(null);
+  // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
+  useEffect(() => {
+    if (!data) return;
+    const next = JSON.stringify({ ...data, logo: undefined, logoUpload: undefined });
+    if (next === savedKey.current) return;
+    savedKey.current = next;
+    setForm(toForm(data));
+    setErrors({});
+    setIncomplete(false);
+  }, [data]);
+
   const save = useMutation({
-    mutationFn: async ({ edits, seen }: { edits: OnlineBookingEdits; seen: OnlineBookingRead }) => {
-      // Somebody else may have saved since this screen was read, so the changes go over what is stored now.
-      const keys = [["online-booking", venueId], ["services", venueId]];
-      await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-      const [stored, list] = await Promise.all([api.getOnlineBooking(venueId), api.listServices(venueId)]);
-      queryClient.setQueryData(keys[0], stored);
-      queryClient.setQueryData(keys[1], list);
-      const result = parseEdits(edits, seen, { stored, serviceNames: list.services.map((s) => s.name) });
-      if (!result.ok) return { errors: result.errors };
-      if (Object.keys(result.update).length === 0) return { errors: null, saved: null };
-      return { errors: null, saved: await api.setOnlineBooking(venueId, result.update) };
-    },
-    onSuccess: ({ errors: found, saved }, sent) => {
-      if (found) {
-        setErrors(found);
-        return;
-      }
-      setEdits((e) => editsOtherThan(sent.edits, e));
-      if (!saved) {
-        toast.success(t("onlinebooking.nothingToSave"));
-        return;
-      }
-      const { warnings, ...settings } = saved;
+    mutationFn: (update: Parameters<typeof api.setOnlineBooking>[1]) =>
+      api.setOnlineBooking(venueId, update),
+    onSuccess: ({ warnings, ...settings }) => {
       queryClient.setQueryData(["online-booking", venueId], settings);
       // Where guest email stands, and the digest a confirmation sends back, are computed from these fields (C115).
       void queryClient.invalidateQueries({ queryKey: ["config", venueId] });
+      setIncomplete(false);
       toast.success(t("onlinebooking.saved"));
       const low = warnings.find((w) => w.code === "low_contrast" && w.palette !== "dark");
       setLowContrast(low ? (low.ratio ?? 0) : null);
@@ -300,7 +290,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
     onError: (err) => {
       if (isApiError(err, "privacy_notice_required")) {
         // Nothing was saved: put the switch back and point to the missing address, keeping the other edits.
-        setEdits(({ enabled: _, ...rest }) => rest);
+        setForm((f) => (f && data ? { ...f, enabled: data.enabled } : f));
         setErrors({
           privacyNoticeUrl: t(data?.enabled ? "onlinebooking.privacy.neededWhileOn" : "onlinebooking.privacy.neededToTurnOn"),
         });
@@ -309,7 +299,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
       }
       if (isApiError(err, "online_booking_incomplete")) {
         // The server kept online booking off: show that, and keep the other edits.
-        setEdits(({ enabled: _, ...rest }) => rest);
+        setForm((f) => (f && data ? { ...f, enabled: data.enabled } : f));
         setIncomplete(true);
         return;
       }
@@ -341,17 +331,21 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
   });
 
   function submit() {
-    if (!data) return;
+    if (!data || !form) return;
+    const result = parseForm(form, data, serviceNames);
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
     setErrors({});
     setIncomplete(false);
     setLowContrast(null);
     setLowContrastDark(null);
-    save.mutate({ edits, seen: { stored: data, serviceNames } });
-  }
-
-  /** A value put back as it is stored is no longer a change. */
-  function edit(patch: OnlineBookingEdits) {
-    if (data) setEdits((e) => editsOtherThan(toForm(data), { ...e, ...patch }));
+    if (Object.keys(result.update).length === 0) {
+      toast.success(t("onlinebooking.nothingToSave"));
+      return;
+    }
+    save.mutate(result.update);
   }
 
   function num(key: NumberKey) {
@@ -360,12 +354,13 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
       inputMode: "numeric" as const,
       "aria-invalid": errors[key] ? true : undefined,
       "aria-describedby": errors[key] ? `ob-${key}-error` : undefined,
-      onChange: (e: { target: { value: string } }) => edit({ [key]: e.target.value }),
+      onChange: (e: { target: { value: string } }) =>
+        form && setForm({ ...form, [key]: e.target.value }),
     };
   }
 
-  function setTheme(patch: OnlineBookingEdits["theme"]) {
-    edit({ theme: { ...edits.theme, ...patch } });
+  function setTheme(patch: Partial<ThemeForm>) {
+    if (form) setForm({ ...form, theme: { ...form.theme, ...patch } });
   }
 
   function error(key: keyof FormErrors) {
@@ -374,6 +369,29 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
         {errors[key]}
       </p>
     ) : null;
+  }
+
+  function toggleService(name: string, on: boolean) {
+    if (!form) return;
+    const current = form.services ?? serviceNames;
+    const next = on ? [...new Set([...current, name])] : current.filter((n) => n !== name);
+    setForm({ ...form, services: next });
+  }
+
+  function toggleZone(name: string, on: boolean) {
+    if (!form) return;
+    setForm({
+      ...form,
+      publicZones: on ? [...new Set([...form.publicZones, name])] : form.publicZones.filter((z) => z !== name),
+    });
+  }
+
+  function toggleDay(day: number, on: boolean) {
+    if (!form) return;
+    setForm({
+      ...form,
+      weekdays: on ? [...new Set([...form.weekdays, day])] : form.weekdays.filter((d) => d !== day),
+    });
   }
 
   // The zone names the venue's tables carry. A saved name no table has is still listed, so it can be removed.
@@ -434,7 +452,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
               <Switch
                 id="ob-enabled"
                 checked={form.enabled}
-                onCheckedChange={(v) => edit({ enabled: v })}
+                onCheckedChange={(v) => setForm({ ...form, enabled: v })}
               />
             </div>
 
@@ -491,7 +509,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                       <Chip
                         key={name}
                         checked={form.services === null || form.services.includes(name)}
-                        onChange={(on) => edit({ services: tick(edits.services, data.services, name, on) })}
+                        onChange={(on) => toggleService(name, on)}
                       >
                         {name}
                       </Chip>
@@ -508,7 +526,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                     <Chip
                       key={d.value}
                       checked={form.weekdays.includes(d.value)}
-                      onChange={(on) => edit({ weekdays: tick(edits.weekdays, data.weekdays, d.value, on) })}
+                      onChange={(on) => toggleDay(d.value, on)}
                     >
                       {d.short}
                     </Chip>
@@ -555,7 +573,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                   <select
                     id="ob-locale"
                     value={form.locale}
-                    onChange={(e) => edit({ locale: e.target.value })}
+                    onChange={(e) => setForm({ ...form, locale: e.target.value })}
                     className="h-9 coarse:h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                   >
                     {LOCALES.map((l) => (
@@ -586,7 +604,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                             checked={form.publicZones.includes(name)}
                             disabled={!zonesReady}
                             verbatim
-                            onChange={(on) => edit({ publicZones: tick(edits.publicZones, data.publicZones ?? [], name, on) })}
+                            onChange={(on) => toggleZone(name, on)}
                           >
                             {name}
                             {unused && (
@@ -614,7 +632,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                 <Switch
                   id="ob-service-names"
                   checked={form.showServiceNames}
-                  onCheckedChange={(v) => edit({ showServiceNames: v })}
+                  onCheckedChange={(v) => setForm({ ...form, showServiceNames: v })}
                 />
               </div>
 
@@ -629,7 +647,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                   id="ob-waitlist"
                   aria-describedby="ob-waitlist-help"
                   checked={form.waitlistEnabled}
-                  onCheckedChange={(v) => edit({ waitlistEnabled: v })}
+                  onCheckedChange={(v) => setForm({ ...form, waitlistEnabled: v })}
                 />
               </div>
             </Group>
@@ -646,7 +664,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                   aria-describedby={
                     errors.privacyNoticeUrl ? "ob-privacy-url-help ob-privacyNoticeUrl-error" : "ob-privacy-url-help"
                   }
-                  onChange={(e) => edit({ privacyNoticeUrl: e.target.value })}
+                  onChange={(e) => setForm({ ...form, privacyNoticeUrl: e.target.value })}
                 />
                 {error("privacyNoticeUrl")}
                 <p id="ob-privacy-url-help" className="text-sm text-muted-foreground">
@@ -664,7 +682,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                     value={form.controllerName}
                     aria-invalid={errors.controllerName ? true : undefined}
                     aria-describedby={`ob-controller-name-help${errors.controllerName ? " ob-controllerName-error" : ""}`}
-                    onChange={(e) => edit({ controllerName: e.target.value })}
+                    onChange={(e) => setForm({ ...form, controllerName: e.target.value })}
                   />
                   {error("controllerName")}
                   <p id="ob-controller-name-help" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
@@ -680,7 +698,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                     value={form.controllerContact}
                     aria-invalid={errors.controllerContact ? true : undefined}
                     aria-describedby={`ob-controller-contact-help${errors.controllerContact ? " ob-controllerContact-error" : ""}`}
-                    onChange={(e) => edit({ controllerContact: e.target.value })}
+                    onChange={(e) => setForm({ ...form, controllerContact: e.target.value })}
                   />
                   {error("controllerContact")}
                   <p id="ob-controller-contact-help" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
@@ -708,7 +726,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                   value={form.allowedOrigins}
                   aria-invalid={errors.allowedOrigins ? true : undefined}
                   aria-describedby={errors.allowedOrigins ? "ob-allowedOrigins-error" : undefined}
-                  onChange={(e) => edit({ allowedOrigins: e.target.value })}
+                  onChange={(e) => setForm({ ...form, allowedOrigins: e.target.value })}
                 />
                 {error("allowedOrigins")}
                 <p className="text-sm text-muted-foreground">
@@ -728,7 +746,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                           id={`ob-color-${k}`}
                           type="color"
                           value={form.theme.colors[k]}
-                          onChange={(e) => setTheme({ colors: { ...edits.theme?.colors, [k]: e.target.value } })}
+                          onChange={(e) => setTheme({ colors: { ...form.theme.colors, [k]: e.target.value } })}
                           className="h-8 w-10 coarse:h-11 coarse:w-11 shrink-0 cursor-pointer rounded border border-input bg-transparent"
                         />
                         <Label htmlFor={`ob-color-${k}`} className="min-w-0 font-normal [overflow-wrap:anywhere]">
@@ -764,7 +782,9 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                                 type="color"
                                 value={form.theme.darkColors?.[k] ?? DEFAULT_DARK_COLORS[k]}
                                 onChange={(e) =>
-                                  setTheme({ darkColors: { ...edits.theme?.darkColors, [k]: e.target.value } })
+                                  setTheme({
+                                    darkColors: { ...DEFAULT_DARK_COLORS, ...form.theme.darkColors, [k]: e.target.value },
+                                  })
                                 }
                                 className="h-8 w-10 coarse:h-11 coarse:w-11 shrink-0 cursor-pointer rounded border border-input bg-transparent"
                               />
@@ -866,7 +886,7 @@ export function OnlineBookingCard({ venueId }: { venueId: string }) {
                     variant="outline"
                     size="sm"
                     className="h-auto min-h-8 max-w-full whitespace-normal py-1"
-                    onClick={() => edit({ theme: defaultThemeForm() })}
+                    onClick={() => setForm({ ...form, theme: defaultThemeForm() })}
                   >
                     {t("onlinebooking.resetLook")}
                   </Button>
