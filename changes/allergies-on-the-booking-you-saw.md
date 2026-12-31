@@ -8,7 +8,8 @@
 - **“Delete allergies and diets” in the agenda names what it deletes.** For a cancelled booking it also
   says who recorded it and when. If the booking has changed, nothing is deleted and it says so. With no
   network it fails at once and is not sent later by itself.
-- **Edit reservation no longer says “Reservation updated” when the allergies it saved are not there.** If
-  a save whose answer was lost is repeated and somebody else has changed them since, it says that the
-  booking changed afterwards. After a refusal, a touch outside the window does not close it. Recorded
-  allergies can be changed or deleted there also when the settings of the venue could not be read.
+- **Edit reservation no longer says “Reservation updated” when a repeated save finds that the allergies are
+  not the ones it saved.** If a save whose answer was lost is repeated and somebody else has changed them
+  since, it says that the booking changed afterwards. After a refusal, a touch outside the window does not
+  close it. Recorded allergies can be changed or deleted there also when the settings of the venue could
+  not be read.
