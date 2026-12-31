@@ -207,18 +207,6 @@ body:has([data-slot="dialog-content"]) [data-sonner-toaster] {
   }
 }
 
-/* On a larger screen a dialog ends above the toasts too, and one that does not reach them stays where it is. It never
-   gives up more than half of the screen. */
-@media (width > 600px) and (height > 500px) {
-  :root {
-    --toast-clear: min(var(--toast-room, 0px), 50dvh);
-  }
-  /* At once: `makeRoom` holds back a press aimed at a button that has just moved, and it measures the move. */
-  [data-slot="dialog-content"] {
-    transition-property: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

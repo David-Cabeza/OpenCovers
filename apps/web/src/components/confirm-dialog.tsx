@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 
 /** Held by its bottom edge, near the middle of the screen. What does not fit scrolls above the buttons. */
 const STEADY =
-  "[--gap:max(1rem,calc(50dvh-16rem),var(--toast-clear,0px))] top-auto bottom-(--gap) max-h-[calc(100dvh-1rem-var(--gap))] translate-y-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden";
+  "[--gap:max(1rem,calc(50dvh-16rem))] top-auto bottom-(--gap) max-h-[calc(100dvh-1rem-var(--gap))] translate-y-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden";
 
 /**
  * Asks before an action that takes something away or moves it. Closing it, by cross, Escape or outside click, does

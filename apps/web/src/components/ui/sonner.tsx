@@ -12,7 +12,6 @@ import { useToasterEpoch } from "@/hooks/use-account-messages"
 import { useT } from "@/i18n"
 import { useTheme } from "@/lib/theme"
 import { toast, Toaster as Sonner, type ToasterProps } from "sonner"
-import { makeRoom } from "./toast-room"
 
 // An error toast often carries the only explanation of what failed, so it stays until it is dismissed. The same
 // message replaces itself instead of piling up while the same failure repeats.
@@ -36,17 +35,15 @@ function useToastRoom(region: React.RefObject<HTMLElement | null>) {
       root.style.removeProperty("--toast-height")
     }
     const publish = () => {
-      const corners = node.querySelectorAll<HTMLElement>("[data-sonner-toaster]")
       // Sonner gives the messages behind the front one the height of the newest message on the page. With messages in
       // two corners that is another corner's, and an empty box showed behind a shorter one.
-      for (const corner of corners) {
+      for (const corner of node.querySelectorAll<HTMLElement>("[data-sonner-toaster]")) {
         const front = corner.querySelector<HTMLElement>("[data-front=true]")?.style.getPropertyValue("--initial-height")
         if (front && front !== corner.style.getPropertyValue("--front-toast-height")) {
           corner.style.setProperty("--front-toast-height", front)
         }
       }
-      makeRoom(corners)
-      const list = corners[0]
+      const list = node.querySelector<HTMLElement>("[data-sonner-toaster]")
       if (!list) return clear()
       // Up to two older toasts stack behind the front one, and each shows 14 px above it.
       const stacked = Math.max(0, Math.min(list.childElementCount, 3) - 1) * 14
@@ -59,7 +56,6 @@ function useToastRoom(region: React.RefObject<HTMLElement | null>) {
     return () => {
       observer.disconnect()
       clear()
-      makeRoom([])
     }
   }, [region])
 }

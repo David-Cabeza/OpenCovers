@@ -13,5 +13,3 @@
   since, it says that the booking changed afterwards. After a refusal, a touch outside the window does not
   close it. Recorded allergies can be changed or deleted there also when the settings of the venue could
   not be read.
-- **A message no longer covers the buttons of a window on a tablet.** While one shows, a window that would reach
-  it ends above it, and takes its size back when the message goes.

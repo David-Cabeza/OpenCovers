@@ -7,7 +7,6 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import { aimedBefore, type Press } from "./toast-room"
 
 function Dialog({
   ...props
@@ -33,11 +32,6 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
-// The field where somebody types stays active when a press was aimed at what a message has just moved.
-const keepFocus = (event: React.MouseEvent) => {
-  if (aimedBefore(event)) event.preventDefault()
-}
-
 function DialogOverlay({
   className,
   ...props
@@ -49,7 +43,6 @@ function DialogOverlay({
         "fixed inset-0 z-50 bg-black/50 dark:bg-black/70 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
-      onMouseDown={keepFocus}
       {...props}
     />
   )
@@ -83,22 +76,19 @@ function DialogContent({
   showCloseButton = true,
   onCloseAutoFocus,
   onInteractOutside,
-  onPointerDownCapture,
-  onClickCapture,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
   // Dialogs are controlled and have no DialogTrigger, so Radix has nowhere to return focus to.
   const returnTo = React.useRef<HTMLElement | null>(null)
-  const pressed = React.useRef<Press | null>(null)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[min(-50%,calc(50dvh-var(--toast-clear,0px)-100%))] gap-4 overflow-y-auto rounded-xl border bg-background p-6 shadow-lg max-h-[calc(100dvh-1rem-max(1rem,var(--toast-clear,0px)))] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-xl border bg-background p-6 shadow-lg max-h-[calc(100dvh-2rem)] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className
         )}
         onCloseAutoFocus={(event) => {
@@ -114,21 +104,6 @@ function DialogContent({
           onInteractOutside?.(event)
           // A toast is drawn outside the dialog, but dismissing it is not a way of leaving the dialog.
           if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault()
-          // Aimed at a button that a message has just moved from under the finger.
-          const press = event.detail.originalEvent
-          if (press instanceof MouseEvent && aimedBefore(press)) event.preventDefault()
-        }}
-        onPointerDownCapture={(event) => {
-          pressed.current = { timeStamp: event.timeStamp, clientX: event.clientX, clientY: event.clientY }
-          onPointerDownCapture?.(event)
-        }}
-        onMouseDownCapture={keepFocus}
-        onClickCapture={(event) => {
-          // The same tap on another button. A key and a program that reads the screen press the one they mean.
-          if (event.detail !== 0 && pressed.current && aimedBefore(pressed.current)) {
-            event.preventDefault()
-            event.stopPropagation()
-          } else onClickCapture?.(event)
         }}
         {...props}
       >
