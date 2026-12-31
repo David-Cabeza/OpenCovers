@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MaximizeIcon, MinimizeIcon, RotateCwIcon, TriangleAlertIcon, UtensilsIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import type { Reservation } from "@/lib/api";
 import { useT } from "@/i18n";
 import { isAllergyRisk, type Dietary } from "@/lib/dietary";
 import { FloorTableCard } from "./floor-table-card";
@@ -229,7 +230,7 @@ export function FloorCanvas({
   /** Called from "Move to…" in a seated table's card, for moving it without dragging. */
   onMoveRequest?: (tableId: string) => void;
   /** Called from a seated table's card to write that booking's allergies and diets. */
-  onDietaryRequest?: (reservationId: string) => void;
+  onDietaryRequest?: (reservation: Reservation) => void;
   onTableUpdate?: (tableId: string, layout: { x?: number; y?: number; rotation?: number }) => void;
   onItemUpdate?: (
     itemId: string,

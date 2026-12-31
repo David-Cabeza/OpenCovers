@@ -70,6 +70,8 @@ export default defineMessages({
     "reservation.edit.titleDietary": "Allergies and diets, guest, rating and note",
     "reservation.edit.description": "Update the details recorded for {name}.",
     "reservation.edit.descriptionUnnamed": "Update the details recorded for this reservation.",
+    "reservation.edit.summary": "{guests} · {table} · {time}",
+    "reservation.edit.closed": "This booking can no longer be edited. Its status is now: {status}.",
     "reservation.edit.rating": "Rating",
     "reservation.edit.noRating": "No rating",
     "reservation.edit.done": "Reservation updated",
@@ -85,6 +87,12 @@ export default defineMessages({
       "The allergies and diets were deleted. Your other changes were not saved, because this booking changed while you had it open. Check it and save again.",
     "reservation.conflict.withdrawnClosed":
       "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: {status}.",
+    "reservation.conflict.dietaryGone":
+      "Your change to the allergies and diets is no longer in this window. Enter it again if it is still needed.",
+    "reservation.conflict.otherGuestEntered":
+      "Not saved: the guest details of this booking changed while you had it open, and it may be somebody else. What you entered is no longer in this window. Check the name before you enter anything.",
+    "reservation.conflict.otherGuest":
+      "The guest details of this booking changed while you had it open, and it may be somebody else. Check the name before you enter anything.",
     "reservation.conflict.storedNow": "Saved now: {value}",
     "reservation.conflict.noNote": "no note",
     "reservation.conflict.noTables": "no tables",
@@ -232,6 +240,8 @@ export default defineMessages({
     "reservation.edit.titleDietary": "Alergias y dietas, cliente, valoración y nota",
     "reservation.edit.description": "Actualiza los datos registrados de {name}.",
     "reservation.edit.descriptionUnnamed": "Actualiza los datos registrados de esta reserva.",
+    "reservation.edit.summary": "{guests} · {table} · {time}",
+    "reservation.edit.closed": "Esta reserva ya no se puede editar. Su estado ahora es: {status}.",
     "reservation.edit.rating": "Valoración",
     "reservation.edit.noRating": "Sin valoración",
     "reservation.edit.done": "Reserva actualizada",
@@ -249,6 +259,12 @@ export default defineMessages({
       "Se han borrado las alergias y dietas. Los demás cambios no se han guardado porque la reserva ha cambiado mientras la tenías abierta. Revísala y vuelve a guardar.",
     "reservation.conflict.withdrawnClosed":
       "Se han borrado las alergias y dietas. Los demás cambios no se han guardado. El estado de esta reserva ahora es: {status}.",
+    "reservation.conflict.dietaryGone":
+      "Tu cambio en las alergias y dietas ya no está en la ventana. Si hace falta, ponlo otra vez.",
+    "reservation.conflict.otherGuestEntered":
+      "No se ha guardado: los datos del cliente de esta reserva han cambiado mientras la tenías abierta, y puede ser otra persona. Lo que habías escrito ya no está en la ventana. Comprueba el nombre antes de anotar nada.",
+    "reservation.conflict.otherGuest":
+      "Los datos del cliente de esta reserva han cambiado mientras la tenías abierta, y puede ser otra persona. Comprueba el nombre antes de anotar nada.",
     "reservation.conflict.storedNow": "Guardado ahora: {value}",
     "reservation.conflict.noNote": "sin nota",
     "reservation.conflict.noTables": "sin mesas",

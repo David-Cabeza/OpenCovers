@@ -51,8 +51,8 @@ export function FloorTableCard({
   enabled: boolean;
   /** Adds a "Move to…" button to the card, which closes it and calls this. */
   onMoveRequest?: () => void;
-  /** Adds a button to write the booking's allergies and diets, which closes the card and calls this. */
-  onDietaryRequest?: (reservationId: string) => void;
+  /** Adds a button to write the booking's allergies and diets, which closes the card and calls this with what it read. */
+  onDietaryRequest?: (reservation: Reservation) => void;
   children: ReactElement;
 }) {
   const t = useT();
@@ -216,9 +216,9 @@ export function FloorTableCard({
             }
             onDietaryRequest={
               onDietaryRequest
-                ? () => {
+                ? (reservation) => {
                     closeToTable();
-                    onDietaryRequest(reservationId as string);
+                    onDietaryRequest(reservation);
                   }
                 : undefined
             }
@@ -246,7 +246,7 @@ function CardBody({
   open: boolean;
   onClose: () => void;
   onMoveRequest?: () => void;
-  onDietaryRequest?: () => void;
+  onDietaryRequest?: (reservation: Reservation) => void;
 }) {
   const t = useT();
   const canWrite = canEditSetup(useNavigation()?.role);
@@ -318,7 +318,7 @@ function CardBody({
 
       {/* The statuses the engine lets a booking's allergies be written on. */}
       {onDietaryRequest && r && ["booked", "seated", "attended"].includes(r.status) && (
-        <Button type="button" variant="outline" size="sm" className="w-full" onClick={onDietaryRequest}>
+        <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onDietaryRequest(r)}>
           <PencilIcon className="size-4" /> {t(r.dietary ? "dietary.shortcut.edit" : "dietary.shortcut.record")}
         </Button>
       )}

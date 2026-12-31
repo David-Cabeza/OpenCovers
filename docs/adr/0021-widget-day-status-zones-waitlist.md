@@ -304,7 +304,7 @@ Both later changes are made: the widget shows no box, and a new hosted demo sand
 
 ## Amendment 2026-12-06: Q11 closes, and no review gates the text
 
-The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned. No lawyer was consulted. Q11 is closed in this way:
+The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned. No lawyer was consulted. Amended 2026-12-27: the processor agreement is the exception, and nobody signs it until a lawyer has seen it (`ROADMAP.md`, C2). Q11 is closed in this way:
 
 - **Notice link placement.** The widget shows the first layer before the send button, and the notice link when the venue has one ([ADR-0036](0036-the-guest-is-told-who-the-controller-is.md)). Online booking cannot be turned on without `privacyNoticeUrl`.
 - **Consent wording.** The join asks for none ([ADR-0040](0040-the-waitlist-join-no-longer-requires-email-consent.md)).
