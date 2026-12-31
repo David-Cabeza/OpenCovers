@@ -58,14 +58,15 @@ describe("a toast while a dialog is open", () => {
 
 /**
  * Lays a dialog out as the stylesheet does, which is not loaded here: it ends above the room of the messages, 800 px
- * down when there are none. The note is at its top, and Delete takes 40 px, 20 px above its end.
+ * down when there are none. From its end up: 20 px, Delete with 40, 60 of nothing, Keep with 40 and the note with 40.
  */
 function layOut(high: number) {
   const box = (top: number, bottom: number) => ({ top, bottom, height: bottom - top, left: 0, right: 500, width: 500 }) as DOMRect;
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this.matches("[data-sonner-toast]")) return { height: 60 } as DOMRect;
     const bottom = Math.min(400 + high / 2, 800 - room());
-    if (this.matches("input")) return box(bottom - high + 20, bottom - high + 60);
+    if (this.matches("input")) return box(bottom - 200, bottom - 160);
+    if (this.textContent === "Keep" && this.matches("button")) return box(bottom - 160, bottom - 120);
     if (this.matches("button")) return this.textContent === "Delete" ? box(bottom - 60, bottom - 20) : box(0, 0);
     return box(bottom - high, bottom);
   });
@@ -90,6 +91,7 @@ describe("a message that comes or goes under an open dialog", () => {
     const changes = renderOpenDialog(
       <>
         <input aria-label="Note" />
+        <button onClick={() => pressed.push("keep")}>Keep</button>
         <button onClick={() => pressed.push("delete")}>Delete</button>
       </>,
     );
@@ -106,7 +108,7 @@ describe("a message that comes or goes under an open dialog", () => {
     const { changes, pressed, press } = setup();
     act(() => void toast.error("Stays"));
     await waitFor(() => expect(room()).toBe(100));
-    // Delete was at 735 to 775 and is at 640 to 680, where the dialog had nothing.
+    // Delete was at 735 to 775 and is at 640 to 680, where Keep was.
     await press(outside(), 755);
     await press(remove(), 660);
     expect({ pressed, changes }).toEqual({ pressed: [], changes: [] });
@@ -116,6 +118,17 @@ describe("a message that comes or goes under an open dialog", () => {
     expect(pressed).toEqual(["delete"]);
     await press(outside(), 755);
     expect(changes).toEqual([false]);
+  });
+
+  it("takes at once a press on a button that has come where there was no button", async () => {
+    layOut(790);
+    const { pressed, press } = setup();
+    act(() => void toast.error("Stays"));
+    act(() => void toast.error("Another"));
+    // Two messages take 114: Delete is at 626 to 666, and the note ended at 635.
+    await waitFor(() => expect(room()).toBe(114));
+    await press(remove(), 630);
+    expect(pressed).toEqual(["delete"]);
   });
 
   it("takes at once a press on what only the message covered", async () => {

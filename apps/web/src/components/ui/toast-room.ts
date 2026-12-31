@@ -1,31 +1,34 @@
 /** Longer than a tap takes from the finger to the click, and less than anybody takes to see that a button has moved. */
 const SETTLE_MS = 500
-const CONTROLS = "button, input, textarea, select, a[href], label"
 
 type Point = { clientX: number; clientY: number }
 export type Press = Point & { timeStamp: number }
 
 const holds = (box: DOMRect, { clientX: x, clientY: y }: Point) => x >= box.left && x < box.right && y >= box.top && y < box.bottom
 
-/** Where a dialog and its buttons and fields are. */
+/** Where a dialog and its buttons are. */
 const layoutOf = (dialog: Element) => ({
   box: dialog.getBoundingClientRect(),
-  controls: [...dialog.querySelectorAll(CONTROLS)].map((control) => ({ control, box: control.getBoundingClientRect() })),
+  buttons: [...dialog.querySelectorAll("button, a[href]")].map((button) => ({ button, box: button.getBoundingClientRect() })),
 })
 type Layout = ReturnType<typeof layoutOf>
 
-/** The button or field of a dialog at a point, null if there is none, undefined outside the dialog. */
-const controlAt = ({ box, controls }: Layout, point: Point) =>
-  holds(box, point) ? (controls.filter((each) => holds(each.box, point)).at(-1)?.control ?? null) : undefined
+const buttonAt = ({ buttons }: Layout, point: Point) => buttons.find((each) => holds(each.box, point))?.button
 
 let moves: { dialog: Element; before: Layout; at: number }[] = []
 
-/** Whether a press was aimed at what an open dialog had there before a message came or went and moved it. */
+/**
+ * Whether a press was aimed at what an open dialog had there before a message came or went and moved it: at another
+ * button, or at anything of the dialog where now there is none of it.
+ */
 export function aimedBefore(press: Press) {
   moves = moves.filter(({ dialog }) => dialog.isConnected)
   return moves.some(({ dialog, before, at }) => {
-    const aimed = press.timeStamp < at + SETTLE_MS ? controlAt(before, press) : undefined
-    return aimed !== undefined && aimed !== controlAt(layoutOf(dialog), press)
+    if (press.timeStamp >= at + SETTLE_MS || !holds(before.box, press)) return false
+    const now = layoutOf(dialog)
+    if (!holds(now.box, press)) return true
+    const aimed = buttonAt(before, press)
+    return aimed !== undefined && aimed !== buttonAt(now, press)
   })
 }
 
