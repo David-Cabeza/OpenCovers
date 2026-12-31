@@ -56,7 +56,7 @@ Only `.jsonld` is offered. A second `.json` form would carry the same bytes unde
 
 - `Cache-Control: public, max-age=300` and a strong `ETag` (a hash of the body). `If-None-Match` gets `304`. The `404` is cacheable for 60 seconds.
 - `Access-Control-Allow-Origin: *` on `GET` and the `OPTIONS` preflight. The data is public and carries no credentials.
-- Rate limiting: [ADR-0007](0007-rate-limiting.md) never limits `GET`, `HEAD` or `OPTIONS`, and this route is a `GET`, so it is not limited. It costs two indexed queries and is meant to be cached by a CDN or by the venue's server. The cache headers are the control. An operator who wants a hard cap sets it at the proxy or CDN.
+- Rate limiting: [ADR-0007](0007-rate-limiting.md) never limits `GET`, `HEAD` or `OPTIONS`, and this route is a `GET`, so it is not limited. It costs two indexed queries and is meant to be cached by a CDN or by the venue's server. The cache headers are the control. An operator who wants a hard cap sets it at the proxy or CDN. (Since 2026-12-27 an instance with real guest data has no CDN in front that can read its traffic: [ADR-0034](0034-own-instance-behind-a-tunnel.md#amendment-of-2026-12-27-no-tunnel-in-front-of-real-guest-data). The venue's own website, which prints the document, can still have one.)
 
 ### How a venue uses it
 
