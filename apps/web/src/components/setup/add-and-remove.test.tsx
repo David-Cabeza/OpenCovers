@@ -392,3 +392,84 @@ describe("Online booking settings whose list names a deleted service", () => {
     expect(sent()).toEqual([{ enabled: false }]);
   });
 });
+
+/** Settings opened at Online, then the bin of a service in Dining room. The other person writes to `server` directly. */
+async function onlineThenBin(names: string[], chosen: string[] | null) {
+  const server = { names, stored: { ...STORED, services: chosen } };
+  const api = mockApi({
+    "GET /v1/venues/v1/services": () => ({ body: { services: server.names.map(service) } }),
+    "GET /v1/venues/v1/tables": () => ({ body: { tables: [] } }),
+    "DELETE /v1/venues/v1/services/brunch": () => {
+      server.names = server.names.filter((name) => name !== "brunch");
+      return { body: { services: server.names.map(service) } };
+    },
+    [`GET ${PUT}`]: () => ({ body: server.stored }),
+    [`PUT ${PUT}`]: (req) => {
+      server.stored = { ...server.stored, ...(req.body as Partial<typeof server.stored>) };
+      return { body: { ...server.stored, warnings: [] } };
+    },
+  });
+  window.history.replaceState(null, "", "/?section=online");
+  const user = userEvent.setup();
+  // The time the app keeps what it read, so a screen left open is as old here as there.
+  renderWithApp(<SetupView venueId="v1" role="admin" />, { staleTime: 30_000 });
+  const lead = await screen.findByLabelText("Lead time (minutes)");
+  await screen.findByLabelText(names[0]);
+  return {
+    server,
+    user,
+    lead,
+    sent: () => api.calls("PUT", PUT).map((r) => r.body),
+    async bin(name: string, answer: string) {
+      await user.click(screen.getByRole("tab", { name: "Dining room" }));
+      await user.click(await screen.findByRole("button", { name: `Remove ${name}` }));
+      const reply = await within(await screen.findByRole("dialog")).findByRole("button", { name: answer });
+      await waitFor(() => expect(reply).toBeEnabled());
+      await user.click(reply);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      if (answer !== "Go to online booking") await user.click(screen.getByRole("tab", { name: "Online" }));
+    },
+  };
+}
+
+describe("The bin of a service, while the online booking form is open", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    resetApiMocks();
+  });
+
+  it.each([
+    ["comida", "Keep service"],
+    ["comida", "Go to online booking"],
+    ["brunch", "Remove service"],
+  ])("keeps what was typed and ticked after the bin of %s and '%s'", async (name, answer) => {
+    const { server, user, lead, bin } = await onlineThenBin(["cena", "comida", "brunch", "privado"], ["cena", "comida"]);
+    await user.clear(lead);
+    await user.type(lead, "90");
+    await user.click(screen.getByLabelText("privado"));
+    server.stored = { ...server.stored, maxPartySize: 6 };
+
+    await bin(name, answer);
+
+    expect(lead).toHaveValue("90");
+    expect(screen.getByLabelText("privado")).toBeChecked();
+  });
+
+  it.each(["Keep service", "Go to online booking"])(
+    "leaves closed what somebody else added and closed, after '%s' and a save of another setting",
+    async (answer) => {
+      const { server, user, lead, bin, sent } = await onlineThenBin(["cena", "comida"], null);
+      server.names = ["cena", "comida", "privado"];
+      server.stored = { ...server.stored, services: ["cena", "comida"] };
+
+      await bin("comida", answer);
+      await user.clear(lead);
+      await user.type(lead, "15");
+      await user.click(saveButton());
+
+      expect(await screen.findByText("Online booking saved")).toBeInTheDocument();
+      expect(sent()).toEqual([{ leadTimeMinutes: 15 }]);
+      expect(server.stored.services).toEqual(["cena", "comida"]);
+    },
+  );
+});
