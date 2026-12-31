@@ -376,7 +376,7 @@ export function EditReservationDialog({
         // Named: by now the dialog can be of another booking, and this one must not read as saved.
         const description = [saved.guest.name, saved.time].filter(Boolean).join(" · ");
         if (changedSince || without) {
-          toast.warning(t(changedSince ? "reservation.edit.changedSince" : "reservation.edit.doneWithoutDietary"), { description, duration: Infinity });
+          toast.warning(t(changedSince ? "dietary.changedSince" : "dietary.savedWithout"), { description, duration: Infinity });
         } else toast.success(t("reservation.edit.done"), { description });
       }
       if (!still()) return;
@@ -645,7 +645,7 @@ export function EditReservationDialog({
           {/* Under the message, not by the fields: on a phone, Save must not be reached without passing it. */}
           {dietaryUnsaved && !isEmptyDietary(dietary.draft) && (
             <div className="space-y-1">
-              <p className="text-sm font-medium">{t("reservation.conflict.dietaryUnsaved")}</p>
+              <p className="text-sm font-medium">{t("dietary.conflict.unsaved")}</p>
               <DietarySummary dietary={dietary.draft} />
             </div>
           )}

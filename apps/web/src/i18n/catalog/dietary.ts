@@ -34,6 +34,17 @@ export default defineMessages({
     "dietary.recordedBy": "Recorded by {name}, {when}.",
     "dietary.recordedByProgram": "Recorded by a connected program, {when}.",
     "dietary.recordedAt": "Recorded: {when}.",
+    "dietary.conflict.deletionRefused": "The allergies and diets were not deleted: this booking changed while you had it open. Close this, open it again and repeat it.",
+    "dietary.conflict.refused": "Your change to allergies and diets was not saved: this booking changed while you had it open. Close this, open it again and repeat it.",
+    "dietary.conflict.nothingSaved":
+      "Nothing was saved: this booking changed while you had it open. You can save your other changes again, but not the one to allergies and diets. For that one, close this, open it again and repeat it.",
+    "dietary.savedWithout": "Reservation updated, but without your change to allergies and diets. Open it again and repeat it.",
+    "dietary.changedSince": "Your change was saved, but this booking changed afterwards. Open it again and check what it has now.",
+    "dietary.conflict.deletionClosed":
+      "The allergies and diets were not deleted: this booking changed while you had it open. Its status is now: {status}. Delete them from the menu of the booking, in the agenda.",
+    "dietary.conflict.unsaved": "Allergies and diets not saved:",
+    "dietary.conflict.gone":
+      "Your change to the allergies and diets is no longer in this window. Enter it again if it is still needed.",
     "dietary.floor.allergy": "Has allergy information",
     "dietary.floor.diet": "Has a diet recorded",
     "dietary.floor.loadFailed": "Could not load allergy information for this day. Open each occupied table to check.",
@@ -92,6 +103,17 @@ export default defineMessages({
     "dietary.recordedBy": "Lo anotó {name}, {when}.",
     "dietary.recordedByProgram": "Lo anotó un programa conectado, {when}.",
     "dietary.recordedAt": "Anotado: {when}.",
+    "dietary.conflict.deletionRefused": "No se han borrado las alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Cierra, vuelve a abrirla y repítelo.",
+    "dietary.conflict.refused": "No se ha guardado tu cambio de alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Cierra, vuelve a abrirla y repítelo.",
+    "dietary.conflict.nothingSaved":
+      "No se ha guardado nada: la reserva ha cambiado mientras la tenías abierta. Puedes volver a guardar los demás cambios, pero no el de alergias y dietas. Para ese, cierra, vuelve a abrirla y repítelo.",
+    "dietary.savedWithout": "Reserva actualizada, pero sin tu cambio de alergias y dietas. Vuelve a abrirla y repítelo.",
+    "dietary.changedSince": "Tu cambio se guardó, pero la reserva ha cambiado después. Vuelve a abrirla y mira lo que tiene ahora.",
+    "dietary.conflict.deletionClosed":
+      "No se han borrado las alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Su estado ahora es: {status}. Bórralas desde el menú de la reserva, en la agenda.",
+    "dietary.conflict.unsaved": "Alergias y dietas sin guardar:",
+    "dietary.conflict.gone":
+      "Tu cambio en las alergias y dietas ya no está en la ventana. Si hace falta, ponlo otra vez.",
     "dietary.floor.allergy": "Tiene información de alergias",
     "dietary.floor.diet": "Tiene una dieta anotada",
     "dietary.floor.loadFailed": "No se pudo cargar la información de alergias de este día. Abre cada mesa ocupada para comprobarlo.",

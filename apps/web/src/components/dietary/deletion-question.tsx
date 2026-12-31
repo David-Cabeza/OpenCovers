@@ -1,8 +1,8 @@
-import { dietaryList } from "@/components/dietary/dietary-text";
 import { useVenueZone } from "@/hooks/use-venues";
 import { useT } from "@/i18n";
 import type { Reservation } from "@/lib/api";
 import { dateTime } from "@/lib/date";
+import { dietaryList } from "@/lib/dietary";
 
 /** How the server names a program that wrote with a key: by the key, which says nothing to the people who read it. */
 const KEY_LABEL = /^key_[0-9a-f]{12}$/;

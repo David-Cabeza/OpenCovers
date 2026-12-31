@@ -4,13 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { isTooLong, LimitedTextarea } from "@/components/limited-textarea";
 import { useT } from "@/i18n";
-import { dietaryList } from "@/components/dietary/dietary-text";
 import { useDemoStatus } from "@/lib/demo";
 import {
   ALLERGENS,
   DIETARY_NOTE_MAX,
   DIETS,
   dietaryChange,
+  dietaryList,
   draftFrom,
   isAllergyRisk,
   isEmptyDietary,

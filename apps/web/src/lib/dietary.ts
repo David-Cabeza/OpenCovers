@@ -1,3 +1,5 @@
+import type { Translate } from "@/i18n";
+
 /** The 14 allergens of Regulation (EU) No 1169/2011, Annex II, in its order (ADR-0027, C82). */
 export const ALLERGENS = [
   "gluten", "crustaceans", "eggs", "fish", "peanuts", "soybeans", "milk",
@@ -78,3 +80,13 @@ export function dietaryChange(draft: DietaryDraft, stored?: Dietary): DietaryCha
     },
   };
 }
+
+/** "Peanuts, Vegetarian, onion": all of a value, in the order of the buttons. */
+export const dietaryList = (t: Translate, { allergens, diets, note }: DietaryValue): string =>
+  [
+    ...ALLERGENS.filter((code) => allergens.includes(code)).map((code) => t(`dietary.allergen.${code}`)),
+    ...DIETS.filter((code) => diets.includes(code)).map((code) => t(`dietary.diet.${code}`)),
+    note.trim(),
+  ]
+    .filter(Boolean)
+    .join(", ");
