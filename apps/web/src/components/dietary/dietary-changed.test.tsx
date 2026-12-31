@@ -426,6 +426,28 @@ describe("somebody else has changed the booking", () => {
   });
 });
 
+describe("A opens a booking with peanuts, B adds milk, and A takes the peanuts off and saves", () => {
+  it.each<[string, boolean]>([
+    ["alone", false],
+    ["with a note", true],
+  ])("leaves both recorded, and says so, %s", async (_, note) => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    server.change({ dietary: BOTH });
+    await mark(user, "peanuts");
+    if (note) await user.type(dialog().getByLabelText(say("reservation.note")), "Terraza");
+    await save(user);
+    await wait(100);
+
+    expect(server.stored).toMatchObject({ dietary: BOTH, commentary: "", version: 2 });
+    expect(sent()).toEqual([{ dietary: null, version: 1, ...(note && { commentary: "Terraza" }) }]);
+    expect((await alert()).textContent).toBe(note ? ES.bothRefused : ES.deletionRefused);
+    expect(dialog().getByText("Alérgenos: Cacahuetes, Leche (incluida la lactosa)")).toBeInTheDocument();
+    expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alergias y dietas borradas")).not.toBeInTheDocument();
+  });
+});
+
 describe("after a refusal, in the same window", () => {
   const GESTURES: [string, (user: User) => Promise<unknown>][] = [
     ["two taps", async (user) => {
