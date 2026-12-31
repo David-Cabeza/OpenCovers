@@ -25,8 +25,8 @@ services:
       # The guest widget's host name, bare (book.example.com): the API builds its https links from it and serves the
       # widget page only for requests to it. It must not be the host of PUBLIC_URL, or the API refuses to start.
       WIDGET_ADDRESS: ${WIDGET_ADDRESS:?Set WIDGET_ADDRESS in .env.tunnel to the widget host name, such as book.example.com}
-      # Health data (ADR-0027). Off unless the instance's env file says on (amendment of 2026-12-09). Any other value
-      # stops the API at startup.
+      # Health data (ADR-0027), for invented data only (amendment of 2026-12-27). Off unless the instance's env file
+      # says on (amendment of 2026-12-09). Any other value stops the API at startup.
       DIETARY: ${DIETARY:-off}
 
   web:

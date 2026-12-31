@@ -353,7 +353,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
     items: [
       "El comensal sabe quién es el responsable, cómo contactarle y dónde está su aviso (art. 13 del RGPD).",
       "Si alojamos los datos de un local, contrato de encargo firmado con las cláusulas tipo de la Comisión Europea (art. 28.3), y visto antes por un abogado.",
-      "Cada restaurante, en su propio servidor, sin otra empresa en medio que pueda leer las visitas. Las copias salen cifradas a una empresa distinta. El nombre y el país de las dos se escriben antes de firmar.",
+      "Cada restaurante irá en su propio servidor, sin otra empresa en medio que pueda leer las visitas. Las copias saldrán cifradas a una empresa distinta. El nombre y el país de las dos se escriben antes de firmar.",
       "Procedimiento de brechas por escrito (art. 33).",
       "Al borrar, los datos quedan bloqueados como pide la ley española (art. 32 de la LOPDGDD). Ya está construido (ADR-0045).",
       "Las alergias y dietas son datos de salud. Solo las anota el personal, con el permiso del comensal y con un texto versionado.",
@@ -403,7 +403,7 @@ export const foundingVenues = {
   lead: "OpenCovers Cloud es el servicio que opera OpenCovers por ti: alojamiento, copias, actualizaciones y soporte. El alta es a petición y no es para tu servicio de esta noche. Hay plaza para hasta tres restaurantes fundadores, con nosotros al lado.",
   blocks: [
     { h: "A quién buscamos", t: "Un local independiente, de una sala, que hoy lleva las reservas en un libro, una hoja de cálculo, por teléfono o con un programa con el que no está contento, con el dueño o el encargado en sala, y que no necesita garantía con tarjeta para funcionar." },
-    { h: "Qué ofrecemos", t: "Alta asistida, carga inicial y formación de sala. Una instancia propia que operamos nosotros, con una copia cifrada cada hora, una restauración ensayada y alertas. Un canal directo con horario escrito. Tus peticiones ordenan esta hoja de ruta. Tus datos, tuyos: un administrador descarga desde la app todo lo que guarda el local." },
+    { h: "Qué ofrecemos", t: "Alta asistida, carga inicial y formación de sala. Una instancia propia que operamos nosotros. Cada instalación llevará una copia cifrada cada hora, una restauración ensayada y alertas. Un canal directo con horario escrito. Tus peticiones ordenan esta hoja de ruta. Tus datos, tuyos: un administrador descarga desde la app todo lo que guarda el local." },
     { h: "Cómo se entra", t: "De una de dos formas, que acordamos por escrito antes de empezar. Con un precio de fundador. O sin coste, a cambio de participar: probar funciones que aún están en desarrollo, darnos tu opinión y aceptar que puede haber incidencias, que resolvemos lo antes posible. En los dos casos te decimos por escrito qué se aplicaría después." },
     { h: "Qué pedimos", t: "Dos semanas con dos libros en paralelo. Una persona de contacto y quince minutos a la semana. Permiso para publicar el informe de incidencias, sin datos personales." },
     { h: "Qué no prometemos", t: "Atención a cualquier hora, funciones con fecha, ni disponibilidad garantizada. Sí prometemos avisar con tres meses de cualquier cambio, y que la versión que instalas tú seguirá siendo gratuita." },

@@ -35,10 +35,10 @@ describe("restaurants page (OpenCovers Cloud)", () => {
     expect(text).not.toMatch(/24\s*\/\s*7|24 horas|99[,.]\d* ?%|\d+\s?(€|euros)/i);
   });
 
-  it("links the three draft legal templates and says what the subprocessors see, without promising compliance", () => {
+  it("links the two draft legal documents and says what the subprocessors see, without promising compliance", () => {
     const { container } = render(<RestaurantesPage />);
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
-    for (const f of ["contrato-encargo-tratamiento", "subencargados", "procedimiento-violaciones-seguridad"]) {
+    for (const f of ["subencargados", "procedimiento-violaciones-seguridad"]) {
       expect(hrefs.some((h) => h.endsWith(`/docs/legal/${f}.md`)), f).toBe(true);
     }
     const text = container.textContent ?? "";

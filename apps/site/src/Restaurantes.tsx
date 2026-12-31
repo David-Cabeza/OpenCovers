@@ -7,7 +7,7 @@ export const RESTAURANTES_PAGE = "/restaurantes/";
 const includes = [
   "Una instancia propia, solo para tu local. Tus reservas no se mezclan con las de otro.",
   "Alta asistida, carga inicial y formación de sala.",
-  "Copias de seguridad cifradas, actualizaciones y vigilancia del servicio, a nuestro cargo. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Ningún local recibe reservas reales sin una restauración ensayada y las alertas puestas en la suya.",
+  "Copias de seguridad cifradas, actualizaciones y vigilancia del servicio, a nuestro cargo. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Todavía no están en marcha. Ningún local recibe reservas reales sin una restauración ensayada y las alertas puestas en la suya.",
   "Un canal directo con horario escrito. Respondemos en ese horario, no a cualquier hora.",
   "La agenda del día, el plano de sala, la lista de espera y el widget de reservas para tu web, hoy en pruebas.",
   "Descargar desde la app todo lo que guarda tu local, en un fichero JSON. Lo hace un administrador.",
@@ -85,10 +85,10 @@ export function Restaurantes() {
         <div className="sub">
           <H n={3}>Tus datos y los de tus clientes</H>
           <p>
-            Tú eres el responsable de los datos de tus clientes. Nosotros los tratamos por tu cuenta, y firmamos un contrato de encargo antes de empezar. Hoy hay tres borradores públicos: <a href={`${REPO}/blob/main/docs/legal/contrato-encargo-tratamiento.md`}>el contrato de encargo</a>, <a href={`${REPO}/blob/main/docs/legal/subencargados.md`}>la lista de subencargados</a> y <a href={`${REPO}/blob/main/docs/legal/procedimiento-violaciones-seguridad.md`}>el procedimiento ante una violación de seguridad</a>. No los ha revisado un abogado, no prometemos que cumplan ninguna norma y tienen huecos por rellenar.
+            Tú eres el responsable de los datos de tus clientes. Nosotros los tratamos por tu cuenta, y firmamos un contrato de encargo antes de empezar. Ese contrato se está rehaciendo sobre las cláusulas oficiales europeas. Hoy hay dos borradores públicos: <a href={`${REPO}/blob/main/docs/legal/subencargados.md`}>la lista de subencargados</a> y <a href={`${REPO}/blob/main/docs/legal/procedimiento-violaciones-seguridad.md`}>el procedimiento ante una violación de seguridad</a>. No los ha revisado un abogado, no prometemos que cumplan ninguna norma y tienen huecos por rellenar.
           </p>
           <p>
-            Quién ve tus datos: cada restaurante tiene su propia instalación. Las visitas llegan cifradas y directas a su servidor, sin otra empresa en medio que pueda leerlas. Las copias de seguridad salen ya cifradas y se guardan en una empresa distinta de la que aloja el servidor. El nombre y el país de las dos empresas se escriben en la lista de subencargados antes de firmar el contrato. Si activas el correo, sale por Resend, y nunca lleva alergias. La lista de subencargados lo dice con más detalle.
+            Quién ve tus datos: cada restaurante tendrá su propia instalación. Las visitas llegarán cifradas y directas a su servidor, sin otra empresa en medio que pueda leerlas. Las copias de seguridad saldrán ya cifradas y se guardarán en una empresa distinta de la que aloja el servidor. El nombre y el país de las dos empresas se escriben en la lista de subencargados antes de firmar el contrato. Si activas el correo, sale por Resend, y nunca lleva alergias. La lista de subencargados lo dice con más detalle.
           </p>
           <p>
             Las alergias y dietas son datos de salud, y algunas dietas pueden indicar una creencia religiosa. Solo las anota el personal del local, después de preguntar al comensal con un texto aprobado y de que acepte. El comensal no las escribe en el widget y puede pedir que se borren. Ese texto no lo ha revisado un abogado, y siguen por decidir la evaluación de impacto, el reparto exacto de responsabilidades y cuánto tiempo se conserva el dato.
