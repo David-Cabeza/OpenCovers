@@ -19,12 +19,12 @@
 // gate or row is a session of its own, at most 4. The pair never has more than 3 pool connections in play, under 6.
 import fc from "fast-check";
 import pg from "pg";
-import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../../src/app";
 import { db } from "../../src/db/client";
 import { migrateDb } from "../../src/db/migrate";
-import { guests, services, tables, venues } from "../../src/db/schema";
+import { guests, reservations, services, tables, venues } from "../../src/db/schema";
 import { addKey } from "../../src/lib/api-keys";
 import { mergeGuest } from "../../src/lib/guests";
 import { WIDGET } from "../../src/lib/origin";
@@ -40,7 +40,6 @@ import { GATES, dropGates, holdPoints, installGates, quiesce, type Point } from 
 import { lockOrderProblems } from "../lock-observer";
 
 const CLEAR = sql`TRUNCATE TABLE sent_emails, waitlist, events, venue_sequences, tombstones, idempotency_keys, table_allocations, reservations, guest_audit, guests, grants, api_keys, services, tables, venues RESTART IDENTITY CASCADE`;
-const END_STUCK = sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and state = 'idle in transaction'`;
 const OWNER = "staff:owner";
 const EVA = "eva@example.com";
 const ANA = "ana@example.com";
@@ -69,7 +68,16 @@ type World = {
 };
 
 let runs = 0;
-let unanswered = () => 0;
+// Retention walks every venue while the other writer of a pair waits: with too many left in, it outlasts that wait.
+const MOST_VENUES = 15;
+// Nothing is emptied after a failure: a writer may still hold a transaction, the TRUNCATE would wait for it, and that
+// error would be reported in place of the real one.
+let failed = false;
+beforeEach(({ onTestFailed }) =>
+  onTestFailed(() => {
+    failed = true;
+  }),
+);
 
 /**
  * Eva booked table t1 (with a self-service link), Ana booked t2, Eva merged into Ana, Eva booked t3 after the merge, and
@@ -77,13 +85,13 @@ let unanswered = () => 0;
  * did not come for a fourth, at t4, which can be undone.
  */
 async function seed(): Promise<World> {
-  // Retention sweeps every venue: with the venues of earlier runs left in, it outlasts the lock wait of the other writer.
-  await db.execute(CLEAR);
+  if (!failed && (await db.$count(venues)) >= MOST_VENUES) await db.execute(CLEAR);
   const n = ++runs;
   const venue = `prop-pair-${n}`;
   const key = `prop-pair-admin-${n}-${"x".repeat(32)}`;
   await db.insert(venues).values({ enabled: true, id: venue, timezone: "Europe/Madrid" });
-  expect(await db.select({ id: venues.id }).from(venues)).toEqual([{ id: venue }]);
+  // Its own number, so that taking the emptying out or raising MOST_VENUES turns this red.
+  if (!failed) expect(await db.$count(venues)).toBeLessThanOrEqual(15);
   await db.insert(services).values({ venueId: venue, name: "dinner", openStart: "18:00", openEnd: "23:59" });
   await db.insert(tables).values(["t1", "t2", "t3", "t4"].map((id) => ({ id, venueId: venue, name: id, seats: 4 })));
   await addKey(db, key, "prop-pair", [venue], "admin");
@@ -289,13 +297,12 @@ const seen = new Set<string>();
 
 /** Holds the gates, starts the writers one after the other, lets the gates go in turn and checks what came out. */
 async function race(s: Schedule): Promise<true> {
-  const w = await seed();
-  return runPair(w, s).catch(async (err) => {
-    // A writer that never answered can still hold a transaction open. The next run's CLEAR would wait for it and fail,
-    // and fast-check would report that failure instead of this one.
-    if (unanswered() > 0) await db.execute(END_STUCK).catch((e) => console.error("could not end the stuck session", e));
+  try {
+    return await runPair(await seed(), s);
+  } catch (err) {
+    failed = true; // now, not when the test ends: fast-check goes on shrinking inside it
     throw err;
-  });
+  }
 }
 
 async function runPair(w: World, s: Schedule): Promise<true> {
@@ -304,7 +311,6 @@ async function runPair(w: World, s: Schedule): Promise<true> {
   const results: (Outcome | undefined)[] = [undefined, undefined];
   const started = new Set<number>();
   const running = () => [...started].filter((i) => results[i] === undefined).length;
-  unanswered = running;
   const start = (i: 0 | 1) => {
     started.add(i);
     return run(w, i === 0 ? s.a : s.b, i === 0 ? "a" : "b").then((r) => {
@@ -410,5 +416,20 @@ describe("one row held in both modes", () => {
     } finally {
       await probe.end();
     }
+  });
+});
+
+// The random search meets this only if one guest cancels twice and a sweep comes before the venues are emptied.
+describe("a guest with two cancelled bookings", () => {
+  it("is erased by the retention sweep", async () => {
+    const w = await seed();
+    // r1 and r3 are both Eva's, who is merged into Ana.
+    for (const res of ["r1", "r3"] as const) expect(await run(w, { kind: "cancel", res }, res)).toMatchObject({ status: 200 });
+    expect(await run(w, { kind: "retention" }, "sweep")).toEqual({ status: 200 });
+    const left = await db
+      .select({ id: reservations.id })
+      .from(reservations)
+      .where(and(eq(reservations.venueId, w.venue), eq(reservations.erased, false)));
+    expect(left).toEqual([]);
   });
 });
