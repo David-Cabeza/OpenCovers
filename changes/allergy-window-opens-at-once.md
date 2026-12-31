@@ -9,9 +9,9 @@
   first, as the menu of the agenda does, and then closes the window. If a no-show is undone, the
   fields turn on again. What was typed is kept for the person to check, and a change to the allergies
   and diets has to be entered again. If the question about deleting was open, it stays until somebody
-  closes it, says that it no longer applies and has nothing to delete with. If the name, the contact
-  or the guest record of the booking is no longer the same, nothing that was entered is kept, and the
-  window says that it may be another guest.
+  closes it, says that it can no longer be answered and has nothing to delete with. If the name, the
+  contact or the guest record of the booking is no longer the same, nothing that was entered is kept,
+  and the window says that it may be another guest.
 - **An edit that may not have been saved stays in doubt until that is known.** “We do not know if it was
   saved” goes away when that same edit is answered, or when somebody takes it away after looking. Until
   now, another edit of the same booking took it away. It still does after going to another screen.
