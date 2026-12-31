@@ -1,8 +1,8 @@
 // Settings > Dining room: "Add" never writes over what is there, and a service chosen for online booking is not removed.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
-import type { Service, Table } from "@/lib/api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api as staffApi, type Service, type Table } from "@/lib/api";
 import { useUiStore } from "@/stores/ui-store";
 import { mockApi, renderWithApp, resetApiMocks, type RecordedRequest } from "@/test/mock-api";
 import { OnlineBookingCard } from "./online-booking-card";
@@ -109,6 +109,23 @@ describe("Add, when it exists already", () => {
     expect(await within(dialog()).findByText(why)).toBeInTheDocument();
     expect(server.tables).toEqual(before);
     expect(screen.queryByText(added)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["service", "Add service", { Name: "brunch" }, "Edit cena", "Edit brunch"],
+    ["table", "Add table", { ID: "z", Name: "Barra" }, "Edit Mesa A", "Edit Terraza"],
+  ] as const)("shows the %s that somebody else added under it a moment before", async (_, add, fill, there, theirs) => {
+    const user = userEvent.setup();
+    const { server } = setup();
+    await screen.findByLabelText(there);
+    server.services = [...server.services, service("brunch")];
+    server.tables = [...server.tables, { ...MESA, id: "z", name: "Terraza" }];
+
+    await user.click(screen.getByRole("button", { name: add }));
+    for (const [label, value] of Object.entries(fill)) await user.type(within(dialog()).getByLabelText(label), value);
+    await user.click(within(dialog()).getByRole("button", { name: add }));
+
+    expect(await screen.findByLabelText(theirs)).toBeInTheDocument();
   });
 
   it("adds with another name once the person changes it", async () => {
@@ -299,6 +316,7 @@ describe.each(["en", "es"] as const)("Edit, when the answer is lost, in %s", (lo
 
 describe("Remove a service that online booking names", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     window.history.replaceState(null, "", "/");
     useUiStore.setState({ locale: "en" });
     resetApiMocks();
@@ -336,6 +354,49 @@ describe("Remove a service that online booking names", () => {
     expect(await within(dialog()).findByText("cena cannot be removed")).toBeInTheDocument();
     expect(deletes(api)).toEqual([]);
     expect(screen.queryByText("Service removed")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["en", "a cut connection", "Remove cena", "Remove service", "Could not remove."],
+    ["es", "a cut connection", "Quitar cena", "Quitar servicio", "No se pudo quitar."],
+    ["en", "a server error", "Remove cena", "Remove service", "Something went wrong on our side. Try again in a moment."],
+    ["es", "a server error", "Quitar cena", "Quitar servicio", "Algo ha fallado por nuestra parte. Inténtalo de nuevo en un momento."],
+  ] as const)("in %s, removes nothing and says so when reading the online booking settings ends in %s", async (locale, failure, remove, confirmLabel, says) => {
+    useUiStore.setState({ locale });
+    const user = userEvent.setup();
+    const { api, server } = setup({
+      online: ["cena"],
+      answers: {
+        "GET /v1/venues/v1/online-booking": () => {
+          if (failure === "a cut connection") throw new TypeError("Failed to fetch");
+          return { status: 500, body: { code: "transient" } };
+        },
+      },
+    });
+
+    await user.click(await screen.findByRole("button", { name: remove }));
+    const confirm = await within(dialog()).findByRole("button", { name: confirmLabel });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deletes(api)).toEqual([]);
+    expect(await screen.findByText(says)).toBeInTheDocument();
+    expect(server.services.map((s) => s.name)).toEqual(["cena", "comida"]);
+  });
+
+  it("cannot be confirmed until the online booking settings are read", async () => {
+    const user = userEvent.setup();
+    let answer!: (settings: Awaited<ReturnType<typeof staffApi.getOnlineBooking>>) => void;
+    vi.spyOn(staffApi, "getOnlineBooking").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setup();
+
+    await user.click(await screen.findByRole("button", { name: "Remove cena" }));
+    const confirm = await within(dialog()).findByRole("button", { name: "Remove service" });
+    expect(confirm).toBeDisabled();
+    answer({ ...STORED, services: null });
+
+    await waitFor(() => expect(confirm).toBeEnabled());
   });
 
   it.each([
