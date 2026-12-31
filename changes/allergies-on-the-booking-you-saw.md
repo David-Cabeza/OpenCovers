@@ -11,4 +11,4 @@
 - **Edit reservation no longer says “Reservation updated” when the allergies it saved are not there.** If
   a save whose answer was lost is repeated and somebody else has changed them since, it says that the
   booking changed afterwards. After a refusal, a touch outside the window does not close it. Recorded
-  allergies can be deleted there also when the settings of the venue could not be read.
+  allergies can be changed or deleted there also when the settings of the venue could not be read.
