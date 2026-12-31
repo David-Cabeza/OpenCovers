@@ -380,12 +380,14 @@ describe("POST /api/demo/reset", () => {
     expect((await sandboxRow(v.userId))!.resetAt.length).toBe(1);
   });
 
-  // Five resets, each building a whole demo venue: about 2 s alone and over 10 s on a loaded worker, against the 20 s default.
+  // Seven demo builds: two sign-ups and five resets. The last four build SMALL_TEMPLATE, as the limit does not depend on
+  // what is built. With the lock-order check it still takes about 15 s alone, too close to the 20 s default.
   it("allows 3 resets in 24 hours and says when the next one is possible", { timeout: 60_000 }, async () => {
     vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
     const v = await visitor();
     const other = await visitor();
     await resetOk(v);
+    buildFrom(SMALL_TEMPLATE);
     vi.setSystemTime(Date.now() + HOUR);
     await resetOk(v);
     await resetOk(v);

@@ -192,6 +192,20 @@ await run("agenda", async ({ page, step, log, get, read, twice, center, reply, u
   });
 
   await step("seat the party", async () => {
+    // It was given its table for 04:45. A party seated there now, not yet a minute past its time, can be gone by then,
+    // but the server refuses to seat this one today. Only then is it moved first, to the quarter in course, at a free
+    // table. The plan also calls a table occupied when a booking only waits for it, and that one refuses nothing. A party
+    // further past its time keeps its table, and nothing is moved for it.
+    const { id, tables: given } = await booking(MAIN);
+    const { tables } = await get(`${V}/floor`);
+    const there = tables.find((t) => given.includes(t.id) && t.occupied && t.reservationId !== id && t.overdueMinutes == null);
+    if (there && (await get(`${V}/reservations/${there.reservationId}`)).status === "seated") {
+      await menu(MAIN, "Mover reserva");
+      await dialog.getByRole("radio", { name: new RegExp(`^${lastQuarter()}`) }).check({ force: true });
+      await dialog.getByRole("button", { name: "Mover reserva", exact: true }).tap();
+      await dialog.waitFor({ state: "detached" });
+      await reload();
+    }
     await menu(MAIN, "Sentar");
     await row(MAIN).getByText("Sentada").waitFor();
     await reload();
