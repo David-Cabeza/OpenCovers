@@ -78,7 +78,16 @@ export function useDietaryForm(): DietaryForm {
   };
 }
 
-export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; startOpen?: boolean }) {
+export function DietaryFields({
+  form,
+  startOpen = false,
+  closed = false,
+}: {
+  form: DietaryForm;
+  startOpen?: boolean;
+  /** The booking takes no change, so Save does nothing of what is in here. */
+  closed?: boolean;
+}) {
   const t = useT();
   const id = useId();
   const demo = useDemoStatus();
@@ -215,7 +224,7 @@ export function DietaryFields({ form, startOpen = false }: { form: DietaryForm; 
         </div>
       )}
 
-      {stored && isEmptyDietary(draft) && (
+      {stored && isEmptyDietary(draft) && !closed && (
         <p role="status" className="text-sm font-medium text-destructive">
           {t("dietary.willDelete")}
         </p>

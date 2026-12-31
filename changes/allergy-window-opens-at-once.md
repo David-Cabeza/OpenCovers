@@ -5,11 +5,14 @@
   no tap, so a double tap opens it once.
 - **Edit reservation follows a booking that somebody else closes.** When it is cancelled or marked as a
   no-show while the window is open, the fields turn off, the window says so and says whether anything
-  that was entered is unsaved. Deleting the recorded allergies and diets is all that is left. If a
-  no-show is undone, the fields turn on again. What was typed is kept for the person to check, and a
-  change to the allergies and diets has to be entered again. If the name, the contact or the guest
-  record of the booking is no longer the same, nothing that was entered is kept, and the window says
-  that it may be another guest.
+  that was entered is unsaved. Deleting the recorded allergies and diets is all that is left. It asks
+  first, as the menu of the agenda does, and then closes the window. If a no-show is undone, the
+  fields turn on again. What was typed is kept for the person to check, and a change to the allergies
+  and diets has to be entered again. If the name, the contact or the guest record of the booking is no
+  longer the same, nothing that was entered is kept, and the window says that it may be another guest.
+- **An edit that may not have been saved stays in doubt until that is known.** “We do not know if it was
+  saved” goes away when that same edit is answered, or when somebody takes it away after looking. Until
+  now, another edit of the same booking took it away.
 - **Edit reservation takes no change while it saves.** The fields are disabled until an answer comes.
   If the save fails, what was typed stays and can be changed again. A press on Save counts only if it
   began when Save was on. The walk-in window also takes no change of the contact permission while the

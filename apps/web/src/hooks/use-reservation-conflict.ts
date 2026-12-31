@@ -17,8 +17,6 @@ export type Reopened = "kept" | "dietaryGone" | "keptDietaryGone" | "otherGuest"
 export type Conflict =
   /** `base` is what is stored now. `withdrawn`: the deletion of allergies and diets went through all the same. */
   | { kind: "changed"; withdrawn: boolean }
-  /** The allergies and diets of a booking that takes no other change were deleted, and nothing else was entered. */
-  | { kind: "deleted" }
   | { kind: "reopened"; says: Reopened }
   | { kind: "gone" }
   | { kind: "unread" };
@@ -91,19 +89,11 @@ export function useReservationConflict(
     // A save on its way has the first word: its answer says whether it was in time.
     if (!follow?.on || saving || !read || !base || read.id !== base.id || read.version <= base.version) return;
     if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: follow.onClosed(base, read, state.conflict) });
-    else if (!canEditDetails(base.status)) reopen(base, read, state.conflict);
+    else if (!canEditDetails(base.status)) {
+      const { startOver, conflict } = follow.onReopened(base, read, state.conflict);
+      setState({ opened: startOver ? read : state.opened, base: read, conflict });
+    }
   }, [read, saving, base]);
-
-  function reopen(from: Reservation, to: Reservation, said: Conflict | null) {
-    const { startOver, conflict } = follow?.onReopened(from, to, said) ?? { startOver: true, conflict: said };
-    setState((prev) => ({ opened: startOver ? to : prev.opened, base: to, conflict }));
-  }
-
-  /** The only change that a booking which takes no other one has taken. It can have been opened again by then. */
-  function deleted(from: Reservation, saved: Reservation, said: Conflict) {
-    if (canEditDetails(saved.status)) reopen(from, saved, said);
-    else setState((prev) => ({ ...prev, base: saved, conflict: said }));
-  }
 
   /**
    * Reads the booking again and refreshes the screens behind. `stillShown` is false when the dialog was closed or
@@ -148,5 +138,5 @@ export function useReservationConflict(
 
   const say = (conflict: Conflict | null) => setState((prev) => ({ ...prev, conflict }));
   // `clear` runs before each save, so that a second refusal that reads the same is a new alert and is read out again.
-  return { ...state, saving, startSave, reread, deleted, clear: () => say(null), gone: () => say({ kind: "gone" }) };
+  return { ...state, saving, startSave, reread, clear: () => say(null), gone: () => say({ kind: "gone" }) };
 }

@@ -50,13 +50,6 @@ export function ConflictNotice({
     if (conflict) alert.current?.scrollIntoView?.({ block: "center" });
   }, [conflict]);
   if (!conflict) return null;
-  if (conflict.kind === "deleted") {
-    return (
-      <p ref={shown} role="status" tabIndex={-1} className="rounded-lg border px-3 py-2 text-sm font-medium">
-        {t("dietary.deleted")}
-      </p>
-    );
-  }
   const now = { status: statusLabel(status ?? "") };
   let text: string;
   if (conflict.kind === "reopened") {
