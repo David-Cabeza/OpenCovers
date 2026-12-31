@@ -641,10 +641,10 @@ export function EditReservationDialog({
         open={asked !== null && asked.open && canRecordDietary}
         over={asked?.over}
         steady
-        title={asked?.over ? t("reservation.conflict.undone", { status: statusLabel(asked.of.status) }) : t("dietary.deleteTitle")}
+        title={asked?.over ? t("dietary.deleteUndone", { status: statusLabel(asked.of.status) }) : t("dietary.deleteTitle")}
         description={
           asked?.over
-            ? t(base?.dietary ? "reservation.conflict.nothingDeleted" : "reservation.conflict.dietaryDeleted")
+            ? t(base?.dietary ? "dietary.deleteNothing" : "reservation.conflict.dietaryDeleted")
             : t("dietary.deleteDescription", {
                 time: asked?.of.time ?? "",
                 name: asked?.of.guest.name || t("agenda.rowGuestless"),
