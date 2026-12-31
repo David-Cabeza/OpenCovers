@@ -1,0 +1,1 @@
+- The Agenda leaves cancelled and no-show bookings out of the bookings and covers it counts for each service. They stay in the list. The API does not change.

@@ -1,0 +1,1 @@
+- Erasures, merges of guest records, invitations and webhook registrations no longer cancel each other when they run at the same moment. Before, PostgreSQL could stop one of the two, and nothing of that one was written. No migration.

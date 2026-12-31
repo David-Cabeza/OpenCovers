@@ -1,0 +1,1 @@
+- A modify that changed nothing now keeps its `Idempotency-Key`. Sent again after another write, it answers `200` with the reservation as it is now. Before, it could answer `409 reservation_changed` (C4). No migration.
