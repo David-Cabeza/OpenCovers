@@ -1185,6 +1185,101 @@ describe("the question of the menu", () => {
   });
 });
 
+describe("the message that asks to open the booking again", () => {
+  const LUIS: Reservation = { ...BOOKING, id: "r2", time: "21:30", guest: { ...BOOKING.guest, name: "Luis" }, commentary: "" };
+  /** Saves the contact without the allergies, which are refused. */
+  async function savedWithout() {
+    const page = await agenda({ dietary: PEANUTS }, { others: [LUIS] });
+    await again(page);
+    return page;
+  }
+  async function again({ server, user }: Page, typed = "1") {
+    await edit(user);
+    await mark(user, "eggs");
+    await user.type(contact(), typed);
+    server.change({ partySize: server.stored.partySize + 1 });
+    await save(user);
+    await alert();
+    await save(user);
+    await closed();
+  }
+  type Page = Awaited<ReturnType<typeof agenda>>;
+  const still = () => {
+    const message = screen.getAllByText(ES.savedWithout)[0].closest("li");
+    expect(message).toHaveTextContent("Ana · 20:30");
+    // A message that is on its way out is still in the page for a moment.
+    expect(message).toHaveAttribute("data-removed", "false");
+  };
+
+  it("stays while the same booking is opened again, closed without saving and saved", async () => {
+    const { server, user } = await savedWithout();
+    await edit(user);
+    still();
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+    await closed();
+    still();
+    await edit(user);
+    await mark(user, "eggs");
+    await save(user);
+    await closed();
+    expect(server.stored.dietary?.allergens).toEqual(["eggs", "peanuts"]);
+    still();
+  });
+
+  it("stays while another booking is open, and after it", async () => {
+    const { user } = await savedWithout();
+    await user.click(document.querySelector('[data-row-actions="r2"]')!);
+    await user.click(await screen.findByRole("menuitem", { name: say("agenda.editDetails") }));
+    await screen.findByRole("dialog");
+    still();
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+    await closed();
+    still();
+  });
+
+  it("is said again when it happens again", async () => {
+    const page = await savedWithout();
+    await again(page, "2");
+    expect(page.server.stored.guest.contact).toBe("60012");
+    await waitFor(() => expect(screen.getAllByText(ES.savedWithout)).toHaveLength(2));
+  });
+
+  it("comes when another window is already open, and leaves it as it was", async () => {
+    const { server, net, user } = await agenda({ dietary: PEANUTS }, { others: [LUIS] });
+    await edit(user);
+    await mark(user, "eggs");
+    await user.type(contact(), "1");
+    server.change({ partySize: 3 });
+    await save(user);
+    await alert();
+    net.holding = true;
+    await user.click(saveButton());
+    await waitFor(() => expect(net.held).toHaveLength(1));
+    await user.click(dialog().getByRole("button", { name: say("common.cancel") }));
+    await closed();
+    await user.click(document.querySelector('[data-row-actions="r2"]')!);
+    await user.click(await screen.findByRole("menuitem", { name: say("agenda.editDetails") }));
+    await screen.findByRole("dialog");
+    await user.type(contact(), "9");
+    await act(async () => net.held.splice(0).forEach((go) => go()));
+    expect(await screen.findByText(ES.savedWithout)).toBeInTheDocument();
+    still();
+    expect(contact()).toHaveValue("6009");
+    expect(contact()).toHaveFocus();
+  });
+
+  it("stays after a deletion from the menu is refused, with the booking open again", async () => {
+    const { server, user } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    server.change({ dietary: BOTH });
+    await confirm(user);
+    await screen.findByText(ES.menuRefused);
+    await closed();
+    await edit(user);
+    expect(screen.getByText(ES.menuRefused).closest("li")).toHaveAttribute("data-removed", "false");
+  });
+});
+
 describe("with the settings of the venue unread", () => {
   it("deletes from the window what is recorded", async () => {
     const { server, user, sent } = await agenda({ dietary: PEANUTS }, { config: { status: 500 } });
