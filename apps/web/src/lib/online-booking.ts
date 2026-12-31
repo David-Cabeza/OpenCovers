@@ -361,7 +361,7 @@ function sameSet<T>(a: readonly T[] | null, b: readonly T[] | null): boolean {
 
 /**
  * The fields that differ from the stored settings, as a partial PUT body.
- * `serviceNames` are all of the venue's services, so ticking every one sends null.
+ * `serviceNames` are all of the venue's services, so ticking the ones that were missing sends null.
  */
 export function parseForm(
   form: OnlineBookingForm,
@@ -370,6 +370,7 @@ export function parseForm(
 ): { ok: true; update: OnlineBookingUpdate } | { ok: false; errors: FormErrors } {
   const errors: FormErrors = {};
   const update: OnlineBookingUpdate = {};
+  const shown = (names: readonly string[] | null) => serviceNames.filter((name) => names?.includes(name) ?? true);
 
   if (form.enabled !== stored.enabled) update.enabled = form.enabled;
 
@@ -414,7 +415,9 @@ export function parseForm(
   }
 
   if (form.services !== null && form.services.length === 0) errors.services = t("onlinebooking.error.services");
-  else {
+  // Null also opens the services added later, so a list that shows as it is stored is not sent, even when it names every
+  // service there is. A name whose service is gone does not show.
+  else if (!sameSet(shown(form.services), shown(stored.services))) {
     const everyService =
       form.services !== null &&
       serviceNames.length > 0 &&

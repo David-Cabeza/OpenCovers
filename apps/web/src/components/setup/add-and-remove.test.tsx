@@ -1,5 +1,5 @@
 // Settings > Dining room: "Add" never writes over what is there, and a service chosen for online booking is not removed.
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Service, Table } from "@/lib/api";
@@ -395,7 +395,7 @@ describe("Online booking settings whose list names a deleted service", () => {
 
 /** Settings opened at Online, then the bin of a service in Dining room. The other person writes to `server` directly. */
 async function onlineThenBin(names: string[], chosen: string[] | null) {
-  const server = { names, stored: { ...STORED, services: chosen } };
+  const server = { names, stored: { ...STORED, services: chosen }, whileSaving: () => {} };
   const api = mockApi({
     "GET /v1/venues/v1/services": () => ({ body: { services: server.names.map(service) } }),
     "GET /v1/venues/v1/tables": () => ({ body: { tables: [] } }),
@@ -406,6 +406,7 @@ async function onlineThenBin(names: string[], chosen: string[] | null) {
     [`GET ${PUT}`]: () => ({ body: server.stored }),
     [`PUT ${PUT}`]: (req) => {
       server.stored = { ...server.stored, ...(req.body as Partial<typeof server.stored>) };
+      server.whileSaving();
       return { body: { ...server.stored, warnings: [] } };
     },
   });
@@ -415,11 +416,25 @@ async function onlineThenBin(names: string[], chosen: string[] | null) {
   renderWithApp(<SetupView venueId="v1" role="admin" />, { staleTime: 30_000 });
   const lead = await screen.findByLabelText("Lead time (minutes)");
   await screen.findByLabelText(names[0]);
+  const saved = () => screen.queryAllByText("Online booking saved").length;
+  /** Saves and waits until the answer has been taken in. */
+  async function save() {
+    const before = saved();
+    await user.click(saveButton());
+    await waitFor(() => expect(saved()).toBeGreaterThan(before));
+  }
   return {
     server,
     user,
     lead,
     sent: () => api.calls("PUT", PUT).map((r) => r.body),
+    tap: (name: string) => user.click(screen.getByLabelText(name)),
+    save,
+    async saveLead(minutes: string) {
+      await user.clear(lead);
+      await user.type(lead, minutes);
+      await save();
+    },
     async bin(name: string, answer: string) {
       await user.click(screen.getByRole("tab", { name: "Dining room" }));
       await user.click(await screen.findByRole("button", { name: `Remove ${name}` }));
@@ -472,4 +487,95 @@ describe("The bin of a service, while the online booking form is open", () => {
       expect(server.stored.services).toEqual(["cena", "comida"]);
     },
   );
+});
+
+describe("One service chosen for online booking, saved from Settings", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    resetApiMocks();
+  });
+
+  it("stays the only one when another setting is saved and it is the only service there is", async () => {
+    const { server, sent, saveLead } = await onlineThenBin(["cena"], ["cena"]);
+
+    await saveLead("15");
+
+    expect(sent()).toEqual([{ leadTimeMinutes: 15 }]);
+    expect(server.stored.services).toEqual(["cena"]);
+  });
+
+  it("stays the only one when it was chosen among several and the others are removed later", async () => {
+    const { server, tap, save, saveLead, bin } = await onlineThenBin(["cena", "brunch"], null);
+    await tap("brunch");
+    await save();
+    await bin("brunch", "Remove service");
+
+    await saveLead("15");
+
+    expect(server.stored).toMatchObject({ leadTimeMinutes: 15, services: ["cena"] });
+  });
+
+  it("stays the only one when it is unticked and ticked again", async () => {
+    const { server, tap, sent, saveLead } = await onlineThenBin(["cena"], ["cena"]);
+    await tap("cena");
+    await tap("cena");
+
+    await saveLead("15");
+
+    expect(sent()).toEqual([{ leadTimeMinutes: 15 }]);
+    expect(server.stored.services).toEqual(["cena"]);
+  });
+
+  it("stays the only one after changing to it, removing the old one and saving another setting", async () => {
+    const { server, tap, save, saveLead, bin } = await onlineThenBin(["brunch", "comida"], ["brunch"]);
+    await tap("comida");
+    await tap("brunch");
+    await save();
+    expect(server.stored.services).toEqual(["comida"]);
+    await saveLead("15");
+    expect(server.stored.services).toEqual(["comida"]);
+
+    await bin("brunch", "Remove service");
+    await saveLead("20");
+
+    expect(server.stored).toMatchObject({ leadTimeMinutes: 20, services: ["comida"] });
+  });
+
+  it("stays the only one when another is ticked and then removed before saving", async () => {
+    const { server, tap, sent, saveLead, bin } = await onlineThenBin(["cena", "brunch"], ["cena"]);
+    await tap("brunch");
+    await bin("brunch", "Remove service");
+
+    await saveLead("15");
+
+    expect(sent()).toEqual([{ leadTimeMinutes: 15 }]);
+    expect(server.stored.services).toEqual(["cena"]);
+  });
+
+  it("does not send a saved list again after a tap during the save", async () => {
+    const { server, tap, sent, save, saveLead } = await onlineThenBin(["cena", "comida", "privado"], ["cena"]);
+    await tap("privado");
+    server.whileSaving = () => {
+      server.whileSaving = () => {};
+      fireEvent.click(screen.getByLabelText("comida"));
+    };
+    await save();
+    expect(server.stored.services).toEqual(["cena", "privado"]);
+    // Somebody else closes it later.
+    server.stored = { ...server.stored, services: ["cena"] };
+
+    await saveLead("15");
+
+    expect(sent().at(-1)).toEqual({ leadTimeMinutes: 15 });
+    expect(server.stored.services).toEqual(["cena"]);
+  });
+
+  it("still saves every service, also the ones added later, when the person ticks the last one", async () => {
+    const { server, tap, save } = await onlineThenBin(["cena", "comida"], ["cena"]);
+    await tap("comida");
+
+    await save();
+
+    expect(server.stored.services).toBeNull();
+  });
 });
