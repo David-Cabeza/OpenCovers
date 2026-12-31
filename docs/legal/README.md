@@ -21,6 +21,4 @@ A token is a name in double braces. It is filled in when the document is prepare
 - `{{PROVIDER_PRIVACY_CONTACT}}`: the address the provider reads for privacy matters and incidents.
 - Every other token (`{{HOSTING_PROVIDER}}`, `{{BACKUP_STORAGE_PROVIDER}}` and the rest) is a fact not confirmed yet. Each file lists its own under "Datos por confirmar".
 
-Text between `[CHANGEABLE: ...]` and `[/CHANGEABLE]` depends on the provider being a self-employed person. Rewrite it when the provider becomes a company. Only the withdrawn agreement uses this mark.
-
 A value marked "valor propuesto" is a number the project proposed for a first draft, such as a notice period. It comes from no law and was not measured.
