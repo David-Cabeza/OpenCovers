@@ -20,7 +20,7 @@ import { UnclosedReservations } from "./unclosed-reservations";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DietarySummary } from "@/components/dietary/dietary-summary";
-import { dietaryList } from "@/components/dietary/dietary-text";
+import { DeletionQuestion } from "@/components/dietary/deletion-question";
 import { canEditSetup, useNavigation } from "@/components/layout/navigation";
 import {
   DropdownMenu,
@@ -51,21 +51,16 @@ import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
 import { useUnclosedReservations } from "@/hooks/use-unclosed-reservations";
 import type { VenueClock } from "@/hooks/use-venue-clock";
-import { useVenueZone } from "@/hooks/use-venues";
 import { useT, type MessageKey } from "@/i18n";
 import { api, type Reservation } from "@/lib/api";
-import { dateTime, longDate, minutesOf, shiftIso } from "@/lib/date";
+import { longDate, minutesOf, shiftIso } from "@/lib/date";
 import { useDayParam } from "@/lib/day-param";
-import type { Dietary } from "@/lib/dietary";
 import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
 import { dateInNight, isNextDay } from "@/lib/night";
 import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 import { bookingSeatsMissing } from "@/lib/seats";
 import { canSit, hasStarted } from "@/lib/service";
 import { guestInitials } from "@/lib/format";
-
-/** How the server names a program that wrote with a key: by the key, which says nothing to the people who read it. */
-const KEY_LABEL = /^key_[0-9a-f]{12}$/;
 
 type RowAction =
   | { kind: "status"; labelKey: MessageKey; status: string }
@@ -151,7 +146,6 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   // Deleting a recorded value needs no config: the server sends one only while it takes them.
   const canWrite = canEditSetup(useNavigation()?.role);
   const queryClient = useQueryClient();
-  const zone = useVenueZone(venueId);
   const agenda = useAgenda(venueId, date, { live: true });
   const { data, isPending, isError, error, isRefetching, refetch } = agenda;
   const reservations = data?.reservations ?? [];
@@ -234,11 +228,6 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   });
   /** Closes the question that was answered, and not one opened since. */
   const withdrawn = (asked: Reservation) => setWithdrawing((open) => (open === asked ? null : open));
-  const recordedText = ({ recordedBy, recordedAt }: Dietary) => {
-    const when = dateTime(recordedAt, { timeZone: zone(), dateStyle: "long", timeStyle: "short", hourCycle: "h23" });
-    if (!recordedBy) return t("dietary.recordedAt", { when });
-    return KEY_LABEL.test(recordedBy) ? t("dietary.recordedByProgram", { when }) : t("dietary.recordedBy", { name: recordedBy, when });
-  };
 
   const active = reservations.filter(countsInTotals);
   const needTable = active.filter(
@@ -436,18 +425,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       <ConfirmDialog
         open={withdrawing !== null}
         title={t("dietary.deleteTitle")}
-        description={
-          <>
-            <p>
-              {t("dietary.deleteDescription", {
-                time: withdrawing?.time ?? "",
-                name: withdrawing?.guest.name || t("agenda.rowGuestless"),
-                item: withdrawing?.dietary ? dietaryList(t, withdrawing.dietary) : "",
-              })}
-            </p>
-            {withdrawing?.dietary && withdrawing.status === "cancelled" && <p className="mt-2">{recordedText(withdrawing.dietary)}</p>}
-          </>
-        }
+        description={<DeletionQuestion venueId={venueId} booking={withdrawing} />}
         confirmLabel={t("dietary.delete")}
         pending={withdraw.isPending && withdraw.variables === withdrawing}
         onConfirm={() => withdrawing && withdraw.mutate(withdrawing)}

@@ -70,6 +70,43 @@ it("takes no tap for the answer to a question that has just changed", async () =
   expect(said).toEqual(["confirm"]);
 });
 
+it("has nothing to confirm once it is over, and takes no tap for a no before that can be read", async () => {
+  const said: string[] = [];
+  const dialog = (over: boolean) => (
+    <ConfirmDialog
+      open
+      over={over}
+      title={over ? "It was undone." : "Cancel it?"}
+      description="Nobody is seated."
+      confirmLabel="Yes"
+      keepLabel="No"
+      onConfirm={() => said.push("confirm")}
+      onClose={() => said.push("close")}
+    />
+  );
+  const { rerender } = render(dialog(false));
+  const user = userEvent.setup();
+  const tap = (target: Element) => user.pointer({ keys: "[TouchA]", target });
+  at(5_000);
+  await act(async () => rerender(dialog(true)));
+  expect(screen.getByRole("alert")).toHaveTextContent("It was undone.Nobody is seated.");
+  expect(screen.queryByRole("button", { name: "Yes" })).not.toBeInTheDocument();
+  // The place of the button that went holds nothing that can be pressed, and is still taken.
+  const place = screen.getByText("Yes");
+  expect(place).toHaveClass("invisible");
+  expect(button("No").nextElementSibling).toBe(place);
+
+  at(5_200);
+  await tap(button("No"));
+  await tap(overlay());
+  expect(said).toEqual([]);
+  at(5_700);
+  await tap(place);
+  expect(said).toEqual([]);
+  await tap(button("No"));
+  expect(said).toEqual(["close"]);
+});
+
 it("lets a button of the question itself be tapped at once", async () => {
   const again = vi.fn();
   const { said, tap } = setup(<button onClick={again}>Count again</button>);

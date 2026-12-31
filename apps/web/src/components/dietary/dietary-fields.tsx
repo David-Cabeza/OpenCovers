@@ -82,10 +82,13 @@ export function useDietaryForm(): DietaryForm {
 export function DietaryFields({
   form,
   startOpen = false,
+  closed = false,
   off = false,
 }: {
   form: DietaryForm;
   startOpen?: boolean;
+  /** The booking takes no change, so Save does nothing of what is in here. */
+  closed?: boolean;
   /** Shows what was entered and takes no change: it can no longer be saved from here. */
   off?: boolean;
 }) {
@@ -222,7 +225,7 @@ export function DietaryFields({
         </div>
       )}
 
-      {!off && stored && isEmptyDietary(draft) && (
+      {stored && isEmptyDietary(draft) && !closed && !off && (
         <p role="status" className="text-sm font-medium text-destructive">
           {t("dietary.willDelete")}
         </p>

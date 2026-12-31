@@ -15,14 +15,10 @@ const REOPENED: Record<Reopened, ("changed" | "unsaved" | "dietaryGone" | "other
 /** What a refused save says. `closed`: the status stored now no longer takes the changes of the dialog. */
 export function conflictText(
   t: Translate,
-  conflict: Exclude<Conflict, { kind: "deleted" }>,
+  conflict: Conflict,
   { status, openedStatus, closed }: { status?: string; openedStatus?: string; closed: boolean },
 ): string {
   const now = { status: statusLabel(status ?? "") };
-  if (conflict.kind === "reopened" && closed) {
-    const why = t(conflict.says === "dietaryGone" ? "reservation.edit.closed" : "reservation.conflict.closed", now);
-    return `${why} ${t("reservation.conflict.dietaryGone")}`;
-  }
   if (conflict.kind === "reopened") return REOPENED[conflict.says].map((part) => t(`reservation.conflict.${part}`)).join(" ");
   const refusal = conflict.kind === "gone" ? undefined : conflict.dietary;
   const changedStatus = status === openedStatus ? "" : ` ${t("reservation.conflict.status", now)}`;
@@ -34,8 +30,8 @@ export function conflictText(
     return refusal.alone ? deletion : `${t("reservation.conflict.closed", now)} ${deletion}`;
   }
   if (conflict.kind !== "changed") return t(`reservation.conflict.${conflict.kind}`);
-  if (closed) return t(conflict.withdrawn ? "reservation.conflict.withdrawnClosed" : "reservation.conflict.closed", now);
-  return t(conflict.withdrawn ? "reservation.conflict.withdrawn" : "reservation.conflict.changed") + changedStatus;
+  if (closed) return t("reservation.conflict.closed", now);
+  return t("reservation.conflict.changed") + changedStatus;
 }
 
 /**
@@ -76,13 +72,6 @@ export function ConflictNotice({
     if (conflict) alert.current?.scrollIntoView?.({ block: "center" });
   }, [conflict]);
   if (!conflict) return null;
-  if (conflict.kind === "deleted") {
-    return (
-      <p ref={shown} role="status" tabIndex={-1} className="rounded-lg border px-3 py-2 text-sm font-medium">
-        {t("dietary.deleted")}
-      </p>
-    );
-  }
   const text = conflictText(t, conflict, { status, openedStatus, closed });
   return (
     <p key={text} ref={shown} id={id} role="alert" tabIndex={takesFocus ? -1 : undefined} className="rounded-lg border-2 border-destructive bg-danger-soft px-3 py-2 text-sm">
