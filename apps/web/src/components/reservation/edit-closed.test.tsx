@@ -467,9 +467,9 @@ describe("a booking that is opened again", () => {
 
   /** The question is still there, says that the no-show was undone, and has nothing to delete with. */
   const undone = () => screen.findByRole("dialog", { name: "“No-show” was undone." });
-  async function saysNothingWasDeleted() {
+  async function saysItNoLongerApplies() {
     const box = await undone();
-    expect(box).toHaveAccessibleDescription("Nothing was deleted.");
+    expect(box).toHaveAccessibleDescription("This question no longer applies.");
     expect(within(box).queryByRole("button", { name: DELETE })).not.toBeInTheDocument();
     return within(box).getByRole("button", { name: "Keep" });
   }
@@ -480,9 +480,9 @@ describe("a booking that is opened again", () => {
     await user.click(button(DELETE));
     await screen.findByRole("dialog", QUESTION);
     await elsewhere({ status: "booked" });
-    await saysNothingWasDeleted();
+    await saysItNoLongerApplies();
     await elsewhere({ status: "no_show" });
-    await user.click(await saysNothingWasDeleted());
+    await user.click(await saysItNoLongerApplies());
 
     await waitFor(() => expect(screen.getAllByRole("dialog")).toEqual([theWindow()]));
     allOff();
@@ -500,7 +500,7 @@ describe("a booking that is opened again", () => {
     server.change({ status: "booked" });
     server.change({ dietary: recorded("milk") });
     await elsewhere({ status: "no_show" });
-    await user.click(await saysNothingWasDeleted());
+    await user.click(await saysItNoLongerApplies());
 
     await waitFor(() => expect(screen.getAllByRole("dialog")).toEqual([theWindow()]));
     expect(button("Milk (including lactose)")).toHaveAttribute("aria-pressed", "true");
@@ -723,7 +723,7 @@ describe("a booking that is opened again", () => {
 
 describe("the question about deleting, once it is no longer to be answered", () => {
   const UNDONE = "“No-show” was undone.";
-  const NOTHING = "Nothing was deleted.";
+  const NO_LONGER = "This question no longer applies.";
   const undone = () => screen.queryByRole("dialog", { name: UNDONE });
   const yesOf = (asked: HTMLElement) => within(asked).getByRole("button", { name: DELETE });
   /** With the question over it, the window is hidden from a screen reader. */
@@ -899,8 +899,8 @@ describe("the question about deleting, once it is no longer to be answered", () 
       await dialog.elsewhere({ status: "booked" });
 
       const box = await screen.findByRole("dialog", { name: UNDONE });
-      expect(box).toHaveAccessibleDescription(NOTHING);
-      expect(within(box).getByRole("alert")).toHaveTextContent(`${UNDONE}${NOTHING}`);
+      expect(box).toHaveAccessibleDescription(NO_LONGER);
+      expect(within(box).getByRole("alert")).toHaveTextContent(`${UNDONE}${NO_LONGER}`);
       expect(within(box).getAllByRole("button").map((one) => one.textContent)).toEqual(["Keep", "Close"]);
       expect(theWindowBehind()).toBeInTheDocument();
 
@@ -923,14 +923,14 @@ describe("the question about deleting, once it is no longer to be answered", () 
     const box = await screen.findByRole("dialog", { name: UNDONE });
     await dialog.user.click(within(box).getByRole("button", { name: "Keep" }));
     expect(box).toHaveAttribute("data-state", "closed");
-    expect(box).toHaveTextContent(`${UNDONE}${NOTHING}`);
+    expect(box).toHaveTextContent(`${UNDONE}${NO_LONGER}`);
     expect(within(box).queryByRole("button", { name: DELETE, hidden: true })).not.toBeInTheDocument();
     await faded();
     expect(box).not.toBeInTheDocument();
     untouched(dialog);
   });
 
-  it("does not say that nothing was deleted while it fades after a yes", async () => {
+  it("does not say that it no longer applies while it fades after a yes", async () => {
     fading();
     const { user, box, yes, server } = await asked();
     await user.click(yes);
@@ -946,7 +946,7 @@ describe("the question about deleting, once it is no longer to be answered", () 
     act(() => useUiStore.setState({ locale: "es" }));
     await dialog.elsewhere({ status: "booked" });
     const box = await screen.findByRole("dialog", { name: "Se ha deshecho «No se presentó»." });
-    expect(box).toHaveAccessibleDescription("No se ha borrado nada.");
+    expect(box).toHaveAccessibleDescription("Esta pregunta ya no vale.");
     expect(within(box).getAllByRole("button").map((one) => one.textContent)).toEqual(["Conservar", "Cerrar"]);
     act(() => useUiStore.setState({ locale: "en" }));
   });
@@ -971,7 +971,7 @@ describe("the question about deleting, once it is no longer to be answered", () 
     const dialog = await asked();
     await dialog.elsewhere({ status: "booked", guest: { ...BOOKING.guest, name: "Luis" } });
     const box = await screen.findByRole("dialog", { name: UNDONE });
-    expect(box).toHaveAccessibleDescription(NOTHING);
+    expect(box).toHaveAccessibleDescription(NO_LONGER);
     await dialog.user.click(within(box).getByRole("button", { name: "Keep" }));
     await waitFor(() => expect(undone()).not.toBeInTheDocument());
     expect(screen.getByRole("alert")).toHaveTextContent(/^The guest details of this booking changed while you had it open/);
@@ -979,7 +979,7 @@ describe("the question about deleting, once it is no longer to be answered", () 
     untouched(dialog);
   });
 
-  it("does not say that nothing was deleted when whoever undid it deleted them too", async () => {
+  it("says that they were deleted when whoever undid it deleted them too", async () => {
     const { server, elsewhere, sent } = await asked();
     server.change({ status: "booked" });
     await elsewhere({ dietary: undefined });
