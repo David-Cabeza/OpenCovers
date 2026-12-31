@@ -86,19 +86,61 @@ SUDO_USER=$SSH_USER exec "$@"
 url=""
 for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
 echo "curl $*" >> "$EST/argv.log"
+salida="" con_codigo=0 antes=""
+for a in "$@"; do [ "$antes" != -o ] || salida=$a; [ "$a" != -w ] || con_codigo=1; antes=$a; done
+# What api.github.com answers: CODE, then the body in the file of -o. The releases are the tags of the repository.
+github() {
+  if [ -n "$salida" ]; then printf '%s' "\${2:-}" > "$salida"; fi
+  [ "$con_codigo" = 0 ] || printf '%s' "$1"
+  [ "$1" != 000 ] || exit 7
+  [ "$1" = 200 ] || [ "$con_codigo" = 1 ] || exit 22
+  exit "\${3:-0}"
+}
+publicaciones() {
+  local t coma="" borrador
+  printf '['
+  falla sin-versiones || for t in $(git -C "$REPO" for-each-ref --sort=-creatordate --format='%(refname:short)' refs/tags); do
+    borrador=false; ! grep -qsx "$t" "$EST/borradores" || borrador=true
+    printf '%s\\n  {\\n    "tag_name": "%s",\\n    "name": "%s",\\n    "draft": %s,\\n    "prerelease": true,\\n    "body": "mentions \\\\"tag_name\\\\": \\\\"v99.0.0\\\\""\\n  }' "$coma" "$t" "$t" "$borrador"
+    coma=,
+  done
+  printf '\\n]\\n'
+}
+case "$url" in
+  https://api.github.com/*)
+    falla github-mudo && github 000
+    falla version && github 000
+    falla limite && github 403 '{"message":"API rate limit exceeded"}'
+    falla github-roto && github 503
+    case "$url" in
+      */check-runs\?*)
+        falla ci-red && github 000
+        falla pruebas-cortadas && github 200 '{ "total_count": 2, "check_runs": [ { "name": "test", "conclusion": "success" }' 18
+        falla pruebas-vacias && github 200 ''
+        falla pruebas-a-medias && github 200 '{ "total_count": 2, "check_runs": [ { "name": "test", "conclusion": "success" }'
+        c='"success"'
+        falla ci-rojo && c='"failure"'
+        falla ci-pendiente && c=null
+        falla ci-sin && github 200 '{ "total_count": 0, "check_runs": [] }'
+        github 200 "$(printf '{ "total_count": 1, "check_runs": [ { "name": "test", "conclusion": %s } ] }' "$c")" ;;
+      */releases\?*)
+        # Cut: the transfer fails. Half: an answer with no length that ends early, right after a closing bracket, which
+        # no program can tell from a whole one. Neither holds a higher number.
+        falla lista-cortada && github 200 '[ { "tag_name": "v0.4.0", "draft": false,' 18
+        falla lista-a-medias && github 200 '[ { "tag_name": "v0.4.0", "draft": false, "assets": []'
+        falla lista-vacia && github 200 ''
+        github 200 "$(publicaciones)" ;;
+      */commits/tags/* | */commits/heads/*)
+        ref=\${url##*/commits/}; sha=$(git -C "$REPO" rev-parse "refs/$ref^{commit}")
+        falla etiqueta-cortada && github 200 "\${sha:0:20}" 18
+        github 200 "$sha" ;;
+      */contents/*) falla sin-instalador && github 404; github 200 '{}' ;;
+      *) github 404 ;;
+    esac ;;
+esac
 nueva() { grep -qs nueva "$EST/corre-$1"; }
 # What the web server answers: CODE TYPE BODY. The script asks for the first two with -w.
 di() { case "$*" in *"$1"*) ;; esac; codigo=$1 tipo=$2 cuerpo=\${3:-}; }
-case "$url" in
-  */check-runs*)
-    falla ci-red && exit 22
-    c='"success"'
-    falla ci-rojo && c='"failure"'
-    falla ci-pendiente && c=null
-    printf '{ "total_count": 1, "check_runs": [ { "name": "test", "conclusion": %s } ] }' "$c"; exit 0 ;;
-  */contents/*) falla sin-instalador && exit 22; printf '{}'; exit 0 ;;
-  */commits/*) falla version && exit 22; git -C "$REPO" rev-parse main | tr -d '\\n'; exit 0 ;;
-esac
 if [ ! -f "$EST/corre-web" ] || falla https || { falla https-nueva && nueva web; }; then exit 7; fi
 case "$url" in
   */health) di 200 application/json ;;
@@ -114,6 +156,17 @@ esac
 bytes=100
 case "$codigo $url" in 204*) bytes=0 ;; *assets*) falla pantalla-vacia && nueva web && bytes=0 ;; esac
 case " $* " in *" -w "*) printf '%s %s %s' "$codigo" "$bytes" "$tipo" ;; *) printf '%s' "$cuerpo" ;; esac
+`,
+  wget: `${head}
+url="" salida=""
+antes=""
+for a in "$@"; do case "$a" in http*) url=$a ;; esac; [ "$antes" != -O ] || salida=$a; antes=$a; done
+r=0
+codigo=$(curl -o "$salida" -w '%{http_code}' "$url") || r=$?
+[ "$codigo" != 000 ] || { echo "wget: unable to resolve host address" >&2; exit 4; }
+echo "  HTTP/1.1 $codigo X" >&2
+[ "$codigo" = 200 ] || exit 8
+[ "$r" = 0 ] || exit 4
 `,
   // The database server is $EST/db, one folder per database: `filas` (one line per row; the last \`ajuste=\` is the
   // setting), `migraciones`, `comentario`, and `solo_lectura` when it refuses writes. An image is a file that says which
@@ -135,14 +188,14 @@ apagon() {
     case "$(ps -o command= -p "$p")" in *remoto.sh*) mata="$mata $p" ;; esac
     p=$(ps -o ppid= -p "$p" | tr -d ' ')
   done
-  if [ -n "$mata" ]; then touch "$EST/sin_luz"; kill -9 $mata; exit 1; fi
+  if [ -n "$mata" ]; then touch "$EST/sin_luz"; kill "-\${SENAL:-9}" $mata; exit 1; fi
 }
 [ "$nd" != "\${LUZ:-}" ] || apagon
 version_de() { cat "$EST/img/$1" 2>/dev/null; }
 falla mudo-docker && exit 0
 case "$1 $2" in
   "volume ls") falla docker-mudo && exit 1; echo "DRIVER    VOLUME NAME"; [ -d "$base/opencovers" ] || [ -d "$base/opencovers_antes" ] && echo "local     opencovers_pgdata"; exit 0 ;;
-  "image rm") shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
+  "image rm") if falla luz-al-final && [[ "$*" == *opencovers-antes* ]]; then apagon; fi; shift 2; for i in "$@"; do rm -f "$EST/img/$i"; done; exit 0 ;;
   "image inspect") [ "$5" != postgres:16 ] || { falla sin-postgres || echo postgres; }; version_de "$5"; exit 0 ;;
   "compose version") exit 0 ;;
 esac
@@ -332,6 +385,10 @@ echo 'tcp LISTEN 0 100 [::ffff:127.0.0.1]:8005 *:* users:(("java",pid=6,fd=6))'
 echo 'tcp LISTEN 0 4096 [::1]:631 [::]:* users:(("cupsd",pid=6,fd=6))'
 falla puertos && echo 'tcp LISTEN 0 1 0.0.0.0:80 0.0.0.0:* users:(("apache2",pid=7,fd=4))'
 falla puerto-dentro && echo 'tcp LISTEN 0 1 127.0.0.1:443 0.0.0.0:* users:(("haproxy",pid=7,fd=4))'
+falla puerto-dentro-80 && echo 'tcp LISTEN 0 1 [::1]:80 [::]:* users:(("nginx",pid=7,fd=4))'
+falla ssh-443 && echo 'tcp LISTEN 0 128 0.0.0.0:443 0.0.0.0:* users:(("sshd",pid=5,fd=5),("systemd",pid=1,fd=63))'
+falla ssh-443-systemd && echo 'tcp LISTEN 0 128 [::]:443 [::]:* users:(("systemd",pid=1,fd=63),("sshd",pid=5,fd=5))'
+falla tunel-80 && echo 'tcp LISTEN 0 128 127.0.0.1:80 0.0.0.0:* users:(("sshd",pid=12,fd=9))'
 falla puerto-8080 && echo 'tcp LISTEN 0 1 *:8080 *:* users:(("python3",pid=7,fd=4))'
 falla puerto-panel && echo 'tcp LISTEN 0 1 [::]:9090 [::]:* users:(("systemd",pid=1,fd=70))'
 falla avahi && echo 'udp UNCONN 0 0 0.0.0.0:5353 0.0.0.0:* users:(("avahi-daemon",pid=9,fd=12))' && echo 'udp UNCONN 0 0 0.0.0.0:46754 0.0.0.0:* users:(("avahi-daemon",pid=9,fd=14))'
@@ -360,7 +417,7 @@ if falla disco; then printf 'h\\nx 1 1 1000 1%% /\\n'; else printf 'h\\nx 1 1 50
 `,
   "age-keygen": `${head}
 falla mudo-llave && exit 0
-if [ "$1" = -y ]; then echo age1efimera; else falla llave-efimera && exit 1; echo AGE-SECRET-KEY-PRUEBA > "$2"; fi
+if [ "$1" = -y ]; then echo age1efimera; else falla llave-efimera && exit 1; echo "$2" >> "$EST/llaves-hechas"; echo AGE-SECRET-KEY-PRUEBA > "$2"; fi
 `,
 };
 
@@ -475,13 +532,21 @@ function server(like) {
     writeFileSync(join(repo, ".gitignore"), ".env.prod\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "one");
+    git(repo, "tag", "v0.4.0");
   }
 
-  const release = (migraciones = "71", name = "nueva") => {
+  /** A commit of `main` that nobody has published. */
+  const commit = (migraciones = "71", name = "nueva") => {
     writeFileSync(join(repo, "version.txt"), `${name}\n`);
     migrationsOf(repo, migraciones);
-    git(repo, "commit", "-q", "-am", "two");
+    git(repo, "commit", "-q", "--allow-empty", "-am", "two");
     return git(repo, "rev-parse", "HEAD");
+  };
+  const release = (migraciones, name, tag) => {
+    const sha = commit(migraciones, name);
+    const patches = git(repo, "tag", "-l", "v0.4.*").split("\n").map((t) => Number(t.split(".")[2]));
+    git(repo, "tag", tag ?? `v0.4.${Math.max(...patches) + 1}`);
+    return sha;
   };
   const options = ({ fail = "", env = {} }) => ({
     cwd: join(dir, "aqui"),
@@ -537,7 +602,7 @@ function server(like) {
   const databases = () => readdirSync(join(est, "db")).sort();
   const migrations = () => read(join(est, "db/opencovers/migraciones"));
   const running = () => read(join(est, "corre-api"))?.split(" ")[0] ?? null;
-  return { dir, repo, raiz, est, at, read, run, runAsync, release, version, databases, migrations, running };
+  return { dir, repo, raiz, est, at, read, run, runAsync, commit, release, version, databases, migrations, running };
 }
 
 const INSTALL = ["app.ejemplo.test", "book.ejemplo.test", BLOQUEO, RESEND, "Reservas <reservas@ejemplo.test>", COPIA];
@@ -594,20 +659,31 @@ const nothingChanged = /esta orden no ha cambiado nada en el servidor/;
 // [what is broken, step it must stop in, what it must say]
 const beforeTheYes = [
   ["version", 4, /no puedo saber cuál es la última versión/],
-  ["ci-red", 4, /no puedo saber si la última versión ha pasado sus pruebas/],
-  ["ci-rojo", 4, /no pasa sus pruebas/],
-  ["ci-pendiente", 4, /todavía no han terminado/],
-  ["sin-instalador", 4, /todavía no se puede poner con esta orden/],
+  ["ci-red", 4, /no puedo saber si la versión 0\.4\.0 ha pasado sus pruebas: GitHub no contesta\./],
+  ["ci-rojo", 4, /la versión 0\.4\.0 no pasa sus pruebas/],
+  ["ci-pendiente", 4, /las pruebas de la versión 0\.4\.0 todavía no han terminado\.\nQué hacer: Espera 15 minutos/],
+  ["ci-sin", 4, /la versión 0\.4\.0 no tiene ninguna ejecución de sus pruebas en GitHub/],
+  ["github-mudo", 4, /GitHub no contesta\.\nQué hacer: Comprueba que tienes internet/],
+  ["limite", 4, /GitHub no admite más consultas desde tu conexión[^\n]*\nQué hacer: Espera una hora/],
+  ["github-roto", 4, /GitHub ha contestado con un error \(503\)/],
+  ...["lista-cortada", "lista-a-medias", "lista-vacia", "etiqueta-cortada"].map((fail) => [fail, 4, /no puedo saber cuál es la última versión publicada de OpenCovers: la respuesta de GitHub no ha llegado bien\.\nQué hacer: Vuelve a lanzar la misma orden/]),
+  ...["pruebas-cortadas", "pruebas-vacias", "pruebas-a-medias"].map((fail) => [fail, 4, /no puedo saber si la versión 0\.4\.0 ha pasado sus pruebas: la respuesta de GitHub no ha llegado bien\.\nQué hacer: Vuelve a lanzar la misma orden/]),
+  ["sin-versiones", 4, /todavía no hay ninguna versión publicada de OpenCovers/],
+  ["sin-instalador", 4, /la última versión publicada, la 0\.4\.0, es anterior a esta orden y no trae lo que necesita/],
   ["red", 2, /no consigo llegar a tu servidor/],
   ["llave", 2, /no reconoce la llave de este ordenador/],
   ["huella", 2, /no es el mismo que la última vez/],
   ["puertos", 3, /otra página web u otro programa abierto a internet \(apache2, puerto 80\)[^\n]*\nQué hacer: OpenCovers necesita un servidor para él solo/],
-  ["puerto-dentro", 3, /abierto a internet \(haproxy, puerto 443\)/],
+  ["puerto-dentro", 3, /el puerto 443 del servidor está ocupado por un programa \(haproxy\) que solo escucha dentro del servidor, no está abierto a internet/],
+  ["puerto-dentro-80", 3, /el puerto 80 del servidor está ocupado por un programa \(nginx\) que solo escucha dentro del servidor/],
+  ["tunel-80", 3, /el puerto 80 del servidor está ocupado por un programa \(sshd\) que solo escucha dentro del servidor/],
+  ["ssh-443", 3, /el acceso por SSH del servidor usa el puerto 443, que necesita la página web[^\n]*\nQué hacer: [^\n]*comprueba primero que entras por el puerto 22/],
+  ["ssh-443-systemd", 3, /el acceso por SSH del servidor usa el puerto 443/],
   ["puerto-8080", 3, /abierto a internet \(python3, puerto 8080\)/],
   ["puerto-panel", 3, /abierto a internet \(systemd, puerto 9090\)/],
   ["puerto-udp", 3, /abierto a internet \(otro programa, puerto 51820\)/],
   ["web-docker", 3, /otra página web u otro programa abierto a internet \(mi-web\)/],
-  ["web-local", 3, /otra página web u otro programa abierto a internet \(proxy\)/],
+  ["web-local", 3, /el puerto 443 del servidor está ocupado por un programa \(proxy\) que solo escucha dentro del servidor/],
   ["otro-puerto", 3, /otra página web u otro programa abierto a internet \(panel-1\)/],
   ["docker-ce", 3, /otro Docker instalado \(containerd\.io\)[^\n]*\nQué hacer: OpenCovers necesita un servidor para él solo/],
   ["docker-suelto", 3, /otro Docker instalado \(\S*docker\)/],
@@ -911,13 +987,201 @@ test("updates an installed server, asking only the password and the yes", () => 
   healthy(s, "nueva");
 });
 
-test("updates to the latest of the branch when a tag has the same short name", () => {
+const tagged = (s, tag) => git(s.repo, "rev-parse", `${tag}^{commit}`);
+
+test("installs the latest published version, not the latest of main, and says which before the yes", () => {
+  const s = server();
+  s.commit("72", "sin-publicar");
+  const r = install(s);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.version(), tagged(s, "v0.4.0"));
+  assert.equal(s.running(), "1");
+  const [before] = r.stdout.split("Escribe  sí");
+  assert.match(before, /La última versión publicada de OpenCovers es la 0\.4\.0\./);
+  assert.match(before, /Se instala OpenCovers 0\.4\.0 en /);
+});
+
+test("the latest published version is the highest number, never a draft, a trial or one of the MCP server", () => {
+  const s = server();
+  for (const [name, tag] of [["nueve", "v0.4.9"], ["diez", "v0.4.10"], ["borrador", "v0.5.0"], ["prueba", "v0.6.0-rc.1"], ["mcp", "mcp-v9.0.0"]]) s.release("70", name, tag);
+  // Published later than 0.4.10, and older.
+  git(s.repo, "tag", "v0.3.9", "v0.4.0");
+  writeFileSync(join(s.est, "borradores"), "v0.5.0\n");
+  const r = install(s);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.running(), "diez");
+  assert.match(r.stdout, /es la 0\.4\.10\./);
+});
+
+test("asks GitHub for the tests of the commit that the release is, and installs it when they passed", () => {
+  const s = server();
+  const r = install(s);
+  assert.equal(r.status, 0, r.out);
+  assert.match(s.read(join(s.est, "argv.log")), new RegExp(`/commits/${tagged(s, "v0.4.0")}/check-runs\\?check_name=test`));
+  assert.match(r.stdout.split("Escribe  sí")[0], /la versión 0\.4\.0 ha pasado sus pruebas/);
+});
+
+for (const fail of ["ci-red", "ci-rojo", "ci-pendiente", "ci-sin", "lista-cortada", "pruebas-cortadas"]) {
+  test(`does not update when "${fail}": the version in place stays and nothing changes`, () => {
+    const s = installed();
+    const old = s.version();
+    s.release();
+    const r = s.run([CLAVE, "sí"], { fail });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.stdout, /PARADO en el paso 4:/);
+    assert.match(r.stdout, nothingChanged);
+    assert.equal(s.version(), old);
+    healthy(s, "1");
+  });
+}
+
+test("asks for the tests of the branch in a rehearsal too", () => {
+  const r = server().run([], { fail: "ci-rojo", env: { OPENCOVERS_RAMA: "main" } });
+  assert.match(r.stdout, /Qué ha pasado: la rama main no pasa sus pruebas/, r.out);
+});
+
+test("asks GitHub with wget when there is no curl, and says the same when it refuses", () => {
+  const s = server();
+  const hide = join(s.dir, "sin-curl.sh");
+  writeFileSync(hide, 'command() { [ "$*" != "-v curl" ] && builtin command "$@"; }\n');
+  const env = { BASH_ENV: hide };
+  for (const [fail, says] of [["limite", /no admite más consultas/], ["github-mudo", /GitHub no contesta/], ["sin-instalador", /es anterior a esta orden/], ["ci-rojo", /no pasa sus pruebas/], ["ci-sin", /ninguna ejecución/], ...["lista-cortada", "etiqueta-cortada", "pruebas-cortadas"].map((f) => [f, /la respuesta de GitHub no ha llegado bien/])]) {
+    const r = s.run([], { fail, env });
+    assert.match(r.stdout, says, `${fail}\n${r.out}`);
+    assert.match(r.stdout, nothingChanged);
+  }
+  const r = install(s, { env });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.version(), tagged(s, "v0.4.0"));
+});
+
+test("an update says from which version to which", () => {
   const s = installed();
-  git(s.repo, "tag", "origin/main");
   const next = s.release();
   const r = update(s);
   assert.equal(r.status, 0, r.out);
   assert.equal(s.version(), next);
+  assert.match(r.stdout.split("Escribe  sí")[0], /Se pasa de la versión 0\.4\.0 a la 0\.4\.1\./);
+});
+
+test("updates to the latest of the branch when a tag has the same short name", () => {
+  const s = installed();
+  git(s.repo, "tag", "origin/main");
+  const next = s.release();
+  const r = update(s, { env: { OPENCOVERS_RAMA: "main" } });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.version(), next);
+});
+
+test("does not move to a higher release that does not contain the version in place", () => {
+  const s = server();
+  git(s.repo, "checkout", "-q", "-b", "release-0.4");
+  const patch = s.release("70", "parche", "v0.4.1");
+  git(s.repo, "checkout", "-q", "main");
+  assert.equal(install(s).status, 0);
+  s.release("71", "nueva", "v0.5.0");
+  const r = update(s);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /PARADO en el paso 8:[\s\S]*tiene una versión más nueva que la publicada, o distinta/);
+  assert.equal(s.version(), patch);
+  healthy(s, "parche");
+});
+
+test("never goes down to an older version, and says so", () => {
+  const s = installed();
+  const next = s.release("71", "nueva", "v0.5.0");
+  assert.equal(update(s).status, 0);
+  // The release is withdrawn: the latest published is again the one from before.
+  git(s.repo, "tag", "-d", "v0.5.0");
+  const r = s.run([CLAVE, "sí"]);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /PARADO en el paso 4:[\s\S]*tiene la versión 0\.5\.0, más nueva que la última publicada \(0\.4\.0\)\. No la cambio por una más antigua/);
+  assert.equal(s.version(), next);
+  healthy(s, "nueva");
+});
+
+test("does not put a release over a later commit of main that the server runs", () => {
+  const s = installed();
+  const unpublished = s.commit();
+  assert.equal(s.run([CLAVE, "sí"], { env: { OPENCOVERS_RAMA: "main" } }).status, 0);
+  const r = update(s);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /Se pasa de una versión sin publicar a la 0\.4\.0\./);
+  assert.match(r.stdout, /PARADO en el paso 8:[\s\S]*tiene una versión más nueva que la publicada, o distinta/);
+  assert.equal(s.version(), unpublished);
+  healthy(s, "nueva");
+});
+
+test("a rehearsal of a branch installs its latest commit, and says that it is not a published version", () => {
+  const s = server();
+  // A tag with the short name of the branch must not be taken for it.
+  git(s.repo, "tag", "heads/main");
+  const unpublished = s.commit();
+  const r = install(s, { env: { OPENCOVERS_RAMA: "main" } });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(s.version(), unpublished);
+  assert.match(r.stdout, /AVISO: vas a usar la rama main, no la versión publicada/);
+  const old = server().run([], { fail: "sin-instalador", env: { OPENCOVERS_RAMA: "main" } });
+  assert.match(old.stdout, /Qué ha pasado: la rama main es anterior a esta orden/, old.out);
+});
+
+// The key that opens the backup of an update must not outlive the step, however the step ends.
+const keys = (s) => (s.read(join(s.est, "llaves-hechas")) ?? "").split("\n").filter(Boolean);
+const cutWithKey = (signal) => {
+  const s = installed();
+  s.release();
+  update(s, { fail: "luz-al-abrir", env: { SENAL: signal } });
+  assert.ok(keys(s).length > 0, "no key was made, so this proves nothing");
+  return s;
+};
+for (const [how, signal] of [["Ctrl+C", "INT"], ["a closed window", "HUP"], ["a stop of the server", "TERM"]]) {
+  test(`leaves no temporary key after ${how}`, () => {
+    for (const key of keys(cutWithKey(signal))) assert.ok(!existsSync(key), `${key} is still there`);
+  });
+}
+test("leaves no temporary key after a step that fails", () => {
+  const s = installed();
+  s.release();
+  assert.equal(update(s, { fail: "restaurar" }).status, 1);
+  assert.ok(keys(s).length > 0);
+  for (const key of keys(s)) assert.ok(!existsSync(key), `${key} is still there`);
+});
+test("keeps the temporary key only where a power cut wipes it, and the next run removes one that a killed run left", () => {
+  const s = cutWithKey("9");
+  for (const key of keys(s)) assert.ok(key.startsWith(`${s.raiz}/run/`), `${key} is on the disk: a server without power keeps it`);
+  const left = keys(s).filter((key) => existsSync(key));
+  assert.ok(left.length > 0, "the cut left no key, so this proves nothing");
+  assert.equal(s.run([CLAVE]).status, 0);
+  for (const key of left) assert.ok(!existsSync(key), `${key} is still there after the next run`);
+});
+
+// A run killed once the new version is open and the old data is gone leaves nothing to update, and its key.
+const killedAtTheEnd = () => {
+  const s = installed();
+  s.release();
+  update(s, { fail: "luz-al-final" });
+  const left = keys(s).filter((key) => existsSync(key));
+  assert.ok(left.length > 0, "the cut left no key, so this proves nothing");
+  return { s, left };
+};
+test("repeating the command removes the key that a killed run left, also with nothing to update", () => {
+  const { s, left } = killedAtTheEnd();
+  const r = s.run([CLAVE]);
+  assert.match(r.stdout, /Nada que hacer/, r.out);
+  for (const key of left) assert.ok(!existsSync(key), `${key} is still there`);
+});
+test("repeating the command removes the key that a killed run left, also when it stops at step 4", () => {
+  const { s, left } = killedAtTheEnd();
+  s.release();
+  const r = s.run([CLAVE], { fail: "ci-rojo" });
+  assert.match(r.stdout, /PARADO en el paso 4:/, r.out);
+  for (const key of left) assert.ok(!existsSync(key), `${key} is still there`);
+});
+test("does not remove the key while another run is working", () => {
+  const { s, left } = killedAtTheEnd();
+  const r = s.run([CLAVE], { fail: "ocupado" });
+  assert.match(r.stdout, /todavía está trabajando en una orden anterior/, r.out);
+  for (const key of left) assert.ok(existsSync(key), `${key} is gone`);
 });
 
 test("does nothing when the server already has the latest version", () => {
@@ -977,7 +1241,7 @@ for (const [fail, step, says] of undone) {
     assert.match(r.stdout, new RegExp(`PARADO en el paso ${step}:`));
     assert.match(r.stdout, says);
     assert.doesNotMatch(r.stdout, /NADIE PUEDE RESERVAR/, r.out);
-    assert.match(r.stdout, new RegExp(`Cómo queda: La aplicación está abierta con la versión ${old.slice(0, 7)} y se puede reservar`));
+    assert.match(r.stdout, /Cómo queda: La aplicación está abierta con la versión 0\.4\.0 y se puede reservar/);
     assert.equal(s.version(), old);
     assert.equal(s.migrations(), "70");
     healthy(s, "1");
@@ -1035,7 +1299,7 @@ const cutEverywhere = async (fail) => {
     if (!existsSync(join(s.est, "sin_luz"))) return false;
     assert.notEqual(first.status, 0, `${why}\n${first.out}`);
     nothingLostYet(s, why);
-    // The next run finds the tests of `main` red. Whatever the cut left, it opens the application before it stops.
+    // The next run finds the tests of the release red. Whatever the cut left, it opens the application before it stops.
     const second = await go(s, { fail: "ci-rojo", env: { FUERA: "b" } });
     assert.match(second.stdout, /PARADO en el paso 4:|Nada que hacer/, `${why}\n${second.out}`);
     assert.doesNotMatch(second.stdout, closedFirst, `${why}\n${second.out}`);
@@ -1612,7 +1876,7 @@ test("says so when a copy with guest data cannot be deleted, and the next run de
   const r = update(s, { fail: "borrar" });
   assert.equal(r.status, 1, r.out);
   assert.match(r.stdout, /No he podido borrar una copia de trabajo de los datos/);
-  assert.match(r.stdout, /Cómo queda: La aplicación está abierta con la versión [0-9a-f]{7} y se puede reservar/);
+  assert.match(r.stdout, /Cómo queda: La aplicación está abierta con la versión 0\.4\.1 y se puede reservar/);
   const again = s.run([CLAVE]);
   assert.equal(again.status, 0, again.out);
   assert.match(again.stdout, /se cortó cuando ya estaba abierta/);

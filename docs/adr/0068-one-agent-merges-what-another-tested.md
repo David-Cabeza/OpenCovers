@@ -17,7 +17,7 @@ Agents write most of the code, and the maintainer reviews and merges every pull 
 
 ## Consequences
 
-- **What is lost: while the rule is on, a change to erasure, access or venue isolation can reach `main` and the hosted demo without any person having read it.** The same goes for every other change outside the list. The review before a release comes later. An instance that `scripts/instalar.sh` installed updates from `main`, not from a release ([ADR-0059](0059-one-command-installs-and-updates-an-instance.md)), so it can get the change before that review. Publishing the site still waits for the maintainer ([ADR-0061](0061-the-owner-publishes-the-site.md)).
+- **What is lost: while the rule is on, a change to erasure, access or venue isolation can reach `main` and the hosted demo without any person having read it.** The same goes for every other change outside the list. The review before a release comes later. An instance that `scripts/instalar.sh` installed updates to the latest published release, not from `main` ([ADR-0059](0059-one-command-installs-and-updates-an-instance.md)), so it gets the change after that review. Publishing the site still waits for the maintainer ([ADR-0061](0061-the-owner-publishes-the-site.md)).
 - The list in `.github/CODEOWNERS` now decides what the maintainer reads before a merge.
 - The files of the single screen walks have no owner, and a walk that was cut short can still end green. The two agents have to read a change to a walk, not only its result.
 - GitHub can hold a pull request that touches the list or has a red check. It cannot tell which agent merges, or whether each "yes" came from an agent that did not write the change: that part depends on the maintainer's computers.
