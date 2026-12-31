@@ -1,4 +1,4 @@
-import { errorMessage, isApiError, isUnknownOutcome } from "@/lib/error-message";
+import { errorMessage, isApiError, isRefusal, isUnknownOutcome } from "@/lib/error-message";
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
@@ -27,6 +27,7 @@ import { DietaryFields, useDietaryForm } from "@/components/dietary/dietary-fiel
 import { DietarySummary } from "@/components/dietary/dietary-summary";
 import { ConflictNotice, StoredNow } from "@/components/reservation/conflict-notice";
 import { useCanRecordDietary } from "@/hooks/use-can-record-dietary";
+import { position } from "@/hooks/use-keyed-write";
 import { useReservationConflict } from "@/hooks/use-reservation-conflict";
 import { useT } from "@/i18n";
 import { api, COMMENTARY_MAX, type Consent, type Reservation } from "@/lib/api";
@@ -84,15 +85,15 @@ export function EditReservationDialog({
     setFocus,
     getValues,
     setValue,
-    formState: { isSubmitting },
   } = useForm<EditValues>({ defaultValues: toValues(reservation) });
 
-  // One key for each body sent: the same details after a lost answer repeat the first write.
-  const lost = useRef<{ body: string; key: string } | null>(null);
+  // One key for each write, kept until it is known to be saved: the same details after a lost answer repeat it. Several,
+  // because the dialog can be on another booking while one is on its way.
+  const writes = useRef(new Map<string, { key: string; lost: boolean }>());
   const canRecordDietary = useCanRecordDietary(venueId);
   const dietary = useDietaryForm();
   const resetDietary = dietary.reset;
-  const { base, conflict, reread, clear, gone } = useReservationConflict(venueId, reservation);
+  const { base, conflict, saving, startSave, reread, clear, gone } = useReservationConflict(venueId, reservation);
 
   const stored = toValues(base);
   const opened = toValues(reservation);
@@ -161,12 +162,22 @@ export function EditReservationDialog({
     const withdrawal = changes.dietary === null && Object.keys(changes).length === 1;
     clear();
     const body = withdrawal ? changes : { ...changes, version: base.version };
-    const sent = JSON.stringify([reservation.id, body]);
-    const key = lost.current?.body === sent ? lost.current.key : crypto.randomUUID();
-    lost.current = { body: sent, key };
+    const sent = JSON.stringify([reservation.id, base.version, body]);
+    const write = writes.current.get(sent) ?? { key: crypto.randomUUID(), lost: false };
+    writes.current.set(sent, write);
+    // Not dismissed before sending: a message with the same id, raised while this one leaves, would leave with it.
+    const unsureId = `edit:${reservation.id}`;
+    const what = [base.guest.name, base.time].filter(Boolean).join(" · ");
+    // The dialog can be opened again and send the same write while the first send is on its way: one saved, both are.
+    const known = () => writes.current.get(sent) !== write;
+    const unsure = () => {
+      if (known()) return;
+      toast.error(t("unsure.edit", { what, where: t("unsure.agenda") }), { id: unsureId, position: position() });
+    };
+    const { still, answered, done } = startSave(unsure);
     try {
-      const saved = await api.modifyReservation(venueId, reservation.id, body, key);
-      lost.current = null;
+      const saved = await api.modifyReservation(venueId, reservation.id, body, write.key).finally(answered);
+      writes.current.delete(sent);
       rememberReservation(queryClient, venueId, saved);
       // The guest record follows a corrected name or contact.
       void queryClient.invalidateQueries({ queryKey: ["guests", venueId] });
@@ -175,20 +186,40 @@ export function EditReservationDialog({
       // The floor card keeps what it read for a while, and must not show the old allergies.
       void queryClient.invalidateQueries({ queryKey: ["reservation", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["agenda", venueId] });
-      toast.success(t("reservation.edit.done"));
+      toast.dismiss(unsureId);
+      // Named: by now the dialog can be of another booking, and this one must not read as saved.
+      toast.success(t("reservation.edit.done"), { description: [saved.guest.name, saved.time].filter(Boolean).join(" · ") });
+      if (!still()) return;
       onSaved?.();
       onOpenChange(false);
     } catch (err) {
-      if (isApiError(err, "reservation_changed")) await onChanged(base, changes.dietary === null);
-      else if (isApiError(err, "reservation_not_found")) gone();
-      else if (isUnknownOutcome(err)) {
+      if (known()) return;
+      const notFound = isApiError(err, "reservation_not_found");
+      if (isUnknownOutcome(err)) {
+        write.lost = true;
         refreshBookings(queryClient, venueId);
-        toast.error(t("reservation.edit.unsure"));
-      } else toast.error(errorMessage(err, t("reservation.edit.failed")));
+        return unsure();
+      }
+      // A rate limit, an ended session or a busy venue says nothing of an earlier send of the same write.
+      if (write.lost && !isRefusal(err) && !notFound) {
+        unsure();
+        if (!isApiError(err, "venue_busy")) toast.error(errorMessage(err, t("errors.api.unknown_outcome")));
+        return;
+      }
+      toast.dismiss(unsureId);
+      if (isApiError(err, "reservation_changed")) await onChanged(base, changes.dietary === null, what);
+      else if (notFound && still()) gone();
+      // With the dialog on something else, a message that names the booking is all there is.
+      else {
+        const text = notFound ? t("reservation.conflict.gone") : errorMessage(err, t("reservation.edit.failed"));
+        toast.error(text, still() ? undefined : { description: what });
+      }
+    } finally {
+      done();
     }
   }
 
-  async function onChanged(from: Reservation, deletesDietary: boolean) {
+  async function onChanged(from: Reservation, deletesDietary: boolean, what: string) {
     let withdrawn = false;
     // The refused body held the deletion along with other changes. The deletion goes again, alone and unversioned.
     if (deletesDietary) {
@@ -201,8 +232,8 @@ export function EditReservationDialog({
     }
     const { fresh, stillShown } = await reread({ withdrawn });
     if (!stillShown) {
-      if (withdrawn) toast.success(t("dietary.deleted"));
-      toast.error(t("reservation.conflict.unsaved"));
+      if (withdrawn) toast.success(t("dietary.deleted"), { description: what });
+      toast.error(t("reservation.conflict.unsaved"), { description: what });
     } else if (typeof fresh !== "string") {
       rebase(from, fresh);
     }
@@ -339,8 +370,8 @@ export function EditReservationDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting || conflict?.kind === "gone" || (closed && !withdrawing)}>
-              {isSubmitting ? t("common.saving") : t("common.save")}
+            <Button type="submit" disabled={saving || conflict?.kind === "gone" || (closed && !withdrawing)}>
+              {saving ? t("common.saving") : t("common.save")}
             </Button>
           </DialogFooter>
         </form>

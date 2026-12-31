@@ -19,6 +19,11 @@ export default defineMessages({
     "unsure.leftBooking": "When the session ended, a reservation was left unconfirmed. Look in the agenda after you sign in.",
     "unsure.leftWaitlist": "When the session ended, a waitlist entry was left unconfirmed. Look in the waitlist after you sign in.",
     "unsure.agenda": "the agenda",
+    "unsure.mark": "We do not know if it was saved: {action}.",
+    "unsure.badge": "Not confirmed",
+    "unsure.tableTaken": "It will not be sent again: {what}. {table} now belongs to another party. Look in {where}.",
+    "unsure.changedSince": "It will not be sent again: {what}. The booking has changed since. Look in {where}.",
+    "unsure.edit": "We do not know if it was saved: {what}. Look in {where} before you save it again.",
     "unsure.waitlist": "the waitlist",
   },
   es: {
@@ -37,6 +42,11 @@ export default defineMessages({
     "unsure.leftBooking": "Al cerrarse la sesión quedó una reserva sin confirmar. Mira la agenda cuando entres.",
     "unsure.leftWaitlist": "Al cerrarse la sesión quedó un cliente de la lista de espera sin confirmar. Mira la lista de espera cuando entres.",
     "unsure.agenda": "la agenda",
+    "unsure.mark": "No sabemos si se ha guardado: {action}.",
+    "unsure.badge": "Sin confirmar",
+    "unsure.tableTaken": "No se enviará otra vez: {what}. {table} ya es de otro grupo. Mira {where}.",
+    "unsure.changedSince": "No se enviará otra vez: {what}. La reserva ha cambiado desde entonces. Mira {where}.",
+    "unsure.edit": "No sabemos si se ha guardado: {what}. Mira {where} antes de guardar otra vez.",
     "unsure.waitlist": "la lista de espera",
   },
 });

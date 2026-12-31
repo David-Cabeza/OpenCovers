@@ -1,6 +1,6 @@
 // Two browsers of one venue: what one does shows on the agenda, the Service screen and the floor plan of the other in a
 // few seconds, nothing is read again while nothing happens, and nobody loses what they were doing.
-import { launch, run, WEB } from "../harness.mjs";
+import { clearOfTurn, launch, run, WEB } from "../harness.mjs";
 
 const WITHIN_MS = 8_000;
 // A name of this run: a cancelled booking of the last one is still in the agenda.
@@ -150,6 +150,8 @@ await run("live-agenda", async ({ page, step, log, center }) => {
       await seenAfter(page.getByLabel(GUESTS[4]), at, "floor plan");
     });
 
+    // It holds a booking of tonight in the air for eight seconds.
+    await clearOfTurn(25);
     await step("a booking moved elsewhere during a drag is not moved back, and moves on a second try", async () => {
       await go(page, "service");
       const list = page.getByRole("region", { name: "Reservas de esta noche" });
@@ -180,6 +182,10 @@ await run("live-agenda", async ({ page, step, log, center }) => {
       };
       const says = page.locator("[data-sonner-toast]");
       const at = async () => (await api(`/reservations/${id}`)).body.tables.join();
+      // The row counts the minutes its guest is late as of when it was last drawn, and lifting it draws it again. So it is
+      // drawn now, with no minute about to turn before it is lifted.
+      await page.waitForFunction(() => new Date().getSeconds() < 55);
+      for (const filter of ["Por llegar", "Todas"]) await list.getByRole("button", { name: filter, exact: true }).tap();
       const before = await row.innerText();
       const from = await pick();
       // The other tablet moves it to another table with the booking in the air.

@@ -4,7 +4,7 @@
       "seen": "4695d8d2aa"
     },
     "tables": {
-      "seen": "04cd90f7e7"
+      "seen": "0c7f6ce36f"
     },
     "late": {
       "untold": "Pendiente de grabar: el aviso lo envía una integración y la escena tiene que provocarlo.",
@@ -125,8 +125,9 @@
       "area": "tables",
       "state": "works",
       "title": "La noche en una pantalla",
-      "text": "Las reservas de la noche junto al plano, en una tablet o un ordenador. Tocas una y la sientas.",
-      "alt": "La sala abre la pantalla de servicio, elige una reserva de la lista y la sienta junto al plano"
+      "text": "Las reservas de la noche junto al plano, en una tablet o un ordenador: cuando alguien llega, tocas la suya y la sientas. Quien tiene un aviso de retraso va aparte; un botón cuenta a los demás que han pasado de su hora sin llegar y enseña solo sus reservas.",
+      "note": "Quien llama por teléfono para decir que llega tarde sigue en esa cuenta: el aviso de retraso solo entra por una integración.",
+      "alt": "En la pantalla de servicio, la sala toca «2 sin llegar ni avisar», la lista queda solo con esas dos reservas y los minutos que llevan sin llegar, y sienta una: la cuenta baja a 1"
     },
     {
       "id": "walk-in",

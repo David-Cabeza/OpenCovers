@@ -291,7 +291,7 @@ Pre-alpha. The engine, the staff screens, and the MCP server are implemented and
 
 ## Contributing
 
-OpenCovers uses flags — scoped tasks with acceptance criteria, dependencies, and a size. Anyone can propose or claim one. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [flag issue form](.github/ISSUE_TEMPLATE/flag.yml). Small tasks for newcomers carry the [good first issue](https://github.com/David-Cabeza/OpenCovers/labels/good%20first%20issue) label. Most of the code here is written by AI agents under the maintainer's review. An agent may contribute too, as long as the pull request says so (see [docs/collaboration-security.md](docs/collaboration-security.md)).
+OpenCovers uses flags — scoped tasks with acceptance criteria, dependencies, and a size. Anyone can propose or claim one. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [flag issue form](.github/ISSUE_TEMPLATE/flag.yml). Small tasks for newcomers carry the [good first issue](https://github.com/David-Cabeza/OpenCovers/labels/good%20first%20issue) label. Most of the code here is written by AI agents under the maintainer's rules. An agent may contribute too, as long as the pull request says so (see [docs/collaboration-security.md](docs/collaboration-security.md)).
 
 ## Governance and security
 

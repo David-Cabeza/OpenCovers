@@ -299,5 +299,5 @@ const place = (attempt: AnyAttempt, action?: Action): ExternalToast => {
  * At the left where two messages fit side by side, so that it leaves free the buttons of a dialog. Below that, in the
  * same corner as the rest: two corners would draw one message over the other, and a stack shows the newest.
  */
-const position = (): ExternalToast["position"] =>
+export const position = (): ExternalToast["position"] =>
   window.matchMedia?.("(min-width: 760px)").matches ? "bottom-left" : undefined;

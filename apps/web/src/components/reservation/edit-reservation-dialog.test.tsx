@@ -184,7 +184,7 @@ describe("EditReservationDialog", () => {
     await user.type(screen.getByLabelText("Contact"), ".es");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("We do not know if it was saved. Look in the agenda.")).toBeInTheDocument();
+    expect(await screen.findByText(/^We do not know if it was saved: Jane Doe · 20:30\. Look in the agenda/)).toBeInTheDocument();
     expect(screen.queryByText("Could not update the reservation.")).not.toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Save" }));

@@ -15,6 +15,7 @@ import { appendEvents } from "../src/lib/events";
 import { solve } from "../src/lib/public-challenge";
 import { addDays, localDateTime, nightOf, toTimestamp } from "../src/lib/time";
 import { createVenue } from "../src/lib/venue";
+import { answerOf, counted } from "./counted-body";
 
 const sent: { to: string; text: string }[] = [];
 const demoAuth = createAuth(demoSettings({ DEMO_MODE: "1" }), {
@@ -335,10 +336,23 @@ describe("POST /api/demo/reset", () => {
     expect((await sandboxRow(v.userId))!.venueId).toBe(v.venueId);
   });
 
+  it("refuses whoever is not signed in with nothing read of their body", async () => {
+    const refused = async (headers: Record<string, string>) => {
+      const body = counted(1024, { hangs: true });
+      const init = { method: "POST", body: body.stream, headers: { "content-type": "application/json", ...headers }, duplex: "half" };
+      return [await answerOf(app.request("/api/demo/reset", init as RequestInit)), body.read()];
+    };
+    for (const size of [{}, { "content-length": "2048" }] as Record<string, string>[]) {
+      expect(await refused(size)).toEqual(["401 unauthorized", 0]);
+      expect(await refused({ ...size, apikey: "invented-0123456789abcdefghijklmnop" })).toEqual(["403 forbidden", 0]);
+    }
+  });
+
   it("does not exist outside demo mode", async () => {
     const v = await visitor();
     vi.stubEnv("DEMO_MODE", "0");
     expect((await reset(v)).status).toBe(404);
+    expect((await app.request("/api/demo/reset", { method: "POST", body: "{}" })).status).toBe(404);
     expect((await held(v.venueId)).venues).toBe(1);
   });
 
@@ -366,12 +380,14 @@ describe("POST /api/demo/reset", () => {
     expect((await sandboxRow(v.userId))!.resetAt.length).toBe(1);
   });
 
-  // Five resets, each building a whole demo venue: about 2 s alone and over 10 s on a loaded worker, against the 20 s default.
+  // Seven demo builds: two sign-ups and five resets. The last four build SMALL_TEMPLATE, as the limit does not depend on
+  // what is built. With the lock-order check it still takes about 15 s alone, too close to the 20 s default.
   it("allows 3 resets in 24 hours and says when the next one is possible", { timeout: 60_000 }, async () => {
     vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
     const v = await visitor();
     const other = await visitor();
     await resetOk(v);
+    buildFrom(SMALL_TEMPLATE);
     vi.setSystemTime(Date.now() + HOUR);
     await resetOk(v);
     await resetOk(v);

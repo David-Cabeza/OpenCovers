@@ -9,8 +9,8 @@
       "apps/web/src/components/{layout,brand,ui}/**",
       "apps/web/src/components/auth/{auth-screen,sign-in-form,server-unreachable}.tsx",
       "apps/web/src/components/{not-found,empty-state,load-error,stale-notice,server-banner,confirm-dialog,pill,stat,day-nav,night-gate,day-change-unknown,booking-time}.tsx",
-      "apps/web/src/hooks/{use-venues,use-venue-clock,use-venue-config,use-day-label,use-stale-message,use-account-messages,use-hands-off,use-opens-before-day-change,use-read-first}.ts",
-      "apps/web/src/lib/{api,auth-client,query-client,date,day-param,view-param,settings-section,night,format,error-message,sign-out,account-toasts,load-page,refresh,server-status,venue-config,weekdays}.ts",
+      "apps/web/src/hooks/{use-venues,use-venue-clock,use-venue-config,use-day-label,use-stale-message,use-account-messages,use-hands-off,use-opens-before-day-change,use-read-first,use-tab-venue}.ts",
+      "apps/web/src/lib/{api,auth-client,query-client,date,day-param,view-param,settings-section,night,format,error-message,sign-out,account-toasts,load-page,refresh,server-status,venue-config,venue-address,weekdays}.ts",
       "apps/web/src/lib/theme.tsx",
       "apps/web/src/stores/**",
       "apps/web/src/i18n/{boundary.tsx,index.ts,define.ts,locales.ts}",
@@ -25,9 +25,12 @@
       "apps/web/src/lib/{service,off-the-web}.ts",
       "apps/web/src/i18n/catalog/service.ts"
     ],
+    "offline-marks": [
+      "apps/web/src/hooks/use-booking-write.ts"
+    ],
     "new-reservation": [
       "apps/web/src/components/reservation/{new-reservation-dialog,walk-in-dialog,consent-select}.tsx",
-      "apps/web/src/hooks/{use-keyed-write,use-availability}.ts",
+      "apps/web/src/hooks/{use-keyed-write,use-availability,use-busy-tables}.ts",
       "apps/web/src/i18n/catalog/{reservation,unsure}.ts",
       "apps/web/src/components/limited-textarea.tsx"
     ],
@@ -251,6 +254,6 @@
     "apps/widget/playwright.config.ts",
     "apps/{api,web}/scripts/**",
     "apps/api/.env*",
-    "apps/site/scripts/{record/**,features.mjs,release.sh,status.mjs,texts.mjs}"
+    "apps/site/scripts/{record/**,check-nif.mjs,features.mjs,release.sh,status.mjs,texts.mjs}"
   ]
 }

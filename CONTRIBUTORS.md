@@ -1,6 +1,6 @@
 # Contributors
 
-People who have helped OpenCovers. Most of the code is written by AI agents under the maintainer's review. This file is for the people.
+People who have helped OpenCovers. Most of the code is written by AI agents under the maintainer's rules. This file is for the people.
 
 Someone is listed only with their permission, with the name and link they chose. No answer means no listing. See [CONTRIBUTING.md](CONTRIBUTING.md), "Credit".
 

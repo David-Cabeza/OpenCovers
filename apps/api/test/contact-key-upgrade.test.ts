@@ -8,7 +8,7 @@ import { db } from "../src/db/client";
 import { migrateDb } from "../src/db/migrate";
 import { unmergeGuest } from "../src/lib/guests";
 import { erase } from "../src/lib/venue";
-import { migrateBefore, resetDatabase } from "./upgrade-helpers";
+import { allowingNewColumns, migrateBefore, resetDatabase, runMigrationsBefore } from "./upgrade-helpers";
 
 const TYPED = "612 34 56 78";
 const EVA = "+34612345678";
@@ -75,7 +75,9 @@ const ENTRIES: [venue: string, id: string, contact: string, status: "waiting" | 
 ];
 
 const rowsOf = async (table: "reservations" | "waitlist" | "guests" | "guest_audit" | "events", without = "") =>
-  (await db.execute<{ row: unknown }>(sql`select to_jsonb(t) - ${without}::text as row from ${sql.identifier(table)} t order by t::text`)).rows;
+  (await db.execute<{ row: object }>(sql`select to_jsonb(t) - ${without}::text as row from ${sql.identifier(table)} t order by t::text`)).rows.map(
+    (r) => r.row,
+  );
 
 const everything = async (without = "") => ({
   reservations: await rowsOf("reservations", without),
@@ -98,6 +100,8 @@ const keys = async (table: "reservations" | "waitlist") =>
   );
 
 let before: Awaited<ReturnType<typeof everything>>;
+
+const beforeAllowingNewColumns = () => Object.fromEntries(Object.entries(before).map(([table, rows]) => [table, allowingNewColumns(rows)]));
 
 beforeAll(async () => {
   await migrateBefore("0072_contact_key");
@@ -135,11 +139,13 @@ afterAll(async () => {
 
 describe("a database whose rows do not store the contact as it was read", () => {
   it("gets it where the old rows say it, and keeps every other value", async () => {
-    await migrateDb();
+    await runMigrationsBefore("0073_email_outbox");
+    expect(await everything("contact_key")).toEqual(before);
+    await migrateDb(); // The cases below run today's code, which needs today's schema.
 
     expect(await keys("reservations")).toEqual(Object.fromEntries(BOOKINGS.map(([, id, , , key]) => [id, key])));
     expect(await keys("waitlist")).toEqual(Object.fromEntries(ENTRIES.map(([, id]) => [id, null])));
-    expect(await everything("contact_key")).toEqual(before);
+    expect(await everything()).toEqual(beforeAllowingNewColumns());
   });
 
   it("empties it when the release before it erases a booking", async () => {
@@ -160,7 +166,7 @@ describe("a database whose rows do not store the contact as it was read", () => 
     await db.execute(sql`alter table reservations drop column contact_key`);
     await db.execute(sql`alter table waitlist drop column contact_key`);
     await db.execute(sql`alter table guest_audit drop column left_ids`);
-    expect(await everything()).toEqual(before);
+    expect(await everything()).toEqual(beforeAllowingNewColumns());
 
     const migration = readFileSync("migrations/0072_contact_key.sql", "utf8");
     for (const statement of migration.split("--> statement-breakpoint")) await db.execute(sql.raw(statement));

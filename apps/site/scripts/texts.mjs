@@ -189,9 +189,10 @@ function decode(bytes) {
 }
 
 // Vite names every file of assets/ after its content, so a file that did not change still cites others by a new name.
-// Nothing is lost by dropping that hash: the file it names is compared too. Two files that would share a name keep theirs.
+// In place of that hash goes a mark: the file it names is compared too, and a name with a hash never reads as one
+// without it. Two files that would share a name keep theirs.
 function plainNames(names) {
-  const plain = new Map(names.map((name) => [name, name.replace(/^(assets\/.+)-[\w-]{8}(\.\w+)$/, "$1$2")]));
+  const plain = new Map(names.map((name) => [name, name.replace(/^(assets\/.+)-[\w-]{8}(\.\w+)$/, "$1-[hash]$2")]));
   const uses = Map.groupBy(plain.values(), (name) => name);
   return new Map([...plain].map(([name, short]) => [name, uses.get(short).length === 1 ? short : name]));
 }

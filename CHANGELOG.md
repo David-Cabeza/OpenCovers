@@ -54,6 +54,50 @@ New entries wait in [`changes/`](changes/README.md), one file per pull request. 
 - A venue exports everything it holds, step 2 of [ADR-0047](docs/adr/0047-a-venue-exports-everything-it-holds.md) (C137 to C140, issue #692). `POST /v1/venues/{venueId}/export`, from the staff session of a venue admin only, answers one JSON document (`format` `opencovers-venue-export`, `formatVersion` 1) read in one snapshot and streamed in pages: settings, online booking, the logo in base64, services, tables, floor items, members, invitations, the keys granted the venue, webhooks, guests and their history, reservations with `dietary`, allocations, waitlist, blocklist, tombstones, sent emails, the audit log and the events, then `blocked`, `counts` and `complete: true`. It leaves out secrets, the blocklist's keyed hash and sealed values. An API key of any role, an `admin` key included, gets `forbidden`, and no MCP tool exports. Each export writes a `venue_exported` audit entry before it reads; a client that holds the list of audit actions closed has to accept the new one. Bounds: one export per venue and `EXPORT_CONCURRENCY` (2) at once, else `503` `venue_busy`; 10 per venue in 24 hours (`RATE_LIMIT_VENUE_EXPORT`), else `429`; a snapshot of 10 minutes at most and a reader dropped after 60 seconds without reading, which leaves a file that is not valid JSON. The operator command `pnpm --filter @opencovers/api venue:export -- --venue VENUE_ID --reason "REFERENCE"` writes the same document. The contract is `0.14.0` and has 137 conformance cases: 128 pass and 9 are partial. Migration `0067_venue_exported_audit` widens the check of the audit action and moves no data. Upgrade note: the API no longer starts when `EXPORT_CONCURRENCY`, plus `DEMO_PROVISION_CONCURRENCY` in demo mode, leaves fewer than 3 connections of `DATABASE_POOL_MAX`; the defaults pass. This changes `apps/api` and the database, so it redeploys the demo and runs the migration on its database. The Export card of the staff app is a later step.
 - The API no longer stops when a database connection fails while it waits in the pool or while it closes, as on a database restart: the pool logs the failure, with no value, and drops the connection. A cut export made this likely, since the server's own timeout can land on the connection the engine is closing.
 
+## 0.3.4 - engine and apps
+
+Tag `v0.3.4`, 2026-12-30. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.3` of 2026-12-29, and carries only the fixes below. The MCP package is not part of this release.
+
+### What is new since 0.3.3
+
+- **After a restore, the team signs up again.** `scripts/restore.sh -L` closes the access that came with the backup before it goes in place, counts that nothing is left, and prints one link for the owner of each venue. The new option `-C` does the same to a database that is already in place. Guests keep their links ([ADR-0070](docs/adr/0070-a-restore-closes-the-access-in-the-copy.md), C31, [Access after a restore](docs/hardening.md#access-after-a-restore)).
+- **The live database stays until the copy is known to be good.** `scripts/restore.sh -L` restores the copy beside it, checks it, and changes the names of the two in one step. It needs disk for both, and says so before it starts when they do not fit. It refuses while something is connected to the live database, so stop the API first, as the guide does ([Restore](docs/hardening.md#restore)).
+- **The address stored with a staff session follows `TRUST_PROXY`,** as the rate limits do. With `TRUST_PROXY=true`, which the compose files set, nothing changes. With it off, no address is stored.
+- The contract version stays `0.13.1`, with the same 134 conformance cases: 125 pass and 9 are partial.
+
+### Upgrading from 0.3.3
+
+No database migration and no new setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
+
+- The API is created again and does not answer for some seconds. Update outside service hours.
+- **If you ever restored a backup on this instance**, stop the API and run `scripts/restore.sh` with `-C` once ([Access after a restore](docs/hardening.md#access-after-a-restore)). It puts everybody out, and each owner comes back with a new link. The update does not do it for you.
+- To go back, run `scripts/update.sh` with `v0.3.3`. There is no migration to undo. That also brings back the `restore.sh` of 0.3.3: before you restore a backup, take the one of 0.3.4, as [Restore](docs/hardening.md#restore) says. To put back the data of before the update as well, go back to `v0.3.3` first, then take the `restore.sh` of 0.3.4 and restore the backup with `-L`. The rollback text that this first run prints is the one of 0.3.3: do not follow what it says about restoring.
+- A script of yours that calls `scripts/restore.sh -L` finds four changes: everybody has to sign up again, the API has to be stopped before the call, a copy of another instance or with no venue is refused, and the script ends with an error when the copy holds something that OpenCovers did not put there.
+- From 0.3.0, 0.3.1 or 0.3.2, read [Upgrading from 0.3.2](#upgrading-from-032) and the ones below it too. 0.1.0 and 0.2.0 have no `scripts/update.sh`: follow [Upgrading from 0.2.0](#upgrading-from-020) or [Upgrading from 0.1.0](#upgrading-from-010).
+- If your checkout follows `main`, do not move it to 0.3.4: its database can be newer. Update `main` instead, which has the same fixes.
+
+## 0.3.3 - engine and apps
+
+Tag `v0.3.3`, 2026-12-29. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.2` of 2026-12-26, and carries only the fixes below. The MCP package is not part of this release.
+
+### What is new since 0.3.2
+
+- **The API reads less of a request whose caller it does not know.** A write that needs a key or a session is refused before its body is read, and a path or a method with no route is answered without reading one. `POST /v1/invitations/check` takes up to 1 KB, and the routes of `/api/auth` up to 4 KB from someone who is not signed in, or 8 KB in the OAuth forms. A larger body answers `400 invalid_request`. A request with no credentials and a body over 256 KB that does not declare its size answers `401` instead of `400`. The staff app and the widget send far less, so nothing changes for them.
+- **What a caller may do is decided once the body has arrived**, so a member removed while the body is still arriving is refused (C32, [ADR-0011](docs/adr/0011-member-removal-revocation.md), amendment of 2026-12-26).
+- **A safer Back button in the staff app, for a tablet that several people share.** Signing in or out tells the browser to drop the pages it kept in memory for Back. On an iPad or in Safari, still close the window when another person takes over. Back is as fast as before for whoever stays signed in.
+- **A booking made while a merge of guest records is being undone** goes to the record that holds its contact once the undo ends ([ADR-0003](docs/adr/0003-guest-identity.md), C19).
+- **The API starts when Docker reuses a cached install.** An image built from a new clone, on a machine that had built that release before, could restart without end with `EROFS` in its log.
+- The contract version stays `0.13.1`, with the same 134 conformance cases: 125 pass and 9 are partial.
+
+### Upgrading from 0.3.2
+
+No database migration and no new setting. Update with `scripts/update.sh` ([docs/deploy.md](docs/deploy.md#updating-a-pinned-instance)), which rebuilds the images.
+
+- The API is created again and does not answer for some seconds. Update outside service hours.
+- To go back, run `scripts/update.sh` with `v0.3.2`. There is no migration to undo.
+- From 0.3.1 or 0.3.0, read [Upgrading from 0.3.1](#upgrading-from-031) too: it has one change for scripts that sign in with a form.
+- If your checkout follows `main`, do not move it to 0.3.3: its database can be newer. Update `main` instead, which has the same fixes.
+
 ## 0.3.2 - engine and apps
 
 Tag `v0.3.2`, 2026-12-26. It covers the engine, the HTTP API, the staff app and the booking widget since `v0.3.1` of 2026-12-11, and carries only the three fixes below. The MCP package is not part of this release.

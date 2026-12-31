@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "bench": "tsx scripts/bench.ts",
     "verify:seed": "tsx scripts/verify-seed.ts",
-    "test": "exec node ../../scripts/test-turn.mjs \"vitest run\"",
+    "test": "exec node ../../scripts/test-turn.mjs --limit=30 \"vitest run\"",
     "test:contract": "vitest run -c vitest.contract.config.ts",
     "contract:queries": "tsx scripts/contract-queries.ts",
     "db:generate": "drizzle-kit generate",

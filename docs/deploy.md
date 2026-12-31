@@ -52,7 +52,7 @@ Without Docker, build the staff app with `pnpm --filter @opencovers/web build`, 
 
 ## Updating a pinned instance
 
-An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. The exception is an instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)): it runs a commit of `main` that passed CI, and the same command updates it.
+An instance runs a release, not a branch. Keep its checkout at a release tag (`vX.Y.Z`, detached) and move it with one script, `scripts/update.sh`. It takes an encrypted backup first and does not go on without one. An instance that `scripts/instalar.sh` installed ([ADR-0059](adr/0059-one-command-installs-and-updates-an-instance.md)) runs a release too, or, if it was installed before the command took releases, a commit of `main` until a release contains it. The same command updates it to the latest published one.
 
 ```sh
 scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z
@@ -74,13 +74,13 @@ It prints the previous ref, the new ref, the backup file and the rollback steps,
 **Rollback of the code.** Run `scripts/update.sh ... <previous tag>`. It takes a new backup first, like any update. Migrations are forward-only: the repository has no down migrations. If the new release applied a migration, the previous code may not run on the new schema, and a health check that passes does not prove it does. Then:
 
 1. Do not force the old code onto the new schema. Restore the pre-update backup, which the script printed, into a NEW database with `scripts/restore.sh` (the default target is `opencovers_restore`, never the live database) and check it as [the restore drill](hardening.md#restore) says.
-2. Switch to it deliberately, as the manual steps in that section describe, and replay the erasures made since the backup.
+2. Look which `restore.sh` the server has now, as [that section](hardening.md#restore) says: going back brings the one of the previous release, which may be an old one that deletes the live database first and leaves the access of the copy open. Then put the backup in the place of the live one with `-L`, as the same section describes, and replay the erasures made since the backup. Everybody signs in again with a new link, which the script prints: [Access after a restore](hardening.md#access-after-a-restore).
 
 The script never restores by itself and never deletes a database, a volume or a backup.
 
 **Order for several instances.** Update the demo first, then your own instance, then each customer's instance, one at a time, and look at each before the next. Nothing automates that order yet.
 
-**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.2` has no `scripts/drill.sh` and no install scripts, so the step by step path of [instalar.md](instalar.md) needs a later release. Its one command does not: it runs `main`.
+**Which release to pin to.** The latest engine release in the [changelog](../CHANGELOG.md), the only release that gets security fixes ([SECURITY.md](../SECURITY.md)). If your checkout follows `main`, stay on `main`: its database can be newer than the release. These pages describe `main`, and your release may differ. Take the version to move to from the changelog and the advisories on `main`, never from an older copy of these pages. `v0.3.4` has no `scripts/drill.sh` and no install scripts, so both paths of [instalar.md](instalar.md), step by step and one command, need a later release. For the one command it has to hold `scripts/instalar.sh` and have a successful `test` check.
 
 ### Upgrading past migration 0069: allocations follow their reservation
 
@@ -348,7 +348,7 @@ Any other account gets `403` with the code `venue_creation_closed`, an invited `
   oc exec db psql -U opencovers opencovers -c "UPDATE \"user\" SET first_signup = true WHERE email = 'you@example.com'"
   ```
 
-  Only one account can hold the mark. If it fails, an account already holds it. Or set `SIGNUP=open` for as long as you need, which also lets anyone sign up, then set it back.
+  After a restore, do not go by the email: use the command in [Access after a restore](hardening.md#access-after-a-restore), which goes by the link you gave the owner. Only one account can hold the mark. If it fails, an account already holds it. Or set `SIGNUP=open` for as long as you need, which also lets anyone sign up, then set it back.
 - **Upgrading an instance that ran under `first-user`.** Its first account is already the owner. Nothing to do.
 - **Handing the owner to someone else.** The owner makes another account the creator with no SQL: `POST /v1/account/transfer-creator` with `{"userId": "..."}`, or the crown button next to a member on the Team screen. The target must be a member of a venue the owner administers. The owner loses the right to create venues and keeps every venue and role. Only the new owner can hand it back. The swap is one transaction, so there is always exactly one owner, and it is written to the audit log of the venues the two share. The SQL step above remains only for an instance that has no owner at all. See [ADR-0016](adr/0016-member-roles-and-creator-transfer.md).
 
@@ -391,7 +391,7 @@ A budget is `max/window`, with a window in `s`, `m` or `h`. An unknown value sto
 
 ### Request size and cross-site writes
 
-- The API refuses a request body over 16 KB under `/v1/public` and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget site and 1 MiB on the staff site (`request_body { max_size ... }`) and answers `413` beyond. Another proxy should set a similar cap.
+- The API refuses a request body over 16 KB under `/v1/public`, over 1 KB on `/v1/invitations/check`, over 4 KB under `/api/auth` from someone who is not signed in, and over 256 KB elsewhere with `400 invalid_request`. The shipped Caddyfile caps bodies at 64 KiB on the widget site and 1 MiB on the staff site (`request_body { max_size ... }`) and answers `413` beyond. Another proxy should set a similar cap.
 - A staff write made with the session cookie must come from `BETTER_AUTH_URL` or a `TRUSTED_ORIGINS` entry, when the browser sends an `Origin`, and carry `Content-Type: application/json` when it has a body. Otherwise it fails with `403 forbidden` or `400 invalid_request`. The staff app does this already. If the staff app is served from an origin missing from both, its writes fail. API keys and the MCP server are unaffected.
 - Staff in one venue usually share one public address. The defaults allow a shift change. Raise `RATE_LIMIT_AUTH` if a venue is large.
 - Behind a venue's shared network, one abusive device can spend the budget for everyone there until the window ends.
@@ -517,7 +517,7 @@ The API migrates the database when it starts. Never point `.env.demo` at a datab
 | `DEMO_SSH_PORT` | Optional. Default 22. |
 | `DEMO_SSH_KNOWN_HOSTS` | Optional but recommended: the output of `ssh-keyscan -p PORT HOST`, taken from a network you trust. Without it the workflow trusts the host key it sees on first contact, and warns. |
 
-Optional repository variables: `DEMO_DIR` (the clone's path under the user's home, default `opencovers`) and `DEMO_URL` (default `https://demo.opencovers.dev`). A deploy first waits up to 20 minutes for the `test` check of the same commit and stops unless it succeeded (also for a manual run). It then fetches `main`, checks out the pushed commit, runs `docker compose ... build`, `up -d --no-build --wait api` and `up -d --no-build --wait --remove-orphans`, then `pnpm db:migrate`, then checks the staff app, `/health/ready` and `/api/demo/status` (it reports `enabled:true` only under `DEMO_MODE=1`) from the runner. Deploys never overlap. Run one by hand from Actions, `deploy-demo`, Run workflow. Add a required reviewer to the `demo` environment if you want a pause before each deploy.
+Optional repository variables: `DEMO_DIR` (the clone's path under the user's home, default `opencovers`) and `DEMO_URL` (default `https://demo.opencovers.dev`). A deploy first waits up to 20 minutes for the `test`, `screens` and `flows` checks of the same commit and stops unless the three succeeded (also for a manual run). It then fetches `main`, checks out the pushed commit, runs `docker compose ... build`, `up -d --no-build --wait api` and `up -d --no-build --wait --remove-orphans`, then `pnpm db:migrate`, then checks the staff app, `/health/ready` and `/api/demo/status` (it reports `enabled:true` only under `DEMO_MODE=1`) from the runner. Deploys never overlap. Run one by hand from Actions, `deploy-demo`, Run workflow. Add a required reviewer to the `demo` environment if you want a pause before each deploy.
 
 **7. Housekeeping.** The `cleanup` service runs `pnpm demo:cleanup` when the stack starts and every 24 hours after. To run it now: `$dc exec -T api pnpm demo:cleanup`. Its log is `$dc logs cleanup`.
 
@@ -648,19 +648,21 @@ Day to day, with `dc` as above:
 
 ## Public site
 
-The project's site is built by `.github/workflows/deploy-site.yml` and served by GitHub Pages at **opencovers.dev**. A merge does not publish it. The owner publishes one commit of `main` at a time ([ADR-0061](adr/0061-the-owner-publishes-the-site.md)). The `CNAME` file in `apps/site/public/` pins the custom domain. A fork has no need for this workflow. Build with `pnpm --filter @opencovers/site build` and serve `apps/site/dist` wherever you like.
+The project's site is built by `.github/workflows/publish-site.yml` and served by GitHub Pages at **opencovers.dev**. A merge does not publish it. The owner publishes one commit of `main` at a time ([ADR-0061](adr/0061-the-owner-publishes-the-site.md)). The `CNAME` file in `apps/site/public/` pins the custom domain. A fork has no need for this workflow. Build with `pnpm --filter @opencovers/site build` and serve `apps/site/dist` wherever you like.
 
 ### Publish the site
 
-Each push to `main` runs `deploy-site`, which builds the site and writes in the run's summary, in Spanish, everything that would change compared with what is published. It compares the two builds file by file:
+Each push to `main` runs `publish-site`, which builds the site and writes in the run's summary, in Spanish, everything that would change compared with what is published. It compares the two builds file by file:
 
 - Every text that is added, changed, removed or moved, in all languages, with how many times and on which pages. That includes descriptions, image and link addresses, structured data, `llms.txt`, and the words and numbers inside the scripts.
 - Every file that changes, at the end. When a file has a change that no text explains, such as a tag, a style or an image, the list says "cambia y no sé decir qué" next to its name. Images and videos have links to open both versions.
 
-The only difference it leaves out is the name that the build gives a file after its content, because that file is compared too. Both versions are built with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
+The build names some files after their content, as in `story-DkP3x9aB.js`. The list writes that part of the name as `[hash]`, also where a page or a script cites the file. A change in that part alone is the only difference it leaves out, because the file it names is compared too. In the path of a file `[hash]` is normal. In any other address or in a sentence it is not: reject the run and ask. Both versions are filled in with the legal details of now, so a new value in the [`site-legal` environment](#legal-details) does not show.
 
-1. Start a run on the commit to publish. Actions, `deploy-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run deploy-site.yml -f commit=SHA`. Anyone with write access can do this step. It publishes nothing.
-2. Open the run. When `build` ends, read the list in its summary.
+The list is there to catch slips and to let the owner read the texts before they go out. It is not what stops code written to do harm: that is the work of the review of each pull request ([Who merges](collaboration-security.md#who-merges)).
+
+1. Start a run on the commit to publish. Actions, `publish-site`, **Run workflow**, branch `main`, and the full SHA of the commit. Or `gh workflow run publish-site.yml -f commit=SHA`. Do it from the owner's account: a run that another account started is refused. This step publishes nothing.
+2. Open the run. When `list` ends, read the list in the summary of that job. No other job writes one: if another shows a list, reject the run.
 3. **Review deployments**, tick `github-pages`, then **Approve and deploy**, or **Reject**. This is the act that publishes. A run nobody answers expires after 30 days.
 
 | Case | What happens |
@@ -671,6 +673,8 @@ The only difference it leaves out is the name that the build gives a file after 
 | An old run still waits, because the cancellation failed | It blocks nothing. Open it, **Review deployments**, `github-pages`, **Reject**. |
 | A run is approved after another one published | Its list was made against a site that is gone. It refuses to publish and asks for a new run. |
 | Two runs are approved at once | The one that finds the other publishing refuses, and asks for a new run. |
+| Another account starts the run, or runs it again | It is refused. Start a new one from the owner's account. |
+| Another account adds or changes a deployment record of the site | It does not count. The published commit is read only from what the owner's account recorded. If that cannot be read, the run fails and publishes nothing. |
 | The build fails | There is nothing to approve. The published site stays as it was. |
 | Go back to the previous version | Give the SHA that was published before. The list says it is a step back and shows the sentences that return. The previous SHAs are in the names of the earlier runs. |
 
@@ -684,7 +688,13 @@ cat "$dir/summary.md"
 
 ### Legal details
 
-`build` fills the three tokens of the legal pages from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. Without one, a run on `main` fails and there is nothing to approve. The environment has no protection rules, because every run uses it. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
+`list` fills the three tokens of the legal pages, in both versions and before it compares them, from the secrets of the `site-legal` environment, which only the owner can change: `SITE_LEGAL_NAME`, `SITE_LEGAL_TAX_ID` and `SITE_LEGAL_ADDRESS`. If any file is left with a token in it, the run fails and there is nothing to approve. Each version is built in a job of its own without these details, and so is a pull request, which lists its texts with the tokens in place. Only runs on `main` use the environment, so its deployment branch can be `main` alone. To change a value, type it again in Settings, Environments, `site-legal`, and [publish the site](#publish-the-site).
+
+Before it fills anything in, `list` checks that `SITE_LEGAL_TAX_ID` is a NIF: eight digits and their control letter, in capitals, with no space, hyphen or line break. It accepts no other tax id, such as a NIE or a company's. The check runs from `main`, so it also covers an earlier commit. A pull request has no legal details and skips it.
+
+If a run stops with "SITE_LEGAL_TAX_ID is not a valid NIF", there is nothing to approve and the published site stays as it was. The message does not show the value or say what is wrong with it, because the logs are public. The owner types the NIF again in `site-legal`, reading it from the document itself, and starts a new run. Do not run again one from before this check: GitHub repeats it with the scripts of its day.
+
+The check does not know whose NIF it is. A valid one that belongs to somebody else passes. It does not check the name or the address either.
 
 The environment and its secrets have to exist before a workflow that uses them reaches `main`.
 
@@ -699,13 +709,13 @@ Once, by the owner, in this order:
    - Leave **Deployment branches and tags** as it is, `main` only.
    - Press **Save protection rules**, reload the page and check that all of it is still there.
 2. **Then merge the pull request that brings this workflow.** A merge between the two steps leaves a run of the old workflow waiting. It publishes nothing.
-3. **Reject any run that waits from before.** In Actions, `deploy-site`, open each one that says "Waiting" and reject it. Those runs have no list.
+3. **Reject any run that waits from before.** In Actions, open the workflow that published the site until then and reject each run that says "Waiting". Those runs have no list.
 
 The setting goes first because of the runs that already exist. GitHub lets anyone with write access run one again for 30 days, with the workflow of its day, and the old workflow asks nobody. Without the setting, running one of those again publishes its commit without approval, even after the merge. With the setting it waits like the rest: reject it. The runs of the new workflow do not depend on the order, because they refuse to publish without an approval.
 
 ### What the approval stops
 
-With the setting on, it stops a merge, a started run, an old run started again, a run on another branch and an old list from reaching the site. If the reviewer rule is removed later, the new workflow stops publishing too.
+With the setting on, it stops a merge, a started run, a run that another account started, an old run started again, a run on another branch and an old list from reaching the site. If the reviewer rule is removed later, the new workflow stops publishing too.
 
 It does not stop an agent that sets out to publish. Agents use the owner's account, so GitHub cannot tell them apart. With that account's token an agent can approve a waiting run through the API, change the environment's rules, or push a workflow of its own that publishes under another environment name, which the [deploy action](https://github.com/actions/deploy-pages#security-considerations) allows (we have not tried it). For those three the only barrier is the rule in [Rules for AI agents](collaboration-security.md#hard-rules). A real barrier needs agents to work from their own GitHub account, without the administrator role and with no access to the owner's session or tokens. That closes the first two. The third would still depend on the review of changes to `.github/`.
 

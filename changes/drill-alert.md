@@ -1,0 +1,3 @@
+- **Someone is told the same day when the weekly restore drill fails or does not run** ([docs/instalar.md](docs/instalar.md#parte-6-ensayo-de-restauración)). `drill-box.sh` asks once for two monitor addresses, one for a drill that passes and one for a drill that does not, and `drill.sh` reads them from `DRILL_PING_OK_URL` and `DRILL_PING_FAIL_URL`. They work like the ones of the hourly backup. A drill that never runs sends nothing, so the monitor has to expect the success call: the guide sets that up.
+  The drill machine now needs `curl`.
+- A call to a monitor, the hourly backup's too, now ends within a minute also when the monitor answers that it should be called again later (`429` with `Retry-After`).

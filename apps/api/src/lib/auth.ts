@@ -44,6 +44,7 @@ import { loggable } from "./loggable";
 import { deleteOAuthGrants } from "./oauth-grants";
 import { buildMagicLinkEmail, sendEmail } from "./mailer";
 import { LOCALE_CODES } from "./online-booking";
+import { trustProxyFromEnv } from "./rate-limit";
 import { decideSignup, isCreator, signupMode } from "./signup";
 
 function invitationToken(
@@ -543,7 +544,11 @@ export function createAuth(settings: DemoSettings, deps: AuthDeps = {}) {
       session: { create: { after: demo ? onSession : refuseSessionOfReplacedPassword } },
     },
     trustedOrigins,
-    ...(deps.disableOriginCheck === undefined ? {} : { advanced: { disableOriginCheck: deps.disableOriginCheck } }),
+    advanced: {
+      // Better Auth reads X-Forwarded-For for the session's address and never sees the socket.
+      ipAddress: { disableIpTracking: !trustProxyFromEnv() },
+      ...(deps.disableOriginCheck === undefined ? {} : { disableOriginCheck: deps.disableOriginCheck }),
+    },
   });
 }
 

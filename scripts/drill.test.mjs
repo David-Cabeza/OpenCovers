@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pgHarness } from "./test-pg.mjs";
+import { monitor, pgHarness } from "./test-pg.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const api = join(root, "apps/api");
@@ -18,7 +18,8 @@ const checks = readdirSync(join(root, "scripts/invariants")).filter((f) => f.end
 const { skip, work, url, user, shim, composeFile, envFile, pub, priv, psql } = pgHarness("drill-test-");
 const srcDb = `oc_drill_src_${process.pid}`;
 const made = new Set();
-const env = { ...process.env, OC_DOCKER: shim, DB_USER: user, DB_NAME: srcDb };
+// Empty addresses: a drill run by these tests must never tell a real monitor anything.
+const env = { ...process.env, OC_DOCKER: shim, DB_USER: user, DB_NAME: srcDb, DRILL_PING_OK_URL: "", DRILL_PING_FAIL_URL: "" };
 const GUEST = /zzdrill|drill\.invalid/i;
 
 const createDb = (name, template) => {
@@ -255,6 +256,75 @@ test("an interrupted drill drops its database", { skip }, async () => {
   process.kill(-child.pid, "SIGTERM");
   const { report } = read(await closed, stdout, stderr);
   assert.equal(report.reason, "interrupted");
+});
+
+// --- The calls that tell a monitor how a drill ended --------------------------------------------------------------
+
+async function watched(args, extraEnv = {}, onStart = () => {}) {
+  const at = await monitor();
+  const child = spawn("bash", [drill, ...base, ...args], {
+    env: { ...env, DRILL_PING_OK_URL: at.ok, DRILL_PING_FAIL_URL: at.fail, ...extraEnv },
+    detached: true,
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => (stdout += d));
+  child.stderr.on("data", (d) => (stderr += d));
+  const closed = new Promise((done) => child.on("close", done));
+  let status;
+  try {
+    await onStart(child, () => stdout);
+    status = await closed;
+  } finally {
+    // A check that fails above must not leave the run open: the server would keep the test process alive.
+    if (child.exitCode === null && child.signalCode === null) process.kill(-child.pid, "SIGKILL");
+    at.close();
+  }
+  assert.doesNotMatch(stdout + stderr, /secret-|127\.0\.0\.1:\d+\//);
+  return { ...read(status, stdout, stderr), calls: at.calls };
+}
+
+const called = (url) => [{ method: "GET", url, bytes: 0 }];
+
+test("a drill that passes calls the success address once, with no data and without printing it", { skip }, async () => {
+  const r = await watched(["-k", priv, "-i", good.file]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(r.calls, called("/secret-ok"));
+});
+
+test("a drill that fails a check calls the failure address", { skip }, async () => {
+  const r = await watched(["-k", priv, "-i", good.file, "-v", "2"]);
+  assert.equal(r.status, 1);
+  assert.deepEqual(r.calls, called("/secret-fail"));
+});
+
+// Needs no database and no age key: it stops before both.
+test("a drill that stops before it restores calls the failure address", async () => {
+  const r = await watched(["-k", "-", "-d", join(work, "no-such-directory")]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(r.calls, called("/secret-fail"));
+});
+
+test("a drill that is stopped half way calls the failure address", { skip }, async () => {
+  const r = await watched(["-k", priv, "-i", good.file], { OC_DOCKER: slowDocker(31) }, async (child, output) => {
+    const deadline = Date.now() + 30_000;
+    let made;
+    while (!(made && dbExists(made))) {
+      assert.ok(Date.now() < deadline, `no database appeared: ${output()}`);
+      await new Promise((done) => setTimeout(done, 100));
+      made = /into (opencovers_drill_\w+)/.exec(output())?.[1];
+    }
+    process.kill(-child.pid, "SIGTERM");
+  });
+  assert.equal(r.report.reason, "interrupted");
+  assert.deepEqual(r.calls, called("/secret-fail"));
+});
+
+test("an address that cannot be reached does not change the result, and is not printed", { skip }, async () => {
+  const r = await watched(["-k", priv, "-i", good.file], { DRILL_PING_OK_URL: "http://127.0.0.1:1/secret-ok" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /could not call the success address/);
+  assert.equal(r.report.result, "pass");
 });
 
 test("in CI the drill tests are not skipped", { skip: !process.env.CI }, () => {

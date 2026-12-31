@@ -28,14 +28,14 @@ All test names are files in `apps/api/test/` unless a path says otherwise. The v
 
 The five flows above are checked over HTTP. What a person sees is walked in a real browser by the [verify-opencovers](../.claude/skills/verify-opencovers/SKILL.md) skill: the staff app, the guest widget, the public site and the MCP server over stdio. Its [mapa.json](../.claude/skills/verify-opencovers/mapa.json) says which paths of the repository are which function, and its [feature list](../.claude/skills/verify-opencovers/features/README.md) says which functions are walked and why the others are not. `pnpm test` and CI fail on a new path the map does not know.
 
-`.claude/skills/verify-opencovers/scripts/verify.sh run` runs every walk, and `verify.sh run waitlist` one of them. Each walk writes a `recorrido.json` with the commit, the result of each step and a screenshot or the text of what was answered. The `verify-screens` workflow runs some of the walks on a pull request that touches the apps or the skill; the others run only on a contributor's machine.
+`.claude/skills/verify-opencovers/scripts/verify.sh run` runs every walk, and `verify.sh run waitlist` one of them. Each walk writes a `recorrido.json` with the commit, the result of each step and a screenshot or the text of what was answered. The `verify-screens` workflow runs some of the walks on a pull request that touches the apps or the skill; the others run on a contributor's machine, and in the workflow only when the branch changes their file. The public site's walk is the exception: the workflow also runs it when a change touches the site or the package files it shares with the apps, and on every push to `main`.
 
 The widget has browser tests of its own in Chromium, Firefox and WebKit ([widget-browsers.md](widget-browsers.md)).
 
 ## Not in the map yet
 
 - Webhooks and confirmation emails. Their cases are in the conformance status.
-- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand, and so does `verify.sh run http-api`. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request that touches `apps/api`, the contract or the script, and keeps the output in the job summary.
+- Flows 1 and 2 in CI. `scripts/smoke.mjs` runs them by hand, and so does `verify.sh run http-api`. Flows 3 to 5 run with `scripts/verify-flow.mjs` against a throwaway database seeded by `pnpm --filter @opencovers/api verify:seed`; the `verify-flow` workflow runs it on every pull request, and keeps the output in the job summary.
 
 ## Keeping it true
 
