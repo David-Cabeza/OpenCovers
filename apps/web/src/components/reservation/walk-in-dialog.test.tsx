@@ -74,6 +74,18 @@ describe("WalkInDialog", () => {
     expect(api.writes()).toHaveLength(0);
   });
 
+  it("does not take a change of the contact permission while the guest is being seated", async () => {
+    const { user } = setup();
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    await user.click(screen.getByRole("button", { name: "Seat guest" }));
+    await screen.findByRole("button", { name: "Seating…" });
+
+    // A mouse opens the list as the button goes down, before any click.
+    await user.click(screen.getByRole("combobox", { name: "Contact permission" }));
+
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
   it("shows the API error and keeps the dialog open", async () => {
     const { onOpenChange, user } = setup(
       {},

@@ -42,13 +42,13 @@ function entry(id: string, guestName: string) {
   return { id, venueId: "v1", partySize: 2, zone: "", guestName, guestContact: "", status: "waiting", reservationId: null, createdAt: new Date().toISOString() };
 }
 
-/** Holds the answer of one read until the returned function is called. */
-function holdRead(path: string) {
+/** Holds the answers of one route until the returned function is called. */
+function hold(method: string, path: string) {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   const answer = globalThis.fetch;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input) === path && !init?.method) await held;
+    if (String(input) === path && (init?.method ?? "GET") === method) await held;
     return answer(input, init);
   });
   return release;
@@ -79,8 +79,8 @@ function setup(ui: ReactElement, { role = "write", enabled = true, reservation =
 }
 
 async function recordPeanuts(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
-  // The fields are already out, with focus on the first of them.
-  expect(within(dialog).getByRole("button", { name: "Cereals containing gluten" })).toHaveFocus();
+  // The fields are already out, and once the booking has been read the focus is on the first of them.
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cereals containing gluten" })).toHaveFocus());
   await user.click(within(dialog).getByRole("button", { name: "Peanuts" }));
   await user.click(within(dialog).getByRole("checkbox", { name: /The guest told me they want this noted/ }));
   await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -127,18 +127,22 @@ describe("after seating from the waitlist", () => {
 
   it("puts the focus on Add when another seat has replaced the button that opened the dialog", async () => {
     const { api, user } = setup(<WaitlistView venueId="v1" />, { twoWaiting: true });
-    const answer = holdRead("/v1/venues/v1/reservations/r1");
+    const answer = hold("POST", "/v1/venues/v1/waitlist/w2/seat");
     const [first, second] = await screen.findAllByRole("button", { name: "Seat" });
     await user.click(first);
-    await user.click(await screen.findByRole("button", { name: RECORD }));
-    // The first booking is still being read when the second party is seated, which replaces the notice.
+    const shortcut = await screen.findByRole("button", { name: RECORD });
+    // The second party is still being seated when the window opens on the first booking, and then replaces the notice.
     await user.click(second);
-    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/waitlist/w2/seat")).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Seat" })).not.toBeInTheDocument());
+    await user.click(shortcut);
+    const dialog = await editDialog();
     answer();
-    await editDialog();
+    await waitFor(() => expect(api.calls("POST", "/v1/venues/v1/waitlist/w2/seat")).toHaveLength(1));
+    await waitFor(() => expect(shortcut).not.toBeInTheDocument());
+    expect(dialog).toBeInTheDocument();
+    expect(api.calls("GET", "/v1/venues/v1/reservations/r1")).toHaveLength(1);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Seat" })).not.toBeInTheDocument();
   });
 
   it.each(OFF)("offers nothing %s", async (_, options) => {
@@ -170,14 +174,25 @@ describe("on an occupied table card", () => {
     expect(document.body.style.pointerEvents).not.toBe("none");
   });
 
-  it.each(["Escape", "Cancel"])("returns focus to the table when the dialog is closed with %s", async (how) => {
+  it.each([
+    ["Escape", "read"],
+    ["Cancel", "read"],
+    ["Escape", "still being read"],
+    ["Cancel", "still being read"],
+  ])("returns focus to the table when the dialog is closed with %s, its booking %s", async (how, state) => {
     const { user } = setup(<FloorView venueId="v1" />);
     const { node, card } = await openCard(user);
-    await user.click(await within(card).findByRole("button", { name: RECORD }));
+    const record = await within(card).findByRole("button", { name: RECORD });
+    const answer = state === "read" ? undefined : hold("GET", "/v1/venues/v1/reservations/r1");
+    await user.click(record);
     const dialog = await editDialog();
+    const peanuts = within(dialog).getByRole("button", { name: "Peanuts" });
+    if (answer) expect(peanuts).toBeDisabled();
+    else await waitFor(() => expect(peanuts).toBeEnabled());
     if (how === "Escape") await user.keyboard("{Escape}");
     else await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(node).toHaveFocus());
+    answer?.();
   });
 
   it("says edit when something is already recorded", async () => {
