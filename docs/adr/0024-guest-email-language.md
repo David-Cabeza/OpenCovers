@@ -200,7 +200,7 @@ The first emails of the hosted demo showed a one-line confirmation with a raw da
 
 ## Amendment 2026-12-06: the review lock on guest text is removed
 
-The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned (`ROADMAP.md`, C2, amended 2026-12-03). No lawyer was consulted. The record changes as follows.
+The owner decided on 2026-12-03, and confirmed on 2026-12-06, that no professional review will be commissioned (`ROADMAP.md`, C2, amended 2026-12-03). No lawyer was consulted. Amended 2026-12-27: the processor agreement is the exception, and nobody signs it until a lawyer has seen it (`ROADMAP.md`, C2). The record changes as follows.
 
 - **What was a lock is now a statement.** Every email text is provisional. It is written from the law and the guidance of the Spanish data protection agency (AEPD), with no professional review. The venue that turns email on is responsible for what it sends. Where this record says a text "waits for", "passes" or "is pending" legal review (REQ-N2, REQ-N4, ADR-0021 Q11, the placeholder comment in `mailer.ts`), read it as this statement.
 - **The first layer is in the text.** [GDPR article 13](https://www.boe.es/buscar/doc.php?id=DOUE-L-2016-80807) (BOE copy) says who the controller is, why and where to find more. [LOPDGDD article 11](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673) allows that as a first layer with a way to the rest. Each guest email names the venue that sent it (the lead and the footer) and says why the guest gets it (`footer.why`). The venue's privacy notice link and the first layer are in the footer since [ADR-0041](0041-guest-emails-on-by-default.md) (C116). The notice is the venue's own text.

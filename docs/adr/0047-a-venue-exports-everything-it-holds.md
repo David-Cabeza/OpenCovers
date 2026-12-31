@@ -10,6 +10,8 @@ This record specifies the export of [issue #692](https://github.com/David-Cabeza
 
 The Saturday Gate of [ROADMAP.md](../../ROADMAP.md) says no real guest data enters an instance until a venue can export everything it holds. The law asks a processor to return or delete the data when the service ends (GDPR art. 28.3.g). Clause 13 of the processor agreement ([contrato-encargo-tratamiento.md](../legal/contrato-encargo-tratamiento.md)) and the founding offer say today that the provider hands the data over by hand, as an encrypted copy of the instance database.
 
+Amended 2026-12-29: that agreement template is withdrawn, and one on the European Commission's standard clauses will replace it. Where this record says clause 13 or 13.2, read the part of the new agreement on returning and deleting the data when the service ends.
+
 A venue can already read most of its data through the API, one paged route at a time: reservations, guests, waitlist, events, the membership audit log, tables, services, settings. Nothing gives it all of it at once, from one moment, in a file that opens without OpenCovers. Some of it has no read of its own, such as the history of a guest record (only its direct merges are listed), the sent-email log and the tombstones.
 
 Limits that bound the design, as they stand on `main`:

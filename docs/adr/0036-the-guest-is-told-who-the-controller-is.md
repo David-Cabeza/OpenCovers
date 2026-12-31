@@ -4,7 +4,7 @@
 - Date: 2026-12-03
 - Deciders: David Cabeza (owner)
 
-The owner approved that online booking cannot be switched on without the venue's privacy notice URL, and that the public config names the controller. The rules below those two are defaults chosen while building it. The owner can overrule any of them. No lawyer will be consulted (owner decision).
+The owner approved that online booking cannot be switched on without the venue's privacy notice URL, and that the public config names the controller. The rules below those two are defaults chosen while building it. The owner can overrule any of them. No lawyer will be consulted (owner decision). Amended 2026-12-27: the processor agreement is the exception, and nobody signs it until a lawyer has seen it (`ROADMAP.md`, C2).
 
 ## Context
 

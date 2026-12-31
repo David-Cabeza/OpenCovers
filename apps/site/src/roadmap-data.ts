@@ -80,7 +80,7 @@ export const boardRule =
   "\"Cumplido\" exige un enlace a la prueba. Un compromiso solo se recorta o se retira aquí, a la vista y con su causa. El que no puede avanzar se queda en el cuadro y dice de qué depende.";
 
 export const boardWarning =
-  "Pendiente incómodo: la demo está abierta con unas condiciones y un aviso de privacidad que no ha revisado un abogado. El 3 de diciembre de 2026 decidimos no encargar esa revisión.";
+  "Pendiente incómodo: la demo está abierta con unas condiciones y un aviso de privacidad que no ha revisado un abogado.";
 
 const ADR_0014 = "https://github.com/David-Cabeza/OpenCovers/blob/main/docs/adr/0014-remote-mcp-oauth.md";
 
@@ -105,7 +105,7 @@ export const commitments: Commitment[] = [
     meanwhile: "La demo sigue diciendo \"textos sin revisar\".",
     state: "recortado",
     evidence: [],
-    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }, { date: "2026-12-09", text: "Las alergias y dietas con clientes reales dejan de estar apagadas en OpenCovers Cloud: las anota el personal con el permiso del comensal y un texto versionado (ADR-0046). Sin revisión de un abogado, y con la evaluación de impacto, el reparto de responsabilidades y la conservación por decidir." }],
+    amendments: [{ date: "2026-12-03", text: "No se encargará una revisión profesional, así que no habrá textos revisados que aplicar. Los avisos se escriben desde la norma y la guía de la AEPD. Queda apagado: peticiones de reseña, captación de contactos, la pregunta de consentimiento, el enlace dentro del email de confirmación y, por ahora, los recordatorios." }, { date: "2026-12-09", text: "Las alergias y dietas con clientes reales dejan de estar apagadas en OpenCovers Cloud: las anota el personal con el permiso del comensal y un texto versionado (ADR-0046). Sin revisión de un abogado, y con la evaluación de impacto, el reparto de responsabilidades y la conservación por decidir." }, { date: "2026-12-27", text: "Nadie firma el contrato de encargo sin que lo vea antes un abogado. El enlace dentro del email de confirmación está construido desde el 23 de diciembre." }],
   },
   {
     id: "C3",
@@ -352,7 +352,8 @@ export const saturdayGate: { group: string; items: string[] }[] = [
     group: "Que los datos estén en regla",
     items: [
       "El comensal sabe quién es el responsable, cómo contactarle y dónde está su aviso (art. 13 del RGPD).",
-      "Si alojamos los datos de un local, contrato de encargo firmado con las cláusulas tipo de la Comisión Europea (art. 28.3).",
+      "Si alojamos los datos de un local, contrato de encargo firmado con las cláusulas tipo de la Comisión Europea (art. 28.3), y visto antes por un abogado.",
+      "Cada restaurante irá en su propio servidor, sin otra empresa en medio que pueda leer las visitas. Las copias saldrán cifradas a una empresa distinta. El nombre y el país de las dos se escriben antes de firmar.",
       "Procedimiento de brechas por escrito (art. 33).",
       "Al borrar, los datos quedan bloqueados como pide la ley española (art. 32 de la LOPDGDD). Ya está construido (ADR-0045).",
       "Las alergias y dietas son datos de salud. Solo las anota el personal, con el permiso del comensal y con un texto versionado.",
@@ -398,11 +399,11 @@ export const whyNotEstablished =
   "Si hoy necesitas depósitos, un CRM completo, soporte por teléfono o un portal que te traiga comensales, las plataformas consolidadas lo hacen bien y nosotros todavía no. OpenCovers es para quien pone otra cosa primero: que el libro viva en su propia base de datos, poder leer el código que decide una reserva, y abrir la puerta a cualquier web, TPV o agente sin esperar a que entre en el plan de producto de otro.";
 
 export const foundingVenues = {
-  title: "Buscamos los primeros locales de OpenCovers Cloud",
-  lead: "OpenCovers Cloud es el servicio que opera OpenCovers por ti: alojamiento, copias, actualizaciones y soporte. Todavía no está abierto a cualquiera ni es para tu servicio de esta noche. Buscamos hasta tres restaurantes que quieran ser los primeros, con nosotros al lado.",
+  title: "Locales fundadores de OpenCovers Cloud",
+  lead: "OpenCovers Cloud es el servicio que opera OpenCovers por ti: alojamiento, copias, actualizaciones y soporte. El alta es a petición y no es para tu servicio de esta noche. Hay plaza para hasta tres restaurantes fundadores, con nosotros al lado.",
   blocks: [
     { h: "A quién buscamos", t: "Un local independiente, de una sala, que hoy lleva las reservas en un libro, una hoja de cálculo, por teléfono o con un programa con el que no está contento, con el dueño o el encargado en sala, y que no necesita garantía con tarjeta para funcionar." },
-    { h: "Qué ofrecemos", t: "Alta asistida, carga inicial y formación de sala. Una instancia propia que operamos nosotros, con copias cifradas. El script para hacer copias cifradas cada hora está preparado, pero todavía no se ejecuta para ningún restaurante. Un canal directo con horario escrito. Tus peticiones ordenan esta hoja de ruta. Tus datos, tuyos: un administrador descarga desde la app todo lo que guarda el local." },
+    { h: "Qué ofrecemos", t: "Alta asistida, carga inicial y formación de sala. Una instancia propia que operamos nosotros. Cada instalación llevará una copia cifrada cada hora, una restauración ensayada y alertas. Un canal directo con horario escrito. Tus peticiones ordenan esta hoja de ruta. Tus datos, tuyos: un administrador descarga desde la app todo lo que guarda el local." },
     { h: "Cómo se entra", t: "De una de dos formas, que acordamos por escrito antes de empezar. Con un precio de fundador. O sin coste, a cambio de participar: probar funciones que aún están en desarrollo, darnos tu opinión y aceptar que puede haber incidencias, que resolvemos lo antes posible. En los dos casos te decimos por escrito qué se aplicaría después." },
     { h: "Qué pedimos", t: "Dos semanas con dos libros en paralelo. Una persona de contacto y quince minutos a la semana. Permiso para publicar el informe de incidencias, sin datos personales." },
     { h: "Qué no prometemos", t: "Atención a cualquier hora, funciones con fecha, ni disponibilidad garantizada. Sí prometemos avisar con tres meses de cualquier cambio, y que la versión que instalas tú seguirá siendo gratuita." },

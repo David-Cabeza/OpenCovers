@@ -58,7 +58,7 @@ El resto de la guía es el camino paso a paso. Con la vía corta te ahorras los 
 
 > **Solo para el camino paso a paso: qué versión hace falta.** Esta guía necesita una versión de OpenCovers **posterior a la v0.3.4**. La v0.3.4 no trae `scripts/drill.sh`, los scripts de instalación de esta guía ni el aviso cuando una copia falla. Mientras esa versión no exista, haz solo las partes 1 y 2 (preparativos y servidor), que funcionan desde `main`. **No instales la aplicación hasta que la versión esté publicada.**
 
-Para un servidor con Ubuntu 24.04, con **datos inventados**. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
+Para un servidor con Ubuntu 24.04. Empieza con **datos inventados**: un restaurante real no abre sin las partes 4 a 6. Los detalles técnicos están en [deploy.md](deploy.md) y [hardening.md](hardening.md); aquí solo van los pasos.
 
 ## Cómo leer esta guía
 
