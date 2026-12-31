@@ -58,6 +58,8 @@ An instance runs a release, not a branch. Keep its checkout at a release tag (`v
 scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z
 ```
 
+**From 0.3.4 or earlier, run two queries first:** the one for [migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation) and the list of rows for [migration 0070](#upgrading-past-migration-0070-the-stored-rows-are-checked). A booking in that list can stop the new version from starting.
+
 `-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
 
 1. Refuses a working tree with uncommitted changes, a ref that is not `vX.Y.Z`, and a tag that does not exist after `git fetch --tags`.
@@ -95,7 +97,7 @@ UNION ALL SELECT 'n3_window_venue', count(*) FROM table_allocations a JOIN reser
   WHERE a.starts_at <> r.starts_at OR a.ends_at <> r.ends_at OR a.venue_id <> r.venue_id;
 ```
 
-If a count is above `0`, make those allocations follow their reservation, which is the record the guest and staff see, and run the query again:
+If a count is above `0`, first repair the bookings that the [list of rows of migration 0070](#upgrading-past-migration-0070-the-stored-rows-are-checked) names. Then make those allocations follow their reservation, which is the record the guest and staff see, and run the query again:
 
 ```sql
 UPDATE table_allocations a
@@ -112,16 +114,27 @@ If it fails with `table_allocations_no_overlap`, nothing changed: a corrected al
 
 ### Upgrading past migration 0070: the stored rows are checked
 
-Migration 0068 made the database refuse some states on every new write: a reservation or waitlist status that does not exist, a role that does not exist, a party of 0, a table of 0 seats, a reservation that ends when it starts, a late notice on a reservation that is not `booked`, and a `seated` waitlist entry with no reservation. Migration 0070 checks the rows stored before that ([ADR-0048](adr/0048-the-database-refuses-state-that-only-code-enforced.md)). It never changes a row, and it never stops the API from starting. A check that a stored row breaks stays unvalidated (`NOT VALID`); the others are validated. There is nothing to do before you upgrade.
+Migration 0068 made the database refuse some states on every new write: a reservation or waitlist status that does not exist, a role that does not exist, a party of 0, a table of 0 seats, a reservation that ends when it starts, a late notice on a reservation that is not `booked`, and a `seated` waitlist entry with no reservation. Migration 0070 checks the rows stored before that ([ADR-0048](adr/0048-the-database-refuses-state-that-only-code-enforced.md)). It never changes a row. A check that a stored row breaks stays unvalidated (`NOT VALID`); the others are validated.
 
-**After you upgrade, see which checks stayed unvalidated** (`oc exec db psql -U opencovers opencovers`, with `oc` as in the [hardening guide](hardening.md)). No row means every check is validated:
+**A stored booking can still stop the upgrade.** The same start writes old bookings again: migration 0072 fills a column in them, and the API then links the ones that have a contact and no guest record. The database refuses to write a booking that breaks a `reservations_*` check. If that booking has a contact, the new API can fail to start. `scripts/update.sh` ends with an error and does not go back by itself, so a server that you update in place takes no bookings until somebody [acts](#if-the-upgrade-has-already-failed).
+
+**Before you upgrade, run the second query below, the list of rows** (`oc exec db psql -U opencovers opencovers`, with `oc` as in the [hardening guide](hardening.md)). Do it while the release you have, 0.3.4 or earlier, is still running:
+
+- **A line that starts with `reservations_`: do not upgrade yet.** Repair that booking first.
+- **Any other line does not stop the upgrade.** Nothing in it writes those rows again: tables, waitlist entries, team roles and keys. Repair them before it or after it.
+
+If the [query for migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation) finds something too, repair the bookings of this list first, then run that query again: its repair copies the status and the window of the booking, wrong ones included.
+
+**Which checks are not validated.** This query is for after the upgrade. Before it, an empty answer says nothing about your bookings. After it, no row means every check is validated:
 
 ```sql
 SELECT conrelid::regclass AS "table", conname AS "check" FROM pg_constraint
 WHERE contype = 'c' AND NOT convalidated ORDER BY 1, 2;
 ```
 
-`services_open_start` and `services_open_end` are older: fix or delete that service (`POST` or `DELETE /v1/venues/VENUE_ID/services`) and validate them the same way. For the others, this lists the rows in the way:
+`services_open_start` and `services_open_end` are older: fix or delete that service (`POST` or `DELETE /v1/venues/VENUE_ID/services`) and validate them the same way.
+
+**Which stored rows break a check.** This is the query to run before you upgrade. It changes nothing. No row means there is nothing to repair:
 
 ```sql
 SELECT 'reservations_status' AS "check", id AS "row" FROM reservations WHERE status NOT IN ('booked', 'seated', 'attended', 'no_show', 'cancelled')
@@ -136,7 +149,7 @@ UNION ALL SELECT 'venue_memberships_role', user_id || ' / ' || venue_id FROM ven
 UNION ALL SELECT 'api_keys_role', hash FROM api_keys WHERE role NOT IN ('read', 'write', 'admin');
 ```
 
-**Repair each row.** Only you know what the right value is. One `UPDATE` must fix every bad value of its row, because the database refuses an update that leaves one in place. SQL of your own writes no event and does not raise the reservation's version.
+**Repair each row.** Only you know what the right value is. [One more query](#see-a-booking-of-the-list) shows the times, the party and the table of a booking, also with the API stopped. Run it before the repair for migration 0069, which copies the booking's times over the table's. One `UPDATE` must fix every bad value of its row, because the database refuses an update that leaves one in place. SQL of your own writes no event and does not raise the reservation's version. The same statements work before the upgrade and after it.
 
 | Check | Set |
 | --- | --- |
@@ -147,6 +160,8 @@ UNION ALL SELECT 'api_keys_role', hash FROM api_keys WHERE role NOT IN ('read', 
 | `tables_seats` | the table's real `seats`, 1 or more |
 | `waitlist_seated_reservation` | the `reservation_id` of the booking it was seated as, or `status = 'cancelled'` |
 | `venue_memberships_role`, `api_keys_role` | `role` to `read`, `write` or `admin`. An unknown role could write, so pick `read` unless you know it needs more |
+
+If a booking with a status that does not exist was cancelled, set `booked` and cancel it in the staff app after the upgrade, which can send the guest an email.
 
 A change to a reservation's status or window must change its table allocations in the same transaction (see the [note for migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation)). For example, for a bad status:
 
@@ -160,7 +175,11 @@ UPDATE table_allocations a
 COMMIT;
 ```
 
-**Then validate** each check the first query listed, with its line from below. It fails with `is violated by some row` while a row is left. It reads the table without blocking bookings.
+For a bad window, keep the block and change its first `UPDATE` to `UPDATE reservations SET starts_at = 'START', ends_at = 'END' WHERE id = 'RESERVATION_ID';`, with each time written with its offset, such as `2027-01-03 21:00+01`.
+
+Run the list of rows again. When no line starts with `reservations_`, upgrade.
+
+**After the upgrade, validate** each check that the query of checks not validated lists, with its line from below. Before the upgrade these lines fail, because the checks do not exist yet. If you repaired every row before, the upgrade validates them all and there is nothing to do here. A line fails with `is violated by some row` while a row is left. It reads the table without blocking bookings.
 
 ```sql
 ALTER TABLE reservations VALIDATE CONSTRAINT reservations_status;
@@ -174,6 +193,39 @@ ALTER TABLE waitlist VALIDATE CONSTRAINT waitlist_seated_reservation;
 ALTER TABLE venue_memberships VALIDATE CONSTRAINT venue_memberships_role;
 ALTER TABLE api_keys VALIDATE CONSTRAINT api_keys_role;
 ```
+
+#### See a booking of the list
+
+`table_from` and `table_to` are the times its table is held for, often the right ones. The times are shown with their offset:
+
+```sql
+SELECT r.starts_at, r.ends_at, v.timezone, r.party_size, r.status, a.table_id, a.starts_at AS table_from, a.ends_at AS table_to
+FROM reservations r JOIN venues v ON v.id = r.venue_id LEFT JOIN table_allocations a ON a.reservation_id = r.id
+WHERE r.id = 'RESERVATION_ID';
+```
+
+#### If the upgrade has already failed
+
+`scripts/update.sh` says that the API did not answer, and does not name the row or the check. Before you go back to the previous release:
+
+1. See which check stopped it. Write the folder of your instance in place of `/path/to/opencovers`, and the compose file and env file that you gave `update.sh`:
+
+   ```sh
+   cd /path/to/opencovers && docker compose -f compose.prod.yaml --env-file .env.prod logs api 2>&1 | grep -E 'migrations applied|violates check constraint' || echo 'NOTHING FOUND'
+   ```
+
+   Go on only if a line says `violates check constraint`. `NOTHING FOUND` is not an answer: the command did not read the log, or the upgrade stopped for another reason. Check the folder, and that your user can run `docker`. If the log has no such line, the cause is another one and these steps do not fix it: read the whole log. Before you send the log to anybody, take out the guest data.
+
+2. Run the list of rows above and repair each booking it names, with `oc` as in the [hardening guide](hardening.md). The database is running although the API is not.
+3. Wait about a minute. Docker keeps trying to start the API, and it finishes the upgrade once the bookings are repaired. Then run `oc up -d --no-build`, and check with `oc ps` that `db`, `api` and `web` are there and healthy.
+4. If step 1 showed `migrations applied`, the check was left unvalidated. Run the query of checks not validated, and then the `VALIDATE` line of each check it lists.
+
+You can also go back before you repair the bookings, with the two commands that `update.sh` printed. For this failure you do not need the backup that its screen mentions. What happens depends on step 1:
+
+- **It did not show `migrations applied`.** A booking with a guest record stopped a migration, and none was applied. The previous release starts and takes bookings on the database as it is.
+- **It showed `migrations applied`.** Only bookings with no guest record are in the way. The migrations stay, and the previous release does not start either: it stops at the same check. Repair the bookings, and it starts. After you upgrade again, repeat the erasures made in between ([Going back](#upgrading-past-migration-0072-stop-the-api-first)).
+
+To upgrade again, run the query for migration 0069 and the list of rows, and then the same `update.sh` command. If it says `wrote no new file`, another backup was made in the same minute and nothing changed: wait a minute and run it again.
 
 ### Upgrading past migration 0071: stop the API first
 
