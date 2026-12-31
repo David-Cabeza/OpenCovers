@@ -19,7 +19,7 @@ const DELETED = "Allergies and diets deleted";
 const DELETE = "Delete allergies and diets";
 const UNSURE = /^We do not know if it was saved/;
 
-const recorded = (...allergens: Dietary["allergens"]): Dietary => ({ allergens, diets: [], note: "", consented: true, recordedAt: "", recordedBy: null, consentVersion: null });
+const recorded = (...allergens: Dietary["allergens"]): Dietary => ({ allergens, diets: [], note: "", consented: true, recordedAt: "2026-11-20T10:00:00Z", recordedBy: null, consentVersion: null });
 const BOOKING: Reservation = {
   id: "r1",
   venueId: "v1",
@@ -77,6 +77,8 @@ async function setup(over: Partial<Reservation> = {}) {
       <Screen />
     </NavigationProvider>,
   );
+  // The hours are the ones of the venue, not of the computer that runs this.
+  queryClient.setQueryData(["venues"], { venues: [{ id: "v1", name: "La Taberna", timezone: "Europe/Madrid", role: "write" }] });
   await screen.findByRole("textbox", { name: "Note" });
   await screen.findByText("Allergies and diets, guest, rating and note");
   const user = userEvent.setup();
@@ -138,7 +140,8 @@ describe("a booking that somebody else closes while it is open here", () => {
 
     await user.click(button(DELETE));
     expect(await screen.findByRole("dialog", QUESTION)).toHaveAccessibleDescription(
-      "20:30, Jane Doe. This will be deleted: Peanuts. For when the guest withdraws permission, or it was recorded by mistake. It cannot be undone.",
+      "20:30, Jane Doe. This will be deleted: Peanuts. For when the guest withdraws permission, or it was recorded by mistake. It cannot be undone." +
+        (status === "cancelled" ? " Recorded: November 20, 2026 at 11:00." : ""),
     );
     expect(server.stored.dietary).toBeDefined();
     expect(api.calls("POST", MODIFY_PATH)).toEqual([]);
