@@ -58,7 +58,7 @@ An instance runs a release, not a branch. Keep its checkout at a release tag (`v
 scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z
 ```
 
-**From 0.3.4 or earlier, run two queries first:** the one for [migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation) and the list of rows for [migration 0070](#upgrading-past-migration-0070-the-stored-rows-are-checked). A booking in that list can stop the new version from starting.
+**From 0.3.4 or earlier, run two queries first:** the one for [migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation) and the list of rows for [migration 0070](#upgrading-past-migration-0070-the-stored-rows-are-checked). A booking in that list can stop the new version from starting. Do not press Ctrl-C or close the terminal during the update. If it was cut, do not go back and do not restore the backup, even if the screen says so: you would lose the bookings made since. Wait one minute and run the same command again. If it ends in an error, run it once more. It is done when it says `updated:`. If that last run fails too, see [If the upgrade has already failed](#if-the-upgrade-has-already-failed).
 
 `-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
 
@@ -220,7 +220,7 @@ WHERE r.id = 'RESERVATION_ID';
 3. Wait about a minute. Docker keeps trying to start the API, and it finishes the upgrade once the bookings are repaired. Then run `oc up -d --no-build`, and check with `oc ps` that `db`, `api` and `web` are there and healthy.
 4. If step 1 showed `migrations applied`, the check was left unvalidated. Run the query of checks not validated, and then the `VALIDATE` line of each check it lists.
 
-You can also go back before you repair the bookings, with the two commands that `update.sh` printed. For this failure you do not need the backup that its screen mentions. What happens depends on step 1:
+You can also go back before you repair the bookings, with the two commands that `update.sh` printed the first time. For this failure you do not need the backup that its screen mentions. What happens depends on step 1:
 
 - **It did not show `migrations applied`.** A booking with a guest record stopped a migration, and none was applied. The previous release starts and takes bookings on the database as it is.
 - **It showed `migrations applied`.** Only bookings with no guest record are in the way. The migrations stay, and the previous release does not start either: it stops at the same check. Repair the bookings, and it starts. After you upgrade again, repeat the erasures made in between ([Going back](#upgrading-past-migration-0072-stop-the-api-first)).
