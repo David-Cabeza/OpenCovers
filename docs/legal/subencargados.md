@@ -48,7 +48,7 @@ Cada restaurante tiene su propia instalación. Las visitas llegan cifradas y dir
 
 1. El proveedor avisa al restaurante por escrito, a {{CLIENT_CONTACT}}, con **30 días** de antelación a un alta o a un cambio (valor propuesto). El aviso dice quién es, qué hace, qué datos ve, dónde y con qué garantía.
 2. El mismo día actualiza este archivo y anota el cambio en el historial de abajo.
-3. El restaurante puede oponerse en ese plazo, por escrito. Si no hay acuerdo, puede terminar el servicio sin penalización.
+3. El restaurante puede oponerse en ese plazo, por escrito y con un motivo. Si no hay acuerdo, puede terminar el servicio sin penalización.
 4. Si un subencargado deja de prestar el servicio de golpe o tiene una violación grave, el proveedor puede cambiarlo antes de los 30 días para proteger los datos (valor propuesto). Lo avisa en cuanto pueda, con el motivo, y el restaurante conserva su derecho de oposición.
 
 ## Historial
