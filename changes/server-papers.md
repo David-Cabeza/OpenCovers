@@ -1,0 +1,5 @@
+- **No tunnel in front of real guest data** ([ADR-0034](docs/adr/0034-own-instance-behind-a-tunnel.md), amendment of 2026-12-27). The Cloudflare Tunnel stack is for invented data only. Cloudflare leaves the subprocessor list, and backups go to a company other than the one that hosts the server.
+- Nobody signs the processor agreement until a lawyer has seen it ([ROADMAP.md](ROADMAP.md), C2).
+- **The same words on backups and sign-up everywhere.** The README, the roadmap and the site say which backup, restore and alert scripts exist, and that sign-up for OpenCovers Cloud is by request.
+- `conformance-status.md` no longer lists C43, C44, C50, C51 and C55 as partial.
+- The processor agreement template in `docs/legal` is withdrawn. One on the European Commission's standard clauses will replace it.
