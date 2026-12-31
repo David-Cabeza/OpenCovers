@@ -87,11 +87,12 @@ type User = ReturnType<typeof userEvent.setup>;
 type Fate = "answered" | "lost" | "never";
 
 /** The agenda with one booking, on a server that knows the writes it has taken by their key, as the engine does. */
-async function agenda(over: Partial<Reservation> = {}, { locale = "es" as Locale, config = { body: { dietaryEnabled: true, dayChangeTime: "00:00" } } as MockResponse, others = [] as Reservation[] } = {}) {
+async function agenda(over: Partial<Reservation> = {}, { locale = "es" as Locale, config = { body: { dietaryEnabled: true, dayChangeTime: "00:00" } } as MockResponse, others = [] as Reservation[], zone = undefined as string | undefined } = {}) {
   useUiStore.setState({ locale });
   const server = fakeBooking({ ...BOOKING, ...over });
   const taken = new Set<string>();
   const api = mockApi({
+    ...(zone && { "GET /v1/venues": { body: { venues: [{ id: "v1", name: "La Taberna", timezone: zone, role: "write" }] } } }),
     "GET /v1/venues/v1/config": config,
     "GET /v1/venues/v1/agenda": () => ({ body: { reservations: [server.stored, ...others] } }),
     "GET /v1/venues/v1/tables": { body: { tables: [] } },
@@ -1135,13 +1136,14 @@ describe("anything at all, in any order", () => {
 });
 
 describe("the question of the menu", () => {
+  // The day and the hours are the ones of the venue. It is 0:30 there, and still the day before on a computer in UTC.
   const described = async (over: Partial<Reservation>, locale: Locale = "es") => {
-    const { user, page } = await agenda(over, { locale });
-    // The hour is the one of the venue, not of the computer that runs this.
-    page.queryClient.setQueryData(["venues"], { venues: [{ id: "v1", name: "La Taberna", timezone: "Europe/Madrid", role: "write" }] });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-27T23:30:00Z") });
+    const { user } = await agenda({ date: "2026-11-28", ...over }, { locale, zone: "Europe/Madrid" });
     await choose(user, "dietary.delete");
     return screen.getByRole("dialog");
   };
+  afterEach(() => void vi.useRealTimers());
 
   it.each([
     ["es", "Luis", "Lo anotó Luis, 20 de noviembre de 2026 a las 11:00."],
