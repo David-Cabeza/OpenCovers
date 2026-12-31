@@ -575,6 +575,102 @@ describe("after a refusal, in the same window", () => {
   });
 });
 
+/** Allergies that the window no longer takes, with the rest of it on, come with the reason and what to do about it. */
+function explained() {
+  if (!screen.queryByRole("dialog") || !dialog().queryByLabelText(say("reservation.contact"))) return;
+  if ((contact() as HTMLInputElement).matches(":disabled")) return;
+  const control = dialog().queryByRole("button", { name: say("dietary.add") }) ?? chip("milk");
+  const why = dialog().queryAllByText(say("dietary.conflict.windowOff"));
+  expect(why, control.matches(":disabled") ? "they are off" : "they are on").toHaveLength(control.matches(":disabled") ? 1 : 0);
+}
+
+describe("a window that no longer takes allergies says so, and what to do", () => {
+  const hear = async () => {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await wait(50);
+  };
+  type Page = Awaited<ReturnType<typeof agenda>>;
+  const noShowAndBack = async ({ server }: Page, change: Partial<Reservation> = {}) => {
+    server.change({ status: "no_show" });
+    await hear();
+    server.change({ status: "booked", ...change });
+    await hear();
+  };
+  const refusedDeletion = async (page: Page) => {
+    await edit(page.user);
+    await mark(page.user, "peanuts");
+    page.server.change({ dietary: BOTH });
+    await save(page.user);
+    await alert();
+  };
+
+  it.each<[string, Dietary | undefined, (page: Page) => Promise<unknown>]>([
+    ["both recorded the same allergy", undefined, async ({ server, user }) => {
+      await edit(user);
+      await mark(user, "eggs");
+      server.change({ dietary: recorded(["eggs"]) });
+      await save(user);
+    }],
+    ["both deleted them", PEANUTS, async ({ server, user }) => {
+      await edit(user);
+      await mark(user, "peanuts");
+      server.change({ dietary: undefined });
+      await save(user);
+    }],
+    ["a refusal, and a no-show undone for another guest", PEANUTS, async (page) => {
+      await refusedDeletion(page);
+      await noShowAndBack(page, { guest: { name: "Luis", contact: "611", consent: "unknown" } });
+    }],
+    ["a refusal, somebody else deletes them, and a no-show undone", PEANUTS, async (page) => {
+      await refusedDeletion(page);
+      page.server.change({ dietary: undefined });
+      await noShowAndBack(page);
+    }],
+    ["a refusal, with what was entered in sight", PEANUTS, refusedDeletion],
+    ["a refusal with the contact too", undefined, async ({ server, user }) => {
+      await edit(user);
+      await mark(user, "eggs");
+      await user.type(contact(), "1");
+      server.change({ dietary: BOTH });
+      await save(user);
+    }],
+  ])("%s", async (_, before, run) => {
+    const page = await agenda({ dietary: before });
+    await run(page);
+    const why = await dialog().findByText(say("dietary.conflict.windowOff"));
+    explained();
+    expect(contact()).toBeEnabled();
+    expect(why).toBeVisible();
+
+    // What it says is true: something else can be saved, and the booking opened again takes them.
+    await saveContact(page);
+    await closed();
+    const stored = page.server.stored.dietary?.allergens ?? [];
+    await edit(page.user);
+    explained();
+    await mark(page.user, "fish");
+    await save(page.user);
+    await closed();
+    expect([...(page.server.stored.dietary?.allergens ?? [])].sort()).toEqual([...stored, "fish"].sort());
+  });
+
+  const saveContact = async ({ user }: Page) => {
+    await user.type(contact(), "9");
+    await wait(550);
+    await save(user);
+  };
+
+  it("does not say it of a cancelled booking, which cannot be opened again", async () => {
+    const page = await agenda({ dietary: PEANUTS });
+    await refusedDeletion(page);
+    page.server.change({ status: "cancelled" });
+    await hear();
+    expect(contact()).toBeDisabled();
+    expect(dialog().queryByText(say("dietary.conflict.windowOff"))).not.toBeInTheDocument();
+  });
+});
+
 describe("after a refusal, a no-show that is marked and undone", () => {
   const hear = async () => {
     act(() => focusManager.setFocused(false));
@@ -1030,6 +1126,7 @@ describe("anything at all, in any order", () => {
       const mine = api.calls("POST", MODIFY_PATH).length;
       await acts[what]();
       await wait(15);
+      explained();
       if (refused) expect(server.stored.dietary, `${what}, ${api.calls("POST", MODIFY_PATH).length - mine} sent`).toEqual(last);
       else last = server.stored.dietary;
     }

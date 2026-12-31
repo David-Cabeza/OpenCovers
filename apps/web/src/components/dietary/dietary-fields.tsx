@@ -121,12 +121,22 @@ export function DietaryFields({
     if (consentMissing) tick.current?.focus();
   }, [consentMissing]);
 
+  // Drawn by what turns them off, so that they are never off without it. A closed booking cannot be opened again.
+  const why = off && !closed && (
+    <p id={`${id}-off`} role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium">
+      {t("dietary.conflict.windowOff")}
+    </p>
+  );
+
   if (!open) {
     return (
-      <Button type="button" variant="outline" className="w-full" disabled={off} onClick={() => setAsked(true)}>
-        <PlusIcon aria-hidden="true" />
-        {t("dietary.add")}
-      </Button>
+      <>
+        <Button type="button" variant="outline" className="w-full" disabled={off} aria-describedby={why ? `${id}-off` : undefined} onClick={() => setAsked(true)}>
+          <PlusIcon aria-hidden="true" />
+          {t("dietary.add")}
+        </Button>
+        {why}
+      </>
     );
   }
 
@@ -160,7 +170,7 @@ export function DietaryFields({
   return (
     <fieldset
       disabled={off}
-      aria-describedby={demo?.enabled ? `${id}-demo` : undefined}
+      aria-describedby={[demo?.enabled && `${id}-demo`, why && `${id}-off`].filter(Boolean).join(" ") || undefined}
       className="min-w-0 space-y-3 rounded-lg border border-input p-3 [&>legend]:mb-0"
     >
       <legend className="px-1 text-sm font-medium">{t("dietary.title")}</legend>
@@ -169,7 +179,7 @@ export function DietaryFields({
           {t("dietary.demoNotice")}
         </p>
       )}
-      <p className="text-sm text-muted-foreground">{t("dietary.hint")}</p>
+      {why || <p className="text-sm text-muted-foreground">{t("dietary.hint")}</p>}
 
       <div role="group" aria-labelledby={`${id}-allergens`} className="space-y-2">
         <p id={`${id}-allergens`} className="text-sm font-medium">{t("dietary.allergens")}</p>

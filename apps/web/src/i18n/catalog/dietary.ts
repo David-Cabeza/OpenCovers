@@ -43,6 +43,7 @@ export default defineMessages({
     "dietary.conflict.deletionClosed":
       "The allergies and diets were not deleted: this booking changed while you had it open. Its status is now: {status}. Delete them from the menu of the booking, in the agenda.",
     "dietary.conflict.unsaved": "Allergies and diets not saved:",
+    "dietary.conflict.windowOff": "Allergies and diets can no longer be changed in this window. To change them, open the booking again. If you have anything else unsaved, save it first.",
     "dietary.conflict.gone":
       "Your change to the allergies and diets is no longer in this window. Enter it again if it is still needed.",
     "dietary.floor.allergy": "Has allergy information",
@@ -112,6 +113,7 @@ export default defineMessages({
     "dietary.conflict.deletionClosed":
       "No se han borrado las alergias y dietas: la reserva ha cambiado mientras la tenías abierta. Su estado ahora es: {status}. Bórralas desde el menú de la reserva, en la agenda.",
     "dietary.conflict.unsaved": "Alergias y dietas sin guardar:",
+    "dietary.conflict.windowOff": "Desde esta ventana ya no se pueden cambiar las alergias y dietas. Para cambiarlas, vuelve a abrir la reserva. Si tienes algo más sin guardar, guárdalo antes.",
     "dietary.conflict.gone":
       "Tu cambio en las alergias y dietas ya no está en la ventana. Si hace falta, ponlo otra vez.",
     "dietary.floor.allergy": "Tiene información de alergias",
