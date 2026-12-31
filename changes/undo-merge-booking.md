@@ -1,1 +1,0 @@
-- A booking made while a merge of guest records is being undone goes to the record that holds its contact once the undo ends ([ADR-0003](docs/adr/0003-guest-identity.md), C19). No migration.
