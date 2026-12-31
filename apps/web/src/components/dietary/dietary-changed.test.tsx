@@ -1,7 +1,7 @@
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgendaView } from "@/components/agenda/agenda-view";
 import { FloorView } from "@/components/floor/floor-view";
 import { NavigationProvider } from "@/components/layout/navigation";
@@ -1039,21 +1039,23 @@ describe("anything at all, in any order", () => {
 
 describe("the question of the menu", () => {
   const described = async (over: Partial<Reservation>, locale: Locale = "es") => {
-    const { user } = await agenda(over, { locale });
+    const { user, page } = await agenda(over, { locale });
+    // The hour is the one of the venue, not of the computer that runs this.
+    page.queryClient.setQueryData(["venues"], { venues: [{ id: "v1", name: "La Taberna", timezone: "Europe/Madrid", role: "write" }] });
     await choose(user, "dietary.delete");
     return screen.getByRole("dialog");
   };
 
   it.each([
-    ["es", "Luis", "Lo anotó Luis, 20 de noviembre de 2026"],
-    ["es", "key_ec9bb1937b67", "Lo anotó un programa conectado, 20 de noviembre de 2026"],
-    ["es", null, "Anotado: 20 de noviembre de 2026"],
-    ["en", "Luis", "Recorded by Luis, November 20, 2026"],
-    ["en", "key_ec9bb1937b67", "Recorded by a connected program, November 20, 2026"],
-    ["en", null, "Recorded: November 20, 2026"],
+    ["es", "Luis", "Lo anotó Luis, 20 de noviembre de 2026 a las 11:00."],
+    ["es", "key_ec9bb1937b67", "Lo anotó un programa conectado, 20 de noviembre de 2026 a las 11:00."],
+    ["es", null, "Anotado: 20 de noviembre de 2026 a las 11:00."],
+    ["en", "Luis", "Recorded by Luis, November 20, 2026 at 11:00."],
+    ["en", "key_ec9bb1937b67", "Recorded by a connected program, November 20, 2026 at 11:00."],
+    ["en", null, "Recorded: November 20, 2026 at 11:00."],
   ] as const)("says who recorded them and when, for a cancelled booking (%s, %s)", async (locale, recordedBy, text) => {
     const asked = await described({ status: "cancelled", dietary: recorded(["milk"], { recordedBy }) }, locale);
-    expect(asked).toHaveTextContent(text);
+    expect(within(asked).getByText(text)).toBeInTheDocument();
     expect(asked).toHaveAccessibleDescription(expect.stringContaining(text));
     expect(asked).not.toHaveTextContent("key_");
   });
@@ -1095,6 +1097,61 @@ describe("with the settings of the venue unread", () => {
     expect(sent()).toEqual([{ dietary: null, version: 1 }]);
     expect(server.stored.dietary).toBeUndefined();
   }, 10_000);
+
+  it("changes from the window what is recorded", async () => {
+    const { server, user, sent } = await agenda({ dietary: PEANUTS }, { config: { status: 500 } });
+    await edit(user);
+    await mark(user, "milk");
+    await save(user);
+    await closed();
+    expect(sent()).toEqual([{ dietary: expect.objectContaining({ allergens: ["peanuts", "milk"], consented: true }), version: 1 }]);
+    expect(server.stored.dietary?.allergens).toEqual(["peanuts", "milk"]);
+  }, 10_000);
+});
+
+describe("the messages that say what is missing", () => {
+  /** A minute with nobody touching anything. A message that goes by itself lasts a few seconds. */
+  const minute = async () => {
+    await act(async () => vi.advanceTimersByTime(60_000));
+    await wait(50);
+  };
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("stays when a save went through without the allergies", async () => {
+    const { server, user } = await agenda({ dietary: PEANUTS });
+    await edit(user);
+    await mark(user, "peanuts");
+    await user.type(contact(), "1");
+    server.change({ dietary: BOTH });
+    await save(user);
+    await alert();
+    await save(user);
+    expect(await screen.findByText(ES.savedWithout)).toBeInTheDocument();
+    await minute();
+    expect(screen.getByText(ES.savedWithout)).toBeInTheDocument();
+  });
+
+  it("stays when the booking changed after a save, and an ordinary one does not", async () => {
+    const { server, net, user } = await agenda();
+    await edit(user);
+    await mark(user, "milk");
+    net.next("lost");
+    await save(user);
+    await ready();
+    server.change({ dietary: undefined });
+    await save(user);
+    expect(await screen.findByText(ES.changedSince)).toBeInTheDocument();
+    await closed();
+
+    await edit(user);
+    await user.type(contact(), "1");
+    await save(user);
+    expect(await screen.findByText("Reserva actualizada")).toBeInTheDocument();
+    await minute();
+    expect(screen.queryByText("Reserva actualizada")).not.toBeInTheDocument();
+    expect(screen.getByText(ES.changedSince)).toBeInTheDocument();
+  });
 });
 
 describe.each(["es", "en"] as const)("the approved words, in %s", (locale) => {
