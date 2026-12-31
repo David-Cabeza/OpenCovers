@@ -1,4 +1,4 @@
-import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FloorView } from "@/components/floor/floor-view";
@@ -106,9 +106,14 @@ function setup(where: Screen, ana: Partial<Reservation> = {}) {
   async function offer(name: Name) {
     net.slow = false;
     if (where === "the floor plan") {
-      const label = { name: `Reservation for ${name}` };
-      if (!screen.queryByRole("dialog", label)) await user.hover(await screen.findByLabelText(new RegExp(`^Table \\d ${name}`)));
-      return within(await screen.findByRole("dialog", label)).findByRole("button", { name: RECORD });
+      // Waited for by label and text: a search by role goes over the whole screen, and is repeated until the card opens.
+      const label = `Reservation for ${name}`;
+      if (!screen.queryByLabelText(label)) await user.hover(await screen.findByLabelText(new RegExp(`^Table \\d ${name}`)));
+      const card = await screen.findByLabelText(label);
+      expect(card).toHaveAttribute("role", "dialog");
+      const button = await within(card).findByText(RECORD);
+      expect(button).toBe(within(card).getByRole("button", { name: RECORD }));
+      return button;
     }
     if (room.waiting.some((e) => e.guestName === name)) {
       await user.click(within((await screen.findByText(name)).closest("li")!).getByRole("button", { name: "Seat" }));
@@ -154,7 +159,14 @@ async function record(user: User, allergen: string) {
 }
 
 // As main.tsx renders the app.
-beforeAll(() => configure({ reactStrictMode: true }));
+beforeAll(async () => {
+  configure({ reactStrictMode: true });
+  // The first drawing of a screen is several times slower than the others. Here it is no part of the time of a test.
+  setup("the floor plan");
+  await screen.findByLabelText(/^Table 1 Ana/);
+  cleanup();
+  resetApiMocks();
+});
 afterAll(() => configure({ reactStrictMode: false }));
 afterEach(() => {
   resetApiMocks();
@@ -164,9 +176,9 @@ afterEach(() => {
 
 describe.each(SCREENS)("the allergy window of %s", (where) => {
   describe("while its booking is being read", () => {
-    it("is open from the press, on the guest, and takes nothing that is typed", async () => {
-      const { user, press } = setup(where);
-      const read = await press("Ana");
+    it("is open from the press, on the guest, with its fields off", async () => {
+      const { press } = setup(where);
+      await press("Ana");
 
       expect(theWindow()).toHaveAccessibleDescription(/^Update the details recorded for Ana\./);
       expect(inWindow().getByText("2 guests · Table 1 · 21:00")).toBeInTheDocument();
@@ -175,20 +187,28 @@ describe.each(SCREENS)("the allergy window of %s", (where) => {
       expect(save()).toBeDisabled();
       expect(chip("Cancel")).toBeEnabled();
       expect(chip("Close")).toBeEnabled();
+    });
+
+    it("takes nothing that is typed until its booking comes, and then takes it", async () => {
+      const { user, press } = setup(where);
+      const read = await press("Ana");
+      // Looked up once: each search by role goes over the whole screen.
+      const [peanuts, name] = [chip("Peanuts"), field("Guest name")];
 
       const typist = userEvent.setup({ pointerEventsCheck: 0 });
-      await typist.click(chip("Peanuts"));
-      await typist.type(field("Guest name"), "x");
-      expect(chip("Peanuts")).toBeDisabled();
-      expect(chip("Peanuts")).toHaveAttribute("aria-pressed", "false");
-      expect(field("Guest name")).toHaveValue("Ana");
+      await typist.click(peanuts);
+      await typist.type(name, "x");
+      expect(peanuts).toBeDisabled();
+      expect(peanuts).toHaveAttribute("aria-pressed", "false");
+      expect(name).toHaveValue("Ana");
 
       await read.answer();
-      await ready();
+      await waitFor(() => expect(peanuts).toBeEnabled());
       expect(inWindow().queryByText(LOADING)).not.toBeInTheDocument();
       expect(save()).toBeEnabled();
-      await user.click(chip("Peanuts"));
-      expect(chip("Peanuts")).toHaveAttribute("aria-pressed", "true");
+      await user.click(peanuts);
+      expect(peanuts).toHaveAttribute("aria-pressed", "true");
+      expect(chip("Peanuts")).toBe(peanuts);
     });
 
     it("moves the focus to the first allergy when it comes, unless the person has moved it", async () => {
@@ -384,6 +404,21 @@ describe.each(SCREENS)("the allergy window of %s", (where) => {
       expect(chip("Peanuts")).toHaveAttribute("aria-pressed", "false");
     });
 
+    it("takes a tap as soon as the booking comes, also when it changes what the window says", async () => {
+      const { ana, user, press } = setup(where);
+      const read = await press("Ana");
+      ana.change({ guest: { name: "Luis" }, time: "22:00", partySize: 4 });
+      at(5_000);
+      await read.answer(ana.stored);
+      await ready();
+      expect(theWindow()).toHaveAccessibleDescription(/for Luis\. 4 guests · Table 1 · 22:00$/);
+      at(5_100);
+      await user.pointer({ keys: "[TouchA]", target: chip("Peanuts") });
+      expect(chip("Peanuts")).toHaveAttribute("aria-pressed", "true");
+      await user.pointer({ keys: "[TouchA]", target: chip("Cancel") });
+      await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
+    });
+
     it("marks and closes nothing when a key is pressed again as the booking comes", async () => {
       const { user, press } = setup(where);
       const read = await press("Ana");
@@ -519,10 +554,11 @@ describe.each(SCREENS)("the allergy window of %s", (where) => {
     expect(field("Note")).toBeDisabled();
     expect(inWindow().getByText("2 guests · Table 1 · 21:00")).toBeInTheDocument();
     await user.click(chip("Delete allergies and diets"));
-    await user.click(save());
-    expect(await inWindow().findByText(/^The allergies and diets were deleted\./)).toBeInTheDocument();
+    const asked = within(await screen.findByRole("dialog", { name: "Delete allergies and diets?" }));
+    await user.click(asked.getByRole("button", { name: "Delete allergies and diets" }));
+    await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
+    expect(await screen.findByText(/^The allergies and diets were deleted\. Your other changes were not saved\./)).toBeInTheDocument();
     expect(ana.stored).toMatchObject({ dietary: undefined, commentary: "" });
-    await closeWith(user, "Cancel");
   });
 
   it("stays open when the venue's night changes", async () => {
