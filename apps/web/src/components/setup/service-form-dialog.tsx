@@ -121,6 +121,7 @@ export function ServiceFormDialog({
               id="service-name"
               placeholder={t("setup.service.namePlaceholder")}
               disabled={editing}
+              {...(nameTaken && { "aria-invalid": true, "aria-describedby": "service-name-taken" })}
               // A stored name cannot be edited here, so only a new one is held to the API's bound.
               {...register("name", {
                 required: t("setup.form.nameRequired"),
@@ -132,7 +133,7 @@ export function ServiceFormDialog({
               <p className="text-sm text-destructive">{errors.name.message}</p>
             )}
             {nameTaken && (
-              <p role="alert" className="text-sm text-destructive">
+              <p id="service-name-taken" role="alert" className="text-sm text-destructive">
                 {t("setup.service.nameTaken")}
               </p>
             )}
