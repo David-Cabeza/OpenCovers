@@ -472,7 +472,7 @@ describe("what was left unsaved when the allergies were deleted", () => {
     }
     expect(messages()).toEqual([]);
     await page.letGo();
-    const said = toast.getToasts().map((one) => ("title" in one ? [one.title, one.description] : []));
-    expect(said).toEqual(expect.arrayContaining([[UNSAVED, "Ana · 21:00"], [UNSAVED, "Berta · 21:00"]]));
+    const said = toast.getToasts().map((one) => ("title" in one ? [one.type, one.title, one.description] : []));
+    expect(said).toEqual(expect.arrayContaining([["error", UNSAVED, "Ana · 21:00"], ["error", UNSAVED, "Berta · 21:00"]]));
   });
 });
