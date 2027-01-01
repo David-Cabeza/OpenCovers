@@ -157,7 +157,7 @@ UNION ALL SELECT 'api_keys_role', hash FROM api_keys WHERE role NOT IN ('read', 
 
 **From 0.1.0, run this query instead.** The one above stops with `column "late_minutes" does not exist`, because 0.1.0 has no late notices. This one has the other three checks on bookings. It changes nothing. No row means there is no booking to repair:
 
-```sql
+```postgresql
 SELECT 'reservations_status' AS "check", id AS "row" FROM reservations WHERE status NOT IN ('booked', 'seated', 'attended', 'no_show', 'cancelled')
 UNION ALL SELECT 'reservations_party_size', id FROM reservations WHERE party_size < 1
 UNION ALL SELECT 'reservations_window', id FROM reservations WHERE NOT (starts_at < ends_at);
@@ -165,7 +165,7 @@ UNION ALL SELECT 'reservations_window', id FROM reservations WHERE NOT (starts_a
 
 0.1.0 accepts a party of 0 or less, so run it even if you never changed the database by hand. Repair each booking it names, as explained below. For a party, write the real number of people:
 
-```sql
+```postgresql
 UPDATE reservations SET party_size = 2 WHERE id = 'RESERVATION_ID';
 ```
 
