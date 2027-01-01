@@ -258,6 +258,7 @@ describe("undoing the last status change (C158)", () => {
     await refusedAndUnchanged(venue, () => undo(venue, marked), "no_suitable_table");
     await ok(venue.post(`/reservations/${taker.id}/cancel`, undefined));
     expect(await ok(undo(venue, marked))).toMatchObject({ status: "booked", tables: [] });
+    await refused(book(venue, "21:00"), "no_suitable_table");
   });
 
   it("belongs to its venue, and needs a key that writes", needsClock, async () => {
