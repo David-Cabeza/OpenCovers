@@ -246,7 +246,7 @@ describe("Save with a keyboard, when somebody else has changed the booking", () 
 
     expect(server.stored.dietary?.allergens).toEqual(["milk"]);
     expect(sends()).toHaveLength(1);
-    expect(screen.getByRole("alert")).toHaveTextContent(/^Not saved: this booking changed/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Your change to allergies and diets was not saved: this booking changed/);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(chip("Peanuts")).toHaveAttribute("aria-pressed", "true");
   });
@@ -450,14 +450,16 @@ describe("a press on Save that began while it was saving", () => {
     ["a mouse", "[MouseLeft]"],
     ["a finger", "[TouchA]"],
   ])("takes the next press of %s, which begins after the failure", async (_, keys) => {
-    const { user, sends, onOpenChange, fail } = await deleting(REFUSED);
+    const { server, user, sends, onOpenChange, fail } = await deleting(REFUSED);
     await user.pointer({ keys: keys.replace("]", ">]"), target: save() });
     await fail();
     await user.pointer({ keys: keys.replace("[", "[/"), target: save() });
     await user.pointer({ keys, target: save() });
 
     await waitFor(() => expect(sends()).toHaveLength(2));
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^The allergies and diets were not deleted: this booking changed/);
+    expect(server.stored.dietary?.allergens).toEqual(["peanuts", "milk"]);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("takes a press of a screen reader once the failure has been there for a moment", async () => {

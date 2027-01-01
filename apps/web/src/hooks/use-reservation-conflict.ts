@@ -15,11 +15,22 @@ export type Reopened = "kept" | "dietaryGone" | "keptDietaryGone" | "otherGuest"
 
 /** Why the last save of a dialog was refused, once the booking has been asked for again, or what else changed under it. */
 export type Conflict =
-  /** `base` is what is stored now. `withdrawn`: the deletion of allergies and diets went through all the same. */
-  | { kind: "changed"; withdrawn: boolean }
+  /** `base` is what is stored now. */
+  | { kind: "changed"; dietary?: DietaryRefusal }
   | { kind: "reopened"; says: Reopened }
   | { kind: "gone" }
-  | { kind: "unread" };
+  /** The allergies and diets of a closed booking are deleted, and the rest of what was entered is not saved. */
+  | { kind: "withdrawnClosed" }
+  | { kind: "unread"; dietary?: DietaryRefusal };
+
+/** The change of allergies and diets that this window can no longer save (ADR-0027). */
+export interface DietaryRefusal {
+  asked: "deletion" | "change";
+  /** Nothing else was left to save. */
+  alone: boolean;
+  /** What is stored now is what was asked for, by the hand of somebody else or of a save whose answer was lost. */
+  met: boolean;
+}
 
 /** Whether the engine takes changes to the details of a booking. A deletion of allergies and diets it takes on every status. */
 export const canEditDetails = (status: string) => ["booked", "seated", "attended"].includes(status);
@@ -54,11 +65,17 @@ export function useReservationConflict(
   follow?: Follow,
 ) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<{ opened: Reservation | null; base: Reservation | null; conflict: Conflict | null }>({
-    opened: reservation,
-    base: reservation,
-    conflict: null,
-  });
+  const [state, setState] = useState<{
+    opened: Reservation | null;
+    base: Reservation | null;
+    conflict: Conflict | null;
+    /** A save of this opening was refused because the booking had changed. */
+    refused: boolean;
+    /** That save had a change of allergies and diets, and this opening sends no other. */
+    dietaryOff: boolean;
+    /** The version that a change of allergies and diets goes on: the booking as it was opened, or opened again. */
+    dietaryVersion?: number;
+  }>({ opened: reservation, base: reservation, conflict: null, refused: false, dietaryOff: false, dietaryVersion: reservation?.version });
   const shown = useRef(reservation);
   // One for each time the dialog is opened or moved to another booking: a save of an earlier one must leave this alone.
   const opening = useRef(0);
@@ -69,7 +86,7 @@ export function useReservationConflict(
     shown.current = reservation;
     opening.current += 1;
     setSaving(false);
-    setState({ opened: reservation, base: reservation, conflict: null });
+    setState({ opened: reservation, base: reservation, conflict: null, refused: false, dietaryOff: false, dietaryVersion: reservation?.version });
   }, [reservation]);
 
   const { data: read } = useQuery({
@@ -91,28 +108,33 @@ export function useReservationConflict(
     if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: follow.onClosed(base, read, state.conflict) });
     else if (!canEditDetails(base.status)) {
       const { startOver, conflict } = follow.onReopened(base, read, state.conflict);
-      setState({ opened: startOver ? read : state.opened, base: read, conflict });
+      setState({ ...state, opened: startOver ? read : state.opened, base: read, conflict, dietaryVersion: read.version });
     }
   }, [read, saving, base]);
 
   /**
    * Reads the booking again and refreshes the screens behind. `stillShown` is false when the dialog was closed or
-   * moved to another booking meanwhile, and then its form must be left alone.
+   * moved to another booking meanwhile, and then its form must be left alone. `refusal` is given when allergies and
+   * diets were refused, and says how that stands with what is stored now.
    */
-  async function reread({ withdrawn = false } = {}) {
+  async function reread(refusal?: (fresh?: Reservation) => DietaryRefusal) {
     const opened = reservation as Reservation;
     const fresh = await rereadReservation(venueId, opened.id);
     if (typeof fresh !== "string") rememberReservation(queryClient, venueId, fresh);
     refreshBookings(queryClient, venueId);
     const stillShown = shown.current === opened;
+    const dietary = refusal?.(typeof fresh === "string" ? undefined : fresh);
+    const conflict: Conflict = fresh === "gone" ? { kind: fresh } : { kind: fresh === "unread" ? fresh : "changed", dietary };
     if (stillShown) {
-      setState((prev) =>
-        typeof fresh === "string"
-          ? { ...prev, conflict: { kind: fresh } }
-          : { ...prev, base: fresh, conflict: { kind: "changed", withdrawn } },
-      );
+      setState((prev) => ({
+        ...prev,
+        base: typeof fresh === "string" ? prev.base : fresh,
+        conflict,
+        refused: true,
+        dietaryOff: prev.dietaryOff || dietary !== undefined,
+      }));
     }
-    return { fresh, stillShown };
+    return { fresh, conflict, stillShown };
   }
 
   /**
@@ -142,7 +164,10 @@ export function useReservationConflict(
     return last !== undefined && base !== null && last.version > base.version;
   };
 
+  /** The dialog stays open on `base`, what is stored now, to say what of it was not saved. `startOver`: as in `Follow`. */
+  const stay = (base: Reservation, conflict: Conflict, startOver = false) =>
+    setState((prev) => ({ ...prev, opened: startOver ? base : prev.opened, base, conflict }));
   const say = (conflict: Conflict | null) => setState((prev) => ({ ...prev, conflict }));
   // `clear` runs before each save, so that a second refusal that reads the same is a new alert and is read out again.
-  return { ...state, saving, startSave, reread, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };
+  return { ...state, saving, startSave, reread, stay, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };
 }

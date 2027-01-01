@@ -9,6 +9,7 @@ Instala OpenCovers en un servidor nuevo y, más adelante, lo actualiza. Pone sie
 Necesitas:
 
 - Un servidor **para OpenCovers solo**, con «Ubuntu 24.04» sin nada más (no «Ubuntu con Docker») y 4 GB de memoria o más. Si ya tiene otro Docker u otro programa abierto a internet, la orden se para antes de tocar nada.
+- Que ese servidor no esté en Hetzner, si vas a guardar allí las copias (paso 4).
 - Poder entrar en él con tu llave (paso 2).
 - Dos direcciones de internet que lleven a su **IP pública** (paso 3). Es la que sale en el panel de tu proveedor.
 - Si tu proveedor tiene un cortafuegos en su panel, los puertos 22, 80 y 443 abiertos en él. Eso la orden no lo puede mirar.
@@ -134,7 +135,9 @@ dig +short AAAA app.example.com; dig +short AAAA book.example.com
 
 ### Paso 4. La Storage Box de Hetzner
 
-Aquí van las copias. Nunca en Contabo: si fallara Contabo, perderías el servidor y las copias a la vez.
+Aquí van las copias. Nunca en la empresa que aloja tu servidor, que en esta guía es Contabo: si fallara, perderías el servidor y las copias a la vez.
+
+**Si tu servidor también está en Hetzner, esta Storage Box no te sirve:** las copias tienen que ir a otra empresa, y esta guía no explica ninguna otra. Pon el servidor en otra empresa antes de instalar, o pide ayuda para mudarlo si ya lo has hecho. Los guiones admiten otro almacén por SFTP, pero no está probado: si lo intentas, que lo haga alguien que sepa ([Backups](hardening.md#backups)).
 
 **Dónde:** el navegador, en `console.hetzner.com`.
 

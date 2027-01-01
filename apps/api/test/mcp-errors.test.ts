@@ -56,6 +56,7 @@ const NOT_THROUGH_MCP: Record<string, string> = {
   floor_item_not_found: NO_TOOL,
   public_profile_incomplete: NO_TOOL,
   key_conflict: NO_TOOL,
+  already_exists: NO_TOOL,
   webhook_not_found: NO_TOOL,
   webhook_url_rejected: NO_TOOL,
   webhook_limit_reached: NO_TOOL,

@@ -10,13 +10,19 @@ export function useVenues() {
 }
 
 /**
- * Reads the time of day at the venue, `HH:MM`, as its screens show it. It takes the time zone from what is already
- * loaded: another observer would ask again for a list that failed, and send the screen it is in back to loading.
+ * Reads the time zone of the venue from what is already loaded: another observer would ask again for a list that failed,
+ * and send the screen it is in back to loading.
  */
-export function useVenueTime(venueId: string) {
+export function useVenueZone(venueId: string) {
   const queryClient = useQueryClient();
-  return (at: Date) => {
-    const venues = queryClient.getQueryData<Awaited<ReturnType<typeof api.listVenues>>>(["venues"])?.venues;
-    return clockIn(venues?.find((v) => v.id === venueId)?.timezone, at);
-  };
+  return () =>
+    queryClient
+      .getQueryData<Awaited<ReturnType<typeof api.listVenues>>>(["venues"])
+      ?.venues.find((v) => v.id === venueId)?.timezone;
+}
+
+/** Reads the time of day at the venue, `HH:MM`, as its screens show it. */
+export function useVenueTime(venueId: string) {
+  const zone = useVenueZone(venueId);
+  return (at: Date) => clockIn(zone(), at);
 }

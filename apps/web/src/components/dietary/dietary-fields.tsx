@@ -10,6 +10,7 @@ import {
   DIETARY_NOTE_MAX,
   DIETS,
   dietaryChange,
+  dietaryList,
   draftFrom,
   isAllergyRisk,
   isEmptyDietary,
@@ -82,11 +83,14 @@ export function DietaryFields({
   form,
   startOpen = false,
   closed = false,
+  off = false,
 }: {
   form: DietaryForm;
   startOpen?: boolean;
   /** The booking takes no change, so Save does nothing of what is in here. */
   closed?: boolean;
+  /** Shows what was entered and takes no change: it can no longer be saved from here. */
+  off?: boolean;
 }) {
   const t = useT();
   const id = useId();
@@ -98,11 +102,7 @@ export function DietaryFields({
   const tick = useRef<HTMLInputElement>(null);
   const needsTick = dietaryChange({ ...draft, consented: false }, stored).kind === "needsConsent";
   // The sentence staff read to the guest names what will be recorded, as it will be recorded (ADR-0046).
-  const item = [
-    ...ALLERGENS.filter((c) => draft.allergens.includes(c)).map((c) => t(`dietary.allergen.${c}`)),
-    ...DIETS.filter((c) => draft.diets.includes(c)).map((c) => t(`dietary.diet.${c}`)),
-    ...(draft.note.trim() ? [draft.note.trim()] : []),
-  ].join(", ");
+  const item = dietaryList(t, draft);
   const kinds = [
     isAllergyRisk(draft) ? t("dietary.readAloud.health") : "",
     draft.diets.some((c) => c === "halal" || c === "kosher") ? t("dietary.readAloud.belief") : "",
@@ -121,12 +121,22 @@ export function DietaryFields({
     if (consentMissing) tick.current?.focus();
   }, [consentMissing]);
 
+  // Drawn by what turns them off, so that they are never off without it. A closed booking cannot be opened again.
+  const why = off && !closed && (
+    <p id={`${id}-off`} role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium">
+      {t("dietary.conflict.windowOff")}
+    </p>
+  );
+
   if (!open) {
     return (
-      <Button type="button" variant="outline" className="w-full" onClick={() => setAsked(true)}>
-        <PlusIcon aria-hidden="true" />
-        {t("dietary.add")}
-      </Button>
+      <>
+        <Button type="button" variant="outline" className="w-full" disabled={off} aria-describedby={why ? `${id}-off` : undefined} onClick={() => setAsked(true)}>
+          <PlusIcon aria-hidden="true" />
+          {t("dietary.add")}
+        </Button>
+        {why}
+      </>
     );
   }
 
@@ -159,7 +169,8 @@ export function DietaryFields({
 
   return (
     <fieldset
-      aria-describedby={demo?.enabled ? `${id}-demo` : undefined}
+      disabled={off}
+      aria-describedby={[demo?.enabled && `${id}-demo`, why && `${id}-off`].filter(Boolean).join(" ") || undefined}
       className="min-w-0 space-y-3 rounded-lg border border-input p-3 [&>legend]:mb-0"
     >
       <legend className="px-1 text-sm font-medium">{t("dietary.title")}</legend>
@@ -168,7 +179,7 @@ export function DietaryFields({
           {t("dietary.demoNotice")}
         </p>
       )}
-      <p className="text-sm text-muted-foreground">{t("dietary.hint")}</p>
+      {why || <p className="text-sm text-muted-foreground">{t("dietary.hint")}</p>}
 
       <div role="group" aria-labelledby={`${id}-allergens`} className="space-y-2">
         <p id={`${id}-allergens`} className="text-sm font-medium">{t("dietary.allergens")}</p>
@@ -224,7 +235,7 @@ export function DietaryFields({
         </div>
       )}
 
-      {stored && isEmptyDietary(draft) && !closed && (
+      {stored && isEmptyDietary(draft) && !closed && !off && (
         <p role="status" className="text-sm font-medium text-destructive">
           {t("dietary.willDelete")}
         </p>

@@ -1,8 +1,8 @@
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, writeErrorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
@@ -339,6 +339,18 @@ function TablesSection({ venueId }: { venueId: string }) {
   );
 }
 
+/**
+ * The online booking settings, read apart from `useOnlineBooking`: a new read there makes the online form drop what is
+ * typed and not saved. They are not kept once the section closes, so coming back does not show an old answer.
+ */
+const onlineForRemoval = (venueId: string) =>
+  queryOptions({
+    queryKey: ["service-removal", venueId],
+    queryFn: () => api.getOnlineBooking(venueId),
+    staleTime: 0,
+    gcTime: 0,
+  });
+
 function ServicesSection({ venueId }: { venueId: string }) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -347,16 +359,37 @@ function ServicesSection({ venueId }: { venueId: string }) {
   const [editing, setEditing] = useState<Service | null>(null);
   const [removing, setRemoving] = useState<Service | null>(null);
   const services = data?.services ?? [];
+  // A service chosen for online booking is not removed: the guest page would be left with a service that is gone.
+  const online = useQuery(onlineForRemoval(venueId));
+  const chosenOnline = removing !== null && online.data?.services?.includes(removing.name) === true;
 
   const remove = useMutation({
-    mutationFn: (name: string) => api.deleteService(venueId, name),
-    onSuccess: () => {
+    // Without this a removal confirmed with no network is held, and leaves by itself when the network returns.
+    networkMode: "always",
+    mutationFn: async (name: string) => {
+      const failed = (message: typeof errorMessage) => (err: unknown) => {
+        toast.error(message(err, t("setup.removeFailed")));
+        throw err;
+      };
+      // Read again: it may have been chosen while the question was open. Not through the query, whose last read may still
+      // be waiting for the network.
+      const settings = await api.getOnlineBooking(venueId).catch(failed(errorMessage));
+      if (settings.services?.includes(name)) {
+        queryClient.setQueryData(onlineForRemoval(venueId).queryKey, settings);
+        return false;
+      }
+      await api.deleteService(venueId, name).catch(failed(writeErrorMessage));
+      toast.success(t("setup.services.removed"));
+      return true;
+    },
+    onSettled: (removed) => {
+      // A refusal keeps the dialog open, which then says why.
+      if (removed === false) return;
+      setRemoving(null);
+      // After an error too: a removal whose answer was lost may have been done.
       void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
       void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("setup.services.removed"));
     },
-    onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
-    onSettled: () => setRemoving(null),
   });
 
   return (
@@ -401,7 +434,10 @@ function ServicesSection({ venueId }: { venueId: string }) {
                       setEditing(sv);
                       setOpen(true);
                     }}
-                    onRemove={() => setRemoving(sv)}
+                    onRemove={() => {
+                      setRemoving(sv);
+                      void online.refetch();
+                    }}
                   />
                 </div>
               </li>
@@ -411,13 +447,31 @@ function ServicesSection({ venueId }: { venueId: string }) {
       </CardContent>
       <ConfirmDialog
         open={removing !== null}
-        title={removing ? t("setup.services.confirmTitle", { name: removing.name }) : t("setup.services.confirmTitleFallback")}
-        description={removing && <RemovalImpact venueId={venueId} removal={{ kind: "services", name: removing.name }} />}
+        title={
+          !removing
+            ? t("setup.services.confirmTitleFallback")
+            : t(chosenOnline ? "setup.services.online.title" : "setup.services.confirmTitle", { name: removing.name })
+        }
+        description={
+          removing &&
+          (chosenOnline ? (
+            <p>{t("setup.services.online.description", { name: removing.name })}</p>
+          ) : (
+            <RemovalImpact venueId={venueId} removal={{ kind: "services", name: removing.name }} />
+          ))
+        }
         steady
-        confirmLabel={t("setup.services.confirmLabel")}
+        confirmLabel={t(chosenOnline ? "setup.services.online.go" : "setup.services.confirmLabel")}
+        confirmVariant={chosenOnline ? "default" : "destructive"}
         keepLabel={t("setup.services.keepLabel")}
         pending={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.name)}
+        unready={online.isPending}
+        onConfirm={() => {
+          if (!removing) return;
+          if (!chosenOnline) return remove.mutate(removing.name);
+          setRemoving(null);
+          setSectionParam("online", "push");
+        }}
         onClose={() => setRemoving(null)}
       />
       <ServiceFormDialog

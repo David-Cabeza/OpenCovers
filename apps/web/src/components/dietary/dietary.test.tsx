@@ -417,17 +417,19 @@ describe("changing it on a booking", () => {
 describe("withdrawing it", () => {
   const DELETE = "Delete allergies and diets";
 
-  it.each(["booked", "attended", "cancelled", "no_show"])("sends only `dietary: null` for a %s booking", async (status) => {
+  it.each(["booked", "attended", "cancelled", "no_show"])("names what is deleted and sends only `dietary: null`, with the version of the row, for a %s booking", async (status) => {
     const { api, user } = setup(<AgendaView venueId="v1" />, { routes: agendaRoute(reservation({ status, dietary: DIETARY })) });
 
     await openMenu(user);
     await user.click(await screen.findByRole("menuitem", { name: DELETE }));
     expect(api.writes()).toHaveLength(0);
-    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^20:30, Ana\./);
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /^20:30, Ana\. This will be deleted: Peanuts, Milk \(including lactose\), Vegan, intolerance to onion\./,
+    );
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: DELETE }));
 
     await waitFor(() => expect(api.calls("POST", MODIFY_PATH)).toHaveLength(1));
-    expect(api.writes()[0].body).toEqual({ dietary: null });
+    expect(api.writes()[0].body).toEqual({ dietary: null, version: 1 });
     expect(await screen.findByText("Allergies and diets deleted")).toBeInTheDocument();
   });
 
