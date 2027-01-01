@@ -747,6 +747,8 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 
 No pulses Ctrl-C ni cierres la terminal durante la actualización. Si se ha cortado, no vuelvas atrás ni restaures la copia, aunque lo diga la pantalla: perderías las reservas hechas desde entonces. Espera un minuto y repite la misma orden. Si acaba en error, repítela una vez más. Ha terminado cuando dice `updated:`.
 
+No lances dos actualizaciones a la vez. Si pasa, una puede fallar y decir que vuelvas atrás: no vuelvas atrás, deja acabar a la otra.
+
 Si falla sin que se haya cortado, el propio mensaje dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda.
 
 Cuando haya terminado, haz en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
