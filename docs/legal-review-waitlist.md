@@ -1,6 +1,6 @@
 # Public waitlist: what the guest is told, and what stays open
 
-This is a record, not legal advice and not approved text. It began as a brief for a lawyer (ADR-0021 Q11). No lawyer was consulted and none will be (owner decision, `ROADMAP.md` C2, amended 2026-12-03). The file keeps its name because other records link to it.
+This is a record, not legal advice and not approved text. It began as a brief for a lawyer (ADR-0021 Q11). No lawyer was consulted. The file keeps its name because other records link to it.
 
 The waitlist is off by default (`waitlistEnabled` is false). The hosted demo turns it on in the new trial restaurants it creates, where the join email reaches only the owner's verified address.
 

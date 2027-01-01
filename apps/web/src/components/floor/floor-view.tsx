@@ -84,12 +84,13 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
   const staleMessage = useStaleMessage([floor, floorItems, agenda, before]);
   const config = useVenueConfig(venueId);
   const canRecordDietary = useCanRecordDietary(venueId);
-  const shortcut = useDietaryShortcut(venueId);
   const dietaryById = new Map(
     [...(before.data?.reservations ?? []), ...(agenda.data?.reservations ?? [])].map((r) => [r.id, r.dietary]),
   );
 
   const tables = data?.tables ?? [];
+  const tableNames = Object.fromEntries(tables.map((x) => [x.id, x.name]));
+  const shortcut = useDietaryShortcut(venueId, tableNames);
   const items = itemsData?.items ?? [];
   const marked = tables.map((table) => ({ ...table, dietary: table.reservationId ? dietaryById.get(table.reservationId) : undefined }));
 
@@ -260,7 +261,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
           tables={plan.tables}
           items={plan.items}
           frame={plan.frame}
-          tableNames={Object.fromEntries(tables.map((t) => [t.id, t.name]))}
+          tableNames={tableNames}
           mode="view"
           venueId={venueId}
           onSeat={(tableId) => {
@@ -272,7 +273,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
             const table = tables.find((t) => t.id === tableId);
             if (table?.reservationId) setMoveFrom({ table, start: startMove(table.reservationId) });
           }}
-          onDietaryRequest={canRecordDietary ? (reservationId) => void shortcut.open(reservationId) : undefined}
+          onDietaryRequest={canRecordDietary ? (reservation) => void shortcut.open(reservation) : undefined}
         />
       )}
 
@@ -287,6 +288,7 @@ function Floor({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       <EditReservationDialog
         venueId={venueId}
         reservation={shortcut.reservation}
+        fresh={shortcut.fresh}
         startOnDietary
         onOpenChange={(open) => !open && shortcut.close()}
       />

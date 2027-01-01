@@ -1,23 +1,61 @@
-import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SLOW_MS } from "@/hooks/use-keyed-write";
-import type { Reservation } from "@/lib/api";
+import { api, type Reservation } from "@/lib/api";
+import { HELPER } from "@/lib/query-client";
+import { liveQuery, REFRESH_MS } from "@/lib/refresh";
 import { refreshBookings, rememberReservation, rereadReservation } from "@/lib/reservation-cache";
 
-/** Why the last save of a dialog was refused, once the booking has been asked for again. */
+/**
+ * What to say of the form when a booking that had been closed can be edited again: the details entered are `kept`, the
+ * change to the allergies and diets is gone, or both. Or the guest may be another, with something entered or nothing.
+ */
+export type Reopened = "kept" | "dietaryGone" | "keptDietaryGone" | "otherGuest" | "otherGuestEntered";
+
+/** Why the last save of a dialog was refused, once the booking has been asked for again, or what else changed under it. */
 export type Conflict =
   /** `base` is what is stored now. `withdrawn`: the deletion of allergies and diets went through all the same. */
   | { kind: "changed"; withdrawn: boolean }
+  | { kind: "reopened"; says: Reopened }
   | { kind: "gone" }
   | { kind: "unread" };
+
+/** Whether the engine takes changes to the details of a booking. A deletion of allergies and diets it takes on every status. */
+export const canEditDetails = (status: string) => ["booked", "seated", "attended"].includes(status);
+
+/**
+ * Whether a booking may now be somebody else's: any difference in the guest record, the name or the contact counts. One
+ * household shares a phone, so nothing here can tell a corrected name from another person.
+ */
+export function mayBeAnotherGuest({ guest: a }: Reservation, { guest: b }: Reservation) {
+  return a.guestId !== b.guestId || (a.name ?? "") !== (b.name ?? "") || (a.contact ?? "") !== (b.contact ?? "");
+}
+
+/** What a dialog does with its form when the booking changes under it. Each answers what to say. */
+interface Follow {
+  on: boolean;
+  /** It takes no more changes. The form goes on what is stored, and what was entered stays in sight. */
+  onClosed: (from: Reservation, to: Reservation, said: Conflict | null) => Conflict | null;
+  /** It takes changes again. With `startOver` the form is emptied into what is stored, as if it had just been opened. */
+  onReopened: (from: Reservation, to: Reservation, said: Conflict | null) => { startOver: boolean; conflict: Conflict | null };
+}
 
 /**
  * What a dialog that edits a booking compares its form with and takes its `version` from. It is the reservation the
  * dialog opened with, whatever the screen behind reads later, until a save is refused and it is read again.
+ *
+ * With `follow`, the booking is also read when the screens behind are, and followed from the moment it can no longer be
+ * edited.
  */
-export function useReservationConflict(venueId: string, reservation: Reservation | null) {
+export function useReservationConflict(
+  venueId: string,
+  reservation: Reservation | null,
+  follow?: Follow,
+) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<{ base: Reservation | null; conflict: Conflict | null }>({
+  const [state, setState] = useState<{ opened: Reservation | null; base: Reservation | null; conflict: Conflict | null }>({
+    opened: reservation,
     base: reservation,
     conflict: null,
   });
@@ -26,12 +64,36 @@ export function useReservationConflict(venueId: string, reservation: Reservation
   const opening = useRef(0);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  // Before the screen is drawn: a dialog already open turns its fields on with this.
+  useLayoutEffect(() => {
     shown.current = reservation;
     opening.current += 1;
     setSaving(false);
-    setState({ base: reservation, conflict: null });
+    setState({ opened: reservation, base: reservation, conflict: null });
   }, [reservation]);
+
+  const { data: read } = useQuery({
+    queryKey: ["editing", venueId, reservation?.id],
+    queryFn: () => api.getReservation(venueId, (reservation as Reservation).id),
+    enabled: follow?.on === true && reservation !== null,
+    // The dialog opens on a read of a moment ago, so the first one of its own can wait.
+    initialData: reservation ?? undefined,
+    staleTime: REFRESH_MS,
+    gcTime: 0,
+    retry: false,
+    meta: HELPER,
+    ...liveQuery,
+  });
+  const { base } = state;
+  useLayoutEffect(() => {
+    // A save on its way has the first word: its answer says whether it was in time.
+    if (!follow?.on || saving || !read || !base || read.id !== base.id || read.version <= base.version) return;
+    if (!canEditDetails(read.status)) setState({ ...state, base: read, conflict: follow.onClosed(base, read, state.conflict) });
+    else if (!canEditDetails(base.status)) {
+      const { startOver, conflict } = follow.onReopened(base, read, state.conflict);
+      setState({ opened: startOver ? read : state.opened, base: read, conflict });
+    }
+  }, [read, saving, base]);
 
   /**
    * Reads the booking again and refreshes the screens behind. `stillShown` is false when the dialog was closed or
@@ -46,8 +108,8 @@ export function useReservationConflict(venueId: string, reservation: Reservation
     if (stillShown) {
       setState((prev) =>
         typeof fresh === "string"
-          ? { base: prev.base, conflict: { kind: fresh } }
-          : { base: fresh, conflict: { kind: "changed", withdrawn } },
+          ? { ...prev, conflict: { kind: fresh } }
+          : { ...prev, base: fresh, conflict: { kind: "changed", withdrawn } },
       );
     }
     return { fresh, stillShown };
@@ -60,7 +122,8 @@ export function useReservationConflict(venueId: string, reservation: Reservation
   function startSave(slow?: () => void) {
     const mine = opening.current;
     const still = () => opening.current === mine;
-    setSaving(true);
+    // On the screen before the next touch or key: what comes after the save was sent is not in it.
+    flushSync(() => setSaving(true));
     const timer = slow && setTimeout(slow, SLOW_MS);
     const answered = () => clearTimeout(timer);
     return {
@@ -73,7 +136,13 @@ export function useReservationConflict(venueId: string, reservation: Reservation
     };
   }
 
+  /** Whether a read has answered something newer than `base`, although the screen may not be drawn with it yet. */
+  const outdated = () => {
+    const last = queryClient.getQueryData<Reservation>(["editing", venueId, base?.id]);
+    return last !== undefined && base !== null && last.version > base.version;
+  };
+
   const say = (conflict: Conflict | null) => setState((prev) => ({ ...prev, conflict }));
   // `clear` runs before each save, so that a second refusal that reads the same is a new alert and is read out again.
-  return { ...state, saving, startSave, reread, clear: () => say(null), gone: () => say({ kind: "gone" }) };
+  return { ...state, saving, startSave, reread, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };
 }

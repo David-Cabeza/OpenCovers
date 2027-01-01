@@ -35,7 +35,7 @@ Static site (Vite, React, Tailwind), prerendered, served by GitHub Pages. A push
 - No price exists; do not invent one. OpenCovers Cloud is not open to everyone.
 - The site says that the code is "a la vista", in English "source-available" ([LICENSING.md](../../LICENSING.md)). `pnpm check:publication` refuses the words used before.
 - Brand name is provisional (brand review pending).
-- Legal texts of the demo are unreviewed by a lawyer by decision; the site must say so where it matters.
+- Legal texts of the demo are unreviewed by a lawyer; the site must say so where it matters.
 - The demo is a sandbox with invented data; never invite real guest data.
 
 ## Brand Commitments

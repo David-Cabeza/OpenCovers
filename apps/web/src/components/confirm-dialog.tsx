@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +32,7 @@ export function ConfirmDialog({
   pending = false,
   unready = false,
   steady = false,
+  over = false,
   before,
   onBack,
   onConfirm,
@@ -53,6 +54,8 @@ export function ConfirmDialog({
   unready?: boolean;
   /** For a description that changes while it is read: the buttons keep their place, so none lands under a finger aimed at the other. */
   steady?: boolean;
+  /** There is nothing left to confirm, and the text now says why. Only "keep" is left, where it was. */
+  over?: boolean;
   /** A step of the same dialog that comes before the question. While it is given, nothing is asked. */
   before?: ReactNode;
   /** "Keep" goes back to that step and does not close. It takes the focus: what was pressed to get here is gone. */
@@ -68,7 +71,7 @@ export function ConfirmDialog({
       <DialogContent {...answers} onCloseAutoFocus={onCloseAutoFocus} className={cn("grid-cols-[minmax(0,1fr)]", steady && STEADY)}>
         {before ?? (
           <>
-            <DialogHeader ref={question} className={cn(steady && "-m-1 overflow-y-auto p-1")}>
+            <DialogHeader ref={question} role={over ? "alert" : undefined} className={cn(steady && "-m-1 overflow-y-auto p-1")}>
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription asChild>
                 <div>{description}</div>
@@ -79,9 +82,16 @@ export function ConfirmDialog({
               <Button type="button" variant="outline" autoFocus={onBack !== undefined} onClick={onBack ?? onClose} disabled={pending}>
                 {keepLabel ?? t("layout.confirm.keep")}
               </Button>
-              <Button type="button" variant={confirmVariant} onClick={onConfirm} disabled={pending || unready}>
-                {confirmLabel}
-              </Button>
+              {over ? (
+                // Its place stays empty: "keep" must not come under a finger aimed at it.
+                <span aria-hidden="true" className={cn(buttonVariants({ variant: confirmVariant }), "invisible")}>
+                  {confirmLabel}
+                </span>
+              ) : (
+                <Button type="button" variant={confirmVariant} onClick={onConfirm} disabled={pending || unready}>
+                  {confirmLabel}
+                </Button>
+              )}
               {instead && (
                 <Button type="button" onClick={instead.onPick} disabled={pending}>
                   {instead.label}

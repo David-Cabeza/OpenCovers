@@ -6,7 +6,7 @@
 
 ## Context
 
-A public waitlist join sends one email to the contact, with the venue, the date, the window, the party size and the link to leave the list. [ADR-0021](0021-widget-day-status-zones-waitlist.md) (section 3, Q9) made the join require `emailConsent: true`, shown as an unticked box, and stored the time in `consent_at`. Its Q11 left the wording to a legal review. No professional review will be commissioned (`ROADMAP.md`, C2, amended 2026-12-03).
+A public waitlist join sends one email to the contact, with the venue, the date, the window, the party size and the link to leave the list. [ADR-0021](0021-widget-day-status-zones-waitlist.md) (section 3, Q9) made the join require `emailConsent: true`, shown as an unticked box, and stored the time in `consent_at`. Its Q11 left the wording to a legal review. No professional review will be commissioned (`ROADMAP.md`, C2, amended 2026-12-03). Amended 2026-12-27: the processor agreement is the exception, and nobody signs it until a lawyer has seen it (`ROADMAP.md`, C2).
 
 Texts read in the primary sources on 2026-12-04:
 
