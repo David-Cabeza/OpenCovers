@@ -6,9 +6,9 @@
 - **Edit reservation follows a booking that somebody else closes.** When it is cancelled or marked as
   a no-show while the window is open, the fields turn off, the window says so and says whether
   anything that was entered is unsaved. Deleting the recorded allergies and diets is all that is left.
-  It asks first, as the menu of the agenda does, and then closes the window, unless something else was
-  entered and the booking is still cancelled or a no-show: then the window stays open and says that it
-  was not saved. If a no-show is undone, the fields turn on again. What was typed is kept for the
+  It asks first, as the menu of the agenda does, and then closes the window. It stays open if the
+  allergies and diets changed meanwhile, and then nothing is deleted, or if something else was entered
+  and the booking is still cancelled or a no-show: then it says that it was not saved. If a no-show is undone, the fields turn on again. What was typed is kept for the
   person to check, and a change to the allergies and diets has to be entered again. If one had already
   been refused in that window, close it and open the booking again to enter it. If the question about
   deleting was open, it stays until somebody closes it, says that it can no longer be answered and has
