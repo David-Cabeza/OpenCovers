@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-29
-- Deciders: David Cabeza (owner), 2026-12-30
+- Deciders: David Cabeza (owner), 2026-12-30; 2027-01-01: a removal without a network
 
 ## Context
 
