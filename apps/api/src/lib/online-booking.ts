@@ -393,7 +393,8 @@ export async function setOnlineBooking(
       .select({ name: services.name, days: services.days })
       .from(services)
       .where(eq(services.venueId, venueId));
-    if (merged.services?.some((n) => !rows.some((r) => r.name === n))) {
+    // Only a list sent now is checked: a stored one keeps the name of a service deleted since (`venue.deleteService`).
+    if (rest.services?.some((n) => !rows.some((r) => r.name === n))) {
       return { ok: false, code: "invalid_request" };
     }
     // Only a list sent now is checked against the tables; a stored one that has since lost a zone stays (C66).

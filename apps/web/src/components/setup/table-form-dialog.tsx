@@ -1,6 +1,6 @@
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, isApiError, isUnknownOutcome, writeErrorMessage } from "@/lib/error-message";
 import { useT } from "@/i18n";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -47,6 +47,7 @@ export function TableFormDialog({
   const t = useT();
   const queryClient = useQueryClient();
   const editing = Boolean(initial);
+  const [idTaken, setIdTaken] = useState(false);
 
   const {
     register,
@@ -58,6 +59,7 @@ export function TableFormDialog({
   // biome-ignore lint/plugin/no-effects: ADR-0050 baseline: rework this and delete the comment
   useEffect(() => {
     if (open) {
+      setIdTaken(false);
       reset({
         id: initial?.id ?? "",
         name: initial?.name ?? "",
@@ -89,13 +91,22 @@ export function TableFormDialog({
         seats: values.seats,
         zone: values.zone || undefined,
         shape: values.shape,
+        ...(!editing && { createOnly: true }),
       });
       await queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
       await queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
       toast.success(editing ? t("setup.table.updated") : t("setup.table.added"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(errorMessage(err, t("setup.table.saveFailed")));
+      if (isApiError(err, "already_exists")) {
+        void queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
+        setIdTaken(true);
+        return;
+      }
+      // An edit can be sent again. An add that was saved is refused the second time, so it is not called a failure.
+      if (!editing && isUnknownOutcome(err)) void queryClient.invalidateQueries({ queryKey: ["tables", venueId] });
+      const message = editing ? errorMessage : writeErrorMessage;
+      toast.error(message(err, t("setup.table.saveFailed")));
     }
   }
 
@@ -125,6 +136,7 @@ export function TableFormDialog({
                 placeholder="t1" // i18n-ok
                 disabled={editing}
                 {...invalid("id")}
+                {...(idTaken && { "aria-invalid": true, "aria-describedby": "table-id-taken" })}
                 // An existing id cannot be edited, and one stored before the rule must not block the form.
                 {...register(
                   "id",
@@ -133,10 +145,16 @@ export function TableFormDialog({
                     : {
                         required: t("setup.table.idRequired"),
                         pattern: { value: TABLE_ID, message: t("setup.table.idInvalid") },
+                        onChange: () => setIdTaken(false),
                       },
                 )}
               />
               {fieldError("id")}
+              {idTaken && (
+                <p id="table-id-taken" role="alert" className="text-sm text-destructive">
+                  {t("setup.table.idTaken")}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="table-name">{t("setup.form.name")}</Label>
