@@ -41,9 +41,7 @@
   entered.** Once the window has said that the booking changed while you had it open, another Save puts your note,
   name, contact, contact permission or rating in place of theirs. Allergies and diets are not written over. “Saved
   now” under the field shows theirs, except when it is again what the window opened with. It already happened before
-  this change. To keep theirs, press Cancel and open the booking again. If a no-show is undone while you delete its
-  allergies, and it still has them, the window keeps what you typed and says that nothing was saved, but not that it
-  may be another guest: check the name before you save.
+  this change. To keep theirs, press Cancel and open the booking again.
 - **Still to fix: on a phone, an open window moves when a message comes or goes.** A tap on Save at that moment
   can save nothing: press it again. In a booking with no allergies recorded, a tap meant for the right end of “Add
   allergies or diets” just as a message goes can land on the cross of the window. That closes it and loses what you
