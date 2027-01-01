@@ -109,6 +109,7 @@ function setup(ana: Partial<Reservation> = {}, berta: Partial<Reservation> = {})
   };
   return {
     ana: servers.Ana,
+    net,
     user,
     open,
     close,
@@ -342,7 +343,9 @@ describe("a doubt goes away", () => {
     ana.change({ rating: 3 });
     await save();
     expect(doubts()).toEqual([]);
-    expect(screen.getByRole("alert")).toHaveTextContent(/^Not saved: this booking changed/);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^Your change to allergies and diets was not saved: this booking changed while you had it open\. Close this, open it again and repeat it\.$/,
+    );
   });
 
   it("when the person takes it away, and does not come back", async () => {
@@ -435,19 +438,41 @@ describe("a doubt is left alone", () => {
   });
 });
 
-it("says of each booking what was left unsaved when its allergies were deleted", async () => {
+describe("what was left unsaved when the allergies were deleted", () => {
+  const UNSAVED = "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled.";
   const DELETE = { name: "Delete allergies and diets" };
-  const { user, open, note, elsewhere } = setup({ dietary: recorded("peanuts") }, { dietary: recorded("milk") });
-  for (const name of ["Ana", "Berta"] as const) {
+  async function deleted({ user, open, note, elsewhere }: Screen, name: "Ana" | "Berta") {
     await open(name);
     await note("Terrace");
     await elsewhere({ status: "cancelled" }, name);
     await user.click(screen.getByRole("button", DELETE));
     const question = within(await screen.findByRole("dialog", { name: "Delete allergies and diets?" }));
     await user.click(question.getByRole("button", DELETE));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete allergies and diets?" })).not.toBeInTheDocument());
   }
-  const said = toast.getToasts().map((one) => ("title" in one ? [one.title, one.description] : []));
-  const UNSAVED = "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled.";
-  expect(said).toEqual(expect.arrayContaining([[UNSAVED, "Ana · 21:00"], [UNSAVED, "Berta · 21:00"]]));
+
+  it("is said of each booking in its own window", async () => {
+    const page = setup({ dietary: recorded("peanuts") }, { dietary: recorded("milk") });
+    for (const name of ["Ana", "Berta"] as const) {
+      await deleted(page, name);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(UNSAVED));
+      expect(screen.getByRole("dialog")).toHaveAccessibleDescription(expect.stringContaining(name));
+      expect(screen.getByLabelText("Note")).toHaveValue("Terrace");
+      await page.close();
+    }
+    expect(messages()).toEqual([]);
+  });
+
+  it("is said of each booking in a message of its own when the windows were closed before the answers", async () => {
+    const page = setup({ dietary: recorded("peanuts") }, { dietary: recorded("milk") });
+    page.net.saves = "waits";
+    for (const name of ["Ana", "Berta"] as const) {
+      await deleted(page, name);
+      await page.close();
+    }
+    expect(messages()).toEqual([]);
+    await page.letGo();
+    const said = toast.getToasts().map((one) => ("title" in one ? [one.type, one.title, one.description] : []));
+    expect(said).toEqual(expect.arrayContaining([["error", UNSAVED, "Ana · 21:00"], ["error", UNSAVED, "Berta · 21:00"]]));
+  });
 });

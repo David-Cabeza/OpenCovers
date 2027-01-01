@@ -19,7 +19,7 @@ const DELETED = "Allergies and diets deleted";
 const DELETE = "Delete allergies and diets";
 const UNSURE = /^We do not know if it was saved/;
 
-const recorded = (...allergens: Dietary["allergens"]): Dietary => ({ allergens, diets: [], note: "", consented: true, recordedAt: "", recordedBy: null, consentVersion: null });
+const recorded = (...allergens: Dietary["allergens"]): Dietary => ({ allergens, diets: [], note: "", consented: true, recordedAt: "2026-11-20T10:00:00Z", recordedBy: null, consentVersion: null });
 const BOOKING: Reservation = {
   id: "r1",
   venueId: "v1",
@@ -77,6 +77,8 @@ async function setup(over: Partial<Reservation> = {}) {
       <Screen />
     </NavigationProvider>,
   );
+  // The hours are the ones of the venue, not of the computer that runs this.
+  queryClient.setQueryData(["venues"], { venues: [{ id: "v1", name: "La Taberna", timezone: "Europe/Madrid", role: "write" }] });
   await screen.findByRole("textbox", { name: "Note" });
   await screen.findByText("Allergies and diets, guest, rating and note");
   const user = userEvent.setup();
@@ -138,7 +140,8 @@ describe("a booking that somebody else closes while it is open here", () => {
 
     await user.click(button(DELETE));
     expect(await screen.findByRole("dialog", QUESTION)).toHaveAccessibleDescription(
-      "20:30, Jane Doe. For when the guest withdraws permission, or it was recorded by mistake. It cannot be undone.",
+      "20:30, Jane Doe. This will be deleted: Peanuts. For when the guest withdraws permission, or it was recorded by mistake. It cannot be undone." +
+        (status === "cancelled" ? " Recorded: November 20, 2026 at 11:00." : ""),
     );
     expect(server.stored.dietary).toBeDefined();
     expect(api.calls("POST", MODIFY_PATH)).toEqual([]);
@@ -148,7 +151,7 @@ describe("a booking that somebody else closes while it is open here", () => {
     expect(question()).not.toBeInTheDocument();
     expect(messages()).toEqual([["success", DELETED, "Jane Doe · 20:30"]]);
     expect(server.stored.dietary).toBeUndefined();
-    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null }]);
+    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null, version: 2 }]);
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onSaved).toHaveBeenCalledOnce();
   });
@@ -233,19 +236,22 @@ describe("what was entered when the booking is closed", () => {
     ],
   ];
 
-  it.each(HALF)("is still said to be unsaved when the allergies are deleted, for %s", async (_, enter) => {
+  it.each(HALF)("is still said to be unsaved when the allergies are deleted, for %s", async (what, enter) => {
     const { server, user, elsewhere, onOpenChange, sent } = await setup();
     await enter(user);
     await elsewhere({ status: "cancelled" });
     await answer(user, "yes");
 
-    await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
-    expect(messages()).toEqual([
-      ["error", "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled.", "Jane Doe · 20:30"],
-    ]);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled."));
+    expect(messages()).toEqual([]);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(field("Note")).toHaveValue(what === "another allergy" ? "Window seat" : "Window seat please");
+    if (what !== "a note") expect(button("Eggs")).toHaveAttribute("aria-pressed", "true");
+    for (const one of within(theWindow()!).getAllByRole("textbox")) expect(one).toBeDisabled();
+    expect(save()).toBeDisabled();
+    expect(screen.queryByRole("button", { name: DELETE })).not.toBeInTheDocument();
     expect(server.stored).toMatchObject({ commentary: "Window seat", dietary: undefined });
-    expect(sent()).toEqual([{ dietary: null }]);
+    expect(sent()).toEqual([{ dietary: null, version: 2 }]);
   });
 
   it.each(HALF)("stays in sight when the allergies are not deleted after all, for %s", async (what, enter) => {
@@ -275,7 +281,7 @@ describe("what was entered when the booking is closed", () => {
     await answer(user, "yes");
     await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
     expect(messages()).toEqual([["success", DELETED, "Jane Doe · 20:30"]]);
-    expect(sent()).toEqual([{ dietary: null }]);
+    expect(sent()).toEqual([{ dietary: null, version: 2 }]);
   });
 
   it("is not called unsaved for a field that somebody else changed and nobody touched here", async () => {
@@ -637,7 +643,7 @@ describe("a booking that is opened again", () => {
   });
 
   it("says what was typed and is unsaved when the answer to a deletion finds the booking opened again", async () => {
-    const { server, user, elsewhere, net, letGo } = await setup();
+    const { server, user, elsewhere, net, letGo, sent } = await setup();
     await user.type(field("Note"), " please");
     await elsewhere({ status: "no_show" });
     net.hold = true;
@@ -645,11 +651,110 @@ describe("a booking that is opened again", () => {
     server.change({ status: "booked" });
     await letGo("now");
 
+    await waitFor(() => expect(field("Note")).toBeEnabled());
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Nothing was saved: this booking changed while you had it open. You can save your other changes again, but not the one to allergies and diets. For that one, close this, open it again and repeat it.",
+    );
+    expect(messages()).toEqual([]);
+    expect(field("Note")).toHaveValue("Window seat please");
+    expect(sent()).toEqual([{ dietary: null, version: 2 }]);
+    expect(server.stored).toMatchObject({ commentary: "Window seat", dietary: BOOKING.dietary });
+  });
+
+  it.each(CHANGED_GUEST)("keeps nothing that was entered when a deletion is refused and the guest may be another, and says so: %s", async (_, other) => {
+    const { server, user, elsewhere, net, letGo, sent } = await setup({ guest });
+    await user.type(field("Note"), " please");
+    await user.type(field("Guest name"), " Ruiz");
+    await user.click(button("Eggs"));
+    await elsewhere({ status: "no_show" });
+    net.hold = true;
+    await answer(user, "yes");
+    const now = { status: "booked", guest: { ...guest, ...other }, dietary: recorded("milk"), commentary: "By the door" };
+    server.change(now);
+    await letGo("now");
+
+    await waitFor(() => expect(field("Note")).toBeEnabled());
+    expect.soft(screen.getByRole("alert").textContent).toBe(OTHER_ENTERED);
+    expect.soft(screen.getByRole("alert")).toHaveFocus();
+    expect.soft(field("Guest name")).toHaveValue(now.guest.name);
+    expect.soft(field("Note")).toHaveValue("By the door");
+    expect.soft(button("Eggs")).toHaveAttribute("aria-pressed", "false");
+    expect.soft(button("Milk (including lactose)")).toHaveAttribute("aria-pressed", "true");
+    expect.soft(screen.queryAllByText(/^Saved now/)).toEqual([]);
+    expect.soft(screen.getByRole("dialog")).toHaveAccessibleDescription(now.guest.name ? `Update the details recorded for ${now.guest.name}.` : "Update the details recorded for this reservation.");
+    expect(messages()).toEqual([]);
+
+    // Nothing of it is left to be saved either.
+    net.hold = false;
+    await user.click(save());
+    await hear();
+    expect.soft(theWindow()).not.toBeInTheDocument();
+    expect.soft(sent()).toEqual([{ dietary: null, version: 2 }]);
+    expect(server.stored).toMatchObject(now);
+  });
+
+  it.each<[string, { typed?: boolean; closes?: boolean; status: string }, string]>([
+    [
+      "nothing else was entered",
+      { closes: true, status: "booked" },
+      "The allergies and diets were not deleted: this booking changed while you had it open. Close this, open it again and repeat it.",
+    ],
+    [
+      "it is still closed",
+      { typed: true, closes: true, status: "no_show" },
+      "Not saved: this booking changed while you had it open. Its status is now: No-show. This can no longer be saved. The allergies and diets were not deleted: this booking changed while you had it open. Its status is now: No-show. Delete them from the menu of the booking, in the agenda.",
+    ],
+    [
+      "it was never closed",
+      { typed: true, status: "booked" },
+      "Nothing was saved: this booking changed while you had it open. You can save your other changes again, but not the one to allergies and diets. For that one, close this, open it again and repeat it.",
+    ],
+  ])("keeps what was typed after a refusal with another guest when %s", async (_, { typed, closes, status }, text) => {
+    const { server, user, elsewhere, net, letGo } = await setup({ guest });
+    if (typed) await user.type(field("Note"), " please");
+    if (closes) await elsewhere({ status: "no_show" });
+    else await user.click(button("Peanuts"));
+    net.hold = true;
+    if (closes) await answer(user, "yes");
+    else await user.click(save());
+    server.change({ status, guest: { ...guest, name: "Luis" }, dietary: recorded("milk") });
+    await letGo("now");
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(text));
+    expect(field("Guest name")).toHaveValue("Luis");
+    expect(field("Note")).toHaveValue(typed ? "Window seat please" : "Window seat");
+  });
+
+  it.each([
+    ["is the one before, whose answer was lost", true],
+    ["is refused, because they are already deleted", false],
+  ])("does not keep for another guest what was typed for the one before, when the deletion %s", async (_, lost) => {
+    const { server, user, elsewhere, net, letGo } = await setup();
+    await user.type(field("Note"), " please");
+    await elsewhere({ status: "no_show" });
+    net.hold = true;
+    await answer(user, "yes");
+    const undone = { status: "booked", guest: { ...BOOKING.guest, name: "Luis", contact: "611" }, commentary: "", dietary: undefined } as const;
+    if (lost) {
+      // The read that follows a lost answer does not come either. The engine answers a key it knows with the booking now.
+      const reach = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") return new Response(JSON.stringify(server.stored), { headers: { "Content-Type": "application/json" } });
+        if (String(input).endsWith("/reservations/r1")) throw new TypeError("Failed to fetch");
+        return reach(input, init);
+      });
+      await letGo("lost");
+      expect(await screen.findByText(UNSURE)).toBeInTheDocument();
+      server.change(undone);
+      await answer(user, "yes");
+    } else {
+      server.change(undone);
+      await letGo("now");
+    }
+
     await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
-    expect(messages()).toEqual([
-      ["error", "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Booked.", "Jane Doe · 20:30"],
-    ]);
-    expect(server.stored).toMatchObject({ commentary: "Window seat", dietary: undefined });
+    await waitFor(() => expect(messages()).toEqual([["error", "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Booked.", "Luis · 20:30"]]));
+    expect(server.stored).toMatchObject(undone);
   });
 
   it("does not call deleted what somebody has recorded since", async () => {
@@ -795,7 +900,7 @@ describe("the question about deleting, once it is no longer to be answered", () 
     await waitFor(() => expect(server.stored.dietary).toBeUndefined());
     await faded();
     await waitFor(() => expect(messages()).toEqual([["success", DELETED, "Jane Doe · 20:30"]]));
-    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null }]);
+    expect(api.calls("POST", MODIFY_PATH).map((r) => r.body)).toEqual([{ dietary: null, version: 2 }]);
   });
 
   it("deletes nothing with a press that comes as the no-show is undone", async () => {
@@ -964,7 +1069,7 @@ describe("the question about deleting, once it is no longer to be answered", () 
     expect(button(DELETE)).toHaveFocus();
     await answer(dialog.user, "yes");
     await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
-    expect(dialog.sent()).toEqual([{ dietary: null }]);
+    expect(dialog.sent()).toEqual([{ dietary: null, version: 4 }]);
   });
 
   it("leaves the message about another guest to the window, which has it in focus when the question is closed", async () => {
