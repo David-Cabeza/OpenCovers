@@ -976,6 +976,24 @@ describe("a write that is cut", () => {
     nothingSaid();
   });
 
+  it("says that they are deleted only when they are, from the menu with no network and then repeated", async () => {
+    const { server, net, user, sent } = await agenda({ dietary: PEANUTS });
+    await choose(user, "dietary.delete");
+    net.offline = true;
+    act(() => onlineManager.setOnline(false));
+    await confirm(user);
+    expect(await screen.findByText("No se pudieron borrar las alergias y dietas.")).toBeInTheDocument();
+    nothingSaid();
+    await back(net);
+    expect(server.stored.dietary).toEqual(PEANUTS);
+    nothingSaid();
+
+    await confirm(user);
+    expect(await screen.findByText("Alergias y dietas borradas")).toBeInTheDocument();
+    expect(server.stored.dietary).toBeUndefined();
+    expect(sent()).toEqual([{ dietary: null, version: 1 }]);
+  });
+
   it("does not leave by itself later either when the server was out of reach", async () => {
     const { server, net, user, sent } = await agenda({ dietary: PEANUTS });
     await choose(user, "dietary.delete");

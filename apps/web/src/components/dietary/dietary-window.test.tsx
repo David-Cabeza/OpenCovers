@@ -562,9 +562,11 @@ describe.each(SCREENS)("the allergy window of %s", (where) => {
     await user.click(chip("Delete allergies and diets"));
     const asked = within(await screen.findByRole("dialog", { name: "Delete allergies and diets?" }));
     await user.click(asked.getByRole("button", { name: "Delete allergies and diets" }));
-    await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
-    expect(await screen.findByText(/^The allergies and diets were deleted\. Your other changes were not saved\./)).toBeInTheDocument();
+    await waitFor(() => expect(inWindow().getByRole("alert").textContent).toBe("The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled."));
     expect(ana.stored).toMatchObject({ dietary: undefined, commentary: "" });
+    await settled();
+    expect(theWindow()).toBeInTheDocument();
+    expect(field("Note")).toHaveValue("By the window");
   });
 
   it("stays open when the venue's night changes", async () => {
