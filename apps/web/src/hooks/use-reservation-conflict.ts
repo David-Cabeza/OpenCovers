@@ -164,8 +164,9 @@ export function useReservationConflict(
     return last !== undefined && base !== null && last.version > base.version;
   };
 
-  /** The dialog stays open on `base`, what is stored now, to say what of it was not saved. */
-  const stay = (base: Reservation, conflict: Conflict) => setState((prev) => ({ ...prev, base, conflict }));
+  /** The dialog stays open on `base`, what is stored now, to say what of it was not saved. `startOver`: as in `Follow`. */
+  const stay = (base: Reservation, conflict: Conflict, startOver = false) =>
+    setState((prev) => ({ ...prev, opened: startOver ? base : prev.opened, base, conflict }));
   const say = (conflict: Conflict | null) => setState((prev) => ({ ...prev, conflict }));
   // `clear` runs before each save, so that a second refusal that reads the same is a new alert and is read out again.
   return { ...state, saving, startSave, reread, stay, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };

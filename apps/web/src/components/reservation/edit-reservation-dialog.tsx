@@ -452,6 +452,10 @@ export function EditReservationDialog({
         toast.error(conflictText(t, conflict, { status: now.status, openedStatus: from.status, closed: !canEditDetails(now.status) }), said);
       }
     } else if (typeof fresh !== "string") {
+      // Opened again just then, and maybe of another guest: what was entered goes, as in `onReopened`.
+      if (closed && !alone && openedAs && canEditDetails(fresh.status) && mayBeAnotherGuest(openedAs, fresh)) {
+        return stay(fresh, tell("otherGuestEntered", true).conflict, true);
+      }
       rebase(from, fresh);
     }
   }
