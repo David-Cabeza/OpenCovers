@@ -1,0 +1,1 @@
+- A NUL character (`%00`) in an id of a path under `/v1/venues` answers `404` instead of `500`. Where the route needs credentials, a caller without them still gets `401`. No migration.

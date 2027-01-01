@@ -1,0 +1,1 @@
+- A `scripts/restore.sh` that is stopped just as it starts a command now deletes the half-made copy and says how it ended. Before, the copy could stay in the server, with guest data in it, and the script said nothing.

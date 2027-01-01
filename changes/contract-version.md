@@ -1,0 +1,1 @@
+- The contract goes from `0.13.1`, the version of 0.3.4, to `0.21.0`. It has 147 conformance cases: 143 pass and 4 are partial.

@@ -1,0 +1,1 @@
+- The API does less work to read the floor plan and the availability calendar. The floor plan takes the bookings of all the tables in one query, where it made one for each table. No answer changes and there is no migration.

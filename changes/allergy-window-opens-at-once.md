@@ -6,17 +6,17 @@
 - **Edit reservation follows a booking that somebody else closes.** When it is cancelled or marked as
   a no-show while the window is open, the fields turn off, the window says so and says whether
   anything that was entered is unsaved. Deleting the recorded allergies and diets is all that is left.
-  It asks first, as the menu of the agenda does, and then closes the window, unless something else was
-  entered and the booking is still cancelled or a no-show: then the window stays open and says that it
-  was not saved. If a no-show is undone, the fields turn on again. What was typed is kept for the
+  It asks first, as the menu of the agenda does, and then closes the window. It stays open if the
+  allergies and diets changed meanwhile, and then nothing is deleted, or if something else was entered
+  and the booking is still cancelled or a no-show: then it says that it was not saved. If a no-show is undone, the fields turn on again. What was typed is kept for the
   person to check, and a change to the allergies and diets has to be entered again. If one had already
   been refused in that window, close it and open the booking again to enter it. If the question about
   deleting was open, it stays until somebody closes it, says that it can no longer be answered and has
   nothing to delete with. If the name, the contact or the guest record of the booking is no longer the
   same, nothing that was entered is kept, and the window says that it may be another guest.
 - **An edit that may not have been saved stays in doubt until that is known.** “We do not know if it was
-  saved” goes away when that same edit is answered, or when somebody takes it away after looking. Until
-  now, another edit of the same booking took it away. It still does after going to another screen.
+  saved” goes away when that same edit is answered, or when somebody takes it away after looking.
+  Another edit of the same booking takes it away only after going to another screen.
 - **Edit reservation takes no change while it saves.** The fields are disabled until an answer comes.
   If the save fails, what was typed stays and can be changed again, except allergies and diets that
   were refused because the booking had changed: for those, close the window and open the booking

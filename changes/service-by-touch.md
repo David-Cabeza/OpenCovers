@@ -1,0 +1,1 @@
+- **The staff app opens on the Service screen, which works by touch.** Swipe a booking to reach its actions, or hold it and drag it to a table. Sliding a row only shows its actions, and each one is also in the booking's panel. Before, the app opened on the Agenda. The API does not change.

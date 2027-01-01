@@ -746,7 +746,15 @@ sudo git fetch --tags
 sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-recipients.txt -d /var/backups/opencovers vX.Y.Z'
 ```
 
-**Debes ver:** `update: updated: ...`. Si falla, el propio mensaje dice cómo volver atrás. Haz después en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
+**Debes ver:** `update: updated: ...`.
+
+No pulses Ctrl-C ni cierres la terminal durante la actualización. Si se ha cortado, no vuelvas atrás ni restaures la copia, aunque lo diga la pantalla: perderías las reservas hechas desde entonces. Espera un minuto y repite la misma orden. Si acaba en error, espera un minuto y repítela una vez más. Ha terminado cuando dice `updated:`.
+
+No lances dos actualizaciones a la vez. Si pasa, una puede fallar y decir que vuelvas atrás: no vuelvas atrás, deja acabar a la otra. Si esa también falla, repite la orden, sola.
+
+Si falla sin que se haya cortado, el mensaje de la primera vez dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda. Si se ha cortado y contesta siempre `the working tree has uncommitted changes`, repetir no lo arregla. No guardes en git, borres ni deshagas nada a mano, aunque lo diga la pantalla: [pide ayuda](https://github.com/David-Cabeza/OpenCovers/issues) con el formulario «Bug», que necesita una cuenta de GitHub. Esa página es pública: no pongas datos de clientes, contraseñas ni la dirección de tu servidor.
+
+Cuando haya terminado, haz en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
 
 **Un arreglo urgente publicado aparte.** Las versiones para la orden de una sola línea las publicamos normalmente desde `main`: es costumbre nuestra, la orden no lo comprueba. Ella mira solo la versión más alta y pide que traiga el instalador y haya pasado sus pruebas en GitHub. Un arreglo publicado desde otra rama no suele cumplirlo: entonces la orden no busca una anterior, en un servidor que no lo tenga se para sin actualizar, y tampoco instala servidores nuevos.
 

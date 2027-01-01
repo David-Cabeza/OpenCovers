@@ -1,0 +1,2 @@
+- A modify that changed nothing now keeps its `Idempotency-Key`. Sent again after another write, it answers `200` with the reservation as it is now. Before, it could answer `409 reservation_changed` (C4). No migration.
+- The contract now says what a repeated create answers: the same reservation, by its id, as it is now and not as it was created (C2). Before, it said that the answer had the original version. The API already answered this way, so only the text changes.
