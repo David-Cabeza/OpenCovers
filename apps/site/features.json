@@ -99,7 +99,7 @@
       "title": "Cambiar sin cancelar",
       "text": "Mueve la reserva a otra fecha, hora o zona desde la agenda. Sigue siendo la misma reserva.",
       "alt": "Una reserva de las 13:30 se mueve a las 21:45 desde la agenda",
-      "note": "Desde las herramientas MCP todavía no se puede mover."
+      "note": "Con las herramientas MCP publicadas en npm todavía no se puede mover."
     },
     {
       "id": "closed-slot",

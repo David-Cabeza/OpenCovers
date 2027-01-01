@@ -371,7 +371,7 @@ export const saturdayGate: { group: string; items: string[] }[] = [
       "Una tormenta aleatoria de escrituras cada noche y versiones que se pueden deshacer sin restaurar un volcado.",
       "Hoja de servicio impresa antes de cada turno, un simulacro de caída con el personal y el procedimiento de brechas ensayado.",
       "Ningún despliegue de jueves a domingo y horario de soporte por escrito.",
-      "Mover una reserva a otro día desde todas las puertas: faltan las herramientas MCP.",
+      "Mover una reserva a otro día desde todas las puertas: las herramientas MCP ya lo hacen en el repositorio y falta publicarlas en npm.",
     ],
   },
 ];

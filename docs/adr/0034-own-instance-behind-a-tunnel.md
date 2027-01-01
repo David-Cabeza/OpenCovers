@@ -101,7 +101,7 @@ The adapted Caddy configuration of the tunnel stack is the same as before except
 
 ## Amendment of 2026-12-27: no tunnel in front of real guest data
 
-The owner decided that no company sits between a venue's guests and its server.
+On 2026-12-31 the owner approved the public text that says that visits go straight to the venue's server, with no other company in between that can read them. The points below are the rule that follows from it.
 
 1. **An instance that holds real guest data does not run behind this tunnel**, or behind any other proxy that can read its traffic. It runs `compose.prod.yaml` on its own server, where HTTPS ends.
 2. **This stack is for invented data only.** That replaces the part of point 5 of the amendment of 2026-12-09 that left Cloudflare reading health data to the instance's controller. `DIETARY` stays a setting of the instance, for trying the feature with invented data.

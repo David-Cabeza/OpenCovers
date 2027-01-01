@@ -80,7 +80,7 @@ What happens when it is wrong:
 
 - **Off behind a proxy.** Every client has the proxy's address, so everyone shares one budget. One abuser, or a busy shift change, refuses all staff sign-ins until the window ends. The warning above names the fix.
 - **On with the API reachable directly.** A client picks its own key. It can dodge its limit by rotating the header, and it can spend a victim's budget by sending the victim's address. Never publish the `api` port.
-- **A CDN or second proxy in front of Caddy.** Caddy then sees the CDN's address and the API keys on it, so every client behind one CDN edge shares a budget. One trusted hop is all this supports. Limit at the CDN instead, or accept the shared budget.
+- **A CDN or second proxy in front of Caddy.** Caddy then sees the CDN's address and the API keys on it, so every client behind one CDN edge shares a budget. One trusted hop is all this supports. Limit at the CDN instead, or accept the shared budget. (Since 2026-12-27 an instance with real guest data has no CDN in front that can read its traffic: [ADR-0034](0034-own-instance-behind-a-tunnel.md#amendment-of-2026-12-27-no-tunnel-in-front-of-real-guest-data).)
 
 ### Storage
 
@@ -136,7 +136,7 @@ Consequence. The API image sets `NODE_ENV=production`, and `compose.prod.yaml` a
 - **Several instances and restarts.** See Storage.
 - **Visibility.** There is no metric and no log of refusals.
 
-An edge limit, such as a CDN or a Caddy build with a rate-limit module, stays a good second layer.
+An edge limit, such as a CDN or a Caddy build with a rate-limit module, stays a good second layer. (Since 2026-12-27 a CDN is not one for an instance with real guest data, as above.)
 
 ## Consequences
 
