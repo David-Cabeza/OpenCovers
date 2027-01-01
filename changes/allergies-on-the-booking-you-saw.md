@@ -35,8 +35,10 @@
   says so.** The question stays with its buttons off. If you close it then, nothing is left on the screen at first,
   and the allergies can still be in the booking or be deleted later. If nothing at all is answering, after about a
   minute the bar at the top says that the server cannot be reached. The same goes for the Wi-Fi on and a router with
-  no way out. It already happened before this change. Reload and look at the booking before taking an allergy as
-  deleted. If it still shows, look again after a few seconds, because the server can delete it afterwards.
+  no way out. It already happened before this change.
+  **After either of these two, reload and look at the booking before taking an allergy as deleted.** Without a
+  network, wait until it is back. If it still shows, look again after a few seconds, because a slow server can delete
+  it after the reload.
 - **Still to fix: in Edit reservation, pressing Save again after a refusal can write over what somebody else
   entered.** Once the window has said that the booking changed while you had it open, another Save puts your note,
   name, contact, contact permission or rating in place of theirs. Allergies and diets are not written over. “Saved
