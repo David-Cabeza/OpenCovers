@@ -750,9 +750,9 @@ sudo sh -c 'set -a; . /etc/opencovers/backup.env; scripts/update.sh -f compose.p
 
 No pulses Ctrl-C ni cierres la terminal durante la actualización. Si se ha cortado, no vuelvas atrás ni restaures la copia, aunque lo diga la pantalla: perderías las reservas hechas desde entonces. Espera un minuto y repite la misma orden. Si acaba en error, espera un minuto y repítela una vez más. Ha terminado cuando dice `updated:`.
 
-No lances dos actualizaciones a la vez. Si pasa, una puede fallar y decir que vuelvas atrás: no vuelvas atrás, deja acabar a la otra.
+No lances dos actualizaciones a la vez. Si pasa, una puede fallar y decir que vuelvas atrás: no vuelvas atrás, deja acabar a la otra. Si esa también falla, repite la orden, sola.
 
-Si falla sin que se haya cortado, el propio mensaje dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda.
+Si falla sin que se haya cortado, el mensaje de la primera vez dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda.
 
 Si se ha cortado y contesta siempre `the working tree has uncommitted changes`, repetir no lo arregla. No guardes en git, borres ni deshagas nada a mano, aunque lo diga la pantalla: pide ayuda.
 

@@ -64,7 +64,7 @@ Do not press Ctrl-C or close the terminal during the update. If it was cut, do n
 
 To see why it fails, read its error and the log of the API. From 0.3.4 or earlier, see [If the upgrade has already failed](#if-the-upgrade-has-already-failed).
 
-Do not run two updates at the same time: `update.sh` does not prevent it. If it happens, one can fail and say to go back. Do not go back: let the other one finish.
+Do not run two updates at the same time: `update.sh` does not prevent it. If it happens, one can fail and say to go back. Do not go back: let the other one finish. If that one fails too, run the command again, alone.
 
 `-f` can be left out when `COMPOSE_FILE` is set. Use `compose.tunnel.yaml` and `.env.tunnel` for a tunnel instance ([ADR-0034](adr/0034-own-instance-behind-a-tunnel.md)), and `compose.demo.yaml` for the demo. `-r` and `-d` are the recipients file and the target directory of [`scripts/backup.sh`](hardening.md#backups); the backup variables (`BACKUP_REMOTE` and the others) apply. The script does this, in this order, and stops at the first failure:
 
@@ -242,7 +242,7 @@ WHERE r.id = 'RESERVATION_ID';
 3. Wait about a minute. Docker keeps trying to start the API, and it finishes the upgrade once the bookings are repaired. Then run `oc up -d --no-build`, and check with `oc ps` that `db`, `api` and `web` are there and healthy.
 4. If step 1 showed `migrations applied`, the check was left unvalidated. Run the query of checks not validated, and then the `VALIDATE` line of each check it lists.
 
-You can also go back before you repair the bookings, with the two commands that `update.sh` printed the first time. For this failure you do not need the backup that its screen mentions. What happens depends on step 1:
+You can also go back before you repair the bookings, also if the update was cut, with the two commands that `update.sh` printed the first time. For this failure you do not need the backup that its screen mentions. What happens depends on step 1:
 
 - **It did not show `migrations applied`.** A booking with a guest record stopped a migration, and none was applied. The previous release starts and takes bookings on the database as it is.
 - **It showed `migrations applied`.** Only bookings with no guest record are in the way. The migrations stay, and the previous release does not start either: it stops at the same check. Repair the bookings, and it starts. After you upgrade again, repeat the erasures made in between ([Going back](#upgrading-past-migration-0072-stop-the-api-first)).
