@@ -754,6 +754,8 @@ No lances dos actualizaciones a la vez. Si pasa, una puede fallar y decir que vu
 
 Si falla sin que se haya cortado, el propio mensaje dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda.
 
+Si se ha cortado y contesta siempre `the working tree has uncommitted changes`, repetir no lo arregla. No guardes en git, borres ni deshagas nada a mano, aunque lo diga la pantalla: pide ayuda.
+
 Cuando haya terminado, haz en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
 
 **Un arreglo urgente publicado aparte.** Las versiones para la orden de una sola línea las publicamos normalmente desde `main`: es costumbre nuestra, la orden no lo comprueba. Ella mira solo la versión más alta y pide que traiga el instalador y haya pasado sus pruebas en GitHub. Un arreglo publicado desde otra rama no suele cumplirlo: entonces la orden no busca una anterior, en un servidor que no lo tenga se para sin actualizar, y tampoco instala servidores nuevos.
