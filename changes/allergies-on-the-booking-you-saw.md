@@ -46,10 +46,10 @@
   this change. To keep theirs, press Cancel and open the booking again.
 - **Still to fix, also in 0.3.4: on a phone, an open window moves when a message comes or goes.** If a message
   disappears while a confirmation is open, the buttons slide down, and a tap meant for "Keep reservation" can cancel
-  the booking. The same can happen when you delete allergies or remove a table, a service, a team member or a
-  waitlist entry. Until this is fixed, wait until the message is gone, or close it with its cross, before you open
-  the confirmation. At tablet sizes the buttons do not move. In Edit reservation, a tap on Save at that moment can
-  save nothing: press it again. In a booking with no allergies recorded, a tap meant for the right end of “Add
-  allergies or diets” just as a message goes can land on the cross of the window. That closes it and loses what you
-  entered. It was seen on a 390x844 screen, in an area 24 px wide and up to 17 px high. Whether that tap also closes
-  it in 0.3.4 was not checked.
+  the booking. The same can happen when you delete allergies from the menu of the agenda, or remove a team member or
+  a waitlist entry. In 0.3.4 it also happens when you remove a table or a service. Until this is fixed, wait until
+  the message is gone, or close it with its cross, before you open the confirmation. At tablet sizes the buttons do
+  not move. In Edit reservation, a tap on Save at that moment can save nothing: press it again. In a booking with no
+  allergies recorded, a tap meant for the right end of “Add allergies or diets” just as a message goes can land on
+  the cross of the window. That closes it and loses what you entered. It was seen on a 390x844 screen, in an area 24
+  px wide and up to 17 px high. Whether that tap also closes it in 0.3.4 was not checked.
