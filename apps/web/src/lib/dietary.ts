@@ -1,3 +1,5 @@
+import type { Translate } from "@/i18n";
+
 /** The 14 allergens of Regulation (EU) No 1169/2011, Annex II, in its order (ADR-0027, C82). */
 export const ALLERGENS = [
   "gluten", "crustaceans", "eggs", "fish", "peanuts", "soybeans", "milk",
@@ -11,7 +13,7 @@ export const CONSENT_VERSION = "2026-12-a";
 export type Allergen = (typeof ALLERGENS)[number];
 export type Diet = (typeof DIETS)[number];
 
-interface DietaryValue {
+export interface DietaryValue {
   allergens: Allergen[];
   diets: Diet[];
   note: string;
@@ -56,6 +58,10 @@ export const isAllergyRisk = (value: DietaryValue): boolean => value.allergens.l
 
 const sameCodes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((code) => b.includes(code));
 
+/** Whether what a write sent is what the booking has. `null` deletes. */
+export const isRecorded = (sent: DietaryValue | null, stored?: Dietary): boolean =>
+  sent === null ? !stored : dietaryChange({ ...sent, consented: false }, stored).kind === "unchanged";
+
 export function dietaryChange(draft: DietaryDraft, stored?: Dietary): DietaryChange {
   if (isEmptyDietary(draft)) return stored ? { kind: "clear" } : { kind: "unchanged" };
   const note = draft.note.trim();
@@ -74,3 +80,13 @@ export function dietaryChange(draft: DietaryDraft, stored?: Dietary): DietaryCha
     },
   };
 }
+
+/** "Peanuts, Vegetarian, onion": all of a value, in the order of the buttons. */
+export const dietaryList = (t: Translate, { allergens, diets, note }: DietaryValue): string =>
+  [
+    ...ALLERGENS.filter((code) => allergens.includes(code)).map((code) => t(`dietary.allergen.${code}`)),
+    ...DIETS.filter((code) => diets.includes(code)).map((code) => t(`dietary.diet.${code}`)),
+    note.trim(),
+  ]
+    .filter(Boolean)
+    .join(", ");

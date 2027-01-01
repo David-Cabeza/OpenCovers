@@ -48,4 +48,4 @@ The sentence staff read to the guest:
 
 The staff app's checkbox, which sends `consented: true`, attests that the staff member read or said this sentence and that the guest agreed. It does not replace the sentence. The checkbox wording lives in the staff app's message catalog. Its approved English meaning is "The guest told me they want this noted and agreed to its use."
 
-A withdrawal by phone or in person is done by staff with the clear button of the staff app, which sends `dietary: null`.
+A withdrawal by phone or in person is done by staff with the clear button of the staff app, which sends `dietary: null` with the version of the booking that the person saw. If the booking has changed since, it is refused, nothing is deleted, and staff look again and repeat it ([ADR-0027](../adr/0027-allergies-and-dietary-needs.md), decision 14).
