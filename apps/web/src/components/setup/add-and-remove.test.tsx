@@ -1,5 +1,5 @@
 // Settings > Dining room: "Add" never writes over what is there, and a service chosen for online booking is not removed.
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api as staffApi, type Service, type Table } from "@/lib/api";
@@ -385,6 +385,22 @@ describe("Remove a service that online booking names", () => {
     expect(server.services.map((s) => s.name)).toEqual(["cena", "comida"]);
   });
 
+  it("looks at what is chosen on confirm, not at a read from before that has not come back", async () => {
+    const user = userEvent.setup();
+    const settings = (services: string[]) => ({ ...STORED, services });
+    const read = vi.spyOn(staffApi, "getOnlineBooking").mockResolvedValueOnce(settings(["comida"]));
+    const { api, queryClient } = setup();
+    const bin = await screen.findByRole("button", { name: "Remove cena" });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    read.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(settings(["cena", "comida"]));
+
+    await user.click(bin);
+    await user.click(await within(dialog()).findByRole("button", { name: "Remove service" }));
+
+    expect(await within(dialog()).findByText("cena cannot be removed")).toBeInTheDocument();
+    expect(deletes(api)).toEqual([]);
+  });
+
   it("cannot be confirmed until the online booking settings are read", async () => {
     const user = userEvent.setup();
     let answer!: (settings: Awaited<ReturnType<typeof staffApi.getOnlineBooking>>) => void;
@@ -413,6 +429,121 @@ describe("Remove a service that online booking names", () => {
 
     expect(await screen.findByText("Service removed")).toBeInTheDocument();
     expect(deletes(api)).toHaveLength(1);
+  });
+});
+
+describe("Remove a service without a connection", () => {
+  let up = true;
+  /** The connection as the browser tells it, with every request failing while it is gone. */
+  const wifi = (on: boolean) => {
+    up = on;
+    act(() => void window.dispatchEvent(new Event(on ? "online" : "offline")));
+  };
+  afterEach(() => {
+    wifi(true);
+    window.history.replaceState(null, "", "/");
+    useUiStore.setState({ locale: "en" });
+    resetApiMocks();
+  });
+
+  /** "Remove cena", confirmed, with the connection `gone` before the bin is touched. */
+  async function confirmed({ remove = "Remove cena", confirmLabel = "Remove service", gone = true } = {}, answers = {}) {
+    const user = userEvent.setup();
+    const { api, server, queryClient } = setup({ names: ["cena", "comida", "brunch"], online: ["comida"], answers });
+    const answered = fetch;
+    vi.stubGlobal("fetch", (...request: Parameters<typeof fetch>) => (up ? answered(...request) : Promise.reject(new TypeError("Failed to fetch"))));
+    const bin = await screen.findByRole("button", { name: remove });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    if (gone) wifi(false);
+    await user.click(bin);
+    const confirm = await within(dialog()).findByRole("button", { name: confirmLabel });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+    const back = async () => {
+      wifi(true);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    };
+    return { api, server, user, back };
+  }
+
+  it.each([
+    ["en", "Remove cena", "Remove service", "Could not remove."],
+    ["es", "Quitar cena", "Quitar servicio", "No se pudo quitar."],
+  ] as const)("says in %s that it was not removed, and removes nothing when the connection is back", async (locale, remove, confirmLabel, says) => {
+    useUiStore.setState({ locale });
+    const { api, server, user, back } = await confirmed({ remove, confirmLabel });
+
+    expect(await screen.findByText(says)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await back();
+    expect(deletes(api)).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: remove }));
+    const confirm = await within(dialog()).findByRole("button", { name: confirmLabel });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+    await waitFor(() => expect(server.services.map((s) => s.name)).toEqual(["comida", "brunch"]));
+    expect(deletes(api)).toHaveLength(1);
+  });
+
+  it("does not remove it later, when the bin of another one is touched", async () => {
+    const { api, user, back } = await confirmed();
+    await back();
+    await user.keyboard("{Escape}");
+
+    await user.click(await screen.findByRole("button", { name: "Remove brunch" }));
+
+    const confirm = await within(dialog()).findByRole("button", { name: "Remove service" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(within(dialog()).getByText("Remove brunch?")).toBeInTheDocument();
+    expect(deletes(api)).toEqual([]);
+  });
+
+  it("does not remove it later, when the connection goes and comes back again", async () => {
+    const { api, user, back } = await confirmed();
+    await back();
+    await user.keyboard("{Escape}");
+
+    wifi(false);
+    await back();
+
+    expect(await screen.findByRole("button", { name: "Remove cena" })).toBeInTheDocument();
+    expect(deletes(api)).toEqual([]);
+  });
+
+  it.each(["en", "es"] as const)("says in %s that it does not know when the connection goes with the removal sent, and reads the list again", async (locale) => {
+    useUiStore.setState({ locale });
+    const words = { en: ["Remove cena", "Remove service", "Could not remove."], es: ["Quitar cena", "Quitar servicio", "No se pudo quitar."] }[locale];
+    const [remove, confirmLabel, failed] = words as [string, string, string];
+    let left = ["cena", "comida", "brunch"];
+    const { api, back } = await confirmed(
+      { remove, confirmLabel, gone: false },
+      {
+        "GET /v1/venues/v1/services": () => ({ body: { services: left.map(service) } }),
+        "DELETE /v1/venues/v1/services/cena": () => {
+          left = ["comida", "brunch"];
+          wifi(false);
+          throw new TypeError("Failed to fetch");
+        },
+      },
+    );
+
+    expect(await screen.findByText(UNKNOWN[locale])).toBeInTheDocument();
+    expect(screen.queryByText(failed)).not.toBeInTheDocument();
+    expect(screen.getByText("cena")).toBeInTheDocument();
+    await back();
+
+    await waitFor(() => expect(screen.queryByText("cena")).not.toBeInTheDocument());
+    expect(deletes(api)).toHaveLength(1);
+  });
+
+  it("says that it was not removed when the server refuses", async () => {
+    const refusal = { status: 400, body: { code: "refused_for_a_reason_of_its_own" } };
+    await confirmed({ gone: false }, { "DELETE /v1/venues/v1/services/cena": refusal });
+
+    expect(await screen.findByText("Could not remove.")).toBeInTheDocument();
+    expect(screen.queryByText(UNKNOWN.en)).not.toBeInTheDocument();
+    expect(screen.getByText("cena")).toBeInTheDocument();
   });
 });
 
