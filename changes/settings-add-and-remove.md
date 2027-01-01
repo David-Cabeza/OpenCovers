@@ -6,5 +6,7 @@
   leave the online booking settings unable to be saved or turned off. A save that does not send the `services` list is
   no longer refused for a deleted name in the stored one, so a venue already in that state can turn online booking off, as
   long as the same save does not change the list. `DELETE` of a service through the HTTP API is as before.
-- When the answer to adding a service or a table is lost, Settings no longer says it could not be saved: it says it could
-  not confirm it, and reads the list again, so what was saved is there.
+- Without a network, Settings no longer removes a service later by itself: it says that it could not, and it has to be
+  removed again when the network is back.
+- When the answer to adding a service or a table, or to removing a service, is lost, Settings no longer says that it
+  could not be done: it says it could not confirm it, and reads the list again, so what was saved is there.

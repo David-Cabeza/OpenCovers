@@ -1,5 +1,5 @@
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { errorMessage } from "@/lib/error-message";
+import { errorMessage, writeErrorMessage } from "@/lib/error-message";
 import { useT, type MessageKey } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -364,23 +364,31 @@ function ServicesSection({ venueId }: { venueId: string }) {
   const chosenOnline = removing !== null && online.data?.services?.includes(removing.name) === true;
 
   const remove = useMutation({
+    // Without this a removal confirmed with no network is held, and leaves by itself when the network returns.
+    networkMode: "always",
     mutationFn: async (name: string) => {
-      // Read again: it may have been chosen while the question was open.
-      const settings = await queryClient.fetchQuery(onlineForRemoval(venueId));
-      if (settings.services?.includes(name)) return false;
-      await api.deleteService(venueId, name);
+      const failed = (message: typeof errorMessage) => (err: unknown) => {
+        toast.error(message(err, t("setup.removeFailed")));
+        throw err;
+      };
+      // Read again: it may have been chosen while the question was open. Not through the query, whose last read may still
+      // be waiting for the network.
+      const settings = await api.getOnlineBooking(venueId).catch(failed(errorMessage));
+      if (settings.services?.includes(name)) {
+        queryClient.setQueryData(onlineForRemoval(venueId).queryKey, settings);
+        return false;
+      }
+      await api.deleteService(venueId, name).catch(failed(writeErrorMessage));
+      toast.success(t("setup.services.removed"));
       return true;
     },
-    onSuccess: (removed) => {
-      if (!removed) return;
+    onSettled: (removed) => {
+      // A refusal keeps the dialog open, which then says why.
+      if (removed === false) return;
+      setRemoving(null);
+      // After an error too: a removal whose answer was lost may have been done.
       void queryClient.invalidateQueries({ queryKey: ["services", venueId] });
       void queryClient.invalidateQueries({ queryKey: ["availability", venueId] });
-      toast.success(t("setup.services.removed"));
-    },
-    onError: (err) => toast.error(errorMessage(err, t("setup.removeFailed"))),
-    // A refusal keeps the dialog open, which then says why.
-    onSettled: (removed) => {
-      if (removed !== false) setRemoving(null);
     },
   });
 

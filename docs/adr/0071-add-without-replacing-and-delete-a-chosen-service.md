@@ -20,7 +20,7 @@ Adding:
 
 Deleting a service that the online `services` list names:
 
-- The staff app does not remove it. It says why and what to do first, and it reads the settings again when the person confirms.
+- The staff app does not remove it. It says why and what to do first, and it reads the settings again when the person confirms. Without a network nothing is removed, then or later, and it says so.
 - `venue.deleteService` does not change. The contract promises the delete, and that the list keeps the name.
 - A save of the online booking settings that does not send `services` no longer checks the stored list. A list that is sent is checked as before. Turning online booking on, or saving while it is on, still needs a bookable service (`online_booking_incomplete`).
 
@@ -28,7 +28,7 @@ Deleting a service that the online `services` list names:
 
 - A caller that does not send `createOnly` adds, replaces and deletes as before. The one other change it can see is on a save of the online booking settings that does not send `services`, while the stored list names a deleted service: it was refused with `invalid_request`, and it is now checked like any other save, so online booking that stays on with nothing bookable gets `online_booking_incomplete`. No migration and no MCP tool.
 - A repeat of an add that was saved gets `already_exists`, so a person whose first answer was lost is told that it exists.
-- The refusal to delete lives in the staff app. Through the API, or if the service is chosen between the second read and the delete, the list keeps a deleted name. A read that began when the person touched **Remove** and has not come back is the one that is used, so on a slow network that time starts at the touch. It opens no hour, and online booking can still be turned off.
+- The refusal to delete lives in the staff app. Through the API, or if the service is chosen between the second read and the delete, the list keeps a deleted name. It opens no hour, and online booking can still be turned off.
 - A service added later under that name is bookable online again while the list still holds it.
 
 ## Alternatives considered
