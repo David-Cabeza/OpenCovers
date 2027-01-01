@@ -1,7 +1,7 @@
 # ADR-0064: A cancelled booking does not keep a guest's data
 
 - Status: Accepted
-- Date: 2026-12-26
+- Date: 2026-12-27
 - Deciders: David Cabeza (owner)
 
 ## Context
