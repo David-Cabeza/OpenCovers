@@ -60,9 +60,9 @@ scripts/update.sh -f compose.prod.yaml -e .env.prod -r /etc/opencovers/backup-re
 
 **From 0.3.4 or earlier, run two queries first:** the one for [migration 0069](#upgrading-past-migration-0069-allocations-follow-their-reservation) and the list of rows for [migration 0070](#upgrading-past-migration-0070-the-stored-rows-are-checked). A booking in that list can stop the new version from starting.
 
-Do not press Ctrl-C or close the terminal during the update. If it was cut, do not go back and do not restore the backup, even if the screen says so: you would lose the bookings made since. Wait one minute and run the same command again. If it ends in an error, run it once more. It is done when it says `updated:`.
+Do not press Ctrl-C or close the terminal during the update. If it was cut, do not go back and do not restore the backup, even if the screen says so: you would lose the bookings made since. Wait one minute and run the same command again. If it ends in an error, wait one minute and run it once more. If it says `service "db" is not running`, start the database with `docker compose -f compose.prod.yaml --env-file .env.prod up -d db` and run the same command again. If that ends in an error, wait one minute and run it once more. It is done when it says `updated:`. If it still does not, stop and ask for help.
 
-If that last run fails too, read its error and the log of the API. From 0.3.4 or earlier, see [If the upgrade has already failed](#if-the-upgrade-has-already-failed).
+To see why it fails, read its error and the log of the API. From 0.3.4 or earlier, see [If the upgrade has already failed](#if-the-upgrade-has-already-failed).
 
 Do not run two updates at the same time: `update.sh` does not prevent it. If it happens, one can fail and say to go back. Do not go back: let the other one finish.
 
