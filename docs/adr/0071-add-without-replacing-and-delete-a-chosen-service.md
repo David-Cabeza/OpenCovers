@@ -20,7 +20,7 @@ Adding:
 
 Deleting a service that the online `services` list names:
 
-- The staff app does not remove it. It says why and what to do first, and it reads the settings again when the person confirms. Without a network nothing is removed, then or later, and it says so.
+- The staff app does not remove it. It says why and what to do first, and it reads the settings again when the person confirms. When the browser knows that there is no network, nothing is removed by that confirmation, then or later, and it says so.
 - `venue.deleteService` does not change. The contract promises the delete, and that the list keeps the name.
 - A save of the online booking settings that does not send `services` no longer checks the stored list. A list that is sent is checked as before. Turning online booking on, or saving while it is on, still needs a bookable service (`online_booking_incomplete`).
 
