@@ -274,7 +274,7 @@ BEGIN
     END IF;
     IF venue.resend_api_key IS NOT NULL THEN
       INSERT INTO said (line) VALUES ('  The venue''s own mail account is off. It sent as ' || coalesce(nullif(pg_temp.plain(venue.from_email), ''), 'no address')
-        || '. Set its key and the sender again in Settings, General. Until then guests get no mail, or get it from the account of this server if it has one');
+        || '. Set its key and the sender again in Settings, General. Until then, with Guest email on Default, guests usually get no mail (docs/hardening.md#access-after-a-restore). With On, they get it from the account of this server if it has one');
     END IF;
   END LOOP;
 

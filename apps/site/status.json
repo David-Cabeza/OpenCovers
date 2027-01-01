@@ -7,13 +7,13 @@
         "area": "Reservas y disponibilidad",
         "works": "Crear, modificar, cancelar y sentar. Sentar, cerrar la visita o marcar que no se presentó se puede deshacer si su mesa sigue libre. Mover una reserva a otra fecha, hora o zona desde la agenda de la sala o por la API. La base de datos rechaza la doble reserva. Política de reserva por local y explicación de por qué un hueco está cerrado.",
         "preview": "",
-        "missing": "Mover una reserva desde las herramientas MCP. Ver en la sala dónde estaba antes (la API ya lo guarda)."
+        "missing": "Publicar en npm el cambio de fecha, hora o zona desde las herramientas MCP, que ya está en el repositorio. Ver en la sala dónde estaba antes (la API ya lo guarda)."
       },
       "en": {
         "area": "Bookings and availability",
         "works": "Create, modify, cancel and seat. Seating, closing a visit or marking a no-show can be undone while its table is still free. Move a booking to another date, time or zone from the staff agenda or the API. The database rejects a double booking. Per-venue booking policy and an explanation of why a slot is closed.",
         "preview": "",
-        "missing": "Moving a booking from the MCP tools. Showing in the staff app where it was before (the API already keeps it)."
+        "missing": "Publishing on npm the change of date, time or zone from the MCP tools, which is already in the repository. Showing in the staff app where it was before (the API already keeps it)."
       }
     },
     {
@@ -187,13 +187,13 @@
         "area": "Operación",
         "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, termina las peticiones en curso. Cada actualización rechaza conexiones nuevas un momento, y la primera a esta versión no está protegida. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Todavía no están en marcha. Un ensayo con datos inventados está programado cada semana en el repositorio.",
         "preview": "",
-        "missing": "Marcha atrás."
+        "missing": "Marcha atrás de una actualización que ha cambiado la base de datos. Puede hacer falta recuperar la copia de antes, que no tiene lo reservado después."
       },
       "en": {
         "area": "Operations",
         "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. There are scripts for an encrypted copy every hour, for a restore, for rehearsing it, and for an alert when a copy fails or does not arrive. They are set up in each installation. They are not running yet. A rehearsal with invented data is scheduled every week in the repository.",
         "preview": "",
-        "missing": "A rollback."
+        "missing": "A rollback of an update that has changed the database. It can take restoring the backup from before, which does not have the bookings made since."
       }
     },
     {
