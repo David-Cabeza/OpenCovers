@@ -106,9 +106,10 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 
 - `expired_cursor`: the event cursor is older than the venue's retention period. Not retryable.
 
-## Tables
+## Services and tables
 
 - `table_not_found`: the table does not exist, or belongs to another venue. Indistinguishable from not found. `404`. Not retryable.
+- `already_exists`: `venue.upsertService` or `venue.upsertTable` with `createOnly` true named a service, or sent a table `id`, that the venue already has (C79). `409`. Nothing changed. A repeat of an add that was saved gets it too. Not retryable.
 
 ## Floor items
 

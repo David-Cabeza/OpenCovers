@@ -3,7 +3,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { services, tables, venues } from "../db/schema";
 import * as schema from "../db/schema";
 import { enforceSandboxCap } from "../demo/limits";
-import { integer, oneOf, optional, text } from "./body";
+import { INVALID, integer, oneOf, optional, text, type Check } from "./body";
 
 export type Db = NodePgDatabase<typeof schema>;
 
@@ -35,6 +35,8 @@ export interface ServiceInput {
   minPartySize?: number | null;
   maxPartySize?: number | null;
   days?: number[];
+  /** Add only: a name the venue already has is refused, not replaced (C79). */
+  createOnly?: boolean;
 }
 
 export const ALL_DAYS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
@@ -57,12 +59,15 @@ const NEW_TABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 // `upsertTable` applies the rule. 2704 is the byte limit of a PostgreSQL btree entry, which the primary key is.
 const MAX_STORED_TABLE_ID_LENGTH = 2704;
 
+const flag: Check<boolean> = (value) => (typeof value === "boolean" ? value : INVALID);
+
 export const TABLE_FIELDS = {
   id: text(MAX_STORED_TABLE_ID_LENGTH, /^[^\0]+$/),
   name: text(80, /\S/),
   seats: integer(1, 200),
   zone: optional(text(80)),
   shape: optional(oneOf(TABLE_SHAPES)),
+  createOnly: optional(flag),
 };
 
 export const TABLE_LAYOUT_FIELDS = {
@@ -99,8 +104,8 @@ export async function listTables(db: Db, venueId: string): Promise<TableInfo[]> 
 export async function upsertTable(
   db: Db,
   venueId: string,
-  input: { id: string; name: string; seats: number; zone?: string; shape?: string },
-): Promise<{ ok: true } | VenueNotFound | { ok: false; code: "invalid_request" }> {
+  input: { id: string; name: string; seats: number; zone?: string; shape?: string; createOnly?: boolean },
+): Promise<{ ok: true } | VenueNotFound | { ok: false; code: "invalid_request" | "already_exists" }> {
   return db.transaction(async (tx) => {
     if (!(await venueExists(tx as unknown as Db, venueId))) return { ok: false, code: "venue_not_found" } as const;
     const [known] = await tx
@@ -110,8 +115,10 @@ export async function upsertTable(
     if (!known) {
       if (!NEW_TABLE_ID.test(input.id)) return { ok: false, code: "invalid_request" } as const;
       await enforceSandboxCap(tx as unknown as Db, venueId, "tables");
+    } else if (input.createOnly) {
+      return { ok: false, code: "already_exists" } as const;
     }
-    await tx
+    const insert = tx
       .insert(tables)
       .values({
         id: input.id,
@@ -120,16 +127,21 @@ export async function upsertTable(
         seats: input.seats,
         zone: input.zone ?? "",
         shape: input.shape ?? "round",
-      })
-      .onConflictDoUpdate({
-        target: [tables.venueId, tables.id],
-        set: {
-          name: input.name,
-          seats: input.seats,
-          zone: input.zone ?? "",
-          shape: input.shape ?? "round",
-        },
       });
+    if (input.createOnly) {
+      // The primary key decides between two adds at once: the one that comes second writes nothing.
+      const added = await insert.onConflictDoNothing().returning({ id: tables.id });
+      return added.length > 0 ? ({ ok: true } as const) : ({ ok: false, code: "already_exists" } as const);
+    }
+    await insert.onConflictDoUpdate({
+      target: [tables.venueId, tables.id],
+      set: {
+        name: input.name,
+        seats: input.seats,
+        zone: input.zone ?? "",
+        shape: input.shape ?? "round",
+      },
+    });
     return { ok: true } as const;
   });
 }
@@ -184,7 +196,7 @@ export async function upsertService(
   db: Db,
   venueId: string,
   input: ServiceInput,
-): Promise<{ ok: true } | { ok: false; code: "invalid_request" }> {
+): Promise<{ ok: true } | { ok: false; code: "invalid_request" | "already_exists" }> {
   const current = (
     await db
       .select()
@@ -192,6 +204,7 @@ export async function upsertService(
       .where(and(eq(services.venueId, venueId), eq(services.name, input.name)))
       .limit(1)
   )[0];
+  if (current && input.createOnly) return { ok: false, code: "already_exists" };
   const minPartySize = input.minPartySize !== undefined ? input.minPartySize : current?.minPartySize ?? null;
   const maxPartySize = input.maxPartySize !== undefined ? input.maxPartySize : current?.maxPartySize ?? null;
   if (minPartySize !== null && maxPartySize !== null && minPartySize > maxPartySize) {
@@ -199,14 +212,17 @@ export async function upsertService(
   }
   const days = input.days ?? current?.days ?? [...ALL_DAYS];
   const row = { openStart: input.openStart, openEnd: input.openEnd, minPartySize, maxPartySize, days };
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     if (!current) await enforceSandboxCap(tx as unknown as Db, venueId, "services");
-    await tx
-      .insert(services)
-      .values({ venueId, name: input.name, ...row })
-      .onConflictDoUpdate({ target: [services.venueId, services.name], set: row });
+    const insert = tx.insert(services).values({ venueId, name: input.name, ...row });
+    if (input.createOnly) {
+      // As for a table: of two adds at once, the second writes nothing.
+      const added = await insert.onConflictDoNothing().returning({ name: services.name });
+      return added.length > 0 ? ({ ok: true } as const) : ({ ok: false, code: "already_exists" } as const);
+    }
+    await insert.onConflictDoUpdate({ target: [services.venueId, services.name], set: row });
+    return { ok: true } as const;
   });
-  return { ok: true };
 }
 
 /** Longest service name a path lookup accepts. A name stored before the bound can be longer. */
