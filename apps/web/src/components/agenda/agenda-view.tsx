@@ -46,7 +46,6 @@ import { StaleNotice } from "@/components/stale-notice";
 import { useAgenda } from "@/hooks/use-agenda";
 import { useAvailability } from "@/hooks/use-availability";
 import { useDayLabel } from "@/hooks/use-day-label";
-import { position } from "@/hooks/use-keyed-write";
 import { useStatusChange } from "@/hooks/use-status-change";
 import { useStaleMessage } from "@/hooks/use-stale-message";
 import { useTables } from "@/hooks/use-tables";
@@ -222,7 +221,7 @@ function Agenda({ venueId, clock }: { venueId: string; clock: VenueClock }) {
       if (typeof fresh !== "string" && !fresh.dietary) toast.success(t("dietary.deleted"));
       else {
         const text = fresh === "gone" ? t("reservation.conflict.gone") : t("dietary.deleteRefused");
-        toast.error(text, { id: `refused:${asked.id}`, description: [asked.guest.name, asked.time].filter(Boolean).join(" · "), position: position() });
+        toast.error(text, { id: `refused:${asked.id}`, description: [asked.guest.name, asked.time].filter(Boolean).join(" · ") });
       }
       withdrawn(asked);
     },

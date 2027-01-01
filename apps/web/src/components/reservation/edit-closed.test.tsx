@@ -236,17 +236,20 @@ describe("what was entered when the booking is closed", () => {
     ],
   ];
 
-  it.each(HALF)("is still said to be unsaved when the allergies are deleted, for %s", async (_, enter) => {
+  it.each(HALF)("is still said to be unsaved when the allergies are deleted, for %s", async (what, enter) => {
     const { server, user, elsewhere, onOpenChange, sent } = await setup();
     await enter(user);
     await elsewhere({ status: "cancelled" });
     await answer(user, "yes");
 
-    await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
-    expect(messages()).toEqual([
-      ["error", "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled.", "Jane Doe · 20:30"],
-    ]);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Cancelled."));
+    expect(messages()).toEqual([]);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(field("Note")).toHaveValue(what === "another allergy" ? "Window seat" : "Window seat please");
+    if (what !== "a note") expect(button("Eggs")).toHaveAttribute("aria-pressed", "true");
+    for (const one of within(theWindow()!).getAllByRole("textbox")) expect(one).toBeDisabled();
+    expect(save()).toBeDisabled();
+    expect(screen.queryByRole("button", { name: DELETE })).not.toBeInTheDocument();
     expect(server.stored).toMatchObject({ commentary: "Window seat", dietary: undefined });
     expect(sent()).toEqual([{ dietary: null, version: 2 }]);
   });

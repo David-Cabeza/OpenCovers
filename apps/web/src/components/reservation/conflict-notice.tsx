@@ -20,6 +20,7 @@ export function conflictText(
 ): string {
   const now = { status: statusLabel(status ?? "") };
   if (conflict.kind === "reopened") return REOPENED[conflict.says].map((key) => t(key)).join(" ");
+  if (conflict.kind === "withdrawnClosed") return t("reservation.conflict.withdrawnClosed", now);
   const refusal = conflict.kind === "gone" ? undefined : conflict.dietary;
   const changedStatus = status === openedStatus ? "" : ` ${t("reservation.conflict.status", now)}`;
   if (refusal?.met && refusal.asked === "deletion" && refusal.alone) return t("reservation.conflict.dietaryDeleted") + changedStatus;

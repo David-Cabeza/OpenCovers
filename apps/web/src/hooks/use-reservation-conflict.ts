@@ -20,6 +20,8 @@ export type Conflict =
   | { kind: "changed"; dietary?: DietaryRefusal }
   | { kind: "reopened"; says: Reopened }
   | { kind: "gone" }
+  /** The allergies and diets of a closed booking are deleted, and the rest of what was entered is not saved. */
+  | { kind: "withdrawnClosed" }
   | { kind: "unread"; dietary?: DietaryRefusal };
 
 /** The change of allergies and diets that this window can no longer save (ADR-0027). */
@@ -163,7 +165,9 @@ export function useReservationConflict(
     return last !== undefined && base !== null && last.version > base.version;
   };
 
+  /** The dialog stays open on `base`, what is stored now, to say what of it was not saved. */
+  const stay = (base: Reservation, conflict: Conflict) => setState((prev) => ({ ...prev, base, conflict }));
   const say = (conflict: Conflict | null) => setState((prev) => ({ ...prev, conflict }));
   // `clear` runs before each save, so that a second refusal that reads the same is a new alert and is read out again.
-  return { ...state, saving, startSave, reread, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };
+  return { ...state, saving, startSave, reread, stay, outdated, clear: () => say(null), gone: () => say({ kind: "gone" }) };
 }

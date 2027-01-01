@@ -187,11 +187,12 @@ describe("allergies and diets in a save that meets a change", () => {
     expect(server.stored).toMatchObject({ commentary: "Window seat", dietary, version: 2 });
     expect(note()).toHaveValue("Birthday");
     await save();
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/^The allergies and diets were not deleted: this booking changed/));
+    expect(onOpenChange).not.toHaveBeenCalled();
     expect(sent(api)).toHaveLength(2);
     expect(sent(api)[1]).toEqual({ commentary: "Birthday", version: 2 });
     expect(server.stored).toMatchObject({ commentary: "Birthday", dietary });
-    expect(await screen.findByText(/^Reservation updated, but without your change to allergies and diets\./)).toBeInTheDocument();
+    expect(await screen.findByText("Reservation updated")).toBeInTheDocument();
   });
 
   it("keeps the chosen ones and shows the ones another person recorded", async () => {
