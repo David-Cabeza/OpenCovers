@@ -752,7 +752,7 @@ No pulses Ctrl-C ni cierres la terminal durante la actualización. Si se ha cort
 
 No lances dos actualizaciones a la vez. Si pasa, una puede fallar y decir que vuelvas atrás: no vuelvas atrás, deja acabar a la otra. Si esa también falla, repite la orden, sola.
 
-Si falla sin que se haya cortado, el mensaje de la primera vez dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda. Si se ha cortado y contesta siempre `the working tree has uncommitted changes`, repetir no lo arregla. No guardes en git, borres ni deshagas nada a mano, aunque lo diga la pantalla: pide ayuda.
+Si falla sin que se haya cortado, el mensaje de la primera vez dice cómo volver atrás. Si se cortó y también falla la última repetición, no vuelvas atrás: pide ayuda. Si se ha cortado y contesta siempre `the working tree has uncommitted changes`, repetir no lo arregla. No guardes en git, borres ni deshagas nada a mano, aunque lo diga la pantalla: [pide ayuda](https://github.com/David-Cabeza/OpenCovers/issues) con el formulario «Bug», que necesita una cuenta de GitHub. Esa página es pública: no pongas datos de clientes, contraseñas ni la dirección de tu servidor.
 
 Cuando haya terminado, haz en tu ordenador `git fetch --tags && git checkout --detach vX.Y.Z` para el ensayo. Más en [Updating a pinned instance](deploy.md#updating-a-pinned-instance).
 
