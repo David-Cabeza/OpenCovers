@@ -661,6 +661,35 @@ describe("a booking that is opened again", () => {
     expect(server.stored).toMatchObject({ commentary: "Window seat", dietary: BOOKING.dietary });
   });
 
+  it.each([
+    ["is the one before, whose answer was lost", true],
+    ["is refused, because they are already deleted", false],
+  ])("does not keep for another guest what was typed for the one before, when the deletion %s", async (_, lost) => {
+    const { server, user, elsewhere, net, letGo } = await setup();
+    await user.type(field("Note"), " please");
+    await elsewhere({ status: "no_show" });
+    net.hold = true;
+    await answer(user, "yes");
+    const undone = { status: "booked", guest: { ...BOOKING.guest, name: "Luis", contact: "611" }, commentary: "", dietary: undefined } as const;
+    if (lost) {
+      // The read that follows a lost answer does not come either.
+      const reach = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!init?.method && String(input).endsWith("/reservations/r1")) throw new TypeError("Failed to fetch");
+        return reach(input, init);
+      });
+      await letGo("lost");
+      expect(await screen.findByText(UNSURE)).toBeInTheDocument();
+      server.change(undone);
+      await answer(user, "yes");
+    } else server.change(undone);
+    await letGo("now");
+
+    await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
+    await waitFor(() => expect(messages()).toEqual([["error", "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Booked.", "Luis · 20:30"]]));
+    expect(server.stored).toMatchObject(undone);
+  });
+
   it("does not call deleted what somebody has recorded since", async () => {
     const { server, user, elsewhere } = await setup();
     await elsewhere({ status: "no_show" });

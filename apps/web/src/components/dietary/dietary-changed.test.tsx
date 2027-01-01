@@ -1164,6 +1164,66 @@ describe("a write that is cut", () => {
   });
 });
 
+describe("a save whose answer was lost, repeated in the window that stays open", () => {
+  const text = (key: MessageKey) => () => dialog().getByLabelText<HTMLInputElement>(say(key));
+  const list = (key: MessageKey) => () => dialog().getByRole("combobox", { name: say(key) });
+  const type = (key: MessageKey, typed: string) => (user: User) => user.type(text(key)(), typed);
+  const pick = (key: MessageKey, option: MessageKey | "5") => async (user: User) => {
+    await user.click(list(key)());
+    await user.click(await screen.findByRole("option", { name: option === "5" ? option : say(option) }));
+  };
+  const guest = (now: Reservation, change: Partial<Reservation["guest"]>) => ({ guest: { ...now.guest, ...change } });
+  /** What is entered here, how the other person writes the field, what they write and what the window opened with. */
+  const DETAILS: [string, (user: User) => Promise<void>, () => HTMLElement, (now: Reservation, as: "theirs" | "opened") => Partial<Reservation>, Record<"theirs" | "opened", string>][] = [
+    ["the note", type("reservation.note", "Mesa junto a la ventana"), text("reservation.note"),
+      (_, as) => ({ commentary: as === "theirs" ? "Trona para el niño" : "" }), { theirs: "Trona para el niño", opened: "" }],
+    ["the name", type("reservation.guestName", " Ruiz"), text("reservation.guestName"),
+      (now, as) => guest(now, { name: as === "theirs" ? "Ana Gil" : "Ana" }), { theirs: "Ana Gil", opened: "Ana" }],
+    ["the contact", type("reservation.contact", "1"), text("reservation.contact"),
+      (now, as) => guest(now, { contact: as === "theirs" ? "611" : "600" }), { theirs: "611", opened: "600" }],
+    ["the contact permission", pick("reservation.contactConsent", "common.consent.granted"), list("reservation.contactConsent"),
+      (now, as) => guest(now, { consent: as === "theirs" ? "denied" : "unknown" }), { theirs: "common.consent.denied", opened: "common.consent.unknown" }],
+    ["the rating", pick("reservation.edit.rating", "5"), list("reservation.edit.rating"),
+      (_, as) => ({ rating: as === "theirs" ? 2 : null }), { theirs: "2", opened: "reservation.edit.noRating" }],
+  ];
+
+  it.each(DETAILS.flatMap(([what, enter, field, write, shows]) => (["theirs", "opened"] as const).map((as) => ({ what, enter, field, write, shows: shows[as], as }))))(
+    "does not write over $what that somebody else has changed since ($as)",
+    async ({ enter, field, write, shows, as }) => {
+      const { server, net, user, sent } = await agenda({ dietary: PEANUTS });
+      await edit(user);
+      server.change({ dietary: BOTH });
+      await mark(user, "eggs");
+      await enter(user);
+      await save(user);
+      expect((await alert()).textContent).toBe(ES.bothRefused);
+
+      net.next("lost");
+      const before = server.stored;
+      await save(user);
+      await ready();
+      expect(server.stored.version).toBe(before.version + 1);
+      server.change(write(server.stored, as));
+      const theirs = server.stored;
+
+      await save(user);
+      expect((await alert()).textContent).toBe(ES.changeRefused);
+      expect(dialog().getByText(ES.unsaved).parentElement).toHaveTextContent(say("dietary.allergen.eggs"));
+      const shown = field();
+      // Soft: what is stored in the end is looked at too.
+      if (shown.matches("input, textarea")) expect.soft(shown).toHaveValue(shows);
+      else expect.soft(shown.textContent).toBe(shows.includes(".") ? say(shows as MessageKey) : shows);
+      expect(server.stored).toBe(theirs);
+
+      const sends = sent().length;
+      for (let i = 0; i < 2; i++) await save(user);
+      expect(server.stored).toEqual(theirs);
+      expect(sent()).toHaveLength(sends);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    },
+  );
+});
+
 describe("anything at all, in any order", () => {
   /** The same numbers every time, so that a failure can be seen again by its seed. */
   const random = (seed: number) => {
