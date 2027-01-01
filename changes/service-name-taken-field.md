@@ -1,0 +1,1 @@
+- Settings: when a new service is refused because the name is taken, the name field is marked as invalid and linked to the message.

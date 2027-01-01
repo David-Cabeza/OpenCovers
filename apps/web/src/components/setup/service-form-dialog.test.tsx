@@ -111,6 +111,34 @@ describe("ServiceFormDialog name", () => {
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(posts).toHaveLength(0);
   });
+
+  it("marks a taken name invalid and links the message until the name changes", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ code: "already_exists" }), {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    renderDialog();
+
+    const name = screen.getByLabelText("Name");
+    await user.type(name, "dinner");
+    await user.click(screen.getByRole("button", { name: "Add service" }));
+
+    const message = "There is already a service with that name. Use another name, or edit that one.";
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription(message);
+
+    await user.type(name, "2");
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(name).not.toBeInvalid();
+    expect(name).not.toHaveAccessibleDescription();
+  });
 });
 
 describe("formatDays", () => {
