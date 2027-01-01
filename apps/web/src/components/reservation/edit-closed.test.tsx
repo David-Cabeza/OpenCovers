@@ -672,18 +672,21 @@ describe("a booking that is opened again", () => {
     await answer(user, "yes");
     const undone = { status: "booked", guest: { ...BOOKING.guest, name: "Luis", contact: "611" }, commentary: "", dietary: undefined } as const;
     if (lost) {
-      // The read that follows a lost answer does not come either.
+      // The read that follows a lost answer does not come either. The engine answers a key it knows with the booking now.
       const reach = globalThis.fetch;
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (!init?.method && String(input).endsWith("/reservations/r1")) throw new TypeError("Failed to fetch");
+        if (init?.method === "POST") return new Response(JSON.stringify(server.stored), { headers: { "Content-Type": "application/json" } });
+        if (String(input).endsWith("/reservations/r1")) throw new TypeError("Failed to fetch");
         return reach(input, init);
       });
       await letGo("lost");
       expect(await screen.findByText(UNSURE)).toBeInTheDocument();
       server.change(undone);
       await answer(user, "yes");
-    } else server.change(undone);
-    await letGo("now");
+    } else {
+      server.change(undone);
+      await letGo("now");
+    }
 
     await waitFor(() => expect(theWindow()).not.toBeInTheDocument());
     await waitFor(() => expect(messages()).toEqual([["error", "The allergies and diets were deleted. Your other changes were not saved. The status of this booking is now: Booked.", "Luis · 20:30"]]));

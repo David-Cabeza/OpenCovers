@@ -206,9 +206,11 @@ export function EditReservationDialog({
     why?.focus();
   }
 
-  /** Fields nobody touched take what is stored now, and the others keep what was typed. */
-  function rebase(from: Reservation, to: Reservation) {
-    const before = toValues(from);
+  /**
+   * Fields that are as in `before` take what is stored now, and the others keep what was typed. After a save, `before`
+   * is what was sent.
+   */
+  function rebase(from: Reservation, to: Reservation, before = toValues(from)) {
     const after = toValues(to);
     const typed = getValues();
     if (typed.name.trim() === before.name.trim()) setValue("name", after.name);
@@ -307,7 +309,8 @@ export function EditReservationDialog({
       ...(commentary !== stored.commentary.trim() && { commentary }),
       ...recorded,
     };
-    // The API refuses an empty body. Nothing is written, so close without saying anything was saved.
+    // The API refuses an empty body. Nothing is written, so close without saying anything was saved, unless allergies
+    // and diets are still unsaved.
     if (Object.keys(changes).length === 0) {
       if (dietaryUnsaved) readAgain();
       else onOpenChange(false);
@@ -372,7 +375,7 @@ export function EditReservationDialog({
       const changedSince = before !== undefined && changes.dietary !== undefined && !isRecorded(changes.dietary, saved.dietary);
       const without = dietaryOff && dietaryDiffers(saved);
       // What was not saved is said in its window, or in a message if that is gone.
-      const unsaved = !changedSince && still() && (without || (closed && others));
+      const unsaved = !changedSince && still() && (without || (closed && others && !canEditDetails(saved.status)));
       if (closed && !changedSince) {
         if (!unsaved) sayDeleted(saved, others);
       } else {
@@ -384,7 +387,9 @@ export function EditReservationDialog({
       }
       if (!still()) return;
       if (unsaved) {
-        rebase(base, saved);
+        // The fields are off while it saves, so what they have now was sent, except in a closed booking. It is no longer
+        // pending: the answer to a repeated save can have what somebody else wrote after it.
+        rebase(base, saved, closed ? undefined : getValues());
         return stay(saved, closed ? { kind: "withdrawnClosed" } : { kind: "changed", dietary: refusal(undefined, true)(saved) });
       }
       if (!changedSince) onSaved?.();
@@ -429,8 +434,8 @@ export function EditReservationDialog({
   async function onChanged(from: Reservation, sent: { dietary?: DietaryInput | null }, alone: boolean, what: string) {
     const { fresh, conflict, stillShown } = await reread(dietaryOff || sent.dietary !== undefined ? refusal(sent.dietary, alone) : undefined);
     if (closed && typeof fresh !== "string" && !fresh.dietary) {
-      // Somebody else had deleted them already.
-      if (!alone && stillShown) {
+      // Somebody else had deleted them already. Opened again, it may be of another guest: what was typed goes.
+      if (!alone && stillShown && !canEditDetails(fresh.status)) {
         rebase(from, fresh);
         return stay(fresh, { kind: "withdrawnClosed" });
       }

@@ -15,7 +15,6 @@ export type Reopened = "kept" | "dietaryGone" | "keptDietaryGone" | "otherGuest"
 
 /** Why the last save of a dialog was refused, once the booking has been asked for again, or what else changed under it. */
 export type Conflict =
-  /** `base` is what is stored now. `withdrawn`: the deletion of allergies and diets went through all the same. */
   /** `base` is what is stored now. */
   | { kind: "changed"; dietary?: DietaryRefusal }
   | { kind: "reopened"; says: Reopened }
