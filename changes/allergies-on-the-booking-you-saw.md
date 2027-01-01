@@ -8,8 +8,8 @@
   be deleted: it asks, names the ones recorded at that moment, and deletes nothing if they change again. If
   something else was entered, the window stays open and says that it was not saved.
 - **“Delete allergies and diets” in the agenda names what it deletes.** For a cancelled booking it also
-  says who recorded it and when. If the booking has changed, nothing is deleted and it says so. With no
-  network it fails at once and is not sent later by itself.
+  says who recorded it and when. If the booking has changed, nothing is deleted and it says so. When
+  the browser knows that there is no network, it fails at once and is not sent later by itself.
 - **Edit reservation no longer says “Reservation updated” when a repeated save finds that the allergies are
   not the ones it saved.** If a save whose answer was lost is repeated and somebody else has changed them
   since, it says that the booking changed afterwards. Recorded allergies can be changed or deleted there
@@ -17,21 +17,22 @@
 - **In Edit reservation, a touch outside the window no longer closes it while something you entered is not
   saved.** To throw it away, press Cancel. After a save has been refused, a touch outside does not close it either,
   even if you take back what you entered. Only that window does this.
-- **Still to fix: on a tablet, a message about allergies can cover Save** until you close it with its cross. It
-  stays at the bottom when there is no window to say it in: you closed the window before the answer came; you
-  deleted the allergies from the menu of the agenda and the booking had changed, or the deletion could not be done, for
-  example with no network; or the connection was cut, you repeated the save, and somebody else had changed the booking
-  since. With no network the allergies are still in the booking: delete them again when the network is back. The
-  message stays even after you repeat the change and it is saved, and then still says that it could not be done: close
-  it with its cross. The others say which booking they are about. “Could not delete the allergies and diets.” does not,
-  and if it fails in two bookings, one message shows for both. If in doubt about which one was deleted, look at the row
-  of the booking in the agenda once the network is back: it shows what is saved. What you delete shows at once. What
-  somebody else changes takes about 5 seconds to show, and up to half a minute if the server had stopped answering.
+- **Still to fix: on a tablet, a message about allergies can cover Save** until you close it with its cross. It stays
+  at the bottom when there is no window to say it in: you closed the window before the answer came; you deleted the
+  allergies from the menu of the agenda and the booking had changed, or the deletion could not be done, for example
+  because the browser knows that there is no network; or the connection was cut, you repeated the save, and somebody
+  else had changed the booking since. When the browser knows that there is no network, the allergies are still in the
+  booking: delete them again when the network is back. The message stays even after you repeat the change and it is
+  saved, and then still says that it could not be done: close it with its cross. The others say which booking they are
+  about. “Could not delete the allergies and diets.” does not, and if it fails in two bookings, one message shows for
+  both. If in doubt about which one was deleted, look at the row of the booking in the agenda once the network is
+  back: it shows what is saved. What you delete shows at once. What somebody else changes takes about 5 seconds to
+  show, and up to half a minute if the server had stopped answering.
 - **Still to fix: if the server does not answer while you delete allergies from the menu of the agenda, no message
   says so.** The question stays with its buttons off. If you close it then, nothing is left on the screen, and the
-  allergies can still be in the booking or be deleted later. It already happened before this change. Reload and look at
-  the booking before taking an allergy as deleted. If it still shows, look again after a few seconds, because the
-  server can delete it afterwards.
+  allergies can still be in the booking or be deleted later. The same goes for the Wi-Fi on and a router with no way
+  out. It already happened before this change. Reload and look at the booking before taking an allergy as deleted. If
+  it still shows, look again after a few seconds, because the server can delete it afterwards.
 - **Still to fix: on a phone, an open window moves when a message comes or goes.** A tap on Save at that moment
   can save nothing: press it again. In a booking with no allergies recorded, a tap meant for the right end of “Add
   allergies or diets” just as a message goes can land on the cross of the window. That closes it and loses what you
