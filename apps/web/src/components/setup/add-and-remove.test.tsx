@@ -56,7 +56,7 @@ function setup({ names = ["cena", "comida"], online = null as string[] | null, a
     ...answers,
   });
   window.history.replaceState(null, "", "/?section=room");
-  const { queryClient } = renderWithApp(<SetupView venueId="v1" role="admin" />);
+  const { queryClient } = renderWithApp(<SetupView venueId="v1" role="admin" />, { staleTime: 30_000 });
   return { api, server, queryClient };
 }
 
@@ -482,7 +482,8 @@ describe("Remove a service without a connection", () => {
     const confirm = await within(dialog()).findByRole("button", { name: confirmLabel });
     await waitFor(() => expect(confirm).toBeEnabled());
     await user.click(confirm);
-    await waitFor(() => expect(server.services.map((s) => s.name)).toEqual(["comida", "brunch"]));
+    await waitFor(() => expect(screen.queryByText("cena")).not.toBeInTheDocument());
+    expect(server.services.map((s) => s.name)).toEqual(["comida", "brunch"]);
     expect(deletes(api)).toHaveLength(1);
   });
 
