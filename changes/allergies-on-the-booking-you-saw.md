@@ -16,8 +16,8 @@
   since, it says that the booking changed afterwards. Recorded allergies can be changed or deleted there
   also when the settings of the venue could not be read.
 - **In Edit reservation, a touch outside the window no longer closes it while something you entered is not
-  saved.** To throw it away, press Cancel. After a save has been refused, a touch outside does not close it either,
-  even if you take back what you entered. Only that window does this.
+  saved.** To throw it away, press Cancel. After a save has been refused because the booking had changed, a touch
+  outside does not close it either, even if you take back what you entered. Only that window does this.
 - **Still to fix: on a tablet, a message about allergies can cover Save** until you close it with its cross. It stays
   at the bottom when there is no window to say it in: you closed the window before the answer came; you deleted the
   allergies from the menu of the agenda and the booking had changed, or the deletion could not be done, for example
