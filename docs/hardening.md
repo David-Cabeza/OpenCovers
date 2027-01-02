@@ -13,7 +13,7 @@ alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
 | Service | Published to the host | Notes |
 | --- | --- | --- |
 | `web` (Caddy) | `HTTP_PORT` (80) and `HTTPS_PORT` (443) | The only public entry point. Two site blocks: the staff host (`SITE_ADDRESS`) serves the staff app and proxies `/api/*`, `/v1/*`, `/health`, `/health/ready` and `/health/retention` to the API, and the widget host (`WIDGET_ADDRESS`) serves the guest booking channel. See The public booking channel. |
-| `api` | nothing | Listens on port 3000 inside the compose network only. |
+| `api` | nothing | It publishes no port. It listens on port 3000, which `web` reaches over the compose network, and the server itself can reach the container too. |
 | `db` (PostgreSQL 16) | nothing | It publishes no port. `web` shares the compose network with it, and the server itself can reach the container, so the password is what protects it. Data lives in the `pgdata` volume. |
 
 Keep it that way. Do not add `ports:` to `api` or `db`. If you need a database shell, use `oc exec db psql -U opencovers opencovers`.
