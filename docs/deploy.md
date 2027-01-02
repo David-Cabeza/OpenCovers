@@ -337,9 +337,9 @@ In local development there is no second origin. The staff app's dev server proxi
 
 ## Venue logo
 
-Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in the API. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, serves the image at `/w/logo/...` on the widget host, puts it in the guest emails and the widget in place of the theme's logo URL, and `logo:remove` works. The Settings card of the staff app (step 5) is not built yet.
+Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in the API and in Settings of the staff app. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, serves the image at `/w/logo/...` on the widget host, puts it in the guest emails and the widget in place of the theme's logo URL, and `logo:remove` works.
 
-A venue admin will upload a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
+A venue admin uploads a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
 
 Your instance hosts images that venues choose, under your domain, so you take notices about them:
 
