@@ -429,7 +429,7 @@ Any other account gets `403` with the code `venue_creation_closed`, an invited `
 
 ## Rate limiting
 
-The API limits sign-in, sign-up, invitation redemption and venue creation per client address, and the guest booking routes under `/v1/public` by address and by booking key. It keeps the counters in memory. A refused call returns `429` with the code `rate_limited` and a `Retry-After` header. [ADR-0007](adr/0007-rate-limiting.md) has the design and the measured behavior of Better Auth's own limiter.
+The API limits sign-in, sign-up, invitation redemption and venue creation per client address, and the guest booking routes under `/v1/public` by address and by booking key. It also limits the staff reads of availability and reservations, logo uploads and reads, and venue exports, as the table below says. It keeps the counters in memory. A refused call returns `429` with the code `rate_limited` and a `Retry-After` header. [ADR-0007](adr/0007-rate-limiting.md) has the design and the measured behavior of Better Auth's own limiter.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

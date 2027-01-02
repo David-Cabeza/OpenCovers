@@ -532,7 +532,7 @@ Read the commit log or release notes before you update. A pre-alpha release can 
 
 The API code adds none of the following. See known gaps.
 
-- Rate limiting on keyed `/v1/*` writes. Only `POST /v1/venues`, invitation redemption and the guest routes under `/v1/public` are limited. A key can write reservations, tables, config, keys and webhooks as fast as the API answers.
+- Rate limiting on `/v1/*` writes made with a key. A key can write reservations, tables, config, keys and webhooks as fast as the API answers.
 - Account lockout or two-factor sign-in.
 
 What the code does provide:
@@ -577,7 +577,7 @@ Close these before you serve real guests, or accept the risk knowingly.
    - Staff are added with an invitation through the API, with no SQL. The Team screen of the staff app creates and revokes invitations, lists and removes members, and changes their roles. An invitee redeems from the invite link in the staff app, see [Adding staff](deploy.md#adding-staff). The API can list and revoke invitations, list and remove members, and change roles. Removing a person revokes the keys they made, with the limits in gap 5. See [ADR-0006](adr/0006-staff-invitations.md), [ADR-0009](adr/0009-venue-members.md) and [ADR-0011](adr/0011-member-removal-revocation.md).
    - Venue creation follows `SIGNUP`. Under `first-user` and `closed`, only the owner, the account that claimed the instance, can create a venue. Any other account, an invited `admin` included, gets `403 venue_creation_closed` and keeps its own venues. API keys never create venues. Under `open` any account can, so only `first-user` and `closed` limit it. This does not stop an invited `admin` from running the venue it holds, which includes keys and more invitations. An instance whose accounts were created under `open` has no owner, so nobody can create a venue under `first-user` or `closed` until you mark one with the one SQL step in [Who can create a venue](deploy.md#who-can-create-a-venue). Once an owner exists, they hand the role over through the API, see [ADR-0016](adr/0016-member-roles-and-creator-transfer.md). Venue creation is rate limited per client address by gap 2 (10 per hour). See [ADR-0008](adr/0008-venue-creation-limit.md).
    - If two first sign-ups arrive at the same moment, the database lets one commit. The loser gets a generic failure from the database error, not the `SIGNUP_CLOSED` message. Sign-up is rate limited per address. See gap 2.
-2. **Rate limiting covers credentials, venue creation and the guest routes only.** The API limits these calls per client address, in memory. Defaults are in brackets. See [ADR-0007](adr/0007-rate-limiting.md), [ADR-0017](adr/0017-booking-widget-and-self-service-link.md) and [Rate limiting](deploy.md#rate-limiting).
+2. **Rate limiting does not cover writes made with a key.** The API limits these calls in memory, per client address unless the line says otherwise. Defaults are in brackets. See [ADR-0007](adr/0007-rate-limiting.md), [ADR-0017](adr/0017-booking-widget-and-self-service-link.md) and [Rate limiting](deploy.md#rate-limiting).
    - Sign-in and every other write under `/api/auth` except sign-up (30 per 15 minutes).
    - Sign-up (5 per hour).
    - `POST /v1/invitations/redeem`, `POST /v1/invitations/check` and a sign-up that carries `X-Invitation-Token` (10 per 15 minutes).
@@ -588,9 +588,11 @@ Close these before you serve real guests, or accept the risk knowingly.
    - The same calls per booking key, all addresses together (100 per hour). Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched.
    - Every `/v1/public/self-service` and waitlist-entry request (60 per 15 minutes).
    - With `MCP_REMOTE=experimental`, the OAuth authorize (30 per 15 minutes) and token (60 per 15 minutes) calls.
+   - Staff reads of availability (120 per minute), and of the reservation list and search (120 per minute, a budget of their own), per account or key and venue.
+   - Logo uploads (20 per hour) and exports (10 per 24 hours), per venue, and reads of the public logo (3000 per 15 minutes, per address).
 
-   A refused call returns `429` with `rate_limited` and `Retry-After`, the same whatever the request names. A `GET` under `/api/auth` is limited to 300 per 15 minutes, except the session read. Other reads outside `/v1/public`, `/health` and CORS preflights are never limited. What is **not** covered:
-   - Every other `/v1` route, including reservation writes made with a key, key creation and webhooks. A leaked key is not slowed down.
+   A refused call returns `429` with `rate_limited` and `Retry-After`, the same whatever the request names. A `GET` under `/api/auth` is limited to 300 per 15 minutes, except the session read. No other read is limited, and neither are `/health` and CORS preflights. What is **not** covered:
+   - Every other `/v1` route, including reservation writes made with a key, key creation and webhooks. A leaked key is slowed down only in the staff reads above.
    - An attacker with many addresses. The key is the address. There is no account lockout, no CAPTCHA and no second factor. The public create has a proof of work, which raises the cost but is not a CAPTCHA.
    - The per-booking-key budget. One attacker who spends it denies online booking to everyone at that venue.
    - Several API instances and restarts. Counters live in the process, so a restart clears them and two instances count separately. Compose runs one.
