@@ -24,11 +24,11 @@ curl -X PUT "$API/v1/venues/$VENUE/public-profile" \
 
 URLs must be `https`. `country` is an upper-case ISO 3166-1 alpha-2 code. Turning it on needs the venue name, `street`, `locality` and `country`. Opening hours come from the venue's services and the weekdays each service opens on (`days` on the service, all seven by default, see [ADR-0015](adr/0015-service-weekdays.md)). Set `days` so a venue that closes one day does not publish false hours. Without a `bookingUrl` the document has no `ReserveAction`.
 
-An admin can also edit these fields in the staff app, under Setup, Public profile.
+An admin can also edit these fields in the staff app, under Settings, Online, Public profile.
 
 ## 2. Put the document in your page's HTML
 
-Google reads JSON-LD from the HTML of the page it crawls. It must be in the page itself, not inside an iframe, and the booking widget (which would be an iframe) does not exist yet. Have your site's server fetch the document and print it into the page:
+Google reads JSON-LD from the HTML of the page it crawls. It must be in the page itself, not inside an iframe, so embedding the booking widget does not add it. Have your site's server fetch the document and print it into the page:
 
 ```js
 // Node example, any server language works. Cache for a few minutes.

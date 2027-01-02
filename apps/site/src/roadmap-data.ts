@@ -65,7 +65,7 @@ export const manifesto: string[] = [
   "El libro de reservas es del local. Vive en una base de datos que el local controla, y puede llevárselo entero cuando quiera.",
   "El programa completo es gratis para cada restaurante, también si lo aloja él. El código está a la vista. Lo que cobramos, con OpenCovers Cloud, es operarlo por ti: alojamiento, copias, actualizaciones y soporte. El código es el mismo.",
   "Cada compromiso de esta página tiene un criterio de terminado y, cuando se cumple, un enlace a la prueba. Los que recortemos se quedan aquí, marcados, con el motivo.",
-  "Ven a romperlo. Si lo consigues, lo publicamos con tu nombre y lo arreglamos.",
+  "Ven a romperlo. Si lo consigues, lo publicamos, con tu nombre si quieres, y lo arreglamos.",
 ];
 
 export const counters: Counter[] = [
@@ -113,7 +113,7 @@ export const commitments: Commitment[] = [
     measure:
       "Dos meses abierta para que cualquiera intente una doble reserva, y después resultados y medición de carga publicados.",
     gates: ["propietario"],
-    meanwhile: "Empieza cuando C1 esté terminado. Si alguien lo rompe, se publica con su nombre y se arregla.",
+    meanwhile: "Empieza cuando C1 esté terminado. Si alguien lo rompe, se publica, con su nombre si quiere, y se arregla.",
     state: "sin empezar",
     evidence: [],
     amendments: [],
@@ -219,7 +219,7 @@ export const milestones: Milestone[] = [
     story:
       "Dos meses con una instancia pública abierta para que cualquiera intente reservar dos veces la misma mesa. Las reglas y el método están publicados, los datos son inventados y la misma tormenta de escrituras corre cada noche con su semilla a la vista.",
     headline:
-      "Si aguanta, contaremos cuánta gente lo intentó. Si alguien lo rompe, contaremos cómo, con su nombre, y cómo se arregló.",
+      "Si aguanta, contaremos cuánta gente lo intentó. Si alguien lo rompe, contaremos cómo, con su nombre si quiere, y cómo se arregló.",
     gates: ["propietario"],
   },
   {

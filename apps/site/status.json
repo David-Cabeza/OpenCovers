@@ -81,14 +81,14 @@
       "es": {
         "area": "Cara al comensal",
         "works": "",
-        "preview": "Widget de reservas y enlace para ver, cambiar o cancelar, que también llega en el email de confirmación. Antes de enviar sus datos, el widget muestra quién es el responsable y, si el local los ha puesto, cómo contactarle y dónde está su aviso. Siete idiomas, de los que español e inglés están revisados.",
-        "missing": "Revisión nativa de los otros catálogos; pruebas en navegadores reales."
+        "preview": "Widget de reservas y enlace para ver la reserva, cambiar el número de personas o la nota, o cancelar, que también llega en el email de confirmación. Antes de enviar sus datos, el widget muestra quién es el responsable y, si el local los ha puesto, cómo contactarle y dónde está su aviso. Siete idiomas, de los que español e inglés están revisados.",
+        "missing": "Revisión nativa de los otros catálogos; pruebas en móviles de verdad y en el Safari de Apple."
       },
       "en": {
         "area": "Guest side",
         "works": "",
-        "preview": "Booking widget and a link to view, change or cancel, which the confirmation email also carries. Before sending their details, the widget shows who is responsible and, if the venue set them, how to contact it and where its notice is. Seven languages, of which Spanish and English are reviewed.",
-        "missing": "Native review of the other catalogs; tests in real browsers."
+        "preview": "Booking widget and a link to view the booking, change the party size or the note, or cancel, which the confirmation email also carries. Before sending their details, the widget shows who is responsible and, if the venue set them, how to contact it and where its notice is. Seven languages, of which Spanish and English are reviewed.",
+        "missing": "Native review of the other catalogs; tests on real phones and in Apple's Safari."
       }
     },
     {
@@ -170,13 +170,13 @@
       "id": "privacy",
       "es": {
         "area": "Privacidad",
-        "works": "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva. Bloqueo al borrar: lo que se borra o se corrige se guarda sellado durante el plazo de bloqueo del local, que un administrador ajusta, y solo lo abre un comando del operador (ADR-0045). Un administrador descarga en un fichero todo lo que guarda su local.",
+        "works": "Borrado con recuento, retención automática con un plazo que un administrador del local ajusta en la app de sala, consentimiento por reserva. Bloqueo al borrar, activado por defecto: lo que se borra o se corrige se guarda sellado durante el plazo de bloqueo del local, que un administrador ajusta, y solo lo abre un comando del operador (ADR-0045). Si el operador lo apaga, no queda copia. Un administrador descarga en un fichero todo lo que guarda su local.",
         "preview": "",
         "missing": "Centro de confianza."
       },
       "en": {
         "area": "Privacy",
-        "works": "Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). An admin downloads everything the venue holds as one file.",
+        "works": "Erasure with counts, automatic retention with a period a venue admin sets in the staff app, consent per booking. Blocking on erasure, on by default: what is deleted or corrected is kept sealed for the venue's blocking period, which an admin sets, and only an operator command opens it (ADR-0045). If the operator turns it off, no copy is kept. An admin downloads everything the venue holds as one file.",
         "preview": "",
         "missing": "A trust center."
       }
@@ -185,13 +185,13 @@
       "id": "operations",
       "es": {
         "area": "Operación",
-        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, termina las peticiones en curso. Cada actualización rechaza conexiones nuevas un momento, y la primera a esta versión no está protegida. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Todavía no están en marcha. Un ensayo con datos inventados está programado cada semana en el repositorio.",
+        "works": "Despliegue con Docker Compose en una orden y demo pública con datos inventados. Imagen de la API sin root. La API dice si puede atender y, al pararla, da hasta 20 segundos a las peticiones en curso para terminar. Cada actualización rechaza conexiones nuevas un momento, y la primera a esta versión no está protegida. Hay scripts para la copia cifrada de cada hora, para restaurarla, para ensayarlo y para avisar si una copia falla o no llega. Se ponen en cada instalación. Todavía no están en marcha. Un ensayo con datos inventados está programado cada semana en el repositorio.",
         "preview": "",
         "missing": "Marcha atrás de una actualización que ha cambiado la base de datos. Puede hacer falta recuperar la copia de antes, que no tiene lo reservado después."
       },
       "en": {
         "area": "Operations",
-        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and finishes the requests in flight when stopped. Every update refuses new connections for a moment, and the first one to this version is not protected. There are scripts for an encrypted copy every hour, for a restore, for rehearsing it, and for an alert when a copy fails or does not arrive. They are set up in each installation. They are not running yet. A rehearsal with invented data is scheduled every week in the repository.",
+        "works": "Docker Compose deployment in one command and a public demo with invented data. API image without root. The API says whether it can serve and, when stopped, gives the requests in flight up to 20 seconds to finish. Every update refuses new connections for a moment, and the first one to this version is not protected. There are scripts for an encrypted copy every hour, for a restore, for rehearsing it, and for an alert when a copy fails or does not arrive. They are set up in each installation. They are not running yet. A rehearsal with invented data is scheduled every week in the repository.",
         "preview": "",
         "missing": "A rollback of an update that has changed the database. It can take restoring the backup from before, which does not have the bookings made since."
       }

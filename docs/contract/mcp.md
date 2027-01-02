@@ -60,7 +60,7 @@ API error 429: rate_limited (retryable) (retry after 12 s)
 Next: Nothing was written. Wait 12 seconds and then send the same call again.
 ```
 
-The first line has the status, the code of [errors.md](errors.md), and `(retryable)` or `(not retryable)` from the `retryable` field. An `invalid_request` that names fields adds `(fields: partySize missing, date invalid)`, each with its problem: `unknown`, `missing`, `invalid` or `unchangeable`. Only the writes of C94 name fields, so a refused read, `venue.setConfig` or `reservation.erasure` names none. An answer with a `Retry-After` header adds `(retry after N s)`.
+The first line has the status, the code of [errors.md](errors.md), and `(retryable)` or `(not retryable)` from the `retryable` field. An `invalid_request` that names fields adds `(fields: partySize missing, date invalid)`, each with its problem: `unknown`, `missing`, `invalid` or `unchangeable`. A refused reservation or waitlist write, `venue.setConfig` and `reservation.erasure` (C94) can name fields, and so can a refused read (C155). An answer with a `Retry-After` header adds `(retry after N s)`.
 
 The `Next:` line says what to do for that code. Where the outcome of a write is not known (`transient`, `unknown_outcome`, or an unknown code that is retryable or has a status of 500 or more), it says to repeat the same call with its `idempotencyKey` and not to send a new one. It gives the key when it is a UUID, as a generated one is, and never repeats a key of another shape. For an unknown code that is neither, it says not to send the call again with other values, and to read the current state.
 
