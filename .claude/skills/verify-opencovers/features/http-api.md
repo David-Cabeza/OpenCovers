@@ -14,5 +14,5 @@ An integration with a key of the venue. `verify.sh up` prints a write key and th
 
 ## Gotchas
 
-- Every write needs an `Idempotency-Key` header.
+- Every write that books, modifies, cancels or changes the status of a reservation needs an `Idempotency-Key` header.
 - Not covered: the other routes of `app.ts`. The contract tests in `apps/api/test` are what proves the API; this walk shows one booking working against a running server.
