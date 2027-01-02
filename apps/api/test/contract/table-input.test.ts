@@ -5,11 +5,21 @@ const valid = { id: "t9", name: "T9", seats: 4 };
 
 type Table = { id: string; [key: string]: unknown };
 
-const seedVenue = () =>
-  newVenue({
-    services: [],
-    tables: [{ id: "t1", name: "T1", seats: 2 }],
-  });
+// A venue's table at a position of its own: a refused write that stores 0 or a default shows.
+async function venueWithTable(id: string, seats: number, layout: { x: number; y: number; rotation?: number }) {
+  const venue = await newVenue({ services: [], tables: [{ id, name: id.toUpperCase(), seats }] });
+  const res = await venue.asAdmin<{ tables: Table[] }>(`/tables/${id}`, { method: "PATCH", body: layout });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  expect(res.body.tables).toMatchObject([{ id, posX: layout.x, posY: layout.y, rotation: layout.rotation ?? 0 }]);
+  return venue;
+}
+
+const seedVenues = async () => ({
+  venue: await venueWithTable("t1", 2, { x: 16, y: 24 }),
+  other: await venueWithTable("b1", 4, { x: 8, y: 8, rotation: 90 }),
+});
+
+type Venues = Awaited<ReturnType<typeof seedVenues>>;
 
 async function tableList(venue: Venue): Promise<Table[]> {
   const res = await venue.asAdmin<{ tables: Table[] }>("/tables");
@@ -17,28 +27,25 @@ async function tableList(venue: Venue): Promise<Table[]> {
   return [...res.body.tables].sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function expectRejected(reply: { status: number; body: { code: string } }) {
-  expect(reply.status).toBe(400);
-  expect(reply.body.code).toBe("invalid_request");
-}
+const everyTable = async ({ venue, other }: Venues) => [await tableList(venue), await tableList(other)];
 
-async function rejected(venue: Venue, method: "POST" | "PATCH", route: string, body: unknown) {
-  const before = await tableList(venue);
-  expectRejected(await venue.asAdmin(route, { method, body }));
-  expect(await tableList(venue)).toEqual(before);
-}
-
-async function rawRejected(venue: Venue, method: "POST" | "PATCH", route: string, body?: string) {
-  const before = await tableList(venue);
-  const res = await fetch(`${serverUrl()}/v1/venues/${venue.id}${route}`, {
+// The venue's admin key and no Idempotency-Key: the kit's own requests always carry one.
+async function rawRejected(venues: Venues, method: "POST" | "PATCH", route: string, body?: string) {
+  const before = await everyTable(venues);
+  const res = await fetch(`${serverUrl()}/v1/venues/${venues.venue.id}${route}`, {
     method,
     redirect: "error",
-    headers: { apikey: await venue.adminKey(), "Content-Type": "application/json" },
+    headers: { apikey: await venues.venue.adminKey(), "Content-Type": "application/json" },
     body,
   });
-  expectRejected({ status: res.status, body: await res.json() });
-  expect(await tableList(venue)).toEqual(before);
+  const text = await res.text();
+  expect(res.status, text).toBe(400);
+  expect((JSON.parse(text) as { code: string }).code).toBe("invalid_request");
+  expect(await everyTable(venues)).toEqual(before);
 }
+
+const rejected = (venues: Venues, method: "POST" | "PATCH", route: string, body: unknown) =>
+  rawRejected(venues, method, route, JSON.stringify(body));
 
 describe("POST /tables rejects a bad body and writes nothing", () => {
   const cases: [string, unknown][] = [
@@ -78,24 +85,24 @@ describe("POST /tables rejects a bad body and writes nothing", () => {
     ["an empty shape", { ...valid, shape: "" }],
   ];
 
-  it.each(cases)("%s", async (_name, body) => {
-    const venue = await seedVenue();
-    await rejected(venue, "POST", "/tables", body);
+  it.each(cases)("%s", needsAdminKey, async (_name, body) => {
+    const venues = await seedVenues();
+    await rejected(venues, "POST", "/tables", body);
   });
 
   it("a malformed JSON body", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "POST", "/tables", "{not json");
+    const venues = await seedVenues();
+    await rawRejected(venues, "POST", "/tables", "{not json");
   });
 
   it("an empty body", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "POST", "/tables", "");
+    const venues = await seedVenues();
+    await rawRejected(venues, "POST", "/tables", "");
   });
 
   it("no body", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "POST", "/tables");
+    const venues = await seedVenues();
+    await rawRejected(venues, "POST", "/tables");
   });
 });
 
@@ -125,38 +132,39 @@ describe("PATCH /tables/{tableId} rejects a bad body and writes nothing", () => 
     ["a bad field next to a good one", { x: 40, y: "no" }],
   ];
 
-  it.each(cases)("%s", async (_name, body) => {
-    const venue = await seedVenue();
-    await rejected(venue, "PATCH", "/tables/t1", body);
+  it.each(cases)("%s", needsAdminKey, async (_name, body) => {
+    const venues = await seedVenues();
+    await rejected(venues, "PATCH", "/tables/t1", body);
   });
 
   it("a malformed JSON body", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "PATCH", "/tables/t1", "{not json");
+    const venues = await seedVenues();
+    await rawRejected(venues, "PATCH", "/tables/t1", "{not json");
   });
 
   it("an empty body", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "PATCH", "/tables/t1", "");
+    const venues = await seedVenues();
+    await rawRejected(venues, "PATCH", "/tables/t1", "");
   });
 
   it("no body", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "PATCH", "/tables/t1");
+    const venues = await seedVenues();
+    await rawRejected(venues, "PATCH", "/tables/t1");
   });
 
   it("an x of 1e999, which parses to Infinity", needsAdminKey, async () => {
-    const venue = await seedVenue();
-    await rawRejected(venue, "PATCH", "/tables/t1", '{"x":1e999}');
+    const venues = await seedVenues();
+    await rawRejected(venues, "PATCH", "/tables/t1", '{"x":1e999}');
   });
 });
 
 describe("PATCH /tables/{tableId} refuses layout outside the floor editor's range", () => {
   it.each([{ x: -1 }, { y: -1 }, { x: -10000 }, { rotation: -1 }, { rotation: -90 }, { rotation: 360 }, { rotation: 450 }])(
     "refuses %j and writes nothing",
+    needsAdminKey,
     async (layout) => {
-      const venue = await seedVenue();
-      await rejected(venue, "PATCH", "/tables/t1", layout);
+      const venues = await seedVenues();
+      await rejected(venues, "PATCH", "/tables/t1", layout);
     },
   );
 });
