@@ -50,14 +50,14 @@ Three levels. Each task says which one it needs.
 
 **None.** The demo, a browser, or reading.
 
-**Partial.** Node.js 22.9 or newer and pnpm (`corepack enable` picks the pinned version). For example, for a widget task:
+**Partial.** Node.js 22.12 or newer and pnpm (`corepack enable` picks the pinned version). For example, for a widget task:
 
 ```
 pnpm install
 pnpm --filter @opencovers/widget test
 ```
 
-**Full.** Add Docker for PostgreSQL:
+**Full.** Add Docker for PostgreSQL, and use Node.js 22.22.2 or newer, which the jsdom of the web and site tests declares:
 
 ```
 docker compose up -d

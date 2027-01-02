@@ -6,7 +6,7 @@ Guidance for Claude Code (and any contributor) working in this repository.
 OpenCovers is a source-available reservation engine for restaurants: availability, bookings, tables and a signed event feed, exposed through an HTTP API and an MCP server. PostgreSQL enforces the no-double-booking rule. Status: pre-alpha. License: FSL-1.1-ALv2 for `apps/api` and `apps/web`, Apache-2.0 for the rest (`LICENSING.md`). Apache-2.0 code must not import or copy FSL code, and every text calls the project source-available (`pnpm check:publication`). The project name is provisional (brand review pending, see `docs/cmo-brief.md` §12).
 
 ## Setup and commands
-Needs Node.js 22.9+ (`.nvmrc` pins 22; the API's optional `.env` loading needs 22.9), pnpm (pinned by `packageManager`, enable with `corepack enable`) and Docker.
+Needs Node.js 22.12+ (`.nvmrc` pins 22; the jsdom of the web and site tests declares 22.22.2), pnpm (pinned by `packageManager`, enable with `corepack enable`) and Docker.
 
 ```sh
 docker compose up -d     # PostgreSQL 16: `opencovers` (dev) on :5432, throwaway test server on :5433
