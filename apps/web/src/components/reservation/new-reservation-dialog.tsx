@@ -207,6 +207,8 @@ export function NewReservationDialog({
   });
 
   async function onSubmit(values: FormValues) {
+    // Closed, it still takes a press while it fades: the second tap of a double one.
+    if (!open) return;
     const recorded = canRecordDietary ? dietary.take() : {};
     if (!recorded) return;
     if (isTooLong(values.commentary, COMMENTARY_MAX)) {
