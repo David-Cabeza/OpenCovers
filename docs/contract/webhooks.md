@@ -9,7 +9,7 @@ The payload is thin. It names the event and the reservation, never the guest. To
 Webhooks are managed over HTTP only. They are not exposed through MCP. Every call needs a `write` or `admin` key for the venue, or a staff session with that role. A `read` key gets `forbidden`.
 
 - `POST /v1/venues/{venueId}/webhooks` with `{"url": "https://..."}` returns `201` and `{"id", "url", "enabled", "secret"}`.
-- `GET /v1/venues/{venueId}/webhooks` returns `{"webhooks": [...]}` with `id`, `url`, `enabled`, `failures`, `lastError`, and `nextAttemptAt`. It never returns the secret.
+- `GET /v1/venues/{venueId}/webhooks` returns `{"webhooks": [...]}` with `id`, `url`, `enabled`, `failures`, `lastError`, `nextAttemptAt`, and `creatorDepartedAt`. It never returns the secret. `creatorDepartedAt` is when the staff member who registered the endpoint was removed from the venue, or `null`. The endpoint keeps delivering, so review it.
 - `DELETE /v1/venues/{venueId}/webhooks/{webhookId}` removes the endpoint and returns the remaining list.
 
 A venue can have at most 5 endpoints. A sixth fails with `webhook_limit_reached`. An endpoint id from another venue fails with `webhook_not_found`, the same as an unknown id.
