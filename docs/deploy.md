@@ -438,13 +438,13 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_AUTH` | `30/15m` | Sign-in and every other write under `/api/auth` except sign-up. |
 | `RATE_LIMIT_AUTH_READ` | `300/15m` | Every `GET` under `/api/auth` except the session read, `/api/auth/get-session`: the links and redirects of a sign-in. |
 | `RATE_LIMIT_SIGNUP` | `5/1h` | Sign-up. |
-| `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem` and a sign-up that carries `X-Invitation-Token`. |
+| `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem`, `POST /v1/invitations/check` and a sign-up that carries `X-Invitation-Token`. |
 | `RATE_LIMIT_VENUE_CREATION` | `10/1h` | `POST /v1/venues`. Every call counts, including one refused with `401`, `403` or `400`. |
 | `RATE_LIMIT_PUBLIC_READ` | `300/15m` | Every `GET` under `/v1/public`: the widget config and public availability. |
 | `RATE_LIMIT_PUBLIC_BOOKING` | `10/1h` | Public creates, waitlist joins and link resends, per client address. |
 | `RATE_LIMIT_PUBLIC_RESEND` | `100/1h` | Link resends, per booking key, all addresses together. Whoever spends it stops lost-link emails in that venue until the window ends. Online booking is untouched. |
 | `RATE_LIMIT_PUBLIC_VENUE` | `100/1h` | Public creates and waitlist joins, per booking key, all addresses together. Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched. |
-| `RATE_LIMIT_PUBLIC_SELF_SERVICE` | `60/15m` | Every `/v1/public/self-service` request, per client address. |
+| `RATE_LIMIT_PUBLIC_SELF_SERVICE` | `60/15m` | Every `/v1/public/self-service` and `/v1/public/waitlist-entry` request, per client address. |
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=experimental` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=experimental` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
