@@ -552,7 +552,7 @@ The repository ships the pieces. The project's own demo is `demo.opencovers.dev`
 | `.github/workflows/deploy-demo.yml` | Redeploys the demo over SSH on every push to `main` that touches the API, web, widget, database, lockfile or the compose file. |
 | `apps/site/demo.json` | The site's "Probar la demo" and "Try the demo" button. Empty means no button. |
 
-**1. DNS.** Two records at your DNS provider, both pointing at the server (`A`, plus `AAAA` if it has IPv6): `demo.opencovers.dev` and `book.demo.opencovers.dev`. Caddy gets the TLS certificates from Let's Encrypt on the first request, so the records must resolve and ports 80 and 443 must be open before you start the stack. Open no other port. Never publish the `api` port.
+**1. DNS.** Two records at your DNS provider, both pointing at the server (`A`, plus `AAAA` if it has IPv6): `demo.opencovers.dev` and `book.demo.opencovers.dev`. Caddy gets the TLS certificates from Let's Encrypt on the first request, so the records must resolve and ports 80 and 443 must be open before you start the stack. Apart from your SSH port, which the deploys of step 6 use, open no other port. Never publish the `api` port.
 
 **2. Resend.** Add a sending domain in Resend (the project suggests `opencovers.dev`), publish the DKIM, SPF and return-path records it lists, and wait for it to verify. Create an API key with sending access. `RESEND_FROM_EMAIL` must be an address on that domain, such as `OpenCovers <demo@opencovers.dev>`. The API refuses to start in production demo mode without both values, and so does `pnpm demo:cleanup`.
 
@@ -623,7 +623,7 @@ Run through these steps before you publish your demo. The project's own status i
 
 1. Have a lawyer review your terms of use and privacy notice, including who the controller is, or decide knowingly to open without a review.
 2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
-3. Check that the DNS records resolve, and that ports 80 and 443 are open on the server and nothing else.
+3. Check that the DNS records resolve, and that your SSH port, 80 and 443 are open on the server and nothing else.
 4. Verify the email domain in Resend, and check that a test magic link reaches a real inbox (look in spam too).
 5. Create the Google client and add its redirect URI, then test a sign-in. Or leave both Google variables empty.
 6. Check that `https://<your-demo-host>/health` answers, and that a new visitor reaches a sandbox whose `/w/{bookingKey}` page opens on your widget host.
