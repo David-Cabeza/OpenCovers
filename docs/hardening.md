@@ -18,7 +18,7 @@ alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
 
 Keep it that way. Do not add `ports:` to `api` or `db`. If you need a database shell, use `oc exec db psql -U opencovers opencovers`.
 
-Open only 80 and 443 on the machine firewall. Port 80 is needed for certificate issuance and the redirect to HTTPS.
+Open only your SSH port, 80 and 443 on the machine firewall. Port 80 is needed for certificate issuance and the redirect to HTTPS.
 
 ### The public booking channel
 
