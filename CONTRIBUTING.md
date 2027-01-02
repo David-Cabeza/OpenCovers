@@ -50,7 +50,7 @@ Three levels. Each task says which one it needs.
 
 **None.** The demo, a browser, or reading.
 
-**Partial.** Node.js 22.12 or newer and pnpm (`corepack enable` picks the pinned version). For example, for a widget task:
+**Partial.** Node.js 22.13 or newer and pnpm (`corepack enable` picks the pinned version). For example, for a widget task:
 
 ```
 pnpm install

@@ -6,7 +6,7 @@ OpenCovers does not depend on a hosting vendor. The engine needs PostgreSQL and 
 
 | Part | What it is | Needs |
 | --- | --- | --- |
-| API (`apps/api`) | Node.js process (Hono) | PostgreSQL 16 or newer, Node.js 22.12 or newer |
+| API (`apps/api`) | Node.js process (Hono) | PostgreSQL 16 or newer, Node.js 22.13 or newer |
 | Staff app (`apps/web`) | Static Vite build | Any static host or web server |
 | Booking widget (`apps/widget`) | Vite build that the API serves at `/w/{bookingKey}` | A second host name with HTTPS (`WIDGET_ADDRESS`) |
 | MCP server (`apps/mcp`) | stdio process that talks to the API over HTTPS | Node.js 22.9 or newer, an API key |

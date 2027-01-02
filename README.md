@@ -144,7 +144,7 @@ flowchart LR
 
 ## Quick start
 
-You need Node.js 22.12 or newer, pnpm, and Docker.
+You need Node.js 22.13 or newer, pnpm, and Docker.
 
 ```sh
 git clone https://github.com/David-Cabeza/OpenCovers.git
@@ -163,14 +163,14 @@ To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/R
 
 Exact steps from a clean machine to a running stack. Intended layout: Ubuntu on WSL2, macOS, or any Linux. It has been exercised on macOS and, in a smoke test, on Ubuntu under WSL2 (Node 26.13.1, newer than the pinned 22 line; install, migrate, typecheck, tests and `pnpm dev` all passed). Work inside the Linux file system (for WSL2, `~/projects`, not `/mnt/c`).
 
-1. **Prerequisites**: git, Docker (Docker Desktop with WSL integration, or Docker Engine), and Node.js 22.12 or newer through [nvm](https://github.com/nvm-sh/nvm).
+1. **Prerequisites**: git, Docker (Docker Desktop with WSL integration, or Docker Engine), and Node.js 22.13 or newer through [nvm](https://github.com/nvm-sh/nvm).
 2. **Clone** (SSH):
    ```sh
    mkdir -p ~/projects && cd ~/projects
    git clone git@github.com:David-Cabeza/OpenCovers.git
    cd OpenCovers
    ```
-3. **Node and pnpm**: `.nvmrc` pins the Node 22 line (22.12 or newer is required, and the jsdom that the web and site tests use declares 22.22.2) and `packageManager` pins pnpm.
+3. **Node and pnpm**: `.nvmrc` pins the Node 22 line (22.13 or newer is required, and the jsdom that the web and site tests use declares 22.22.2) and `packageManager` pins pnpm.
    ```sh
    nvm install        # reads .nvmrc
    nvm use
