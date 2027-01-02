@@ -31,10 +31,11 @@ To upgrade an instance that is already running without Docker, you must stop the
 ```sh
 cp .env.prod.example .env.prod
 openssl rand -base64 32   # paste into BETTER_AUTH_SECRET
+openssl rand -base64 32   # another value, paste into BLOCKLIST_KEY
 docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
 ```
 
-Set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env.prod`. The stack refuses to start without them. Set `BLOCKING_PUBLIC_KEY` too, as [Blocking key](#blocking-key) says, or `BLOCKING=off`: the API refuses to start without one of them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
+Set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` and `BLOCKLIST_KEY` in `.env.prod`. The stack refuses to start without them. Set `BLOCKING_PUBLIC_KEY` too, as [Blocking key](#blocking-key) says, or `BLOCKING=off`: the API refuses to start without one of them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
 
 To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https://app.example.com`. Caddy then gets a certificate on its own. Ports 80 and 443 must reach the machine. Use `HTTP_PORT` and `HTTPS_PORT` to publish other ports. Where those ports are taken or closed, and the data is invented, see [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel).
 
