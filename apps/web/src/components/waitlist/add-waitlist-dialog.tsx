@@ -70,14 +70,17 @@ export function AddWaitlistDialog({
     onRefused: (err) => toast.error(errorMessage(err, t("waitlist.add.failed"))),
   });
 
-  const onSubmit = (values: AddWaitlistValues) =>
-    add.send({
+  async function onSubmit(values: AddWaitlistValues) {
+    // Closed, it still takes a press while it fades: the second tap of a double one.
+    if (!open) return;
+    await add.send({
       partySize: values.partySize,
       guest: {
         name: values.name || undefined,
         contact: values.contact || undefined,
       },
     });
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

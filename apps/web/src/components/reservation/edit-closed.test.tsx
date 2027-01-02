@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { NavigationProvider } from "@/components/layout/navigation";
 import type { Reservation } from "@/lib/api";
 import type { Dietary } from "@/lib/dietary";
+import { faded, fading } from "@/test/fading";
 import { fakeBooking } from "@/test/fake-booking";
 import { type MockResponse, type RecordedRequest, mockApi, renderWithApp, resetApiMocks } from "@/test/mock-api";
 import { useUiStore } from "@/stores/ui-store";
@@ -847,21 +848,6 @@ describe("the question about deleting, once it is no longer to be answered", () 
     expect(server.stored.dietary?.allergens).toEqual(["peanuts"]);
   };
 
-  /** Dialogs fade as in a browser: one that closes stays on the page, with its buttons, until `faded`. */
-  function fading() {
-    const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
-      const styles = real(node, pseudo);
-      if (node.matches("[data-slot=dialog-content], [data-slot=dialog-overlay]"))
-        Object.defineProperty(styles, "animationName", { get: () => `fade-${node.getAttribute("data-state")}` });
-      return styles;
-    });
-  }
-  const faded = () =>
-    act(async () => {
-      for (const node of document.querySelectorAll("[data-state=closed][data-slot^=dialog-]"))
-        node.dispatchEvent(Object.assign(new Event("animationend", { bubbles: true }), { animationName: "fade-closed" }));
-    });
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();

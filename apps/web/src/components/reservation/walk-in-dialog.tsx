@@ -102,6 +102,8 @@ export function WalkInDialog({
   });
 
   async function onSubmit(values: WalkInValues) {
+    // Closed, it still takes a press while it fades: the second tap of a double one.
+    if (!open) return;
     const recorded = canRecordDietary ? dietary.take() : {};
     if (!recorded) return;
     await seat.send({
