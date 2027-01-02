@@ -44,7 +44,7 @@ OpenCovers answers that with code anyone can read and change. Any developer can 
 
 ### 📅 Availability and booking
 
-Read free time slots per service, create a booking against specific tables, and move, cancel, or seat it. Every write carries an idempotency key and a monotonic version.
+Read free time slots per service, create a booking against specific tables, and move, cancel, or seat it. Every one of these writes carries an idempotency key and produces a monotonic version.
 
 A booking after midnight belongs to the night it is part of. Each venue sets when its day changes (05:00 unless set), so with that default 00:30 on Saturday is listed, counted and blocked as Friday night, in the staff app, online booking and the waitlist ([ADR-0031](docs/adr/0031-service-night.md)).
 
@@ -256,7 +256,7 @@ docs/        the contract, ADRs, and requirements
 
 - One transaction decides availability and booking.
 - The database enforces the no-overlap rule. Application code does not.
-- Every write carries an idempotency key and produces a monotonic version.
+- Every write that books, modifies, cancels or changes the status of a reservation carries an idempotency key and produces a monotonic version.
 - A venue's data is isolated. A request for another venue returns not found.
 - The engine takes a booking without a CRM or a memory platform.
 - The engine stores the minimum guest data a booking needs.

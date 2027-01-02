@@ -39,7 +39,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 ## Design rules (do not weaken)
 - One transaction decides which tables a booking takes and what limits it (overlap, overbooking ceiling, guest limits, sandbox caps), under locks. The venue's hours, party-size limits and table list are read before it opens, so a configuration change in that gap can confirm a booking the new configuration would refuse. Do not move more decisions out of the transaction.
 - The database enforces no-overlap (a GiST exclusion constraint). Application code does not.
-- Every write carries an idempotency key and produces a monotonic version.
+- Every write that books, modifies, cancels or changes the status of a reservation carries an idempotency key and produces a monotonic version.
 - A venue's data is isolated: a request for another venue returns not found.
 - Store the minimum guest data a booking needs. Erasure returns counts, keeps hashes, and seals the erased values in a blocked store that only an operator command reads, for the blocking period (ADR-0045).
 - The contract and the conformance cases come before the implementation.

@@ -544,7 +544,7 @@ What the code does provide:
 - A limit on the log of every container, 30 MB. See [Size of the logs](deploy.md#size-of-the-logs).
 - Bot checks on a public booking create: a signed challenge, a proof of work and a 3-second minimum fill time.
 - Webhook targets are checked before delivery. Plain `http` and private addresses are rejected unless `WEBHOOK_ALLOW_INSECURE=true`. Never set that variable in production. The API logs a warning at startup when it is on.
-- Every write needs an idempotency key, so a retried request does not double-book.
+- Every write that books, modifies, cancels or changes the status of a reservation needs an idempotency key, so a retried request does not double-book. Most settings writes take none.
 - The database rejects overlapping bookings with an exclusion constraint.
 - Retention runs hourly and blanks personal fields on records older than each venue's retention period. A step that fails for one venue does not stop the other steps or the other venues: the API logs `retention step failed` with the venue id and the step, and no guest value, then a `retention finished with N failed steps` line, and the next run tries that step again. Search the log for both lines.
 

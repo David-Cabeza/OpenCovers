@@ -71,7 +71,7 @@ En la fase actual (pre-alfa, con demo abierta), el público realista para la dif
 ## 6. Funcionalidades actuales (detalle)
 
 ### 6.1 Disponibilidad y reservas
-Franjas libres por servicio, reserva sobre mesas concretas, mover, cancelar o sentar. Cada escritura lleva clave de idempotencia y versión monótona.
+Franjas libres por servicio, reserva sobre mesas concretas, mover, cancelar o sentar. Cada una de estas escrituras lleva clave de idempotencia y produce una versión monótona.
 
 ### 6.2 Sin dobles reservas, garantizado
 Restricción de exclusión GiST en PostgreSQL que rechaza solapamientos de mesa para cualquier número de escritores concurrentes.

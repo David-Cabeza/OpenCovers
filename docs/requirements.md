@@ -74,7 +74,7 @@ Acceptance: a booking that does not name a table still gets exactly one table as
 
 ### REQ-B4 Idempotent writes
 
-Every write carries an idempotency key. Repeating the same key returns the original result, never a second booking.
+Every write that books, modifies, cancels or changes the status of a reservation carries an idempotency key. Repeating the same key returns the original result, never a second booking.
 
 Acceptance: conformance case C2 proves the replay behavior.
 
