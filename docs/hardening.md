@@ -12,7 +12,7 @@ alias oc='docker compose -f compose.prod.yaml --env-file .env.prod'
 
 | Service | Published to the host | Notes |
 | --- | --- | --- |
-| `web` (Caddy) | `HTTP_PORT` (80) and `HTTPS_PORT` (443) | The only public entry point. Two site blocks: the staff host (`SITE_ADDRESS`) serves the staff app and proxies `/api/*`, `/v1/*`, `/health` and `/health/retention` to the API, and the widget host (`WIDGET_ADDRESS`) serves the guest booking channel. See The public booking channel. |
+| `web` (Caddy) | `HTTP_PORT` (80) and `HTTPS_PORT` (443) | The only public entry point. Two site blocks: the staff host (`SITE_ADDRESS`) serves the staff app and proxies `/api/*`, `/v1/*`, `/health`, `/health/ready` and `/health/retention` to the API, and the widget host (`WIDGET_ADDRESS`) serves the guest booking channel. See The public booking channel. |
 | `api` | nothing | Listens on port 3000 inside the compose network only. |
 | `db` (PostgreSQL 16) | nothing | Reachable only by the `api` service. Data lives in the `pgdata` volume. |
 
@@ -31,7 +31,7 @@ What the widget host exposes, with no credentials:
 - `/v1/public/*`, the guest API: the widget config, availability, creating a booking, joining the waitlist, resending a lost link, and self-service changes. Every create needs a signed challenge and a proof of work, see Secrets.
 - `/favicon.ico`. Every other path answers `404`.
 
-What it does not expose: the staff app, `/api/*`, `/health` and `/health/retention`. The staff host answers `/w/*` and `/r` with `404`.
+What it does not expose: the staff app, `/api/*`, `/health`, `/health/ready` and `/health/retention`. The staff host answers `/w/*` and `/r` with `404`.
 
 Two limits you should know:
 
