@@ -3594,9 +3594,9 @@ paths:
         image with its metadata removed (C118). What it stores is what
         `logo` describes and what the public route serves.
 
-        `Idempotency-Key` is required, scoped to the venue like every write
-        of the contract (CLAUDE.md, ADR-0029). A repeat with the same key
-        returns the first answer. The same bytes sent under a new key hash to
+        `Idempotency-Key` is required, and scoped to the venue (ADR-0029). A
+        repeat with the same key returns the first answer. The same bytes sent
+        under a new key hash to
         the stored `sha256` and change nothing: no new `version` and no new
         row. Any other image replaces the logo and raises `logo.version` by
         one. The version never goes back, not even after `DELETE`. There is
