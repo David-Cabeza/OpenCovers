@@ -28,7 +28,7 @@ An admin can also edit these fields in the staff app, under Setup, Public profil
 
 ## 2. Put the document in your page's HTML
 
-Google reads JSON-LD from the HTML of the page it crawls. It must be in the page itself, not inside an iframe, and the booking widget (which would be an iframe) does not exist yet. Have your site's server fetch the document and print it into the page:
+Google reads JSON-LD from the HTML of the page it crawls. It must be in the page itself, not inside an iframe, so embedding the booking widget does not add it. Have your site's server fetch the document and print it into the page:
 
 ```js
 // Node example, any server language works. Cache for a few minutes.
