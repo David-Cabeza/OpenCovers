@@ -35,7 +35,7 @@ What it does not expose: the staff app, `/api/*`, `/health` and `/health/retenti
 
 Two limits you should know:
 
-- `/v1/public/*` is not gated by the API. The shipped Caddyfile answers it with the same `404` as `/w/*` on the staff host once `WIDGET_ADDRESS` is set, and forwards it only on the widget host. Without `WIDGET_ADDRESS` (no widget host) the staff host still forwards it, and a proxy of your own must block it. The staff origin's session cookie never authorizes these routes, and the same rate limits apply.
+- `/v1/public/*` is not gated by the API. The shipped stack answers it with the same `404` as `/w/*` on the staff host, with or without `WIDGET_ADDRESS`, and forwards it only on the widget host. The Caddyfile run outside Compose with no `WIDGET_ADDRESS` still forwards it on the staff host, and a proxy of your own must block it. The staff origin's session cookie never authorizes these routes, and the same rate limits apply.
 - The 404 pages, the widget `Content-Security-Policy` and the frame rules differ per host. See Security headers.
 
 ### The one public venue route
