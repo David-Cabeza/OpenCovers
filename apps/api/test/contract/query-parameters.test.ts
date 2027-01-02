@@ -213,6 +213,8 @@ describe("the refusal", () => {
       [`/agenda?date=${date}&night=${date}`, both("date", "night")],
       [`/floor?date=${date}&night=${date}`, both("date", "night")],
       ["/reservations/search", absent("dateStart", "dateEnd")],
+      [`/reservations/search?dateStart=${date}`, absent("dateEnd")],
+      [`/reservations/search?dateEnd=${day}`, absent("dateStart")],
       [`/reservations/search?nightEnd=${day}`, absent("nightStart")],
       [`/reservations/search?dateStart=${date}&nightEnd=${day}`, both("dateStart", "nightEnd")],
       [`/reservations/search?nightStart=${date}&nightEnd=${daysAhead(900)}`, both("nightEnd")],

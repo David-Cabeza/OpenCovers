@@ -44,7 +44,7 @@ OpenCovers answers that with code anyone can read and change. Any developer can 
 
 ### 📅 Availability and booking
 
-Read free time slots per service, create a booking against specific tables, and move, cancel, or seat it. Every write carries an idempotency key and a monotonic version.
+Read free time slots per service, create a booking against specific tables, and move, cancel, or seat it. Every one of these writes carries an idempotency key and produces a monotonic version.
 
 A booking after midnight belongs to the night it is part of. Each venue sets when its day changes (05:00 unless set), so with that default 00:30 on Saturday is listed, counted and blocked as Friday night, in the staff app, online booking and the waitlist ([ADR-0031](docs/adr/0031-service-night.md)).
 
@@ -66,7 +66,7 @@ A venue admin invites staff, changes their roles, and removes members from the s
 
 ### 🤖 An MCP server
 
-The 21-tool catalog (`reservation.*`, `waitlist.*`, `venue.*`) is exposed over stdio, so Claude, Cursor, and other MCP hosts can operate a venue directly. It is published on npm as [`@opencovers/mcp`](https://www.npmjs.com/package/@opencovers/mcp) and listed in the official MCP registry as `io.github.David-Cabeza/opencovers`. Run it with `npx -y @opencovers/mcp`, or [try it against the hosted demo](apps/mcp/README.md#try-it-against-the-hosted-demo) without running anything else. It runs on your computer, so the claude.ai web chat cannot use it. When an admin creates an API key in the staff app, the dialog shows the setup ready to copy for Claude Desktop and Claude Code, and the venue id for an engine too old to list venues, which an assistant otherwise finds with `venue.list`. Use 0.5.0 or newer: 0.3.0 can book a time after midnight on the night before, and 0.4.0 cannot find the venue id by itself. Every reservation and waitlist write tool except `reservation.erasure` takes an optional idempotency key. An agent that retries after a timeout sends the same key and does not book twice. A call without a key is a new write, so the server generates a fresh key for it. A repeated erasure erases nothing more. Each error tells the agent whether a retry can succeed. OAuth 2.1 authorization server behind `MCP_REMOTE`, off by default, part 1 of the remote MCP work (issue #67); no `/mcp` endpoint yet.
+The 21-tool catalog (`reservation.*`, `waitlist.*`, `venue.*`) is exposed over stdio, so Claude, Cursor, and other MCP hosts can operate a venue directly. It is published on npm as [`@opencovers/mcp`](https://www.npmjs.com/package/@opencovers/mcp) and listed in the official MCP registry as `io.github.David-Cabeza/opencovers`. Run it with `npx -y @opencovers/mcp`, or [try it against the hosted demo](apps/mcp/README.md#try-it-against-the-hosted-demo) without running anything else. It runs on your computer, so the claude.ai web chat cannot use it. When an admin creates an API key in the staff app, the dialog shows the setup ready to copy for Claude Desktop and Claude Code, and the venue id for an engine too old to list venues, which an assistant otherwise finds with `venue.list`. Use 0.5.0 or newer: 0.3.0 can book a time after midnight on the night before, and 0.4.0 cannot find the venue id by itself. Every reservation and waitlist write tool except `reservation.erasure` takes an optional idempotency key. An agent that retries after a timeout sends the same key and does not book twice. A call without a key is a new write, so the server generates a fresh key for it. An erasure takes no key. Repeated by guest record id it erases nothing more. Repeated by principal or contact it also erases what was booked since, so read before sending it again. Each error tells the agent whether a retry can succeed. OAuth 2.1 authorization server behind `MCP_REMOTE`, off by default, part 1 of the remote MCP work (issue #67); no `/mcp` endpoint yet.
 
 ### 🧭 The room, covered
 
@@ -92,7 +92,7 @@ The staff app speaks Spanish and English, with light and dark themes. A selector
 
 ### 🌐 Online booking (in progress)
 
-A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Settings → Online booking**, an admin turns it on, sets the online limits and the allowed sites, adds the link to the venue's privacy notice, which turning it on needs, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the link in the confirmation email, the consent question, and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
+A venue can take bookings on its own website ([ADR-0017](docs/adr/0017-booking-widget-and-self-service-link.md)). In **Settings → Online booking**, an admin turns it on, sets the online limits and the allowed sites, adds the link to the venue's privacy notice, which turning it on needs, and copies an `<iframe>` snippet. The widget at `/w/{bookingKey}` books through public routes under `/v1/public` that need no account, with a proof-of-work challenge and rate limits. After booking, the guest gets a private link to a page at `/r` that shows the booking and lets them change the party size or the note, or cancel. The same card sets the page's colors, corner radius, font and logo, with a preview, and warns after a save when the text is hard to read against the background. Parts not built yet include the consent question and an optional CAPTCHA. The widget shows a strip of days with a status for each (available, full or closed), lets the guest choose a zone, and shows a summary before it asks for the guest's details. It speaks seven languages (Spanish, English, Catalan, French, German, Italian and Portuguese), taken from a `?lang=` on the address, the host page's language that `embed.js` passes, or the venue's language. It stays light unless the embed asks for more: `data-scheme="auto"` on the `embed.js` tag lets it follow the visitor's light or dark setting, and a venue can set a dark palette (colors, radius and font) in the same theme. A venue can also publish an opt-in public profile as schema.org Restaurant JSON-LD for its own pages.
 
 ### 🪑 A visual floor plan
 
@@ -104,7 +104,7 @@ Every reservation event records which channel made the change (`widget`, `staff`
 
 ### 📧 Guest emails
 
-Through Resend, a guest gets an email when a booking is confirmed, changed or cancelled (by the guest or by the venue), and when they ask for a new self-service link. The confirmation of an online booking carries the link to change or cancel it. The venue gets a notice of each new booking and of each cancellation a guest makes. Booking emails go out once per reservation version, never duplicated. The confirmation, change and cancellation emails carry a calendar file. Each email shows the venue's logo and its primary colors, and falls back to the OpenCovers colors when the venue's pair is hard to read. The text follows the guest's booking language, then the venue's, and only the Spanish catalog ships so far ([ADR-0024](docs/adr/0024-guest-email-language.md)). A venue uses its own Resend account or the instance's, and email goes out once an admin of the venue confirms the sender and the identity it writes as; a venue can also choose on or off by hand ([ADR-0041](docs/adr/0041-guest-emails-on-by-default.md)). Every guest email ends with a footer that carries the first layer of information about who writes and why. Joining the public waitlist also sends the guest an email with a link to leave it, when the venue has email on (provisional text). The email text is provisional: written from the law and the AEPD guidance, with no professional review, and the venue answers for what it sends.
+Through Resend, a guest gets an email when a booking is confirmed or cancelled, when its date, time or party size changes (staff can choose not to send that one), and when a new self-service link goes out: because the guest asked for it, because staff sent it, because staff changed the booking's email address, or because the same online booking request arrived again. The confirmation of an online booking carries the link to change or cancel it. The venue gets a notice of each new booking and of each cancellation a guest makes. Booking emails go out once per reservation version, never duplicated. The confirmation, change and cancellation emails carry a calendar file. Each email shows the venue's logo and its primary colors, and falls back to the OpenCovers colors when the venue's pair is hard to read. The text follows the guest's booking language, then the venue's, and only the Spanish catalog ships so far ([ADR-0024](docs/adr/0024-guest-email-language.md)). A venue uses its own Resend account or the instance's, and email goes out once an admin of the venue confirms the sender and the identity it writes as; a venue can also choose on or off by hand ([ADR-0041](docs/adr/0041-guest-emails-on-by-default.md)). Every guest email ends with a footer that carries the first layer of information about who writes and why. Joining the public waitlist also sends the guest an email with a link to leave it, when the venue has email on (provisional text). The email text is provisional: written from the law and the AEPD guidance, with no professional review, and the venue answers for what it sends.
 
 ### 🔔 Signed webhooks
 
@@ -144,7 +144,7 @@ flowchart LR
 
 ## Quick start
 
-You need Node.js 22.9 or newer, pnpm, and Docker.
+You need Node.js 22.13 or newer, pnpm, and Docker.
 
 ```sh
 git clone https://github.com/David-Cabeza/OpenCovers.git
@@ -163,14 +163,14 @@ To run the MCP server, use `npx -y @opencovers/mcp` or see [apps/mcp](apps/mcp/R
 
 Exact steps from a clean machine to a running stack. Intended layout: Ubuntu on WSL2, macOS, or any Linux. It has been exercised on macOS and, in a smoke test, on Ubuntu under WSL2 (Node 26.13.1, newer than the pinned 22 line; install, migrate, typecheck, tests and `pnpm dev` all passed). Work inside the Linux file system (for WSL2, `~/projects`, not `/mnt/c`).
 
-1. **Prerequisites**: git, Docker (Docker Desktop with WSL integration, or Docker Engine), and Node.js 22.9 or newer through [nvm](https://github.com/nvm-sh/nvm).
+1. **Prerequisites**: git, Docker (Docker Desktop with WSL integration, or Docker Engine), and Node.js 22.13 or newer through [nvm](https://github.com/nvm-sh/nvm).
 2. **Clone** (SSH):
    ```sh
    mkdir -p ~/projects && cd ~/projects
    git clone git@github.com:David-Cabeza/OpenCovers.git
    cd OpenCovers
    ```
-3. **Node and pnpm**: `.nvmrc` pins the Node 22 line (22.9 or newer is required) and `packageManager` pins pnpm.
+3. **Node and pnpm**: `.nvmrc` pins the Node 22 line (22.13 or newer is required, and the jsdom that the web and site tests use declares 22.22.2) and `packageManager` pins pnpm.
    ```sh
    nvm install        # reads .nvmrc
    nvm use
@@ -256,7 +256,7 @@ docs/        the contract, ADRs, and requirements
 
 - One transaction decides availability and booking.
 - The database enforces the no-overlap rule. Application code does not.
-- Every write carries an idempotency key and produces a monotonic version.
+- Every write that books, modifies, cancels or changes the status of a reservation carries an idempotency key and produces a monotonic version.
 - A venue's data is isolated. A request for another venue returns not found.
 - The engine takes a booking without a CRM or a memory platform.
 - The engine stores the minimum guest data a booking needs.

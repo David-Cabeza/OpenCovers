@@ -12,7 +12,7 @@ function RouteOfTen() {
         <li>Elige una partida y abre su lista de tareas.</li>
         <li>Comenta en la tarea que la quieres. Una persona del proyecto te la asigna.</li>
         <li>
-          Si la tarea es de código, necesitas Node.js 22.9 o más, pnpm y Docker. Con eso: <code>docker compose up -d</code>, <code>pnpm install</code>, <code>pnpm db:migrate</code>, <code>pnpm dev</code> y <code>pnpm test</code>. La primera instalación lleva más de diez minutos.
+          Si la tarea es de código, necesitas Node.js 22.22.2 o más, pnpm y Docker. Con eso: <code>docker compose up -d</code>, <code>pnpm install</code>, <code>pnpm db:migrate</code>, <code>pnpm dev</code> y <code>pnpm test</code>. La primera instalación lleva más de diez minutos.
         </li>
       </ol>
     </div>

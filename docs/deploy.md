@@ -6,10 +6,10 @@ OpenCovers does not depend on a hosting vendor. The engine needs PostgreSQL and 
 
 | Part | What it is | Needs |
 | --- | --- | --- |
-| API (`apps/api`) | Node.js process (Hono) | PostgreSQL 16 or newer, Node.js 22 |
+| API (`apps/api`) | Node.js process (Hono) | PostgreSQL 16 or newer, Node.js 22.13 or newer |
 | Staff app (`apps/web`) | Static Vite build | Any static host or web server |
 | Booking widget (`apps/widget`) | Vite build that the API serves at `/w/{bookingKey}` | A second host name with HTTPS (`WIDGET_ADDRESS`) |
-| MCP server (`apps/mcp`) | stdio process that talks to the API over HTTPS | Node.js 22, an API key |
+| MCP server (`apps/mcp`) | stdio process that talks to the API over HTTPS | Node.js 22.9 or newer, an API key |
 | Site (`apps/site`) | Static Vite build | Any static host. The project's own copy is on GitHub Pages at opencovers.dev. |
 
 ## Database
@@ -31,10 +31,11 @@ To upgrade an instance that is already running without Docker, you must stop the
 ```sh
 cp .env.prod.example .env.prod
 openssl rand -base64 32   # paste into BETTER_AUTH_SECRET
+openssl rand -base64 32   # another value, paste into BLOCKLIST_KEY
 docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
 ```
 
-Set `POSTGRES_PASSWORD` and `BETTER_AUTH_SECRET` in `.env.prod`. The stack refuses to start without them. Set `BLOCKING_PUBLIC_KEY` too, as [Blocking key](#blocking-key) says, or `BLOCKING=off`: the API refuses to start without one of them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
+Set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` and `BLOCKLIST_KEY` in `.env.prod`. The stack refuses to start without them. Set `BLOCKING_PUBLIC_KEY` too, as [Blocking key](#blocking-key) says, or `BLOCKING=off`: the API refuses to start without one of them. Use only letters and digits in the database password, because it goes inside the database URL. Open `http://localhost` and sign up. The first account is the owner. See [Sign-up control](#sign-up-control).
 
 To serve a real domain, set `SITE_ADDRESS=app.example.com` and `PUBLIC_URL=https://app.example.com`. Caddy then gets a certificate on its own. Ports 80 and 443 must reach the machine. Use `HTTP_PORT` and `HTTPS_PORT` to publish other ports. Where those ports are taken or closed, and the data is invented, see [Behind a Cloudflare Tunnel](#behind-a-cloudflare-tunnel).
 
@@ -303,7 +304,7 @@ The widget must live on a host name of its own, never the staff app's, so the st
 
 What each part does:
 
-- Caddy's widget site block forwards `/w/*`, `/r`, `/r/waitlist` (the waitlist leave page), `/favicon.ico` (the API answers `204` there, only on the widget host) and `/v1/public/*` to the API and answers everything else with `404`. The staff site block answers `/w/*`, `/r`, `/r/waitlist` and, once `WIDGET_ADDRESS` is set, `/v1/public/*` with `404` and keeps `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every path.
+- Caddy's widget site block forwards `/w/*`, `/r`, `/r/waitlist` (the waitlist leave page), `/favicon.ico` (the API answers `204` there, only on the widget host) and `/v1/public/*` to the API and answers everything else with `404`. The staff site block answers `/w/*`, `/r`, `/r/waitlist` and `/v1/public/*` with `404` and keeps `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every path.
 - The API writes the page per venue, because the page's `Content-Security-Policy` lists the origins allowed to frame it: `frame-ancestors 'self'` and the venue's `allowedOrigins`, or `'none'` when the list is empty, which allows only top-level use. It sends no `X-Frame-Options`. It also serves the widget's built files under `/w/assets/`. The guest's self-service link, `https://book.example.com/r#TOKEN`, opens the same build at `/r`, which no site may frame. The token stays in the fragment, so it never reaches Caddy, the API or their logs. The API image builds the widget, so nothing else needs copying.
 - The API serves the page only for requests to the `WIDGET_ADDRESS` host. Without `WIDGET_ADDRESS`, a production API (`NODE_ENV=production`, as in the image) serves no widget page, and Caddy's widget block listens for `widget.invalid`, a name that never resolves. An API whose `WIDGET_ADDRESS` has the host name of `BETTER_AUTH_URL` or of a `TRUSTED_ORIGINS` entry refuses to start, whatever the port.
 - A venue's site that sends its own `Content-Security-Policy` must allow the widget origin in `frame-src`.
@@ -336,9 +337,9 @@ In local development there is no second origin. The staff app's dev server proxi
 
 ## Venue logo
 
-Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in the API. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, serves the image at `/w/logo/...` on the widget host, puts it in the guest emails and the widget in place of the theme's logo URL, and `logo:remove` works. The Settings card of the staff app (step 5) is not built yet.
+Specified in [ADR-0042](adr/0042-venue-logo-upload.md) and built in the API and in Settings of the staff app. The API takes an upload and a removal from a venue admin's staff session, refuses the upload in the hosted demo and without `WIDGET_ADDRESS` or `LOGO_TAKEDOWN_CONTACT`, serves the image at `/w/logo/...` on the widget host, puts it in the guest emails and the widget in place of the theme's logo URL, and `logo:remove` works.
 
-A venue admin will upload a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
+A venue admin uploads a PNG or JPEG logo in the staff app (200 KB at most, 64 to 1024 pixels on each side), and it appears in the venue's guest emails and widget. The bytes live in one table of the same PostgreSQL database, one row per venue. The `pg_dump` of the [hardening guide](hardening.md#backups) already covers it, and no volume is added.
 
 Your instance hosts images that venues choose, under your domain, so you take notices about them:
 
@@ -428,7 +429,7 @@ Any other account gets `403` with the code `venue_creation_closed`, an invited `
 
 ## Rate limiting
 
-The API limits sign-in, sign-up, invitation redemption and venue creation per client address, and the guest booking routes under `/v1/public` by address and by booking key. It keeps the counters in memory. A refused call returns `429` with the code `rate_limited` and a `Retry-After` header. [ADR-0007](adr/0007-rate-limiting.md) has the design and the measured behavior of Better Auth's own limiter.
+The API limits sign-in, sign-up, invitation redemption and venue creation per client address, and the guest booking routes under `/v1/public` by address and by booking key. It also limits the staff reads of availability and reservations, logo uploads and reads, and venue exports, as the table below says. It keeps the counters in memory. A refused call returns `429` with the code `rate_limited` and a `Retry-After` header. [ADR-0007](adr/0007-rate-limiting.md) has the design and the measured behavior of Better Auth's own limiter.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -437,13 +438,13 @@ The API limits sign-in, sign-up, invitation redemption and venue creation per cl
 | `RATE_LIMIT_AUTH` | `30/15m` | Sign-in and every other write under `/api/auth` except sign-up. |
 | `RATE_LIMIT_AUTH_READ` | `300/15m` | Every `GET` under `/api/auth` except the session read, `/api/auth/get-session`: the links and redirects of a sign-in. |
 | `RATE_LIMIT_SIGNUP` | `5/1h` | Sign-up. |
-| `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem` and a sign-up that carries `X-Invitation-Token`. |
+| `RATE_LIMIT_INVITATION` | `10/15m` | `POST /v1/invitations/redeem`, `POST /v1/invitations/check` and a sign-up that carries `X-Invitation-Token`. |
 | `RATE_LIMIT_VENUE_CREATION` | `10/1h` | `POST /v1/venues`. Every call counts, including one refused with `401`, `403` or `400`. |
 | `RATE_LIMIT_PUBLIC_READ` | `300/15m` | Every `GET` under `/v1/public`: the widget config and public availability. |
 | `RATE_LIMIT_PUBLIC_BOOKING` | `10/1h` | Public creates, waitlist joins and link resends, per client address. |
 | `RATE_LIMIT_PUBLIC_RESEND` | `100/1h` | Link resends, per booking key, all addresses together. Whoever spends it stops lost-link emails in that venue until the window ends. Online booking is untouched. |
 | `RATE_LIMIT_PUBLIC_VENUE` | `100/1h` | Public creates and waitlist joins, per booking key, all addresses together. Whoever spends it stops online booking in that venue until the window ends. Staff bookings are untouched. |
-| `RATE_LIMIT_PUBLIC_SELF_SERVICE` | `60/15m` | Every `/v1/public/self-service` request, per client address. |
+| `RATE_LIMIT_PUBLIC_SELF_SERVICE` | `60/15m` | Every `/v1/public/self-service` and `/v1/public/waitlist-entry` request, per client address. |
 | `RATE_LIMIT_PUBLIC_DAYS` | `60/15m` | `GET /v1/public/{bookingKey}/days`, per client address. It also spends `RATE_LIMIT_PUBLIC_READ`. |
 | `RATE_LIMIT_OAUTH_AUTHORIZE` | `30/15m` | With `MCP_REMOTE=experimental` only. `GET /api/auth/oauth2/authorize`, per client address. |
 | `RATE_LIMIT_OAUTH_TOKEN` | `60/15m` | With `MCP_REMOTE=experimental` only. `POST /api/auth/oauth2/token`, per client address. Agents refreshing tokens do not spend `RATE_LIMIT_AUTH`. |
@@ -500,7 +501,7 @@ What changes under `DEMO_MODE=1`:
 - **Magic link limits** (`/api/auth` limits apply as well): per normalized address 1 a minute (`RATE_LIMIT_MAGIC_LINK`) and 5 a day (`RATE_LIMIT_MAGIC_LINK_DAY`), per client address 10 an hour (`RATE_LIMIT_MAGIC_LINK_IP`), and challenge requests per client address 60 an hour (`RATE_LIMIT_DEMO_CHALLENGE`). One normalization serves the limits, the challenge and the one-sandbox-per-address rule: Unicode NFKC and lower case, the domain in its ASCII (punycode) form without a trailing dot; for `gmail.com` and `googlemail.com` the dots and the `+tag` are removed. A `+tag` on other domains is kept, because providers differ. A body that is missing, over 4 KB, not JSON or whose address has whitespace, a comma or a control character is refused with `400`, never counted against the client address instead. A request the API refuses (`400`, `403`, `404`, `429` from the sign-in itself) does not spend the address's or the IP's link budget. The counters are per process and in memory: a restart resets them, and a second API process has its own. This is a known limit.
 - **One sandbox per normalized address**, enforced by a unique value in `demo_sandbox` and checked before an account is created, for the magic link and for Google. Another spelling of an address that has a sandbox answers `403 DEMO_ADDRESS_IN_USE`. `DEMO_MAX_SANDBOXES` (default 500) caps live sandboxes and `DEMO_MAX_NEW_PER_DAY` (default 100) caps sandboxes created in the last 24 hours. At either cap the answer is `403 DEMO_FULL`, no account is created, and the sign-in page is meant to say the demo is full for now. These codes live under `/api/auth`, outside `docs/contract/`.
 - Google sign-in turns on when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are both set. The account must report a verified email. Set both or neither.
-- The first verified sign-in builds a sandbox from `apps/api/src/demo/template.ts` and makes the visitor its `admin`, with online booking on, so `/w/{bookingKey}` works at once. Venue, membership, template and the sandbox row are one database transaction, so an interrupted build leaves nothing. At most `DEMO_PROVISION_CONCURRENCY` (default 3) sandboxes build at once; up to `DEMO_PROVISION_QUEUE` (50) wait, and further sign-ins get `DEMO_BUSY`. Keep the concurrency at least 3 below `DATABASE_POOL_MAX` (default 10). `DATABASE_CONNECTION_TIMEOUT_MS` (default 10000) makes a request that cannot get a connection fail instead of hanging. A later sign-in returns the same sandbox. `POST /v1/venues` is refused: a visitor has the one.
+- The first verified sign-in builds a sandbox from `apps/api/src/demo/template.ts` and makes the visitor its `admin`, with online booking on, so `/w/{bookingKey}` works at once. Venue, membership, template and the sandbox row are one database transaction, so an interrupted build leaves nothing. At most `DEMO_PROVISION_CONCURRENCY` (default 3) sandboxes build at once; up to `DEMO_PROVISION_QUEUE` (50) wait, and further sign-ins get `DEMO_BUSY`. Keep it plus `EXPORT_CONCURRENCY` (default 2) at least 3 below `DATABASE_POOL_MAX` (default 10), or the API refuses to start. `DATABASE_CONNECTION_TIMEOUT_MS` (default 10000) makes a request that cannot get a connection fail instead of hanging. A later sign-in returns the same sandbox. `POST /v1/venues` is refused: a visitor has the one.
 - **Reset my demo.** The owner of a sandbox can swap it for a fresh one, with dates counted from that day: `POST /api/demo/reset` (outside `docs/contract`, `404` with `DEMO_MODE` off), a session cookie and the body `{ "venueId": "<the current sandbox>" }`. An API key is refused. The old venue is deleted with its bookings, guests, API keys, widget key, invitations and memberships, and the account and its sessions stay. Delete and build are one transaction, so a refused reset, or one that fails before the commit, leaves the old sandbox. A `500` or a lost response can also follow a reset that worked: `GET /api/demo/status` tells which sandbox there is. 3 resets per account in 24 hours (`DEMO_MAX_RESETS_PER_DAY`). It adds no live sandbox, and a reset of a sandbox older than 24 hours needs a free place under `DEMO_MAX_NEW_PER_DAY`. The answers are listed in [ADR-0022](adr/0022-hosted-demo-sandbox.md), amendment of 2026-12-05.
 - **Sandbox caps**, per sandbox, counted inside the write's transaction under a per-venue lock: active reservations 150, that is `booked` and `seated` ones (`DEMO_MAX_RESERVATIONS`), reservations of any status 2000 (`DEMO_MAX_RESERVATION_ROWS`), guests 300 (`DEMO_MAX_GUESTS`), waitlist entries 60, tables 40, services 8, floor items 40, invitations 20, API keys 10, blocklist entries 50 (`DEMO_MAX_WAITLIST`, `DEMO_MAX_TABLES`, `DEMO_MAX_SERVICES`, `DEMO_MAX_FLOOR_ITEMS`, `DEMO_MAX_INVITATIONS`, `DEMO_MAX_API_KEYS`, `DEMO_MAX_BLOCKLIST`). Over them the API answers `409 demo_limit_reached` with `retryable: false` and a `kind` that names the cap: `reservations`, `reservationRows`, `guests`, `waitlist`, `tables`, `services`, `floorItems`, `invitations` or `apiKeys` (the blocklist keeps its `blocklist_limit_reached`). For the three booking caps this is the answer of a staff create, a walk-in, a waitlist seat and a widget booking. `guest_booking_limit` is only the venue's `maxActivePerGuestPerDay`. Cancelling a booking, or marking it `no_show` or `attended`, frees a place under `reservations`, not under `reservationRows`. Nor does cancelling free a guest. A sandbox cannot create webhooks, its widget's allowed origins are fixed when it is built (the demo host's origin when `BETTER_AUTH_URL` is https, otherwise none), and its mail always uses the operator's `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, whatever the visitor stores in the venue config. Email goes only to the verified address of the account that owns the sandbox (the `demo_sandbox` row), whatever a guest types in a booking, the lost-link form or the notice address, and not to another admin who joined through an invitation. An invitation made in a sandbox is not mailed. Webhook deliveries are also skipped for a sandbox, and an endpoint found on one is switched off.
 
@@ -551,7 +552,7 @@ The repository ships the pieces. The project's own demo is `demo.opencovers.dev`
 | `.github/workflows/deploy-demo.yml` | Redeploys the demo over SSH on every push to `main` that touches the API, web, widget, database, lockfile or the compose file. |
 | `apps/site/demo.json` | The site's "Probar la demo" and "Try the demo" button. Empty means no button. |
 
-**1. DNS.** Two records at your DNS provider, both pointing at the server (`A`, plus `AAAA` if it has IPv6): `demo.opencovers.dev` and `book.demo.opencovers.dev`. Caddy gets the TLS certificates from Let's Encrypt on the first request, so the records must resolve and ports 80 and 443 must be open before you start the stack. Open no other port. Never publish the `api` port.
+**1. DNS.** Two records at your DNS provider, both pointing at the server (`A`, plus `AAAA` if it has IPv6): `demo.opencovers.dev` and `book.demo.opencovers.dev`. Caddy gets the TLS certificates from Let's Encrypt on the first request, so the records must resolve and ports 80 and 443 must be open before you start the stack. Apart from your SSH port, which the deploys of step 6 use, open no other port. Never publish the `api` port.
 
 **2. Resend.** Add a sending domain in Resend (the project suggests `opencovers.dev`), publish the DKIM, SPF and return-path records it lists, and wait for it to verify. Create an API key with sending access. `RESEND_FROM_EMAIL` must be an address on that domain, such as `OpenCovers <demo@opencovers.dev>`. The API refuses to start in production demo mode without both values, and so does `pnpm demo:cleanup`.
 
@@ -622,7 +623,7 @@ Run through these steps before you publish your demo. The project's own status i
 
 1. Have a lawyer review your terms of use and privacy notice, including who the controller is, or decide knowingly to open without a review.
 2. Edit `privacidad.html` and `condiciones.html`: your controller, a working privacy address, the legal bases, your processors, the transfers, the email region and the log rotation. Set the `LEGAL_NAME`, `LEGAL_TAX_ID` and `LEGAL_ADDRESS` secrets for the build. `compose.demo.yaml` turns the allergies and diets field on: keep your pages saying it takes invented data only, or set `DIETARY=off` in `.env.demo`.
-3. Check that the DNS records resolve, and that ports 80 and 443 are open on the server and nothing else.
+3. Check that the DNS records resolve, and that your SSH port, 80 and 443 are open on the server and nothing else.
 4. Verify the email domain in Resend, and check that a test magic link reaches a real inbox (look in spam too).
 5. Create the Google client and add its redirect URI, then test a sign-in. Or leave both Google variables empty.
 6. Check that `https://<your-demo-host>/health` answers, and that a new visitor reaches a sandbox whose `/w/{bookingKey}` page opens on your widget host.
@@ -676,12 +677,13 @@ The stack was rehearsed on a development machine with an HTTPS proxy standing in
    POSTGRES_PASSWORD=$(openssl rand -hex 16)
    BETTER_AUTH_SECRET=$(openssl rand -base64 32)
    BLOCKLIST_KEY=$(openssl rand -base64 32)
+   BLOCKING=off
    TUNNEL_TOKEN=
    EOF
    )
    ```
 
-   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path. Set `WIDGET_ADDRESS` to the host name guests will use, with no scheme and no path, different from the host of `PUBLIC_URL`. Keep it to one label under your domain (`book-app.example.com`): Cloudflare's free certificate covers `*.example.com` and not `book.app.example.com`, and a browser would refuse the second. Add `DIETARY=on` to try allergies and diets, with invented data.
+   Set `PUBLIC_URL` to the exact `https://` origin people will type, with no path. Set `WIDGET_ADDRESS` to the host name guests will use, with no scheme and no path, different from the host of `PUBLIC_URL`. Keep it to one label under your domain (`book-app.example.com`): Cloudflare's free certificate covers `*.example.com` and not `book.app.example.com`, and a browser would refuse the second. Add `DIETARY=on` to try allergies and diets, with invented data. `BLOCKING=off` is for invented data, which is all this stack is for. To try blocking, replace that line with `BLOCKING_PUBLIC_KEY` ([Blocking key](#blocking-key)).
 
 2. In the Cloudflare dashboard, open Networking, Tunnels, and create a tunnel. It shows a command that installs `cloudflared`. Do not run it. Copy only the token in it, the long string that starts with `eyJ`, into `TUNNEL_TOKEN` with an editor. Treat it as a secret.
 
@@ -828,7 +830,7 @@ The API reads these variables regardless of host:
 | `DEMO_MAX_RESERVATIONS`, `DEMO_MAX_RESERVATION_ROWS`, `DEMO_MAX_GUESTS`, `DEMO_MAX_WAITLIST`, `DEMO_MAX_TABLES`, `DEMO_MAX_SERVICES`, `DEMO_MAX_FLOOR_ITEMS`, `DEMO_MAX_INVITATIONS`, `DEMO_MAX_API_KEYS`, `DEMO_MAX_BLOCKLIST` | no | Demo mode only. Caps per sandbox, defaults 150, 2000, 300, 60, 40, 8, 40, 20, 10, 50. |
 | `DEMO_MAX_RESETS_PER_DAY` | no | Demo mode only. Times one account may reset its demo in 24 hours (default 3). |
 | `DEMO_MAX_SANDBOXES`, `DEMO_MAX_NEW_PER_DAY` | no | Demo mode only. Live sandboxes (default 500) and new sandboxes per 24 hours (default 100). |
-| `DEMO_PROVISION_CONCURRENCY`, `DEMO_PROVISION_QUEUE` | no | Demo mode only. Builds at once (default 3, at least 3 below the pool) and sign-ins waiting (default 50). |
+| `DEMO_PROVISION_CONCURRENCY`, `DEMO_PROVISION_QUEUE` | no | Demo mode only. Builds at once (default 3; with `EXPORT_CONCURRENCY`, at least 3 below the pool) and sign-ins waiting (default 50). |
 | `DATABASE_POOL_MAX`, `DATABASE_CONNECTION_TIMEOUT_MS` | no | Database pool size (default 10) and the wait for a free connection before a request fails (default 10000). |
 | `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` | no | Milliseconds before the database gives up: waiting for something another request holds (default 10000), running one statement (30000), or sitting idle inside a transaction (30000). Whatever it gives up on is undone. From 1 to 999999, so no limit can be turned off. Migrations are not limited. A connection pooler in front of PostgreSQL must pass these settings on ([ADR-0056](adr/0056-time-limits-and-safe-errors.md)). |
 | `EXPORT_CONCURRENCY` | no | Venue exports running at once in the API process (default 2, [ADR-0047](adr/0047-a-venue-exports-everything-it-holds.md)). Each holds one pool connection for up to 10 minutes. A positive integer. The API refuses to start when the exports, plus `DEMO_PROVISION_CONCURRENCY` in demo mode, leave fewer than 3 connections of `DATABASE_POOL_MAX`. |

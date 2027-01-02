@@ -213,7 +213,7 @@ If the instance cannot be fixed in time, say so before the visit. The hosted dem
 
 ## Rehearse it on your own machine
 
-The same stack and the same scripts, with a Caddy that serves `https://localhost` in the place of Cloudflare and `cloudflared`. It runs as the `cloudflared` service, so it holds `cloudflared`'s fixed address and Caddy behind it takes each visitor's address from it. You need Docker with Compose, Node.js 22.9 or newer, `curl`, `openssl` and `bash`. Run it all in one shell. It uses its own project name, but the stack's subnet is fixed, so a machine runs one copy of this stack at a time.
+The same stack and the same scripts, with a Caddy that serves `https://localhost` in the place of Cloudflare and `cloudflared`. It runs as the `cloudflared` service, so it holds `cloudflared`'s fixed address and Caddy behind it takes each visitor's address from it. You need Docker with Compose, Node.js 22.9 or newer, `curl`, `openssl` and `bash`. Run it all in one shell. It uses its own project name, but the stack's subnet is fixed, so a machine runs one copy of this stack at a time. `widget.localhost` is there because the stack needs a widget host name of its own. The stand-in serves only `localhost`, so the widget does not open in a rehearsal. `BLOCKING=off` is for invented data.
 
 ```sh
 git clone https://github.com/David-Cabeza/OpenCovers.git opencovers-rehearsal
@@ -224,9 +224,11 @@ export URL="https://localhost:$HOP_PORT"
 mkdir -p "$R"
 (umask 077 && cat > .env.tunnel <<EOF
 PUBLIC_URL=$URL
+WIDGET_ADDRESS=widget.localhost
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 BETTER_AUTH_SECRET=$(openssl rand -base64 32)
 BLOCKLIST_KEY=$(openssl rand -base64 32)
+BLOCKING=off
 TUNNEL_TOKEN=not-used-in-a-rehearsal
 EOF
 )

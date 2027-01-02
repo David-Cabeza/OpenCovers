@@ -6,7 +6,7 @@ Guidance for Claude Code (and any contributor) working in this repository.
 OpenCovers is a source-available reservation engine for restaurants: availability, bookings, tables and a signed event feed, exposed through an HTTP API and an MCP server. PostgreSQL enforces the no-double-booking rule. Status: pre-alpha. License: FSL-1.1-ALv2 for `apps/api` and `apps/web`, Apache-2.0 for the rest (`LICENSING.md`). Apache-2.0 code must not import or copy FSL code, and every text calls the project source-available (`pnpm check:publication`). The project name is provisional (brand review pending, see `docs/cmo-brief.md` §12).
 
 ## Setup and commands
-Needs Node.js 22.9+ (`.nvmrc` pins 22; the API's optional `.env` loading needs 22.9), pnpm (pinned by `packageManager`, enable with `corepack enable`) and Docker.
+Needs Node.js 22.13+ (`.nvmrc` pins 22; the jsdom of the web and site tests declares 22.22.2), pnpm (pinned by `packageManager`, enable with `corepack enable`) and Docker.
 
 ```sh
 docker compose up -d     # PostgreSQL 16: `opencovers` (dev) on :5432, throwaway test server on :5433
@@ -39,7 +39,7 @@ The staff app dev server proxies `/api`, `/v1` and `/w` to the API on :3000, so 
 ## Design rules (do not weaken)
 - One transaction decides which tables a booking takes and what limits it (overlap, overbooking ceiling, guest limits, sandbox caps), under locks. The venue's hours, party-size limits and table list are read before it opens, so a configuration change in that gap can confirm a booking the new configuration would refuse. Do not move more decisions out of the transaction.
 - The database enforces no-overlap (a GiST exclusion constraint). Application code does not.
-- Every write carries an idempotency key and produces a monotonic version.
+- Every write that books, modifies, cancels or changes the status of a reservation carries an idempotency key and produces a monotonic version. A new write that a retry could repeat with effect takes a key too.
 - A venue's data is isolated: a request for another venue returns not found.
 - Store the minimum guest data a booking needs. Erasure returns counts, keeps hashes, and seals the erased values in a blocked store that only an operator command reads, for the blocking period (ADR-0045).
 - The contract and the conformance cases come before the implementation.

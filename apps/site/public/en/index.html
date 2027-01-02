@@ -97,7 +97,7 @@
       <ul>
         <li>One transaction decides availability and booking.</li>
         <li>PostgreSQL enforces no double booking with a GiST exclusion constraint. Application code does not.</li>
-        <li>Every write carries an idempotency key and produces a monotonic version.</li>
+        <li>Every write that books, modifies, cancels or changes the status of a reservation carries an idempotency key and produces a monotonic version.</li>
         <li>Venue data is isolated. A request for another venue returns not found.</li>
         <li>The engine stores the minimum guest data a booking needs. Erasure returns counts and <code>blockedUntil</code>, and keeps hashes. It also keeps an encrypted copy of what it erases, which only an operator command can read, with a key that is not on the server, until the end of the venue's blocking period (1 to 6 years, 3 by default). Then the copy is destroyed. The hosted demo keeps no such copy, because its data is invented. This describes what the engine does and is not legal advice.</li>
         <li>Webhooks are signed. They push events from the venue's event feed to your HTTPS endpoint.</li>
@@ -115,7 +115,7 @@
       </section>
       <section>
       <h2>Run it locally</h2>
-      <p>You need Node.js 22.9 or newer, pnpm and Docker.</p>
+      <p>You need Node.js 22.13 or newer, pnpm and Docker.</p>
       <pre><code>git clone https://github.com/David-Cabeza/OpenCovers.git
 cd OpenCovers
 docker compose up -d   # PostgreSQL

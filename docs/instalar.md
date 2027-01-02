@@ -43,7 +43,7 @@ Cambia `TU-SERVIDOR` por la dirección de tu servidor. Si tu proveedor te da un 
 
 **Si te pide la clave pública de copias al actualizar**, es que en el servidor falta, está vacía o no es correcta. Pega la mitad `age1...` de tu gestor (paso 5). Sin ella no actualiza, porque nadie podría abrir la copia que hace antes. La aplicación sigue abierta.
 
-**Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Con el servidor muy cargado puede tardar bastante más: déjalo acabar. Si la versión nueva falla, se queda la de antes con todos sus datos.
+**Mientras actualiza**, no toques el servidor. Durante uno o dos minutos nadie puede reservar, y puede llegarte un aviso de que la web no responde. Con el servidor muy cargado puede tardar bastante más: déjalo acabar. Si la versión nueva falla antes de abrirse, se queda la de antes con todos sus datos. Una vez abierta ya no vuelve atrás: si deja de responder, lanza la misma orden, que lo primero que hace es arrancarla. Si se repite, pide ayuda.
 
 **Las copias que hace la actualización se borran a los 30 días**, también la última. Si en 30 días no actualizas ni has puesto las copias de cada hora, en el servidor no queda ninguna.
 
