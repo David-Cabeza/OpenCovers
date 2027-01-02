@@ -142,3 +142,7 @@ A sign-up with a bad `X-Invitation-Token` fails on the auth route with `403` and
 ## Late notice
 
 The late notice of [ADR-0043](../adr/0043-guest-running-late.md) (C123 to C126) adds no code. A `lateMinutes` outside 1 to 30, one that is not an integer, and one whose expected arrival is already past, all fail with `invalid_request` and name `lateMinutes` in `details.fields`, with no value. An API key that calls the acknowledge route gets `forbidden`, and the route answers `reservation_changed` for a stale `version` and `invalid_transition` for no notice or a reservation that is not `booked`. The refusals of `lateMinutes` and the acknowledge route are built from contract version `0.8.0` (C123, C124).
+
+## Hosted demo only
+
+Under `/v1`, one code is outside this vocabulary. A write that a cap of the sandbox refuses answers `409` with `{"code": "demo_limit_reached", "message": "demo_limit_reached", "kind": "...", "retryable": false}`, where `kind` names the cap. Nothing was written. The blocklist cap is the exception and answers `blocklist_limit_reached`.
