@@ -18,7 +18,7 @@ A reservation product sends a guest a set of emails over the life of a booking. 
 | Request received | A booking waits for staff approval. | Blocked on a decision. ADR-0017 stage 14 is deferred, and `confirmationMode: approval` is reserved. | A `pending` status, which changes REQ-B6. |
 | Post-visit survey and review request | The visit is over. | Planned in Phase 13. | Granted consent. REQ-N2. |
 | Waitlist join | A guest joins the public waitlist. | Built (ADR-0021 stage 11), and the widget join that triggers it (stage 12), off by default. Provisional text. | C70. |
-| Self-service link | The guest asks for a new link, staff issue one, or an online create is repeated. | Built (ADR-0017 stages 8 and 12). Provisional text. A repeat sends at most 3 per booking. | REQ-N2. |
+| Self-service link | The guest asks for a new link, staff issue one, staff change the booking's contact to a new email address, or an online create is repeated. | Built (ADR-0017 stages 8 and 12, ADR-0065). Provisional text. A link the guest asks for leaves the earlier ones working, and any other new link ends them. A repeated create sends at most 3 per booking. | REQ-N2. |
 | Birthday | The guest's birthday comes near. | Blocked. | Data the product does not store (a date of birth, a guest identity across bookings) and marketing consent. See the [guest-data design rule](README.md#design-rules). |
 | Welcome | A guest signs up to hear from the venue. | Blocked. | Data the product does not store (a guest identity across bookings) and marketing consent. See the [guest-data design rule](README.md#design-rules). |
 
