@@ -433,6 +433,8 @@ export function EditReservationDialog({
 
   async function onChanged(from: Reservation, sent: { dietary?: DietaryInput | null }, alone: boolean, what: string) {
     const { fresh, conflict, stillShown } = await reread(dietaryOff || sent.dietary !== undefined ? refusal(sent.dietary, alone) : undefined);
+    // The message comes with Save on again, over what was just read: the second tap of a double one has not seen either.
+    if (stillShown) again();
     if (closed && typeof fresh !== "string" && !fresh.dietary) {
       // Somebody else had deleted them already. Opened again, it may be of another guest: what was typed goes.
       if (!alone && stillShown && !canEditDetails(fresh.status)) {
